@@ -29,6 +29,7 @@ export class OnHitBonusDamageHook extends Hook<'beforeDamage'> {
   private readonly requiresAttackAbility: AbilityKey | undefined;
   /** A code-built passive's extra gate on the owner's state (Frenzy: raging and attacking recklessly), checked before it fires or is spent. */
   private readonly requires: ((engine: StateEngine, ctx: DamageContext) => boolean) | undefined;
+  private readonly beforeRoll: ((engine: StateEngine, ctx: DamageContext, dice: string) => Promise<string>) | undefined;
 
   constructor(props: HookProps & {
     markedTargetId?: string | undefined;
@@ -48,6 +49,8 @@ export class OnHitBonusDamageHook extends Hook<'beforeDamage'> {
     weaponOnly?: boolean | undefined;
     requiresAttackAbility?: AbilityKey | undefined;
     requires?: ((engine: StateEngine, ctx: DamageContext) => boolean) | undefined;
+    /** Asked once it fires, before the dice are rolled: the dice to roll instead (Cunning Strike forgoes some for an effect). */
+    beforeRoll?: ((engine: StateEngine, ctx: DamageContext, dice: string) => Promise<string>) | undefined;
   }) {
     super(props);
     this.markedTargetId = props.markedTargetId;
@@ -61,6 +64,7 @@ export class OnHitBonusDamageHook extends Hook<'beforeDamage'> {
     this.weaponOnly = props.weaponOnly ?? false;
     this.requiresAttackAbility = props.requiresAttackAbility;
     this.requires = props.requires;
+    this.beforeRoll = props.beforeRoll;
   }
 
   matches(ctx: DamageContext): boolean {
@@ -78,10 +82,11 @@ export class OnHitBonusDamageHook extends Hook<'beforeDamage'> {
     return true;
   }
 
-  apply(ctx: DamageContext, engine: StateEngine): void {
+  async apply(ctx: DamageContext, engine: StateEngine): Promise<void> {
     if (!this.activeNow(engine) || (this.requires && !this.requires(engine, ctx))) return;
-    const dice = resolveSpellDamageDice(this.scaling, this.casterLevel, this.slotLevel) ?? this.scaling?.base;
-    if (!dice) return;
+    const full = resolveSpellDamageDice(this.scaling, this.casterLevel, this.slotLevel) ?? this.scaling?.base;
+    if (!full) return;
+    const dice = this.beforeRoll ? await this.beforeRoll(engine, ctx, full) : full;
     // A Critical Hit rolls the extra dice twice too (2024 PHB); the flat part counts once.
     const bonus = ctx.crit && !/^0d/.test(dice) ? rollCritDamage(dice, ctx.crit === 'perkins').total : rollDice(dice);
     ctx.amount += bonus;

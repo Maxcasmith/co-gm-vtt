@@ -1,6 +1,6 @@
 import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellSaveOutcome, CreatureType, Character, ActionResource, DungeonEntity, EffectSpec, AbilityKey, SpellCombatMeta, Dungeon } from 'shared';
 import { heightApart } from '@/combat/runtime/proximity.ts';
-import { closedDoorCells, resolveForcedMovement, SIZE_CELLS, gap3dFt, gapFt, type CreatureSize, creatureInArea, inArea, spellRangeFeet, type SpellArea, spellcastingAbilityFor, isWeapon, statMod, resolveSpellDamageDice, characterSenses, illuminationAt, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, speedFt, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD } from 'shared';
+import { closedDoorCells, resolveForcedMovement, SIZE_CELLS, gap3dFt, gapFt, type CreatureSize, creatureInArea, inArea, spellRangeFeet, type SpellArea, spellcastingAbilityFor, isWeapon, statMod, resolveSpellDamageDice, characterSenses, illuminationAt, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, speedFt, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, attacksPerAction } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, saveDungeon, loadPartyAllies } from '../storage.ts';
 import { type Encounter, type Participant } from '../domain/encounter.ts';
@@ -364,6 +364,29 @@ export function trySpendAction(cid: string, actorId: string, kind: ActionResourc
   const label = kind === 'bonusAction' ? 'bonus action' : kind;
   if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `No ${label} left this turn` });
   return false;
+}
+
+/**
+ * One attack of the Attack action (2024 PHB). The first spends the action and leaves attacksPerAction − 1 more in it (Extra
+ * Attack, Thirsting Blade); those cost nothing more — but only with a weapon that has them (Thirsting Blade's are the pact
+ * weapon's). Grapple and Shove replace one of these attacks too.
+ */
+export function trySpendAttack(cid: string, char: Character, weaponId: string): boolean {
+  const fight = fightOf(cid, char.id);
+  const p = fight?.findParticipant(char.id);
+  if (p && !fight?.cinematic && p.attacksLeft > 0 && attacksPerAction(char, weaponId) > 1) {
+    p.attacksLeft--;
+    p.attackActionTaken = true;
+    emitResources(cid, p);
+    return true;
+  }
+  if (!trySpendAction(cid, char.id, 'action')) return false;
+  if (p) {
+    p.attacksLeft = attacksPerAction(char, weaponId) - 1;
+    p.attackActionTaken = true;
+    emitResources(cid, p);
+  }
+  return true;
 }
 
 /**

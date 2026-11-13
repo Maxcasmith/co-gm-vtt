@@ -33,7 +33,7 @@ import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
 import { postChat, readChatContext } from '../partyGroups.ts';
 import { judgeCharacterTurn } from '@/wandJudge.ts';
-import { dashFtFor, trySpendAction, resolveShake } from './combatHelpers.ts';
+import { dashFtFor, trySpendAction, trySpendAttack, resolveShake } from './combatHelpers.ts';
 import { resolvePlayerAbilityUse } from './combatAbility.ts';
 import { resolveCleave, previewPlayerAttack, resolvePlayerAttack } from './combatAttack.ts';
 import { resolvePlayerSpellAttack } from './combatSpellAttack.ts';
@@ -437,7 +437,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
         return block(`${familiar.name} must be within 5 ft of ${target.name}`);
       }
       if (!familiar.hasResource('reaction')) return block(`${familiar.name} has already used its Reaction`);
-      if (!trySpendAction(cid, attackerId, 'action')) return;
+      if (!trySpendAttack(cid, char, 'familiar')) return; // forgoes one of the Attack action's attacks
       familiar.trySpend('reaction');
       emitResources(cid, familiar);
       await resolveCreatureAttack(cid, familiar, familiar.creature, atk, target, positions, tpos);

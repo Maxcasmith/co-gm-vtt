@@ -19,7 +19,7 @@ import { PIPS, STANDARD_ACTIONS, ACTION_UNLOCKS } from './CombatDock.tsx';
 import type { Item, Armor, Consumable, Ammunition, AbilityDef, ActionResource, ResourceDef, SpellSlotTable } from 'shared';
 import type { Resources } from './CombatDock.tsx';
 
-export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, handleHealerKit, character, setHealerPicker, movementRemaining, elevationFt, isFlying, handleElevationChange, resources, targeting, ownedResources, activeResourceKey, slotTable, slotsLeft, castSpendsSlot, activeEffects, cleaveReady, btnClass, targetingWeapon, mainSlotWeapon, handleCleaveClick, actionUsable, handleWeaponClick, offWeapon, offhandIsTwf, nickReady, offhandReady, bonusUsable, handleOffhandClick, monkBonusStrike, handleMonkBonusClick, flurryLeft, handleFlurryClick, handleStandardAction, handleStudy, handleUnarmedMode, grappling, isProne, actionsDisabled, standCostFt, handleStandUp, isBurning, handleExtinguish, isRestrained, handleEscapeAttempt, activeBuffs, unlockUsed, handleActionUnlock, healersKit, metamagicArmed, setMetamagicArmed, hasClassSection, availableAbilities, chosenItems, setChosenItems, handleAbilityClick, huntersMark, huntersMarkCost, huntersMarkUnusable, targetingHuntersMark, huntersMarkActive, favoredEnemyLeft, handleCastHuntersMark, hasBreathWeapon, breathBlocked, setBreathModal, hasPactOfTheBlade, pactBlocked, setPactModal, hasPactOfTheChain, familiarBlocked, familiarTargeting, hotbarSpells, castCtx, handleSpellClick, isMyTurn, turnDone, spellModal, setSpellModal, confirmSpellModal, breathModal, handleBreathShape, familiarSpell, setFamiliarSpell, pactModal, amountModal, amountModalAbility, setAmountModal, amountModalPool, amountModalCureCost, amountModalCanCure, confirmAmountModal, amountModalCanAccept }: {
+export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, handleHealerKit, character, setHealerPicker, movementRemaining, elevationFt, isFlying, handleElevationChange, resources, targeting, ownedResources, activeResourceKey, slotTable, slotsLeft, castSpendsSlot, activeEffects, cleaveReady, btnClass, targetingWeapon, mainSlotWeapon, handleCleaveClick, actionUsable, attackUsable, handleWeaponClick, offWeapon, offhandIsTwf, nickReady, offhandReady, bonusUsable, handleOffhandClick, monkBonusStrike, handleMonkBonusClick, flurryLeft, handleFlurryClick, handleStandardAction, handleStudy, handleUnarmedMode, grappling, isProne, actionsDisabled, standCostFt, handleStandUp, isBurning, handleExtinguish, isRestrained, handleEscapeAttempt, activeBuffs, unlockUsed, handleActionUnlock, healersKit, metamagicArmed, setMetamagicArmed, hasClassSection, availableAbilities, chosenItems, setChosenItems, handleAbilityClick, huntersMark, huntersMarkCost, huntersMarkUnusable, targetingHuntersMark, huntersMarkActive, favoredEnemyLeft, handleCastHuntersMark, hasBreathWeapon, breathBlocked, setBreathModal, hasPactOfTheBlade, pactBlocked, setPactModal, hasPactOfTheChain, familiarBlocked, familiarTargeting, hotbarSpells, castCtx, handleSpellClick, isMyTurn, turnDone, spellModal, setSpellModal, confirmSpellModal, breathModal, handleBreathShape, familiarSpell, setFamiliarSpell, pactModal, amountModal, amountModalAbility, setAmountModal, amountModalPool, amountModalCureCost, amountModalCanCure, confirmAmountModal, amountModalCanAccept }: {
   canUseHealerKit: boolean;
   healerPicker: boolean;
   healerTargets: { name: string; id: string; }[];
@@ -44,6 +44,8 @@ export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, h
   mainSlotWeapon: Weapon;
   handleCleaveClick: (weapon: Weapon) => void;
   actionUsable: boolean;
+  /** A weapon attack can still be made: the action, or an attack left in the Attack action (Extra Attack). */
+  attackUsable: boolean;
   handleWeaponClick: (weapon: Weapon) => void;
   offWeapon: Weapon | undefined;
   offhandIsTwf: boolean;
@@ -210,7 +212,7 @@ return (
             <Button
               variant="ghost"
               data-action-cost="action"
-              className={btnClass(!actionUsable, targetingWeapon?.actionType === 'action' && !targetingWeapon.cleave && targetingWeapon.weapon.id === mainSlotWeapon.id)}
+              className={btnClass(!attackUsable, targetingWeapon?.actionType === 'action' && !targetingWeapon.cleave && targetingWeapon.weapon.id === mainSlotWeapon.id)}
               title={mainSlotWeapon.name}
               onClick={() => handleWeaponClick(mainSlotWeapon)}
             >
@@ -231,7 +233,7 @@ return (
             <Button
               variant="ghost"
               data-action-cost="action"
-              className={btnClass(!actionUsable, targetingWeapon?.actionType === 'action' && targetingWeapon.weapon.id === offWeapon.id)}
+              className={btnClass(!attackUsable, targetingWeapon?.actionType === 'action' && targetingWeapon.weapon.id === offWeapon.id)}
               title={offWeapon.name}
               onClick={() => handleWeaponClick(offWeapon)}
             >
@@ -287,7 +289,7 @@ return (
           <Button
             variant="ghost"
             data-action-cost="action"
-            className={btnClass(!actionUsable, targetingWeapon?.unarmedMode === 'grapple')}
+            className={btnClass(!attackUsable, targetingWeapon?.unarmedMode === 'grapple')}
             title={'Grapple — an Unarmed Strike; the target makes a Strength or Dexterity save or is Grappled' + (hasFreeHand(character) ? '' : ' (needs a free hand)')}
             onClick={() => handleUnarmedMode('grapple')}
           >
@@ -296,7 +298,7 @@ return (
           <Button
             variant="ghost"
             data-action-cost="action"
-            className={btnClass(!actionUsable, targetingWeapon?.unarmedMode === 'shovePush')}
+            className={btnClass(!attackUsable, targetingWeapon?.unarmedMode === 'shovePush')}
             title="Shove — an Unarmed Strike; the target makes a Strength or Dexterity save or is pushed 5 feet"
             onClick={() => handleUnarmedMode('shovePush')}
           >

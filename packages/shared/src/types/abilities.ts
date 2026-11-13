@@ -1,5 +1,5 @@
 import type { ActionResource, EffectSpec, HookSpec, Spell } from "./spells.ts";
-import { classLevel, hasClassLevel, resourceCurrent, resourceMax, spellSlotsLeft, type Character } from "./character.ts";
+import { RESOURCE_DEFS, classLevel, hasClassLevel, resourceCurrent, resourceMax, spellSlotsLeft, type Character } from "./character.ts";
 import { FEATURE_SPELLS } from "./featureSpells.ts";
 import { hasFeature } from "../rules/features.ts";
 import { knownWildShapeForms } from "./wildShape.ts";
@@ -43,6 +43,11 @@ export interface AbilityDef {
   grantsDisengage?: true;
   /** Font of Magic: a spell slot into Sorcery Points ('toPoints'), or points into a slot ('toSlot') — the slot level is the pick (abilityChoices). */
   fontOfMagic?: "toPoints" | "toSlot";
+  /** A spell slot (the pick, any level) for one use of `resource` back (Font of Inspiration, Wild Resurgence). `whenEmpty`:
+   * only with none of it left. Refused with the pool full — the slot would buy nothing. */
+  slotForUse?: { resource: string; whenEmpty?: true };
+  /** One use of this pool spent for an expended level 1 spell slot back (Wild Resurgence); `resourceKey` is its once per Long Rest. */
+  useForSlot?: string;
   /** Takes the Hide action too (Cunning Action) — the same Stealth check against DC 15 the standard Hide makes. */
   hides?: true;
   /** Flurry of Blows: two Unarmed Strikes follow, needing no Bonus Action of their own (Participant.flurryLeft). */
@@ -94,6 +99,7 @@ export function abilityAvailable(character: Character, ability: AbilityDef): boo
 /** The names a "pick one" ability offers: Tinker's Magic's fixed list, Wild Shape's known forms, Font of Magic's slot levels. */
 export function abilityChoices(character: Character, ability: AbilityDef): string[] | undefined {
   if (ability.fontOfMagic) return fontOfMagicChoices(character, ability.fontOfMagic);
+  if (ability.slotForUse) return slotForUseBlocker(character, ability.slotForUse) ? [] : slotLevelsLeft(character);
   return ability.itemChoices ?? (ability.formChoice ? knownWildShapeForms(character).map(f => f.name) : undefined);
 }
 
@@ -106,6 +112,17 @@ export function fontOfMagicChoices(character: Character, dir: "toPoints" | "toSl
   // A full pool takes no more: a slot spent then would be lost for nothing.
   if (dir === "toPoints") return points >= resourceMax(character, "sorceryPoints") ? [] : spellSlotsLeft(character).slots.flatMap((n, i) => (n > 0 ? [`Level ${i + 1}`] : []));
   return SLOT_CREATION_COST.flatMap((cost, i) => (cost <= points ? [`Level ${i + 1}`] : []));
+}
+
+const slotLevelsLeft = (character: Character): string[] => spellSlotsLeft(character).slots.flatMap((n, i) => (n > 0 ? [`Level ${i + 1}`] : []));
+
+/** Why a slot can't buy a use of the pool back right now (AbilityDef.slotForUse), or undefined. */
+export function slotForUseBlocker(character: Character, { resource, whenEmpty }: NonNullable<AbilityDef["slotForUse"]>): string | undefined {
+  const current = resourceCurrent(character, resource);
+  const label = RESOURCE_DEFS[resource]?.label ?? resource;
+  if (whenEmpty && current > 0) return `Only once you have no ${label} uses left`;
+  if (current >= resourceMax(character, resource)) return `${label} is already full`;
+  return slotLevelsLeft(character).length ? undefined : "No spell slot left to expend";
 }
 
 /** The slot level in a Font of Magic pick ("Level 2" → 2). */
@@ -290,6 +307,22 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   fontPointsToSlot: {
     key: "fontPointsToSlot", label: "Font of Magic: Points to Slot", class: "Sorcerer", minLevel: 2,
     actionCost: "bonusAction", target: "self", onUse: [], fontOfMagic: "toSlot",
+  },
+  // 2024 PHB Bard 5 Font of Inspiration: expend a spell slot (no action) to regain one Bardic Inspiration use.
+  fontOfInspiration: {
+    key: "fontOfInspiration", label: "Font of Inspiration", feature: "Font of Inspiration",
+    actionCost: "free", target: "self", onUse: [], slotForUse: { resource: "bardicInspiration" },
+  },
+  // 2024 PHB Druid 5 Wild Resurgence: with no Wild Shape uses left, a spell slot (no action) buys one back; once a Long
+  // Rest, a Wild Shape use buys back a level 1 slot. ponytail: "once on each of your turns" isn't tracked — with the
+  // pool empty-only gate, a second the same turn needs a use spent in between (one Bonus Action a turn: rare).
+  wildResurgence: {
+    key: "wildResurgence", label: "Wild Resurgence: Slot to Wild Shape", feature: "Wild Resurgence",
+    actionCost: "free", target: "self", onUse: [], slotForUse: { resource: "wildShape", whenEmpty: true },
+  },
+  wildResurgenceSlot: {
+    key: "wildResurgenceSlot", label: "Wild Resurgence: Wild Shape to Slot", feature: "Wild Resurgence",
+    actionCost: "free", target: "self", onUse: [], resourceKey: "wildResurgence", useForSlot: "wildShape",
   },
   // 2024 PHB Sorcerer: Bonus Action, 1 minute (~10 rounds) of +1 spell save DC and Advantage on
   // spell attack rolls. selfSpellAttacksOnly keeps the Advantage grant off weapon attacks — see

@@ -21,6 +21,9 @@ const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
   deflect: 'Take the hit',
   openHand: 'No technique',
   hordeBreaker: 'No extra attack',
+  stunningStrike: 'No Stunning Strike',
+  uncannyDodge: 'Take it all',
+  cunningStrike: 'Full Sneak Attack',
 };
 
 interface Props {
@@ -153,6 +156,18 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
             ) : option.kind === 'openHand' ? (
               <p className="reaction-detail">
                 Your Flurry strike hits {option.targetName}. {option.spellName.endsWith('Addle') ? 'It can\'t make Opportunity Attacks until its next turn.' : option.spellName.endsWith('Push') ? 'Strength save or pushed 15 feet away.' : 'Dexterity save or knocked Prone.'}
+              </p>
+            ) : option.kind === 'stunningStrike' ? (
+              <p className="reaction-detail">
+                Your strike hits {option.targetName}. Spend a Focus Point: Constitution save or Stunned until your next turn (on a success, its Speed is halved and the next attack against it has Advantage)?
+              </p>
+            ) : option.kind === 'cunningStrike' ? (
+              <p className="reaction-detail">
+                Your Sneak Attack lands on {option.targetName}. Forgo {option.sourceName} for {option.spellName.endsWith('Poison') ? 'a Constitution save or Poisoned for a minute' : option.spellName.endsWith('Trip') ? 'a Dexterity save or Prone' : 'half your Speed of movement that doesn\'t provoke'}?
+              </p>
+            ) : option.kind === 'uncannyDodge' ? (
+              <p className="reaction-detail">
+                {option.attackerName}&apos;s {option.sourceName} hits you for {option.attackTotal}. Halve the damage?
               </p>
             ) : option.kind === 'hordeBreaker' ? (
               <p className="reaction-detail">

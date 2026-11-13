@@ -114,8 +114,11 @@ export interface ReactionOfferOption {
    * 'deflect' (Monk Deflect Attacks): an attack's damage is about to land on you — attackerName who, sourceName with what,
    * attackTotal the damage; the redirect follow-up has sourceName "redirect at X (1 Focus Point)".
    * 'openHand' (Open Hand Technique): your Flurry strike hit — targetName who; Addle, Push or Topple. No Reaction spent.
-   * 'hordeBreaker' (Hunter's Prey): one more attack with sourceName (the weapon) at targetName, beside your first target. No Reaction spent. */
-  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall" | "boost" | "heroicReroll" | "cuttingWords" | "deflect" | "openHand" | "hordeBreaker" | "slowFall";
+   * 'hordeBreaker' (Hunter's Prey): one more attack with sourceName (the weapon) at targetName, beside your first target. No Reaction spent.
+   * 'stunningStrike' (Monk 5): your Monk weapon or Unarmed Strike hit targetName — spend a Focus Point for a Con save or Stunned. No Reaction spent.
+   * 'uncannyDodge' (Rogue 5): an attack roll hit you — attackerName who, sourceName with what, attackTotal the damage; halve it.
+   * 'cunningStrike' (Rogue 5): your Sneak Attack is landing on targetName — forgo 1d6 of it (sourceName) for Poison, Trip or Withdraw. No Reaction spent. */
+  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall" | "boost" | "heroicReroll" | "cuttingWords" | "deflect" | "openHand" | "hordeBreaker" | "slowFall" | "stunningStrike" | "uncannyDodge" | "cunningStrike";
   /** The roll the offer answers — shown as it fell, so a 20 never reads as a low total. 'boost' (Tactical Mind): the player's own failed check, attackerName the player, sourceName the skill. 'heroicReroll' (Heroic Inspiration, 2024): the player's own failed d20 test, same fields — reroll it, the new roll stands; no Reaction spent. */
   roll?: { d20: number; total: number };
   attackTotal?: number;
@@ -329,6 +332,8 @@ export interface ServerToClientEvents {
     nickUsed?: boolean;
     /** Flurry of Blows' Unarmed Strikes still to make this turn. */
     flurryLeft?: number;
+    /** Attacks left in the Attack action already taken (Extra Attack). */
+    attacksLeft?: number;
   }) => void;
   "combat:player:slots": (data: {
     characterId: string;

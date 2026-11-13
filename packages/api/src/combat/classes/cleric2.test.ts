@@ -142,7 +142,7 @@ describe('Cleric 2', () => {
   check('Turn Undead: a save shrugs it off', async () => {
     await asCleric(2);
     const f = fight({ z1: { gx: 4, gy: 5 } }, false, {}, { types: { z1: 'Undead' } }); onMyTurn(f);
-    f.z.z1!.creature!.stats.wis = 30;
+    f.z.z1!.creature!.stats = { ...f.z.z1!.creature!.stats, wis: 30 }; // a copy: the fixture's stat block is shared
     await withDice(0.999, async () => castFeature(await spark(await char(), 'Turn Undead'), ['z1']));
     assert.deepStrictEqual(conditionsOf(f, 'z1'), []);
     f.teardown();

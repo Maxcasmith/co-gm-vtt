@@ -35,10 +35,10 @@ import { postChat } from '../partyGroups.ts';
 import { attackRollStages } from '../combat/runtime/rollPipeline.ts';
 import { feetApart, heightApart, withinFt } from '../combat/runtime/proximity.ts';
 import { critsFromClose } from '../combat/conditions/restrictions.ts';
-import { openHandTechnique } from '@/combat/stateEngine/monkTechniques.ts';
+import { openHandTechnique, stunningStrike } from '@/combat/stateEngine/monkTechniques.ts';
 import { hordeBreaker as offerHordeBreaker } from '@/combat/runtime/huntersPrey.ts';
 import { sacredDamageType, sacredWeaponLine } from '@/combat/stateEngine/hooks/SacredWeaponHook.ts';
-import { pushFrom, cellsOfId, hasHostileWithinMeleeRange, hasHelpfulAllyWithinMeleeRange, resolveSplashAoE, isRangedWeapon, pendingBonusFor, trySpendAction, pickChainTarget, targetBeyondAttackerVisionInDarkness } from './combatHelpers.ts';
+import { pushFrom, cellsOfId, hasHostileWithinMeleeRange, hasHelpfulAllyWithinMeleeRange, resolveSplashAoE, isRangedWeapon, pendingBonusFor, trySpendAction, trySpendAttack, pickChainTarget, targetBeyondAttackerVisionInDarkness } from './combatHelpers.ts';
 
 /** A weapon attack's fixed to-hit lines (stat, proficiency, magic +N, Archery) and the stat behind them — the dice (Bless, Bane, Blade Ward) are the caller's, rolled or averaged. */
 function weaponToHit(cid: string, char: Character, attackerId: string, weapon: Weapon, bonusSpell: Spell | undefined) {
@@ -363,9 +363,14 @@ export async function resolvePlayerAttack(
         attacker.flurryLeft--;
         emitResources(cid, attacker);
       } else if (nick && attacker) { attacker.nickUsed = true; emitResources(cid, attacker); }
-      else if (!freeSwing && !trySpendAction(cid, attackerId, actionType === 'bonusAction' ? 'bonusAction' : 'action')) return;
-      const castsWithAction = !!bonusSpell && actionCostFromCastingTime(bonusSpell.castingTime) === 'action'; // Booming Blade is the Magic action, not Attack
-      if (!freeSwing && actionType !== 'bonusAction' && !castsWithAction && attacker) attacker.attackActionTaken = true;
+      else if (!freeSwing) {
+        // Booming Blade is the Magic action, not Attack: it spends a whole action and makes no Extra Attack.
+        const castsWithAction = !!bonusSpell && actionCostFromCastingTime(bonusSpell.castingTime) === 'action';
+        const spent = actionType === 'bonusAction' ? trySpendAction(cid, attackerId, 'bonusAction')
+          : castsWithAction ? trySpendAction(cid, attackerId, 'action')
+          : trySpendAttack(cid, char, weapon.id);
+        if (!spent) return;
+      }
       // Booming Blade / Green-Flame Blade are cast with an Action and the attack IS that action; a
       // smite is a Bonus Action spell, so it adds one on top.
       if (bonusSpell && actionCostFromCastingTime(bonusSpell.castingTime) === 'bonusAction' && !trySpendAction(cid, attackerId, 'bonusAction')) return;
@@ -746,6 +751,8 @@ export async function resolvePlayerAttack(
 
         // Open Hand Technique: a Flurry of Blows hit Addles, Pushes or Topples.
         if (flurry && !creature.isDead()) await openHandTechnique(cid, char, attackerName, targetId);
+        // Stunning Strike (Monk 5): a Monk weapon or Unarmed Strike hit, a Focus Point, once per turn.
+        if (!creature.isDead()) await stunningStrike(cid, char, attackerName, targetId, weapon);
         // Remarkable Athlete (Champion 3): right after a Critical Hit, move up to half your Speed without provoking — extra
         // movement, on her own turn (ponytail: a crit on someone else's turn has no turn to move in yet).
         if (isCrit && attackerParticipant && encounter.currentActor?.id === attackerId && hasFeature(char, 'Remarkable Athlete')) {

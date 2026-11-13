@@ -53,6 +53,9 @@ which read every class's and subclass's feature tables up to the character's lev
 | "Whenever you gain a level, you can replace …" | `replacementSections` in `shared/src/rules/levelUp.ts` (`replace:<what>` → `replaceWith:<what>`) | class |
 | Fighting Style mechanic | `hasFightingStyle(char, name)` — never `char.fightingStyle` alone (a style can come from a feat or a 2nd class) | — |
 | Origin feat mechanic | `hasOriginFeat(char, name)` — background, Human pick, or `feats` (taken at an ASI) | — |
+| Attacks per Attack action | `attacksPerAction(char, weaponId)` (features.ts) — Extra Attack / Two / Three Extra Attacks, Thirsting Blade; spent through `trySpendAttack` (combatHelpers.ts), never `trySpendAction('action')` for an attack | `feature` name |
+| "Expend a spell slot to regain a use" / the reverse | `AbilityDef.slotForUse` / `useForSlot` (abilities.ts) | `feature` |
+| Ask before an on-hit bonus rolls (forgo dice) | `OnHitBonusDamageHook.beforeRoll` (Cunning Strike) | — |
 
 Passive hooks can also gate on the sheet (`PassiveHookDef.when` — Hunter's Prey's pick). Hook toolbox worth knowing: `OnHitBonusDamageHook` (`requiresAttackAbility`, `weaponOnly`, `ownTurnOnly`,
 `consumeOnUse`, `requires` predicate; crit doubles its dice), `AbilityCheckModeHook` (`checkAbility`, `alsoSaves`),
@@ -123,3 +126,29 @@ one Metamagic, one invocation (not one another needs; a dropped one takes its gr
 - **Slow Fall** — like every reaction prompt, offered to a connected player only.
 - **CR 1/2 Wild Shape forms** (Ape, Black Bear, Crocodile, Giant Goat, Warhorse) — one attack each, like the rest; land
   movers only (no swim-only Reef Shark).
+
+## Level 5 (2026-11-13)
+
+Extra Attack is the level's big one: `Participant.attacksLeft` holds what's left of the Attack action once its first attack
+spends the action (`trySpendAttack`); Grapple, Shove and Pact of the Chain's familiar attack take one of them; Booming Blade
+(the Magic action) doesn't. The AI loop (`runTurn`) treats a left attack as payable; the HUD keeps weapon buttons live off
+`attacksLeft` in `combat:player:resources`. `measureHero` multiplies each hit by it (Cleave and once-a-turn riders stay
+single), and a weaponless hero now counts Unarmed Strikes (a monk's Martial Arts die) instead of falling to a cantrip.
+Per class: Fast Movement (`speedFt`), Bardic Inspiration's die by Bard level (it was always a d6), Font of Inspiration and
+Wild Resurgence (slot↔pool abilities), Sear Undead (Turn Undead's `onHit`), Tactical Shift (Second Wind's `freeMoveFt`),
+Stunning Strike (`monkTechniques.ts`), Uncanny Dodge (`uncannyDodge.ts`, a reaction broker), Cunning Strike
+(`cunningStrike.ts`, Sneak Attack's `beforeRoll`), Faithful Steed (already wired — tested), Sorcerous Restoration (Short Rest,
+`rest.ts`). Tests: `api/src/combat/classes/level5.test.ts`.
+
+- **Thirsting Blade** — the extra attack is the pact weapon's: a first swing with another weapon leaves none.
+- **Wild Resurgence** — "once on each of your turns" isn't tracked; the empty-pool gate stops a repeat unless a use is spent
+  between. Font of Inspiration / Wild Resurgence are combat-HUD abilities (no action); out of a fight the rests refill anyway.
+- **Stunning Strike** — "once per turn" keyed by round + whose turn, so an Opportunity Attack on an enemy's turn can use it.
+  Not offered against a target already Stunned. An AI-run monk uses it on every eligible hit while Focus lasts.
+- **Uncanny Dodge** — "an attacker you can see" isn't checked. Halves after flat cuts (Deflect, wards), before Resistance.
+- **Cunning Strike** — asked as Sneak Attack fires, before its dice; Poison needs a Poisoner's Kit in the inventory, Trip a
+  Large-or-smaller target, Withdraw is a `freeMoveFt` grant. An AI-run rogue keeps the damage.
+- **Sorcerous Restoration** — taken by itself at a Short Rest, only when it restores its full half-level (RAW: the
+  sorcerer's choice).
+- **Tactical Shift / Withdraw** — like Remarkable Athlete, a connected player's move; an AI-run hero doesn't take it.
+

@@ -5,6 +5,7 @@ import { RECKLESS } from '@/combat/conditions/rollModeFor.ts';
 import type { StateEngine } from './StateEngine.ts';
 import { OnHitBonusDamageHook } from './hooks/OnHitBonusDamageHook.ts';
 import { AcModifierHook } from './hooks/AcModifierHook.ts';
+import { cunningStrike } from '@/combat/stateEngine/cunningStrike.ts';
 
 /**
  * A class feature that's always "on" rather than player-triggered (Sneak Attack, Fighting
@@ -48,6 +49,7 @@ export const PASSIVE_HOOK_DEFS: PassiveHookDef[] = [
       slotLevel: 0,
       consumeOnUse: true,
       requiresSneakAttackConditions: true,
+      beforeRoll: (engine, ctx, dice) => cunningStrike(engine, ctx, ownerId, dice),
       scaling: {
         mode: 'cantrip',
         base: '1d6',

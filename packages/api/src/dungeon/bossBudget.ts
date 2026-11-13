@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, PartyMeasure, Spell } from 'shared';
-import { CLASS_SAVING_THROWS, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, critThreshold, hasFeature, hasFightingStyle, huntersPrey, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
+import { CLASS_SAVING_THROWS, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, attacksPerAction, critThreshold, hasFeature, hasFightingStyle, huntersPrey, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { averageDamage } from '@/combat/ai/planEvaluator.ts';
@@ -54,7 +54,7 @@ function bestCantrip(c: Character): { avg: number; type: string; ability: number
 /**
  * One hero as the boss budget reads them — only what combat runs today: their best weapon (its listed die, Strength or
  * Dexterity, its magic, its runes, Dueling, Rage, a mastered Graze or Cleave), or their best damage cantrip at their level, plus
- * Sneak Attack, Frenzy, Improved Critical, Sacred Weapon's to-hit, Hunter's Prey, Potent Cantrip, a monk's bonus strike and Flurry of Blows, Action Surge, and Quickened Spell's second cantrip; a held wand's core shifts the cantrip's to-hit (and the Dragon Horn's damage). Not Extra Attack or anything else combat doesn't do yet — a boss priced for damage the party can't deal
+ * Sneak Attack, Frenzy, Improved Critical, Sacred Weapon's to-hit, Hunter's Prey, Potent Cantrip, a monk's bonus strike and Flurry of Blows, Extra Attack, Action Surge, and Quickened Spell's second cantrip; a held wand's core shifts the cantrip's to-hit (and the Dragon Horn's damage). Not anything combat doesn't do yet — a boss priced for damage the party can't deal
  * isn't fair. (CLAUDE.md: when combat gains a feature, count it here.)
  */
 export function measureHero(c: Character) {
@@ -83,18 +83,25 @@ export function measureHero(c: Character) {
     // attack hit" terms like the rest. A natural 20's own crit isn't counted for anyone.
     const wideCrit = averageDamage(w.damage) * (20 - critThreshold(c)) / 20 / TYPICAL_HIT;
     const cleave = mastery === 'Cleave' && melee ? (averageDamage(w.damage) + (w.attackBonus ?? 0) + runes) * TYPICAL_HIT * CLEAVE_CHANCE : 0;
+    // Extra Attack (Thirsting Blade with the pact weapon): every hit's worth again per attack; Cleave stays once a turn.
+    const oneHit = averageDamage(w.damage) + mod + (w.attackBonus ?? 0) + runes + (dueling ? 2 : 0) + rage + graze + wideCrit;
     return {
-      avg: averageDamage(w.damage) + mod + (w.attackBonus ?? 0) + runes + (dueling ? 2 : 0) + rage + graze + cleave + wideCrit,
+      avg: oneHit * attacksPerAction(c, w.id) + cleave, oneHit,
       // Sacred Weapon (Devotion): Charisma on a Melee weapon's attack rolls for the fight (a Channel Divinity use).
       hit: mod + prof + (w.attackBonus ?? 0) + (hasFightingStyle(c, 'Archery') && !melee ? 2 : 0) + (melee && hasFeature(c, 'Sacred Weapon') ? Math.max(1, statMod(c.stats.cha)) : 0),
       type: w.damageType ?? 'Bludgeoning', sneaky: !melee || !!w.isFinesse, strong: melee && mod === str,
     };
   });
   const cantrip = bestCantrip(c);
+  const monk = monkLevel(c);
+  const monkUnarmed = !!monk && monkMartialArtsActive(c);
+  const unarmed = monkUnarmed ? averageDamage(martialArtsDie(monk)) + Math.max(str, dex) : 1 + str;
   const weapon = swings.sort((a, b) => b.avg - a.avg)[0];
   // Potent Cantrip (Evoker): a miss or a made save still takes half — like Graze, in "if every attack hit" terms.
   const potent = cantrip && hasFeature(c, 'Potent Cantrip') ? cantrip.avg * 0.5 * (1 - TYPICAL_HIT) / TYPICAL_HIT : 0;
-  const best = cantrip && (!weapon || cantrip.avg + potent > weapon.avg) ? { avg: cantrip.avg + potent + wandCorePerk(c, cantrip.school, 'damageBonus'), hit: cantrip.ability + prof + wandCoreSpellBonus(c, cantrip.school), type: cantrip.type, sneaky: false, strong: false } : weapon ?? { avg: 1 + str, hit: str + prof, type: 'Bludgeoning', sneaky: false, strong: true };
+  // No weapon: Unarmed Strikes — a monk's Martial Arts die and better of Str/Dex, every attack of the action.
+  const strikes = weapon ?? { avg: unarmed * attacksPerAction(c), hit: (monkUnarmed ? Math.max(str, dex) : str) + prof, type: 'Bludgeoning', sneaky: false, strong: !monkUnarmed || str >= dex };
+  const best = cantrip && cantrip.avg + potent > strikes.avg ? { avg: cantrip.avg + potent + wandCorePerk(c, cantrip.school, 'damageBonus'), hit: cantrip.ability + prof + wandCoreSpellBonus(c, cantrip.school), type: cantrip.type, sneaky: false, strong: false } : strikes;
   const rogue = levelIn('Rogue');
   const sneak = rogue && best.sneaky ? 3.5 * Math.ceil(rogue / 2) : 0;
   // Frenzy: once a turn, Rage Damage's worth of d6s on a Strength hit (a Berserker rages and swings recklessly).
@@ -102,9 +109,8 @@ export function measureHero(c: Character) {
   // Hunter's Prey: Colossus Slayer's 1d8 once a turn (the target's nearly always hurt), or Horde Breaker's extra swing
   // when a second creature stands beside the first (Cleave's odds).
   const withWeapon = !!weapon && best === weapon;
-  const prey = !withWeapon ? 0 : huntersPrey(c, 'Colossus Slayer') ? 4.5 : huntersPrey(c, 'Horde Breaker') ? best.avg * CLEAVE_CHANCE : 0;
-  const monk = monkLevel(c);
-  const strike = monk && monkMartialArtsActive(c) ? averageDamage(martialArtsDie(monk)) + Math.max(str, dex) : 0;
+  const prey = !withWeapon ? 0 : huntersPrey(c, 'Colossus Slayer') ? 4.5 : huntersPrey(c, 'Horde Breaker') ? weapon.oneHit * CLEAVE_CHANCE : 0;
+  const strike = monkUnarmed ? unarmed : 0;
   // Flurry of Blows: each Focus Point makes that bonus strike two, a fight's 4-6 rounds over (the pool is back each Short Rest).
   const flurry = strike * Math.min(resourceMax(c, 'focusPoints'), 5) / 5;
   // Action Surge: one more action's swing per use, spread over a fight's 4-6 rounds (its pool is back each Short Rest).

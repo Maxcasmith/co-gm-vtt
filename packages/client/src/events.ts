@@ -145,6 +145,8 @@ export interface PlayerResourcesPayload {
   /** A Cleave swing on offer: the creature the hit landed on. */
   cleaveFrom?: string | undefined;
   flurryLeft?: number;
+  /** Attacks left in the Attack action already taken (Extra Attack). */
+  attacksLeft?: number;
   /** Nick's free off-hand swing already taken this turn. */
   nickUsed?: boolean;
 }

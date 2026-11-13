@@ -10,7 +10,7 @@ import { postChat } from '../../partyGroups.ts';
 import { rollSavingThrow, rollSkillCheck, emitCombatRoll } from './rolls.ts';
 import { applyCondition, clearCondition, conditionsHolder } from './statusEffects.ts';
 import { restrictionsOf } from '../conditions/restrictions.ts';
-import { trySpendAction } from '../../socketHandlers/combat.ts';
+import { trySpendAttack } from '@/socketHandlers/combatHelpers.ts';
 import { takenCells } from './movement.ts';
 
 // 2024 PHB Unarmed Strike: instead of damage, Grapple (target makes a Str/Dex save or is Grappled)
@@ -95,7 +95,7 @@ export async function resolveUnarmedSpecial(cid: string, char: Character, target
   if (!target) return false;
   const refusal = unarmedBlocker(cid, char, target, mode);
   if (refusal) return blocked(char.id, refusal);
-  if (!trySpendAction(cid, char.id, 'action')) return false;
+  if (!trySpendAttack(cid, char, 'unarmed-strike')) return false;
   await contestUnarmed(cid, char, target, mode);
   return true;
 }

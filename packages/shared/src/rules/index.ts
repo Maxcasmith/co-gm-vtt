@@ -5,7 +5,7 @@ export {
   CLASS_FEATURES, CLASS_PROGRESSION, SUBCLASSES, classLabel, columnChanges, featuresUpTo, invocationPicks, isSpellcaster,
   levelGains, maxSpellLevel, spellcastingAbilityFor, spellPicks, subclassesFor,
 } from "./classProgression.ts";
-export { critThreshold, featureHitPoints, featureSource, fightingStyles, hasFeature, hasFightingStyle, huntersPrey } from "./features.ts";
+export { attacksPerAction, critThreshold, featureHitPoints, featureSource, fightingStyles, hasFeature, hasFightingStyle, huntersPrey } from "./features.ts";
 export type { Feat } from "./feats.ts";
 export { DC_TIERS, type Difficulty } from "./dcTiers.ts";
 export { ASI_FEAT, FEATS, featAbilityCap, meetsFeatPrerequisite } from "./feats.ts";

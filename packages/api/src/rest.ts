@@ -1,5 +1,5 @@
 import type { Character, InventoryItem } from 'shared';
-import { EXHAUSTION_MAX, classLevel, hasClassLevel, hitDiceLeft, hitDicePool, statMod, applyResourceRestRegain, resourceCurrent, trySpendResource } from 'shared';
+import { EXHAUSTION_MAX, classLevel, hasClassLevel, hitDiceLeft, hitDicePool, statMod, applyResourceRestRegain, resourceCurrent, resourceMax, trySpendResource } from 'shared';
 import { calcMaxHp } from './combat/dice.ts';
 
 // Elves have Trance — a 4-hour long rest instead of the usual 8. Short rest is always 1 hour.
@@ -99,6 +99,15 @@ export function applyShortRest(char: Character, hitDiceSpent: number, bySize?: R
   if (autoArcaneRecovery && hasClassLevel(char, 'Wizard') && resourceCurrent(char, 'arcaneRecovery') > 0 && spellSlotsUsed.slice(0, 5).some(n => n > 0)) {
     spellSlotsUsed = arcaneRecovery(spellSlotsUsed, Math.ceil(classLevel(char, 'Wizard') / 2));
     resourceUses = trySpendResource({ ...char, resourceUses }, 'arcaneRecovery') ?? resourceUses;
+  }
+
+  // Sorcerous Restoration (Sorcerer 5): once per Long Rest, finishing a Short Rest regains spent Sorcery Points, up to half
+  // the Sorcerer level. ponytail: taken by itself, and only when it restores its whole amount — a short rest with a point
+  // or so spent keeps it for later. A rest-overlay pick if players want it sooner.
+  const restoreCap = Math.floor(classLevel(char, 'Sorcerer') / 2);
+  const afterRegain = { ...char, resourceUses };
+  if (restoreCap > 0 && resourceMax(afterRegain, 'sorcerousRestoration') > 0 && resourceCurrent(afterRegain, 'sorcerousRestoration') > 0 && resourceMax(afterRegain, 'sorceryPoints') - resourceCurrent(afterRegain, 'sorceryPoints') >= restoreCap) {
+    resourceUses = { ...(trySpendResource(afterRegain, 'sorcerousRestoration') ?? resourceUses), sorceryPoints: resourceCurrent(afterRegain, 'sorceryPoints') + restoreCap };
   }
 
   // Ranger 10 Tireless (2024): a Short Rest reduces Exhaustion by 1.

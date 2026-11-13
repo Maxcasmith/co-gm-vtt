@@ -144,6 +144,10 @@ export class Participant {
 
   /** Took the Attack action with a weapon this turn — what Nick's off-hand swing rides on. Per-turn, like the rest. */
   attackActionTaken = false;
+  /** Attacks still to make in the Attack action already taken (Extra Attack: attacksPerAction − 1 after the first). Per-turn. */
+  attacksLeft = 0;
+  /** Stunning Strike's "once per turn" — any turn: the round and whose turn it was, `${round}:${actorId}`. Never cleared. */
+  stunningStrikeTurn: string | undefined = undefined;
   /** Weapon Mastery's once-per-turn Cleave and Nick (shared/rules/weaponMastery.ts) — per-turn, like the rest. */
   cleaveUsed = false;
   nickUsed = false;
@@ -244,6 +248,7 @@ export class Participant {
     this.attackRolledThisTurn = false;
     this.flurryLeft = 0;
     this.attackActionTaken = false;
+    this.attacksLeft = 0;
     this.cleaveUsed = false;
     this.nickUsed = false;
     this.cleaveFrom = undefined;

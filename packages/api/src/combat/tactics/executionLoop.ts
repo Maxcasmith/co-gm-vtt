@@ -338,10 +338,12 @@ export async function runTurn(cid: string, actor: Participant, kit: ActorKit, ct
 
   let movementFt = await kit.movementFt();
   const hasResource = (r: Resource): boolean => r === 'free' || (r === 'movement' ? movementFt > 0 : actor.hasResource(r));
+  // Extra Attack: the Attack action already taken still has attacks in it (Participant.attacksLeft, trySpendAttack).
+  const canPay = (c: Pick<Candidate, 'resource' | 'directive'>): boolean => hasResource(c.resource) || (c.resource === 'action' && c.directive.kind === 'attackWithWeapon' && actor.attacksLeft > 0);
 
   for (let i = 0; i < SAFETY_MAX_ITERATIONS; i++) {
     if (!fightOf(cid, actor.id) || fightOf(cid, actor.id)?.cinematic || actor.isDown()) return;
-    if (!(['action', 'bonusAction', 'reaction', 'movement'] as const).some(hasResource)) return;
+    if (!(['action', 'bonusAction', 'reaction', 'movement'] as const).some(hasResource) && actor.attacksLeft <= 0) return;
     await kit.refresh();
 
     const candidates: Candidate[] = [];
@@ -352,7 +354,7 @@ export async function runTurn(cid: string, actor: Participant, kit: ActorKit, ct
     const selfPos = posOf(ctx, ctx.actor);
     const eligible = candidates.filter(c => {
       // Reaction-cast spells are offered mid-resolution by ReactionOfferHook, never initiated on the actor's own turn.
-      if (struck.has(c.directive) || c.resource === 'reaction' || !hasResource(c.resource)) return false;
+      if (struck.has(c.directive) || c.resource === 'reaction' || !canPay(c)) return false;
       if (!kit.usable(c.directive)) return false;
       const reach = kit.reach(c.directive, c.target);
       if (reach < 0) return false; // nothing to swing/cast with
@@ -392,7 +394,7 @@ export async function runTurn(cid: string, actor: Participant, kit: ActorKit, ct
       if (actor.actionsRemaining === before) struck.add(chosen.directive);
       continue;
     }
-    const budget = (): string => `${actor.actionsRemaining}/${actor.bonusActionsRemaining}/${actor.reactionsRemaining}`;
+    const budget = (): string => `${actor.actionsRemaining}/${actor.bonusActionsRemaining}/${actor.reactionsRemaining}/${actor.attacksLeft}`;
     const before = budget();
     if (chosen.directive.kind === 'dash' || chosen.directive.kind === 'disengage' || chosen.directive.kind === 'dodge') {
       // No resolver of their own to spend in — spend here, same gate the human path uses.

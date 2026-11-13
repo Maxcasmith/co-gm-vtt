@@ -1,5 +1,5 @@
 import type { AbilityKey } from "./character.ts";
-import { classLevel, draconicDamageType, type Character } from "./character.ts";
+import { classLevel, draconicDamageType, statMod, type Character } from "./character.ts";
 import type { Spell } from "./spells.ts";
 import { hasFeature } from "../rules/features.ts";
 
@@ -35,6 +35,8 @@ function landsAidDice(character: Character): string {
   const l = classLevel(character, "Druid");
   return `${l >= 14 ? 4 : l >= 10 ? 3 : 2}d6`;
 }
+/** Sear Undead: d8s equal to the Wisdom modifier, at least one. */
+const searUndeadDice = (character: Character) => `${Math.max(1, statMod(character.stats.wis))}d8`;
 const clericChannel = (character: Character) => classLevel(character, "Cleric") >= 2;
 /** Channel Divinity uses with a subclass feature behind them (Preserve Life) — feature-keyed, so any subclass listing it gets it. */
 const channelFeature = (feature: string) => (character: Character) => clericChannel(character) && hasFeature(character, feature);
@@ -82,14 +84,16 @@ export const FEATURE_SPELLS: Record<string, FeatureSpell> = {
   },
   // 2024 PHB Cleric 2 Channel Divinity — Turn Undead: each Undead (of the caster's choice: hostile ones) within 30 ft
   // saves (Wis) or is Frightened and Incapacitated for 1 minute, fleeing the caster every turn; ends early on it if it
-  // takes damage, or if the caster is Incapacitated. Sear Undead (Cleric 5) adds damage — not this level.
+  // takes damage, or if the caster is Incapacitated. Sear Undead (Cleric 5): Wisdom modifier d8s (min 1) of Radiant to each
+  // Undead that fails — rolled once for them all, and part of the Turn, so it doesn't end it.
   "Turn Undead": {
     name: "Turn Undead", poolLabel: "Channel Divinity", resourceKey: "channelDivinityCleric", ability: "wis", owns: clericChannel,
-    build: () => ({
-      ...base("Turn Undead", "Cleric", "Self", "Channel Divinity. Each hostile Undead within 30 feet makes a Wisdom save or is Frightened and Incapacitated for 1 minute, fleeing you. It ends on a creature that takes damage."),
+    build: c => ({
+      ...base("Turn Undead", "Cleric", "Self", `Channel Divinity. Each hostile Undead within 30 feet makes a Wisdom save or is Frightened and Incapacitated for 1 minute, fleeing you. It ends on a creature that takes damage.${hasFeature(c, "Sear Undead") ? ` Sear Undead: each that fails takes ${searUndeadDice(c)} Radiant damage.` : ""}`),
       combat: {
         resolution: "save", save: { ability: "wis", halfOnSave: false }, excludesAllies: true, affectsOnly: ["Undead"],
         area: { shape: "sphere", size: 30, origin: "self" },
+        ...(hasFeature(c, "Sear Undead") ? { onHit: [{ type: "damage" as const, damageType: "Radiant", scaling: { mode: "cantrip" as const, base: searUndeadDice(c), tiers: [] } }] } : {}),
         hooks: [
           { type: "recurringDamage", conditionNames: ["Frightened", "Incapacitated"], endsIfDamaged: true, endsIfCasterIncapacitated: true, duration: { until: "rounds", rounds: 10 } },
           { type: "forcedTurn", forcedMove: "awayFromCaster", everyTurn: true, duration: { until: "rounds", rounds: 10 } },

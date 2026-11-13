@@ -1,5 +1,5 @@
-import type { Character, DamageContext, ReactionOfferOption } from 'shared';
-import { hasFeature, martialArtsDie, monkLevel, resourceCurrent, statMod, trySpendResource } from 'shared';
+import type { Character, DamageContext, ReactionOfferOption, Weapon } from 'shared';
+import { hasFeature, isMonkWeapon, martialArtsDie, monkLevel, resourceCurrent, statMod, trySpendResource } from 'shared';
 import { Hook, type HookProps } from '@/combat/stateEngine/Hook.ts';
 import type { StateEngine } from '@/combat/stateEngine/StateEngine.ts';
 import { offerReaction } from '@/combat/stateEngine/reactionPrompt.ts';
@@ -133,4 +133,40 @@ export async function openHandTechnique(cid: string, char: Character, attackerNa
   } else {
     await applyCondition(cid, targetId, 'Prone', char.id);
   }
+}
+
+/**
+ * Monk 5, Stunning Strike (2024 PHB): once per turn, when you hit a creature with a Monk weapon or an Unarmed Strike, spend
+ * 1 Focus Point: it makes a Constitution save against the Monk's DC or is Stunned until the start of your next turn; on a
+ * success its Speed is halved and the next attack roll against it has Advantage, both until then. A connected player is
+ * asked (the sidebar, no Reaction spent); an AI-run monk strikes whatever isn't Stunned already.
+ */
+export async function stunningStrike(cid: string, char: Character, attackerName: string, targetId: string, weapon: Weapon): Promise<void> {
+  const fight = fightOf(cid, char.id);
+  const target = fight?.findParticipant(targetId);
+  const me = fight?.findParticipant(char.id);
+  if (!fight || !me || !target || target.isDead() || !hasFeature(char, 'Stunning Strike')) return;
+  if (weapon.id !== 'unarmed-strike' && !isMonkWeapon(weapon)) return;
+  // "Once per turn" — any turn, an Opportunity Attack's included: keyed by the round and whose turn it is.
+  const turn = `${fight.currentRound?.number ?? 0}:${fight.currentActor?.id ?? ''}`;
+  const stunned = (target.creature?.conditions ?? []).some(c => c.name === 'Stunned');
+  if (me.stunningStrikeTurn === turn || stunned || resourceCurrent(char, 'focusPoints') <= 0) return;
+  if (playerSocketIds.get(char.id)) {
+    const option: ReactionOfferOption = { spellName: 'Stunning Strike', key: 'Stunning Strike', kind: 'stunningStrike', attackerName, sourceName: '1 Focus Point', targetName: target.name };
+    if (await offerReaction(cid, char.id, [option]) !== 'Stunning Strike') return;
+  }
+  if (target.isDead() || !await spendFocus(cid, char)) return;
+  me.stunningStrikeTurn = turn;
+  const dc = monkDc(char);
+  const { saved, breakdown } = await rollSavingThrow(cid, targetId, 'con', dc);
+  emitCombatRoll(cid, targetId, { actorName: target.name, label: 'CON save vs Stunning Strike', dc, success: saved, breakdown });
+  const until = { until: 'startOfCasterNextTurn' as const };
+  await registerSpellHooks(getStateEngine(cid), saved
+    ? [{ type: 'speedModifier', multiplier: 0.5, duration: until }, { type: 'grantAdvantage', consumeOnUse: true, duration: until }]
+    : [{ type: 'recurringDamage', conditionNames: ['Stunned'], duration: until }], 'Stunning Strike', {
+    ownerId: targetId, casterId: char.id, casterLevel: char.level ?? 1, slotLevel: 0, currentRound: fight.currentRound?.number ?? 1,
+  });
+  const text = saved ? `${target.name} shrugs off ${attackerName}'s Stunning Strike: its Speed is halved and the next attack against it has Advantage.`
+    : `${attackerName}'s Stunning Strike leaves ${target.name} Stunned until ${attackerName}'s next turn.`;
+  void postChat(cid, { text, senderName: 'System', timestamp: Date.now() }, [char.id]);
 }

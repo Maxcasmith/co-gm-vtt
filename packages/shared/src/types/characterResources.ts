@@ -108,6 +108,15 @@ export const RESOURCE_DEFS: Record<string, ResourceDef> = {
     },
     regain: { short: 1, long: "full" },
   },
+  // 2024 PHB Druid 5 Wild Resurgence: a Wild Shape use for a level 1 slot, once per Long Rest.
+  wildResurgence: {
+    key: "wildResurgence",
+    label: "Wild Resurgence",
+    class: "Druid",
+    feature: "Wild Resurgence",
+    max: () => 1,
+    regain: { long: "full" },
+  },
   naturalRecovery: {
     key: "naturalRecovery",
     label: "Natural Recovery",

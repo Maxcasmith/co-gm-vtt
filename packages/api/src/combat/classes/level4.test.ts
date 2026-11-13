@@ -214,7 +214,7 @@ describe('Level 4', () => {
     // Multiclassed in: the Fighter's style under its key; another class's style stays.
     const multi = at3('Paladin', { classes: [{ class: 'Paladin', level: 2 }, { class: 'Fighter', level: 1 }], fightingStyle: 'Defense', featureChoices: { 'Fighting Style (Paladin)': ['Defense'], 'Fighting Style': ['Archery'] } });
     const swap = applyLevelUp(ctxOf(multi, 'Fighter'), { 'replace:Fighting Style': ['Archery'], 'replaceWith:Fighting Style': ['Great Weapon Fighting'] });
-    assert.deepStrictEqual(swap.featureChoices['Fighting Style'], ['Great Weapon Fighting']);
+    assert.deepStrictEqual(swap.featureChoices?.['Fighting Style'], ['Great Weapon Fighting']);
     assert.strictEqual(swap.fightingStyle, 'Defense', 'the Paladin style untouched');
     assert.ok(!byId(sectionsOf(multi), 'replace:Fighting Style'), 'not on a Paladin level');
   });
@@ -224,7 +224,7 @@ describe('Level 4', () => {
     assert.strictEqual(resourceMax(at4(at3('Monk')), 'focusPoints'), 4);
     const asMonk = (level: number) => updateCharacter(SLUG, ARIA, x => ({
       ...x, class: 'Monk', level, classes: [{ class: 'Monk', level }], feats: [], fightingStyle: undefined, spells: [], conditions: [], currentHp: 40, maxHp: 40, tempHp: 0, inventory: [] as never, equipment: {},
-    } as Character));
+    } as unknown as Character));
     const offers: { options: { spellName: string; kind: string; attackTotal?: number }[] }[] = [];
     const answer = (key: string | null) => {
       const fn = (o: { requestId: string; options: { spellName: string; kind: string }[] }) => { offers.push(o); aria.emit('combat:reaction:respond', { requestId: o.requestId, spellName: key }); };
@@ -293,7 +293,7 @@ describe('Level 4', () => {
     const into = byId(secs, 'replaceWith:Metamagic')!;
     assert.ok(names(into).includes('Careful Spell') && !names(into).includes('Quickened Spell') && !names(into).includes('Twinned Spell'));
     const out = applyLevelUp(ctxOf(c), { 'replace:Metamagic': ['Twinned Spell'], 'replaceWith:Metamagic': ['Careful Spell'] });
-    assert.deepStrictEqual(out.featureChoices['Metamagic'], ['Quickened Spell', 'Careful Spell']);
+    assert.deepStrictEqual(out.featureChoices?.['Metamagic'], ['Quickened Spell', 'Careful Spell']);
     assert.ok(byId(secs, 'replace:cantrip'), 'and a cantrip');
     // Sorcerer 10 gains two Metamagic options too: one picked there isn't also the replacement.
     const s9 = at3('Sorcerer', { level: 9, classes: [{ class: 'Sorcerer', level: 9 }], featureChoices: { Metamagic: ['Quickened Spell', 'Twinned Spell'] } });

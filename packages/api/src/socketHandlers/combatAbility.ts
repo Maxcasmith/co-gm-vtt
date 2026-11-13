@@ -1,5 +1,5 @@
 import type { Character, EffectSpec, Dungeon } from 'shared';
-import { abilityChoices, isWeapon, speedFt, abilityUsesLeft, fontOfMagicLevel, SLOT_CREATION_COST, spendSpellSlot, resourceMax, resolveSpellDamageDice, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, ownsAbility } from 'shared';
+import { abilityChoices, bardicDie, hasFeature, classLevel, slotForUseBlocker, isWeapon, speedFt, abilityUsesLeft, fontOfMagicLevel, SLOT_CREATION_COST, spendSpellSlot, resourceMax, resolveSpellDamageDice, ABILITY_DEFS, RESOURCE_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, ownsAbility } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter } from '../storage.ts';
 import { io, campaignRoom, fightOf, toFight, playerSocketIds, connected, getStateEngine } from '../state.ts';
@@ -66,6 +66,9 @@ export async function resolvePlayerAbilityUse(
     : ability.leavesWildShape && !char.wildShape ? 'You are not in Wild Shape'
     : ability.formChoice && !form ? 'Pick a Beast form you know'
     : ability.fontOfMagic && !(chosenItem && choices?.includes(chosenItem)) ? (ability.fontOfMagic === 'toPoints' ? 'Pick a spell slot you have left' : 'Pick a slot level you have the Sorcery Points for')
+    : ability.slotForUse && !(chosenItem && choices?.includes(chosenItem)) ? (slotForUseBlocker(char, ability.slotForUse) ?? 'Pick a spell slot you have left')
+    : ability.useForSlot && resourceCurrent(char, ability.useForSlot) <= 0 ? `No ${RESOURCE_DEFS[ability.useForSlot]?.label ?? ability.useForSlot} uses left`
+    : ability.useForSlot && (char.spellSlotsUsed?.[0] ?? 0) <= 0 ? 'No level 1 spell slot expended to regain'
     : ability.notAfterMoving && casterParticipant.movedThisTurn ? `${ability.label} only before you move this turn`
     : ability.imbuesHeldWeapon && !heldMelee ? `${ability.label} needs a Melee weapon in your hand`
     : ability.imbuesHeldWeapon && !casterParticipant.attackActionTaken && casterParticipant.actionsRemaining <= 0 ? `${ability.label} comes with the Attack action`
@@ -112,6 +115,8 @@ export async function resolvePlayerAbilityUse(
   if (ability.flurry) casterParticipant.flurryLeft = 2;
   if (ability.hides) await hideSelf(cid, casterId);
   if (ability.fontOfMagic) await fontOfMagic(cid, char, ability.fontOfMagic, fontOfMagicLevel(chosenItem)!);
+  if (ability.slotForUse) await slotForUse(cid, char.id, ability.slotForUse.resource, fontOfMagicLevel(chosenItem)!);
+  if (ability.useForSlot) await useForSlot(cid, char.id, ability.useForSlot);
   if (form || ability.leavesWildShape) await applyWildShape(cid, casterId, form ?? null);
   if (ability.grantsAction || ability.activeEffect || ability.grantsDisengage || ability.flurry) emitResources(cid, casterParticipant);
 
@@ -127,6 +132,15 @@ export async function resolvePlayerAbilityUse(
   // Temp HP onUse (Adrenaline Rush) — same resolve-then-grant as a tempHp spell's cast path.
   const tempHpDice = resolveSpellDamageDice(ability.onUse.find(e => e.type === 'tempHp')?.scaling, char.level ?? 1, 0);
   if (tempHpDice && effectParticipant.isPlayer) grantTempHpToPlayer(cid, effectParticipant, rollDice(tempHpDice));
+
+  // Tactical Shift (Fighter 5): Second Wind lets you move up to half your Speed without provoking — extra movement, like
+  // Remarkable Athlete's (Participant.freeMoveFt).
+  if (abilityKey === 'secondWind' && hasFeature(char, 'Tactical Shift')) {
+    const ft = Math.floor(speedFt(char) / 10) * 5;
+    casterParticipant.freeMoveFt += ft;
+    const sid = playerSocketIds.get(casterId);
+    if (sid) io.to(sid).emit('movement:granted', { ft });
+  }
 
   // Adrenaline Rush's Dash — same movement grant the standard Dash action sends.
   if (ability.grantsDash) {
@@ -147,7 +161,9 @@ export async function resolvePlayerAbilityUse(
   // (Mage Armor, Bless) already registers through; reactivating replaces rather than stacks.
   if (ability.hooks?.length) {
     const needsWorldTime = ability.hooks.some(h => h.duration.until === 'gameTime');
-    await registerSpellHooks(getStateEngine(cid), ability.hooks, ability.label, {
+    // Bardic Inspiration's die grows with Bard level (d8 at 5, d10 at 10, d12 at 15).
+    const hooks = abilityKey === 'bardicInspiration' ? ability.hooks.map(h => (h.type === 'rollModifier' ? { ...h, dieSize: bardicDie(classLevel(char, 'Bard')) } : h)) : ability.hooks;
+    await registerSpellHooks(getStateEngine(cid), hooks, ability.label, {
       ownerId: effectId, casterId, casterLevel: char.level ?? 1, slotLevel: 0,
       currentRound: encounter.currentRound?.number ?? 1, heldWeaponId: ability.imbuesHeldWeapon ? heldMelee?.id : undefined,
       currentWorldTimeSecs: needsWorldTime ? await getWorldTimeSecs(cid) : undefined,
@@ -184,6 +200,30 @@ export async function resolvePlayerAbilityUse(
 
   const msg = { text: `${casterParticipant.name} uses ${ability.label}${craftedItem ? ` to craft a ${craftedItem}` : ability.amountChoice ? (isCure ? ` on ${effectParticipant.name}, curing Poisoned` : ` on ${effectParticipant.name}, restoring ${spentAmount} HP`) : ability.target === 'ally' ? ` on ${effectParticipant.name}` : ''}.`, senderName: 'System', timestamp: Date.now() };
   void postChat(cid, msg, [casterId]);
+}
+
+/** A spell slot of `level` for one use of `resource` back (Font of Inspiration, Wild Resurgence) — checked feasible before. Re-read: the pool spend above may have just written. */
+async function slotForUse(cid: string, charId: string, resource: string, level: number): Promise<void> {
+  const char = (await getCharacter(cid, charId))!;
+  const slots = spendSpellSlot(char, level);
+  if (!slots) return;
+  const resourceUses = { ...(char.resourceUses ?? {}), [resource]: Math.min(resourceMax(char, resource), resourceCurrent(char, resource) + 1) };
+  await updateCharacter(cid, charId, c => ({ ...c, ...slots, resourceUses }));
+  io.to(campaignRoom(cid)).emit('combat:player:slots', { characterId: charId, ...slots });
+  io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: charId, resourceUses });
+}
+
+/** One use of `resource` spent for an expended level 1 slot back (Wild Resurgence) — checked feasible before. */
+async function useForSlot(cid: string, charId: string, resource: string): Promise<void> {
+  const char = (await getCharacter(cid, charId))!;
+  const resourceUses = trySpendResource(char, resource);
+  if (!resourceUses) return;
+  const spellSlotsUsed = Array.from({ length: 9 }, (_, i) => char.spellSlotsUsed?.[i] ?? 0);
+  spellSlotsUsed[0] = Math.max(0, spellSlotsUsed[0]! - 1);
+  const slots = { spellSlotsUsed, pactSlotsUsed: char.pactSlotsUsed ?? 0 };
+  await updateCharacter(cid, charId, c => ({ ...c, ...slots, resourceUses }));
+  io.to(campaignRoom(cid)).emit('combat:player:slots', { characterId: charId, ...slots });
+  io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: charId, resourceUses });
 }
 
 /** Font of Magic: a slot of `level` into that many Sorcery Points (up to the pool's max), or points into a slot of `level` (a negative spellSlotsUsed — gone at the Long Rest's reset). The pick was checked feasible before anything was spent. */

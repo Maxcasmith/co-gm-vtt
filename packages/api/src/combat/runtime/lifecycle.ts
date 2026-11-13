@@ -23,6 +23,7 @@ import { initiativeRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
 import { trackSightCondition } from './invisibility.ts';
 import { RerollOfferHook } from '../stateEngine/hooks/RerollOfferHook.ts';
 import { DeflectAttacksHook } from '@/combat/stateEngine/monkTechniques.ts';
+import { UncannyDodgeHook } from '@/combat/stateEngine/uncannyDodge.ts';
 import { RetaliationOfferHook } from '../stateEngine/hooks/RetaliationOfferHook.ts';
 import { DamageResistanceHook } from '../stateEngine/hooks/DamageResistanceHook.ts';
 import { registerPassiveClassHooks, registerPassiveFightingStyleHooks } from '../stateEngine/passiveClassHooks.ts';
@@ -543,6 +544,8 @@ export function registerReactionOffers(cid: string, char: Character): void {
   }
   // Deflect Attacks (Monk 3): cut an attack's damage before it lands.
   if (hasFeature(char, 'Deflect Attacks')) engine.register(new DeflectAttacksHook({ id: `reaction-broker:deflect:${char.id}`, ownerId: char.id, source: 'Reaction (deflect)' }));
+  // Uncanny Dodge (Rogue 5): halve an attack's damage.
+  if (hasFeature(char, 'Uncanny Dodge')) engine.register(new UncannyDodgeHook({ id: `reaction-broker:uncanny:${char.id}`, ownerId: char.id, source: 'Reaction (uncanny dodge)' }));
   if (triggers.includes('takingDamage')) {
     engine.register(new RetaliationOfferHook({ id: `reaction-broker:retaliate:${char.id}`, ownerId: char.id, source: 'Reaction (retaliate)' }));
   }

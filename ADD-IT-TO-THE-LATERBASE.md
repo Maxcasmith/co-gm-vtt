@@ -1098,6 +1098,14 @@ primary class's ability.
   most are PHB beyond the SRD; the SRD's General feats are ASI and Grappler, both wired. Homebrew Origin feats
   (Spellbreaker, Cursed Blood) aren't offered at an ASI. A druid levelled before Wild Shape forms were recorded who picks
   two at 4 ends up knowing only those two (`knownWildShapeForms` falls back to "all" only while none are recorded).
+- 2026-11-13 — level-5 pass (`api/src/combat/classes/level5.test.ts`). Fixed: **Extra Attack did nothing** (every class
+  that has it at 5, and Thirsting Blade) — `attacksPerAction` / `trySpendAttack`, the AI loop and the HUD now carry the
+  Attack action's remaining attacks, and `measureHero` counts them; **Bardic Inspiration was always a d6** (d8 at Bard 5).
+  Built: Fast Movement, Font of Inspiration, Sear Undead, Wild Resurgence, Tactical Shift, Stunning Strike, Uncanny Dodge,
+  Cunning Strike, Sorcerous Restoration. Simplified (docs/CLASS-DEV.md "Level 5"): Wild Resurgence's once-per-turn untracked;
+  Uncanny Dodge doesn't check the attacker is seen; an AI-run rogue never Cunning Strikes or Uncanny Dodges, an AI-run
+  fighter never takes Tactical Shift's move; Sorcerous Restoration is automatic (only when it restores its full amount)
+  rather than a rest-overlay pick. Revisit when a player asks to pick these themselves.
 
 ---
 

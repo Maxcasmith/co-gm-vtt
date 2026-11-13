@@ -49,3 +49,13 @@ export function fightingStyles(character: Pick<Character, "fightingStyle" | "fea
 export function hasFightingStyle(character: Pick<Character, "fightingStyle" | "featureChoices" | "feats"> | undefined, name: string): boolean {
   return !!character && fightingStyles(character).includes(name);
 }
+
+/** Attacks one Attack action makes (2024 PHB): Extra Attack 2, Two Extra Attacks 3, Three Extra Attacks 4 — two classes'
+ * Extra Attack don't add up. Thirsting Blade (Devouring Blade) gives 2 (3), with the pact weapon only, so a weapon id is
+ * asked for: without one the invocation counts for nothing. */
+export function attacksPerAction(character: Pick<Character, "class" | "level" | "classes" | "invocations" | "pactWeapon">, weaponId?: string): number {
+  const feature = hasFeature(character, "Three Extra Attacks") ? 4 : hasFeature(character, "Two Extra Attacks") ? 3 : hasFeature(character, "Extra Attack") ? 2 : 1;
+  const inv = character.invocations ?? [];
+  const pact = weaponId && character.pactWeapon?.itemId === weaponId && inv.includes("Thirsting Blade") ? (inv.includes("Devouring Blade") ? 3 : 2) : 1;
+  return Math.max(feature, pact);
+}
