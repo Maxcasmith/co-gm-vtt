@@ -1,5 +1,5 @@
 import type { Ammunition, AmmoHeadKey, Item, DamageContext, Weapon, WeaponMastery, Spell, RollModifier, CreatureType, Character, AbilityKey, UnarmedMode, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, critThreshold, hasFeature, speedFt, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS } from 'shared';
 import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
 import { landCoating } from '@/combat/runtime/potions.ts';
 import { resolveAmmoHead } from '@/combat/runtime/ammoHeads.ts';
@@ -35,6 +35,9 @@ import { postChat } from '../partyGroups.ts';
 import { attackRollStages } from '../combat/runtime/rollPipeline.ts';
 import { feetApart, heightApart, withinFt } from '../combat/runtime/proximity.ts';
 import { critsFromClose } from '../combat/conditions/restrictions.ts';
+import { openHandTechnique } from '@/combat/stateEngine/monkTechniques.ts';
+import { hordeBreaker as offerHordeBreaker } from '@/combat/runtime/huntersPrey.ts';
+import { sacredDamageType, sacredWeaponLine } from '@/combat/stateEngine/hooks/SacredWeaponHook.ts';
 import { pushFrom, cellsOfId, hasHostileWithinMeleeRange, hasHelpfulAllyWithinMeleeRange, resolveSplashAoE, isRangedWeapon, pendingBonusFor, trySpendAction, pickChainTarget, targetBeyondAttackerVisionInDarkness } from './combatHelpers.ts';
 
 /** A weapon attack's fixed to-hit lines (stat, proficiency, magic +N, Archery) and the stat behind them — the dice (Bless, Bane, Blade Ward) are the caller's, rolled or averaged. */
@@ -73,6 +76,7 @@ function weaponToHit(cid: string, char: Character, attackerId: string, weapon: W
     ...(weapon.attackBonus ? [{ label: `${weapon.name} (Legend)`, value: weapon.attackBonus }] : []),
     // Archery Fighting Style: +2 to attack rolls with ranged weapons.
     ...(char.fightingStyle === 'Archery' && !isMelee && !imbuedBy ? [{ label: 'Archery', value: 2 }] : []),
+    ...sacredWeaponLine(getStateEngine(cid), char, weapon.id),
   ];
   return { weaponOverride, isMelee, monkActive, hasOffhandWeapon, imbuedBy, statBonus, statName, ability, charProf, lines };
 }
@@ -270,8 +274,9 @@ export async function resolvePlayerAttack(
   /**
    * Server-only, never from the socket. cleave: the free swing Cleave makes off a hit — no action spent, no positive
    * ability modifier to its damage. autoCleave: an AI-run hero's Cleave swings at once rather than waiting on the HUD.
+   * hordeBreaker: Horde Breaker's extra attack — no action spent, damage as usual.
    */
-  { cleave = false, autoCleave = false }: { cleave?: boolean; autoCleave?: boolean } = {},
+  { cleave = false, autoCleave = false, hordeBreaker = false }: { cleave?: boolean; autoCleave?: boolean; hordeBreaker?: boolean } = {},
 ): Promise<{ hit: boolean } | undefined> {
       const cid = campaignId;
       const encounter = fightOf(cid, attackerId);
@@ -336,10 +341,11 @@ export async function resolvePlayerAttack(
       // Weapon Mastery: a Cleave swing rides on the hit that made it, and a Nick off-hand swing is part of the Attack
       // action rather than a Bonus Action (once a turn, after that Attack action).
       const attacker = encounter.findParticipant(attackerId);
-      if (cleave && encounter.cinematic) return;
+      const freeSwing = cleave || hordeBreaker; // an extra attack off another: no action of its own
+      if (freeSwing && encounter.cinematic) return;
       // Light property (2024 PHB): the off-hand swing needs a Light weapon in each hand (offhandAttackFor) and comes
       // after taking the Attack action this turn. Refused before anything is spent.
-      if (!cleave && isOffhand && actionType === 'bonusAction') {
+      if (!freeSwing && isOffhand && actionType === 'bonusAction') {
         const reason = offhandAttackFor(char)?.weapon.id !== weapon.id ? 'Two-weapon fighting needs a Light weapon in each hand'
           : !attacker?.attackActionTaken ? 'Take the Attack action first — the off-hand attack follows it' : undefined;
         if (reason) {
@@ -348,18 +354,18 @@ export async function resolvePlayerAttack(
           return;
         }
       }
-      const nick = !cleave && !encounter.cinematic && isOffhand && actionType === 'bonusAction' && !!attacker?.attackActionTaken && !attacker.nickUsed && nickWielded(char, weapon);
+      const nick = !freeSwing && !encounter.cinematic && isOffhand && actionType === 'bonusAction' && !!attacker?.attackActionTaken && !attacker.nickUsed && nickWielded(char, weapon);
       // Flurry of Blows: an Unarmed Strike out of the two the Focus Point bought. Asked for with none left, it is refused, not charged.
-      if (flurry && !cleave) {
+      if (flurry && !freeSwing) {
         const sid = playerSocketIds.get(attackerId);
         if (weapon.id !== 'unarmed-strike') { if (sid) io.to(sid).emit('combat:attack:blocked', { reason: 'Flurry of Blows is Unarmed Strikes' }); return; }
         if (!attacker || attacker.flurryLeft <= 0) { if (sid) io.to(sid).emit('combat:attack:blocked', { reason: 'No Flurry of Blows strikes left' }); return; }
         attacker.flurryLeft--;
         emitResources(cid, attacker);
       } else if (nick && attacker) { attacker.nickUsed = true; emitResources(cid, attacker); }
-      else if (!cleave && !trySpendAction(cid, attackerId, actionType === 'bonusAction' ? 'bonusAction' : 'action')) return;
+      else if (!freeSwing && !trySpendAction(cid, attackerId, actionType === 'bonusAction' ? 'bonusAction' : 'action')) return;
       const castsWithAction = !!bonusSpell && actionCostFromCastingTime(bonusSpell.castingTime) === 'action'; // Booming Blade is the Magic action, not Attack
-      if (!cleave && actionType !== 'bonusAction' && !castsWithAction && attacker) attacker.attackActionTaken = true;
+      if (!freeSwing && actionType !== 'bonusAction' && !castsWithAction && attacker) attacker.attackActionTaken = true;
       // Booming Blade / Green-Flame Blade are cast with an Action and the attack IS that action; a
       // smite is a Bonus Action spell, so it adds one on top.
       if (bonusSpell && actionCostFromCastingTime(bonusSpell.castingTime) === 'bonusAction' && !trySpendAction(cid, attackerId, 'bonusAction')) return;
@@ -451,8 +457,10 @@ export async function resolvePlayerAttack(
       // Re-derived from the context rather than the pre-hook locals — see CONTEXT MUTATION in
       // shared/types/combat-hooks.ts.
       let total = atkCtx.total = atkCtx.d20 + atkCtx.attackBonus;
-      let hit = atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac);
-      let isCrit = atkCtx.d20 === 20;
+      // Improved Critical (Champion): weapon and Unarmed Strike attack rolls crit on a 19 too.
+      const critOn = critThreshold(char);
+      let hit = atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac, critOn);
+      let isCrit = atkCtx.d20 >= critOn;
       breakdown = reconcile(breakdown, atkCtx.d20, atkCtx.attackBonus);
 
       // Origin feat Lucky, retroactive: the miss is known now — offer a Luck Point spend to
@@ -463,8 +471,8 @@ export async function resolvePlayerAttack(
           roll = atkCtx.d20 = rerolled;
           breakdown = reconcile(breakdown, rerolled, atkCtx.attackBonus);
           total = atkCtx.total = rerolled + atkCtx.attackBonus;
-          hit = atkCtx.hit = resolveHit(rerolled, atkCtx.attackBonus, atkCtx.ac);
-          isCrit = rerolled === 20;
+          hit = atkCtx.hit = resolveHit(rerolled, atkCtx.attackBonus, atkCtx.ac, critOn);
+          isCrit = rerolled >= critOn;
         }
       }
       // Paralyzed, Unconscious: a hit from within 5 ft is a Critical Hit.
@@ -479,6 +487,7 @@ export async function resolvePlayerAttack(
       let critRolls: number[] | undefined;
       let resistances: DamageContext['resistances'];
       let bonus: { spellName: string; damageType: string | undefined; total: number } | undefined;
+      let dealtType: string | undefined; // what the hit really dealt, after hooks (Sacred Weapon's Radiant)
       if (hit) {
         // Martial Arts Die: rolled in place of the weapon's own damage on Unarmed Strikes/Monk
         // weapons while active — takes priority over the weapon's own die, but a spell effect
@@ -703,14 +712,18 @@ export async function resolvePlayerAttack(
         const helpfulAllyNearTarget = !!targetPos && await hasHelpfulAllyWithinMeleeRange(cid, attackerId, targetPos.gx, targetPos.gy);
         const dmgCtx = await engine.trigger('beforeDamage', {
           sourceId: attackerId, targetId, targetName: creature.name,
-          amount: damage, damageType: weaponOverride?.damageType ?? bonusWeaponDamageType ?? weaponDamageType(char, weapon), sourceName: weapon.name,
+          amount: damage, damageType: weaponOverride?.damageType ?? bonusWeaponDamageType
+            ?? sacredDamageType(engine, char, weapon.id, weaponDamageType(char, weapon), t => [...creature.damageResistances, ...creature.damageImmunities].some(r => r.toLowerCase() === t.toLowerCase()))
+            ?? weaponDamageType(char, weapon), sourceName: weapon.name,
           weaponId: weapon.id, isMelee, weaponTwoHanded: weapon.twoHanded, hasOffhandWeapon,
-          attackRollMode: breakdown.mode,
+          attackRollMode: breakdown.mode, attackAbility: ability,
+          crit: isCrit ? (houseRules.perkinsCrit ? 'perkins' : 'rolled') : undefined,
           isFinesseOrRangedWeapon: weapon.isFinesse || !isMelee,
           allyAdjacentToTargetNotIncapacitated: helpfulAllyNearTarget,
         });
         damage = Math.max(0, dmgCtx.amount);
         resistances = dmgCtx.resistances;
+        dealtType = dmgCtx.damageType;
         // Hunter's Mark, Divine Favor, ... — OnHitBonusDamageHook already folded these into
         // `damage` above; itemized here too so the combat log shows them as their own line
         // instead of the total silently growing past weapon-die + stat-bonus with no explanation.
@@ -731,6 +744,16 @@ export async function resolvePlayerAttack(
         await engine.trigger('afterDamage', dmgCtx);
         if (coating) await landCoating(cid, attackerId, coating, targetId, coatedWeaponId);
 
+        // Open Hand Technique: a Flurry of Blows hit Addles, Pushes or Topples.
+        if (flurry && !creature.isDead()) await openHandTechnique(cid, char, attackerName, targetId);
+        // Remarkable Athlete (Champion 3): right after a Critical Hit, move up to half your Speed without provoking — extra
+        // movement, on her own turn (ponytail: a crit on someone else's turn has no turn to move in yet).
+        if (isCrit && attackerParticipant && encounter.currentActor?.id === attackerId && hasFeature(char, 'Remarkable Athlete')) {
+          const ft = Math.floor(speedFt(char) / 10) * 5;
+          attackerParticipant.freeMoveFt += ft;
+          const sid = playerSocketIds.get(attackerId);
+          if (sid) io.to(sid).emit('movement:granted', { ft });
+        }
         // Tavern Brawler: once per turn, push the target 5 feet on an Unarmed Strike hit.
         if (weapon.id === 'unarmed-strike' && hasOriginFeat(char, 'Tavern Brawler') && !attackerParticipant?.tavernBrawlerPushUsed) {
           pushAway(cid, attackerName, targetId, 5);
@@ -773,7 +796,7 @@ export async function resolvePlayerAttack(
         isCrit,
         damage,
         damageRoll,
-        damageType: weaponOverride?.damageType ?? bonusWeaponDamageType ?? weaponDamageType(char, weapon),
+        damageType: dealtType ?? weaponOverride?.damageType ?? bonusWeaponDamageType ?? weaponDamageType(char, weapon),
         damageFormula: weapon.damage,
         damageStatBonus,
         bonusSpellName: bonus?.spellName,
@@ -797,5 +820,7 @@ export async function resolvePlayerAttack(
         } catch (err) { logError('index:combatFlavour', err); }
       })();
       if (cleaveTo && !encounter.ended) await resolvePlayerAttack(cid, { attackerId, attackerName, targetId: cleaveTo, weapon, actionType: 'action' }, { cleave: true });
+      // Horde Breaker (Hunter's Prey): one more attack with this weapon at a creature beside the first, hit or miss.
+      if (!freeSwing && !encounter.ended) await offerHordeBreaker(cid, char, attackerName, targetId, weapon, next => resolvePlayerAttack(cid, { attackerId, attackerName, targetId: next, weapon, actionType: 'action' }, { hordeBreaker: true }));
       return { hit };
 }

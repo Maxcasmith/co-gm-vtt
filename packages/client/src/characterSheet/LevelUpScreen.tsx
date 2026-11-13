@@ -88,11 +88,6 @@ export function LevelUpScreen({
     setPicks(prune(levelUpSections(ctx, nextPicks), nextPicks));
   }
 
-  // The server rolls the HP on Confirm (same shared rule) — this is only the preview.
-  const hitDie = HIT_DICE[selectedClass] ?? 8;
-  const { die: dieResult, gain: hpGain } = levelUpHitPoints(levelUpHpMode === "roll" ? "average" : levelUpHpMode, hitDie, character);
-  const minHpGain = levelUpHitPoints("min", hitDie, character).gain;
-  const maxHpGain = levelUpHitPoints("max", hitDie, character).gain;
   const isHidden = levelUpHpMode === "roll";
 
   async function confirm() {
@@ -108,6 +103,11 @@ export function LevelUpScreen({
   const isNewClass = classLevelFrom === 0;
   const changes = applyLevelUp(ctx, picks);
   const after: Character = { ...character, ...changes, level: toLevel, proficiencyBonus: proficiencyBonusForLevel(toLevel) };
+  // The server rolls the HP on Confirm (same shared rule) — this is only the preview. `after` carries a feature's HP (Draconic Resilience).
+  const hitDie = HIT_DICE[selectedClass] ?? 8;
+  const { die: dieResult, gain: hpGain } = levelUpHitPoints(levelUpHpMode === "roll" ? "average" : levelUpHpMode, hitDie, character, undefined, after);
+  const minHpGain = levelUpHitPoints("min", hitDie, character, undefined, after).gain;
+  const maxHpGain = levelUpHitPoints("max", hitDie, character, undefined, after).gain;
   const before: Character = { ...character, classes, level: fromLevel };
   const gains = levelGains(selectedClass, classLevelTo, changes.classes?.find(c => c.class === selectedClass)?.subclass, changes.featureChoices);
 

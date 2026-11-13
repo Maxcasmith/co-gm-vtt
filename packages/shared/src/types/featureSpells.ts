@@ -1,6 +1,7 @@
 import type { AbilityKey } from "./character.ts";
 import { classLevel, draconicDamageType, type Character } from "./character.ts";
 import type { Spell } from "./spells.ts";
+import { hasFeature } from "../rules/features.ts";
 
 /**
  * A class or species feature that plays out exactly like a spell — a save, damage, a heal, an area — so it rides the
@@ -29,7 +30,14 @@ function divineSparkDice(character: Character): string {
   const l = classLevel(character, "Cleric");
   return `${l >= 18 ? 4 : l >= 13 ? 3 : l >= 7 ? 2 : 1}d8`;
 }
+/** Land's Aid: 2d6, 3d6 at Druid 10, 4d6 at 14. */
+function landsAidDice(character: Character): string {
+  const l = classLevel(character, "Druid");
+  return `${l >= 14 ? 4 : l >= 10 ? 3 : 2}d6`;
+}
 const clericChannel = (character: Character) => classLevel(character, "Cleric") >= 2;
+/** Channel Divinity uses with a subclass feature behind them (Preserve Life) — feature-keyed, so any subclass listing it gets it. */
+const channelFeature = (feature: string) => (character: Character) => clericChannel(character) && hasFeature(character, feature);
 
 export const FEATURE_SPELLS: Record<string, FeatureSpell> = {
   // 2024 PHB Dragonborn. DC 8 + Con + PB; 1d10, 2d10 at 5, 3d10 at 11, 4d10 at 17 (character level).
@@ -87,6 +95,44 @@ export const FEATURE_SPELLS: Record<string, FeatureSpell> = {
           { type: "forcedTurn", forcedMove: "awayFromCaster", everyTurn: true, duration: { until: "rounds", rounds: 10 } },
         ],
       },
+    }),
+  },
+  // 2024 PHB Life Domain 3 — Preserve Life: Magic action, a Channel Divinity use — 5 × Cleric level Hit Points divided
+  // among Bloodied creatures within 30 feet (you included), none above half its Hit Point maximum.
+  "Preserve Life": {
+    name: "Preserve Life", poolLabel: "Channel Divinity", resourceKey: "channelDivinityCleric", ability: "wis", owns: channelFeature("Preserve Life"),
+    build: c => ({
+      ...base("Preserve Life", "Life Domain", "30 feet", `Channel Divinity. Divide ${5 * classLevel(c, "Cleric")} Hit Points among Bloodied creatures within 30 feet (you can include yourself); none is restored above half its Hit Point maximum.`),
+      combat: { resolution: "none", targetsMin: 1, targetsMax: 12, healPool: 5 * classLevel(c, "Cleric") },
+    }),
+  },
+  // 2024 PHB Circle of the Land 3 — Land's Aid: Magic action, a Wild Shape use — a 10-foot-radius Sphere within 60 feet:
+  // each creature of your choice in it makes a Con save, 2d6 Necrotic on a fail, half on a success; one creature of
+  // your choice in it regains 2d6 Hit Points. 3d6 at Druid 10, 4d6 at 14 (both halves).
+  "Land's Aid": {
+    name: "Land's Aid", poolLabel: "Wild Shape", resourceKey: "wildShape", ability: "wis", owns: c => hasFeature(c, "Land's Aid"),
+    build: c => {
+      const dice = landsAidDice(c);
+      return {
+        ...base("Land's Aid", "Circle of the Land", "60 feet", `Wild Shape use. Each enemy in a 10-foot-radius Sphere makes a Constitution save: ${dice} Necrotic damage, half on a success. One ally in it regains ${dice} Hit Points.`),
+        combat: {
+          resolution: "save", save: { ability: "con", halfOnSave: true }, excludesAllies: true,
+          area: { shape: "sphere", size: 10, origin: "point" },
+          onHit: [{ type: "damage", damageType: "Necrotic", scaling: { mode: "cantrip", base: dice, tiers: [] } }],
+          areaHeal: dice,
+        },
+      };
+    },
+  },
+  // 2024 PHB Paladin 3 Channel Divinity — Divine Sense: a Bonus Action; for 10 minutes you know where every Celestial,
+  // Fiend and Undead within 60 feet is, and its type. ponytail: one reading at the use (senses.ts, as Detect Evil and
+  // Good) — not re-read as anyone moves; consecrated/desecrated places aren't modelled.
+  "Divine Sense": {
+    name: "Divine Sense", poolLabel: "Channel Divinity", resourceKey: "channelDivinityPaladin", ability: "cha", owns: c => classLevel(c, "Paladin") >= 3,
+    build: () => ({
+      ...base("Divine Sense", "Paladin", "Self", "Channel Divinity. You learn the location and type of every Celestial, Fiend and Undead within 60 feet."),
+      castingTime: "Bonus Action", duration: "10 minutes", school: "Divination",
+      combat: { resolution: "none", explorationCastable: true, senses: { rangeFt: 60, creatureTypes: ["Celestial", "Fiend", "Undead"] } },
     }),
   },
 };

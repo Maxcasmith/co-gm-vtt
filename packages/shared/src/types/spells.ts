@@ -82,7 +82,7 @@ export interface EffectSpec {
  * 'dcModifier' is Innate Sorcery's +1 to the owner's own spell save DC — reuses `value` the same
  * way acModifier does, just added at each DC computation site (dcBonusFor) instead of an AC one.
  */
-export type HookType = "castMarker" | "healingBlock" | "acModifier" | "recurringDamage" | "onHitBonusDamage" | "grantAdvantage" | "damageResistance" | "acOverride" | "retaliateDamage" | "attackerDisadvantage" | "sanctuaryWard" | "speedModifier" | "linkedActionEconomy" | "reactionLock" | "actionUnlock" | "rollModifier" | "conditionImmunity" | "illusionTag" | "movementDamage" | "illuminationSource" | "weaponAttackOverride" | "dcModifier" | "forcedTurn" | "tether" | "abilityCheckMode" | "provokeImmunity";
+export type HookType = "castMarker" | "healingBlock" | "acModifier" | "recurringDamage" | "onHitBonusDamage" | "grantAdvantage" | "damageResistance" | "acOverride" | "retaliateDamage" | "attackerDisadvantage" | "sanctuaryWard" | "speedModifier" | "linkedActionEconomy" | "reactionLock" | "actionUnlock" | "rollModifier" | "conditionImmunity" | "illusionTag" | "movementDamage" | "illuminationSource" | "weaponAttackOverride" | "dcModifier" | "forcedTurn" | "tether" | "abilityCheckMode" | "provokeImmunity" | "sacredWeapon";
 
 /**
  * A hook declared by a spell, instantiated into a live Hook class by the engine's factory
@@ -186,6 +186,8 @@ export interface HookSpec {
   opportunityOnly?: boolean;
   /** grantAdvantage with `self` + `disadvantage` only: the Disadvantage is for weapon attack rolls, not spell attacks (Frostbite). Unset = any attack roll (Vicious Mockery). */
   weaponAttacksOnly?: boolean;
+  /** onHitBonusDamage only — just weapon attacks made with this ability (Rage's damage: Strength-based attacks). */
+  requiresAttackAbility?: AbilityKey;
   /** Spent the moment the owner finishes a weapon attack, hit or miss — an extra that rides one attack (Zephyr Strike's 1d8 Force, which a miss wastes). */
   spentWithAttack?: boolean;
   /** Works only on the owner's own turn, not on a Reaction in someone else's (Zephyr Strike's "on your turn": an Opportunity Attack takes neither the Advantage nor the extra damage). */
@@ -232,6 +234,10 @@ export interface HookSpec {
   forInitiative?: boolean;
   /** abilityCheckMode only — Disadvantage (default) or, with `advantage`, Advantage on ability checks with the ability picked at cast time (Hex). The pick arrives as chosenAbility. */
   advantage?: boolean;
+  /** abilityCheckMode only — a fixed ability instead of the cast-time pick (Rage's Strength). */
+  checkAbility?: AbilityKey;
+  /** abilityCheckMode only — saving throws with that ability get the same mode (Rage: Strength checks and saves). */
+  alsoSaves?: boolean;
   /**
    * Same meaning and shape as EffectSpec.appliesIf — gates the whole spec (hook AND any
    * conditionName it applies) to targets of a matching creature type, checked once against
@@ -309,6 +315,12 @@ export interface SpellCombatMeta {
   // default to 1 (ordinary single-target spell) when omitted.
   targetsMin?: number;
   targetsMax?: number;
+  /** A pool of Hit Points split among the targets instead of a heal roll each (Preserve Life): only Bloodied targets take a
+   * share, none past half its Hit Point maximum, divided in the order picked (healRiders.ts healPoolShares). */
+  healPool?: number;
+  /** A save spell that also heals one creature on the caster's side in its area (Land's Aid) — these dice, to the most hurt
+   * of them (healRiders.ts healOneInArea). */
+  areaHeal?: string;
   /** Every target must be within this many feet of every other (Cause Fear's extra creatures: "within 30 feet of each other"). Refused before anything is spent; see targetClusterBlocker. */
   targetsWithinFt?: number;
   /** Range (ft) to use instead of the CSV `range` column, for a spell whose text says "Self" but reaches a target (Lightning Lure: Self, one creature within 15 feet). Read through spellRangeFeet. */

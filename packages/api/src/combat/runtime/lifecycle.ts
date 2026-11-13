@@ -2,7 +2,7 @@ import type { Character, Condition } from 'shared';
 import { ConditionImmunityHook } from '../stateEngine/hooks/ConditionImmunityHook.ts';
 import { registerMagicItemHooks } from '../stateEngine/hooks/MagicItemHooks.ts';
 import { registerActivePotions } from './potions.ts';
-import { characterClasses, hasOriginFeat, itemInitiativeLines, wandCoreInitiativeLines, trackOf, characterDamageResistances, itemImmunities, speedFt, requiresConcentration } from 'shared';
+import { hasFeature, hasOriginFeat, itemInitiativeLines, wandCoreInitiativeLines, trackOf, characterDamageResistances, itemImmunities, speedFt, requiresConcentration } from 'shared';
 import { endBrokenGrapples } from './grapple.ts';
 import { getCharacter, updateCharacter, readChatLog, saveEncounter, clearEncounter, saveDungeon, listCharacters, loadPartyAllies, readNemeses, getConfig, getHouseRules, getWorldMeta, writeEnding } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
@@ -12,7 +12,7 @@ import { Participant, PLAYERS_TEAM_ID, type Encounter } from '../../domain/encou
 import { Creature } from '../../domain/creature.ts';
 import { logError } from '../../logger.ts';
 import { campaignRoom, io, positionsOf, dungeonOf, dungeonsIn, fightDungeon, occupantsOf, campaignPlayers, pendingWeaponBonuses, connected, getStateEngine, COMBAT_CHAIN_RADIUS, fightsIn, fightOf, unregisterFight, toFight, toSockets, playerSocketIds, toDungeonOf } from '../../state.ts';
-import { rollInitiative, dexLine, calcMaxHp, exhaustionLine, dis } from '../dice.ts';
+import { rollInitiative, dexLine, calcMaxHp, exhaustionLine, adv, dis } from '@/combat/dice.ts';
 import { ReactionOfferHook } from '../stateEngine/hooks/ReactionOfferHook.ts';
 import { RoundExpiryHook } from '../stateEngine/hooks/ExpiryHook.ts';
 import { WandCoreDamageHook, WandCoreDrainHook } from '@/combat/stateEngine/hooks/WandCoreHook.ts';
@@ -22,6 +22,7 @@ import { canSee, cellOfId } from '@/combat/runtime/proximity.ts';
 import { initiativeRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
 import { trackSightCondition } from './invisibility.ts';
 import { RerollOfferHook } from '../stateEngine/hooks/RerollOfferHook.ts';
+import { DeflectAttacksHook } from '@/combat/stateEngine/monkTechniques.ts';
 import { RetaliationOfferHook } from '../stateEngine/hooks/RetaliationOfferHook.ts';
 import { DamageResistanceHook } from '../stateEngine/hooks/DamageResistanceHook.ts';
 import { registerPassiveClassHooks, registerPassiveFightingStyleHooks } from '../stateEngine/passiveClassHooks.ts';
@@ -75,8 +76,8 @@ async function runTurnStart(cid: string, encounter: Encounter): Promise<void> {
     // An AI-run party member stands up by itself (a human chooses, with the Stand up button).
     if (char?.aiControlled && !connected.has(actor.name)) { await autoStandUp(cid, actor, speedFt(char)); await autoEscape(cid, actor); }
     if (char) {
-      // Every class they have levels in, at that class's own level (a Fighter 4 / Rogue 1 rolls 1d6 Sneak Attack).
-      for (const c of characterClasses(char)) registerPassiveClassHooks(getStateEngine(cid), actor.id, c.class, c.level);
+      // Every class and subclass feature they have, at its own class's level (a Fighter 4 / Rogue 1 rolls 1d6 Sneak Attack).
+      registerPassiveClassHooks(getStateEngine(cid), actor.id, char);
       if (char.fightingStyle) registerPassiveFightingStyleHooks(getStateEngine(cid), actor.id, char.fightingStyle);
     }
   }
@@ -527,7 +528,7 @@ function registerStaticDamageModifiers(
   }
 }
 
-function registerReactionOffers(cid: string, char: Character): void {
+export function registerReactionOffers(cid: string, char: Character): void {
   const engine = getStateEngine(cid);
   const triggers = (char.spells ?? []).map(n => findSpell(n)?.combat?.reactionTrigger?.on);
   // One broker per kind per player — not one hook per spell — so multiple eligible reaction
@@ -535,20 +536,24 @@ function registerReactionOffers(cid: string, char: Character): void {
   // Deterministic ids so the two paths that roll player initiative (dungeon entry and the
   // combat_init effect) cannot register the same broker twice.
   // The hit broker also carries Silvery Barbs when the owner is the one hit (one sidebar for Shield and Barbs).
-  if (triggers.includes('beingHit') || triggers.includes('d20Success')) {
+  // Cutting Words (College of Lore) answers an enemy's hit on the bard or anyone they can see — both hit brokers.
+  const cuttingWords = hasFeature(char, 'Cutting Words');
+  if (triggers.includes('beingHit') || triggers.includes('d20Success') || cuttingWords) {
     engine.register(new ReactionOfferHook({ id: `reaction-broker:defend:${char.id}`, ownerId: char.id, source: 'Reaction (defend)' }));
   }
+  // Deflect Attacks (Monk 3): cut an attack's damage before it lands.
+  if (hasFeature(char, 'Deflect Attacks')) engine.register(new DeflectAttacksHook({ id: `reaction-broker:deflect:${char.id}`, ownerId: char.id, source: 'Reaction (deflect)' }));
   if (triggers.includes('takingDamage')) {
     engine.register(new RetaliationOfferHook({ id: `reaction-broker:retaliate:${char.id}`, ownerId: char.id, source: 'Reaction (retaliate)' }));
   }
   // Silvery Barbs: an enemy's hit or made save (the two stages a d20 test can be answered at in a fight).
-  if (triggers.includes('d20Success')) {
+  if (triggers.includes('d20Success') || cuttingWords) {
     engine.register(new RerollOfferHook({ id: `reaction-broker:reroll-attack:${char.id}`, ownerId: char.id, source: 'Reaction (reroll)', stage: 'afterAttackRoll' }));
     engine.register(new RerollOfferHook({ id: `reaction-broker:reroll-save:${char.id}`, ownerId: char.id, source: 'Reaction (reroll)', stage: 'afterSave' }));
   }
 }
 
-function buildPlayerParticipant(cid: string, name: string, char: Character | undefined, surprised: boolean): Participant {
+export function buildPlayerParticipant(cid: string, name: string, char: Character | undefined, surprised: boolean): Participant {
   const initiativeLines = char ? [
     dexLine(char.stats),
     ...(char.initiativeBonus ? [{ label: 'Initiative bonus', value: char.initiativeBonus }] : []),
@@ -563,7 +568,8 @@ function buildPlayerParticipant(cid: string, name: string, char: Character | und
   const participant = new Participant({
     id: char?.id ?? name,
     name,
-    initiativeRoll: rollInitiative(char ?? {}, initiativeLines, surprised ? [dis('Surprised')] : []),
+    // Remarkable Athlete (Champion): Advantage on Initiative rolls.
+    initiativeRoll: rollInitiative(char ?? {}, initiativeLines, [...(surprised ? [dis('Surprised')] : []), ...(char && hasFeature(char, 'Remarkable Athlete') ? [adv('Remarkable Athlete')] : [])]),
     isPlayer: true,
     teamId: 'players',
     currentHp: char?.currentHp ?? maxHp,

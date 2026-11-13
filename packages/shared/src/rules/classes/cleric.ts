@@ -63,7 +63,7 @@ export const lifeDomain: Subclass = {
       features: [
         { name: "Disciple of Life", description: "When a spell you cast with a spell slot restores Hit Points, the creature regains extra Hit Points equal to 2 + the slot's level." },
         { name: "Life Domain Spells", description: "You always have Aid, Bless, Cure Wounds, and Lesser Restoration prepared, and more at Cleric levels 5, 7, and 9." },
-        { name: "Preserve Life", description: "As a Magic action, expend a Channel Divinity use to restore Hit Points equal to five times your Cleric level, divided among creatures within 30 feet, each up to half its Hit Point maximum." },
+        { name: "Preserve Life", description: "As a Magic action, expend a Channel Divinity use to restore Hit Points equal to five times your Cleric level, divided among Bloodied creatures within 30 feet (which can include you), each up to half its Hit Point maximum." },
       ],
       spells: ["Aid", "Bless", "Cure Wounds", "Lesser Restoration"],
     },

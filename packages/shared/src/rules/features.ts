@@ -1,0 +1,36 @@
+import type { Character, CharacterClassLevel } from "../types/character.ts";
+import { characterClasses } from "../types/character.ts";
+import { featuresUpTo } from "./classProgression.ts";
+
+/**
+ * The class entry (class, its level, subclass) whose table grants `name` — class or subclass, any
+ * class the character has levels in. Feature-keyed mechanics gate on this instead of a class or
+ * subclass name, so a subclass is plugged in by data alone: one that lists "Frenzy" gets Frenzy's
+ * engine wiring, and swapping subclass swaps the mechanics with it. See docs/CLASS-DEV.md.
+ */
+export function featureSource(character: Pick<Character, "class" | "level" | "classes">, name: string): CharacterClassLevel | undefined {
+  return characterClasses(character).find(c => featuresUpTo(c.class, c.level, c.subclass).some(f => f.name === name));
+}
+
+/** The lowest d20 a weapon or Unarmed Strike attack roll scores a Critical Hit on: 20, 19 with Improved Critical, 18 with
+ * Superior Critical (Champion 3 / 15). */
+export function critThreshold(character: Pick<Character, "class" | "level" | "classes"> | undefined): number {
+  if (!character) return 20;
+  return hasFeature(character, "Superior Critical") ? 18 : hasFeature(character, "Improved Critical") ? 19 : 20;
+}
+
+/** Hunter's Prey's pick (level-up / rest choice, featureChoices) is `option` — Colossus Slayer or Horde Breaker. */
+export function huntersPrey(character: Pick<Character, "class" | "level" | "classes" | "featureChoices">, option: string): boolean {
+  return hasFeature(character, "Hunter's Prey") && !!character.featureChoices?.["Hunter's Prey"]?.includes(option);
+}
+
+/** Hit Points a feature adds to the maximum (Draconic Resilience: 3 at Sorcerer 3, +1 each Sorcerer level after — the
+ * Sorcerer level). Level-up adds the change (levelUpHitPoints' `after`); calcMaxHp's sheet-less fallback the whole. */
+export function featureHitPoints(character: Pick<Character, "class" | "level" | "classes">): number {
+  const draconic = featureSource(character, "Draconic Resilience");
+  return draconic ? draconic.level : 0;
+}
+
+export function hasFeature(character: Pick<Character, "class" | "level" | "classes">, name: string): boolean {
+  return !!featureSource(character, name);
+}

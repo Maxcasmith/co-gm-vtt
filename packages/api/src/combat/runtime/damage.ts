@@ -1,5 +1,6 @@
 import type { Condition, DungeonRoom, RollModifier } from 'shared';
 import { resourceMax, trySpendResource } from 'shared';
+import { darkOnesBlessing } from '@/combat/runtime/darkOnesBlessing.ts';
 import { getCharacter, updateCharacter, saveEncounter, clearDungeon, saveDungeon, listCharacters, getConfig, removePartyAlly } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
 import { generateCombatAftermath } from '../../session-processor/imagePrompts.ts';
@@ -378,6 +379,7 @@ export async function creatureDied(cid: string, encounter: Encounter, targetId: 
   // route this through, so it's checked directly rather than via a wasDown-style branch.
   await breakConcentration(cid, targetId);
 
+  await darkOnesBlessing(cid, encounter, targetId, sourceId); // before the corpse leaves the map: "within 10 feet of you"
   const engine = getStateEngine(cid);
   await engine.trigger('onKill', {
     participantId: targetId, participantName: creature.name, isPlayer: false,

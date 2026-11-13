@@ -13,6 +13,7 @@ import { tokenKey } from '../../ai/planEvaluator.ts';
 import { resolveHit, rollDice } from '../../dice.ts';
 import { findSpell } from '../../../routes/spells.ts';
 import { postChat } from '../../../partyGroups.ts';
+import { cuttingWordsOffer } from '@/combat/stateEngine/cuttingWords.ts';
 
 /** The d20 test a reroll reaction can answer: its roller, what to call it, the die, and the way to put a new die back in the context. */
 interface Subject { rollerId: string; rollerName: string; label: string; total: number; apply: (d20: number) => void; d20: number }
@@ -41,17 +42,8 @@ export async function rerollOffer(
   if (!char || !spell || spellCastBlocker(char, spell.level, spell.name)) return undefined;
 
   // "A creature you can see within range": the roller must be near and in sight; so must whoever gets the Advantage.
-  const positions = positionsOf(cid, ownerId);
-  const dungeon = dungeonOf(cid, ownerId);
   const range = spellRangeFeet(spell, char.level);
-  const here = positions[tokenKey(owner)];
-  const sees = (id: string): boolean => {
-    const p = fight.findParticipant(id);
-    const at = p && positions[tokenKey(p)];
-    if (!p || !at || !here) return true; // best-effort like the other reaction brokers: only a confirmed miss blocks
-    if ((feetApart(cid, ownerId, id) ?? Math.max(Math.abs(at.gx - here.gx), Math.abs(at.gy - here.gy)) * 5) > range) return false; // height counts
-    return !dungeon || hasLineOfSight(dungeon.cells, here.gx, here.gy, at.gx, at.gy, closedDoorCells(dungeon));
-  };
+  const sees = (id: string) => seesWithin(cid, ownerId, id, range);
   if (!sees(subject.rollerId)) return undefined;
   const beneficiaries = fight.teams.flatMap(t => t.participants).filter(p => p.teamId === owner.teamId && !p.isDead() && !p.isDown() && sees(p.id));
   if (!beneficiaries.length) return undefined;
@@ -80,6 +72,21 @@ export async function rerollOffer(
     });
   };
   return { options, settle };
+}
+
+/** `ownerId` can see `id` within `rangeFt` — height counts, walls and closed doors block. Best-effort like the other
+ * reaction brokers: a missing position doesn't block, only a confirmed miss does (Silvery Barbs, Cutting Words). */
+export function seesWithin(cid: string, ownerId: string, id: string, rangeFt: number): boolean {
+  const fight = fightOf(cid, ownerId);
+  const owner = fight?.findParticipant(ownerId);
+  const p = fight?.findParticipant(id);
+  const positions = positionsOf(cid, ownerId);
+  const here = owner && positions[tokenKey(owner)];
+  const at = p && positions[tokenKey(p)];
+  if (!p || !at || !here) return true;
+  if ((feetApart(cid, ownerId, id) ?? Math.max(Math.abs(at.gx - here.gx), Math.abs(at.gy - here.gy)) * 5) > rangeFt) return false;
+  const dungeon = dungeonOf(cid, ownerId);
+  return !dungeon || hasLineOfSight(dungeon.cells, here.gx, here.gy, at.gx, at.gy, closedDoorCells(dungeon));
 }
 
 /** The d20 test in this context that an enemy of the owner's team just passed, or undefined. */
@@ -119,9 +126,11 @@ export class RerollOfferHook<S extends 'afterAttackRoll' | 'afterSave'> extends 
   async apply(ctx: AttackContext | SaveContext, engine: StateEngine): Promise<void> {
     const owner = fightOf(engine.campaignId, this.ownerId)?.findParticipant(this.ownerId);
     if (!owner?.hasResource('reaction') || engine.hasHookOwnedBy(this.ownerId, 'reactionLock')) return;
-    const offer = await rerollOffer(ctx, this.stage, this.ownerId, engine);
-    if (!offer) return;
-    const picked = await offerReaction(engine.campaignId, this.ownerId, offer.options);
-    if (picked) await offer.settle(picked);
+    // An enemy's hit on someone else: Silvery Barbs and Cutting Words in one sidebar — one Reaction, one pick.
+    const offers = [await rerollOffer(ctx, this.stage, this.ownerId, engine), this.stage === 'afterAttackRoll' ? await cuttingWordsOffer(ctx as AttackContext, this.ownerId, engine) : undefined]
+      .filter((o): o is NonNullable<typeof o> => !!o);
+    if (!offers.length) return;
+    const picked = await offerReaction(engine.campaignId, this.ownerId, offers.flatMap(o => o.options));
+    if (picked) await offers.find(o => o.options.some(x => (x.key ?? x.spellName) === picked))?.settle(picked);
   }
 }

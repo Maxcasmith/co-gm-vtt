@@ -1,6 +1,6 @@
 import type { DamageContext, Weapon, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, Condition, SpellCombatMeta } from 'shared';
 import { failsSaveOutright } from '../combat/conditions/restrictions.ts';
-import { ladderSpellNames, offSheetSpells, orbForSpell, orbDay, orbSpellAvailable, castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, featureSpellFor, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, wandCorePerk, castingBlocker, withWandDamageType } from 'shared';
+import { hasFeature, ladderSpellNames, offSheetSpells, orbForSpell, orbDay, orbSpellAvailable, castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, featureSpellFor, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, wandCorePerk, castingBlocker, withWandDamageType } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -9,6 +9,8 @@ import { logError } from '../logger.ts';
 import { io, campaignRoom, fightOf, toFight, positionsOf, dungeonOf, playerSocketIds, pendingWeaponBonuses, getStateEngine, toDungeonOf } from '../state.ts';
 import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts';
 import { spellSaveDc } from '../combat/stateEngine/hooks/DcModifierHook.ts';
+import { discipleOfLife, healOneInArea, healPoolShares } from '@/combat/runtime/healRiders.ts';
+import { huntersLore } from '@/combat/runtime/huntersPrey.ts';
 import { adv, dis, keptDie, reconcile, rollDice, fmtMod, rollApplicableDamage, rollApplicableHeal } from '../combat/dice.ts';
 import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer, endHostilityCharms } from '../combat/runtime/damage.ts';
 import { tryRitualCast } from '../combat/runtime/ritual.ts';
@@ -44,6 +46,15 @@ import { grantWandCoreCastTempHp, markWandCoreTargets } from '@/combat/stateEngi
 
   // Save-based spell (single-target or AoE) — computes the DC once, then rolls each
   // affected target's save mechanically and applies damage/conditions behind the curtain.
+/** Spends one use of a feature spell's pool, or says why not. */
+async function spendFeaturePool(cid: string, char: Character, key: string, label: string): Promise<string | null> {
+  const resourceUses = trySpendResource(char, key);
+  if (!resourceUses) return `No uses of ${label} left`;
+  await updateCharacter(cid, char.id, c => ({ ...c, resourceUses }));
+  io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: char.id, resourceUses });
+  return null;
+}
+
 export async function resolvePlayerSpellCast(
   campaignId: string,
   { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, chosenFamiliar, originGx, originGy, aimGx, aimGy, ritual, metamagic }: SpellCastPayload,
@@ -63,6 +74,13 @@ export async function resolvePlayerSpellCast(
         const sid = playerSocketIds.get(casterId);
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: cantCast });
         return;
+      }
+      // A feature spell is rebuilt from the sheet before anything reads it (the exploration branch below included).
+      const featureDef = featureSpellFor(spell.name);
+      if (featureDef) {
+        const rebuilt = caster && featureDef.owns(caster) ? featureDef.build(caster, spell) : undefined;
+        if (!rebuilt) { const sid = playerSocketIds.get(casterId); if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `You don't have ${featureDef.name}` }); return; }
+        spell = rebuilt;
       }
       // Orb utility is resolved by the GM; charges are enforced here against fresh inventory.
       if (caster && orbForSpell(caster, spell.name)) {
@@ -148,7 +166,9 @@ export async function resolvePlayerSpellCast(
       if (spell.combat?.explorationCastable && !fightOf(cid, casterId)) {
         const char = await getCharacter(cid, casterId);
         if (!char) return;
-        const castRefusal = ritual ? await tryRitualCast(cid, casterId, char, spell) : await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
+        // A feature spell (Divine Sense) pays from its pool out here too.
+        const castRefusal = featureDef ? await spendFeaturePool(cid, char, featureDef.resourceKey, featureDef.poolLabel)
+          : ritual ? await tryRitualCast(cid, casterId, char, spell) : await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
         if (castRefusal) {
           const sid = playerSocketIds.get(casterId);
           if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });
@@ -542,6 +562,10 @@ export async function resolvePlayerSpellCast(
         // A spell that only lays terrain (Fog Cloud) has nothing to do to the creatures inside it.
         const terrainOnly = !!combat?.obscuresArea && !combat.hooks?.length && !combat.onHit?.length;
         const picked = terrainOnly ? [] : combat?.targetsMax !== undefined && !combat.area ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : targetIds;
+        // Preserve Life: one pool split among the picks (Bloodied ones only, none past half).
+        const poolShares = combat?.healPool !== undefined
+          ? healPoolShares(combat.healPool, picked.flatMap(id => encounter.findParticipant(id) ?? []).filter(p => !p.isDead()))
+          : undefined;
         for (const targetId of picked) {
           if (!first) await sleep(500);
           first = false;
@@ -589,7 +613,9 @@ export async function resolvePlayerSpellCast(
             toFight(encounter).emit('combat:effect:impact', { targetId, targetName: participant.name, color: visual.color, style: visual.style });
           }
 
-          const rolledHeal = rollApplicableHeal(combat?.onHit, char.level ?? 1, slotLevel, healAbilityMod);
+          const rolled = rollApplicableHeal(combat?.onHit, char.level ?? 1, slotLevel, healAbilityMod);
+          const share = poolShares?.get(targetId);
+          const rolledHeal = rolled ? { total: rolled.total + discipleOfLife(char, slotLevel) } : share ? { total: share } : undefined;
           if (rolledHeal) {
             if (participant.isPlayer) {
               applyHealingToPlayer(cid, participant, targetId, rolledHeal.total, spell.name, casterId);
@@ -610,6 +636,7 @@ export async function resolvePlayerSpellCast(
           await startConcentrating(cid, casterId, spell.name, hookOwnerIsCaster ? [casterId, ...cursedIds] : targetIds, [], undefined, concentrationSecsAt(spell, slotLevel));
           if (markedTarget) {
             encounter.marks.set(casterId, { ...markedTarget, spellName: spell.name });
+            if (spell.name === "Hunter's Mark") await huntersLore(cid, char, markedTarget.targetId);
             toFight(encounter).emit('combat:mark', { casterId, ...markedTarget, spellName: spell.name, active: true });
           }
         }
@@ -798,7 +825,9 @@ export async function resolvePlayerSpellCast(
         const woundedOnHit = combat?.onHitIfTargetMissingHp?.length && hpOf(participant) < maxHpOf(participant)
           ? combat.onHitIfTargetMissingHp : effectiveOnHit;
         const rolledDamage = rollApplicableDamage(woundedOnHit, targetType, char.level ?? 1, slotLevel, chosenDamageType, casterAbilityMod, empowerDice(char, spell));
-        if (rolledDamage && (!saved || (halfOnSave && !careful.has(targetId))) && pullDamageGateOk) {
+        // Evoker 3 Potent Cantrip: a made save against your cantrip still takes half its damage (and nothing else of it).
+        const potent = spell.level === 0 && hasFeature(char, 'Potent Cantrip');
+        if (rolledDamage && (!saved || ((halfOnSave || potent) && !careful.has(targetId))) && pullDamageGateOk) {
           const dmgCtx = await engine.trigger('beforeDamage', {
             sourceId: casterId, targetId, targetName: participant.name,
             amount: saved ? Math.floor(rolledDamage.total / 2) : rolledDamage.total,
@@ -912,6 +941,7 @@ export async function resolvePlayerSpellCast(
         if (launch && !saved) { launchStruck = { id: targetId, damageRoll: rolledDamage?.total }; break; }
       }
       markWandCoreTargets(cid, char, spell, savePicked);
+      if (combat?.areaHeal) await healOneInArea(cid, encounter, casterId, spell, savePicked, combat.areaHeal);
 
       // The object comes to rest, and takes the damage of whatever it struck — a creature or a wall.
       if (launch) {

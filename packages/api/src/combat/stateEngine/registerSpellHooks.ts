@@ -31,6 +31,7 @@ import { DcModifierHook } from './hooks/DcModifierHook.ts';
 import { ForcedTurnHook } from './hooks/ForcedTurnHook.ts';
 import { TetherHook } from './hooks/TetherHook.ts';
 import { AbilityCheckModeHook } from './hooks/AbilityCheckModeHook.ts';
+import { SacredWeaponHook } from '@/combat/stateEngine/hooks/SacredWeaponHook.ts';
 import { applyCondition, clearCondition } from '../runtime/statusEffects.ts';
 import { recomputeLightSources } from '../runtime/environment.ts';
 import { dungeonOf, fightOf } from '../../state.ts';
@@ -41,7 +42,7 @@ export const WEAPON_TYPE_CHOICE = "The weapon's own type";
 export interface SpellHookContext {
   /** abilityCheckMode only — the caster's cast-time pick (Hex's chosen ability). */
   chosenAbility?: AbilityKey | undefined;
-  /** weaponAttackOverride only — the main-hand weapon the spell was cast on (Shillelagh). */
+  /** weaponAttackOverride / sacredWeapon only — the main-hand weapon the spell or feature was used on (Shillelagh, Sacred Weapon). */
   heldWeaponId?: string | undefined;
   /** Who the hook attaches to — the caster for 'self' specs, an affected target otherwise. */
   ownerId: string;
@@ -122,6 +123,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
         slotLevel: ctx.slotLevel,
         consumeOnUse: spec.consumeOnUse,
         weaponOnly: spec.weaponAttacksOnly,
+        requiresAttackAbility: spec.requiresAttackAbility,
       });
     case 'grantAdvantage':
       // self:true (Zephyr Strike) registers under a different kind so the attacker-side query in
@@ -181,6 +183,9 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
       return new ActionUnlockHook({ ...base, action: spec.action, oncePerTurn: spec.oncePerTurn, grantsMovementFt: spec.grantsMovementFt });
     case 'provokeImmunity':
       return new ProvokeImmunityHook(base);
+    case 'sacredWeapon':
+      if (!ctx.heldWeaponId) return null;
+      return new SacredWeaponHook({ ...base, weaponId: ctx.heldWeaponId });
     case 'rollModifier': {
       if (!spec.dieSize || !spec.sign) return null;
       // Blade Ward, Guidance, and Mind Sliver each register under their own narrower kind so
@@ -215,8 +220,11 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
       if (spec.tetherFt === undefined) return null;
       return new TetherHook({ ...base, casterId: ctx.casterId, tetherFt: spec.tetherFt, endsIfAllyDamages: spec.endsIfAllyDamages, endsOnCasterTargetsOthers: spec.endsOnCasterTargetsOthers });
     case 'abilityCheckMode':
-      if (!ctx.chosenAbility) return null;
-      return new AbilityCheckModeHook({ ...base, ability: ctx.chosenAbility, sign: spec.advantage ? 1 : -1 });
+    {
+      const ability = spec.checkAbility ?? ctx.chosenAbility;
+      if (!ability) return null;
+      return new AbilityCheckModeHook({ ...base, ability, sign: spec.advantage ? 1 : -1, alsoSaves: spec.alsoSaves });
+    }
     case 'weaponAttackOverride':
       return new WeaponAttackOverrideHook({
         ...base,

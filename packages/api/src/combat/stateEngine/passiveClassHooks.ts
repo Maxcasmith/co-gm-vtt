@@ -1,4 +1,7 @@
+import { featureSource, huntersPrey, type Character } from 'shared';
 import { Hook } from './Hook.ts';
+import { fightOf } from '@/state.ts';
+import { RECKLESS } from '@/combat/conditions/rollModeFor.ts';
 import type { StateEngine } from './StateEngine.ts';
 import { OnHitBonusDamageHook } from './hooks/OnHitBonusDamageHook.ts';
 import { AcModifierHook } from './hooks/AcModifierHook.ts';
@@ -14,15 +17,24 @@ import { AcModifierHook } from './hooks/AcModifierHook.ts';
  * turn over turn, which is exactly what a permanent passive (Fighting Style) wants too.
  */
 export interface PassiveHookDef {
-  class: string;
+  /** Class or subclass feature that grants it (featureSource) — any subclass listing the feature gets the hook. */
+  feature: string;
+  /** A further gate on the sheet, read at registration (Hunter's Prey's pick). */
+  when?: (char: Pick<Character, 'class' | 'level' | 'classes' | 'featureChoices'>) => boolean;
   source: string;
+  /** casterLevel: the level of the class whose table grants the feature (a Fighter 4 / Rogue 1 rolls 1d6 Sneak Attack). */
   build: (ownerId: string, casterLevel: number) => Hook;
+}
+
+/** Raging: Rage's hooks are on (registered under the ability's label, combatAbility.ts) — what Primal Knowledge and Frenzy read. */
+export function isRaging(engine: StateEngine, ownerId: string): boolean {
+  return engine.getHooksOwnedBy(ownerId, 'damageResistance').some(h => h.source === 'Rage' && h.activeNow(engine));
 }
 
 /** Populated per-feature as each is wired up (see build audit) — empty is a valid, fully-functional state. */
 export const PASSIVE_HOOK_DEFS: PassiveHookDef[] = [
   {
-    class: 'Rogue',
+    feature: 'Sneak Attack',
     source: 'Sneak Attack',
     // 2024 PHB: 1d6 at level 1, +1d6 every odd level. Requires Advantage (or a non-Incapacitated
     // ally within 5ft of the target, absent Disadvantage) and a Finesse/Ranged weapon — see
@@ -47,12 +59,56 @@ export const PASSIVE_HOOK_DEFS: PassiveHookDef[] = [
       },
     }),
   },
+  {
+    feature: 'Frenzy',
+    source: 'Frenzy',
+    // 2024 PHB Berserker 3: raging and using Reckless Attack, the first target you hit on your turn with a
+    // Strength-based attack takes extra d6s equal to your Rage Damage bonus (2 / 3 at 9 / 4 at 16). Once per
+    // turn (consumeOnUse, re-armed at turn start); an Opportunity Attack on someone else's turn doesn't count.
+    build: (ownerId, casterLevel) => new OnHitBonusDamageHook({
+      id: `passive:${ownerId}:frenzy`,
+      ownerId,
+      source: 'Frenzy',
+      kind: 'onHitBonusDamage',
+      casterLevel,
+      slotLevel: 0,
+      consumeOnUse: true,
+      ownTurnOnly: true,
+      weaponOnly: true,
+      requiresAttackAbility: 'str',
+      requires: engine => isRaging(engine, ownerId) && !!fightOf(engine.campaignId, ownerId)?.findParticipant(ownerId)?.activeEffects.includes(RECKLESS),
+      scaling: { mode: 'cantrip', base: '2d6', tiers: [{ atLevel: 9, value: '3d6' }, { atLevel: 16, value: '4d6' }] },
+    }),
+  },
+  {
+    feature: "Hunter's Prey",
+    when: c => huntersPrey(c, 'Colossus Slayer'),
+    source: 'Colossus Slayer',
+    // 2024 PHB Hunter 3, Hunter's Prey — Colossus Slayer: once per turn, a weapon hit on a creature missing any of its
+    // Hit Points takes an extra 1d8. ponytail: re-armed at the ranger's turn start, like Sneak Attack — one spent on an
+    // Opportunity Attack is gone until then.
+    build: ownerId => new OnHitBonusDamageHook({
+      id: `passive:${ownerId}:colossusSlayer`,
+      ownerId,
+      source: 'Colossus Slayer',
+      kind: 'onHitBonusDamage',
+      casterLevel: 1,
+      slotLevel: 0,
+      consumeOnUse: true,
+      weaponOnly: true,
+      requires: (engine, ctx) => {
+        const t = fightOf(engine.campaignId, ownerId)?.findParticipant(ctx.targetId);
+        return !!t && (t.creature ? t.creature.currentHp < t.creature.hp : t.currentHp < t.maxHp);
+      },
+      scaling: { mode: 'cantrip', base: '1d8', tiers: [] },
+    }),
+  },
 ];
 
-export function registerPassiveClassHooks(engine: StateEngine, ownerId: string, className: string, casterLevel: number): void {
+export function registerPassiveClassHooks(engine: StateEngine, ownerId: string, char: Pick<Character, 'class' | 'level' | 'classes' | 'featureChoices'>): void {
   for (const def of PASSIVE_HOOK_DEFS) {
-    if (def.class !== className) continue;
-    engine.register(def.build(ownerId, casterLevel));
+    const source = featureSource(char, def.feature);
+    if (source && (def.when?.(char) ?? true)) engine.register(def.build(ownerId, source.level));
   }
 }
 

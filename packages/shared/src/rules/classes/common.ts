@@ -37,7 +37,11 @@ export type LevelChoice =
    * `prepare` they're also added to `spells` under `key` as their source (Mystic Arcanum casts from
    * its own once-per-Long-Rest pool; Magical Discoveries are always prepared).
    */
-  | { kind: "spell"; key: string; label: string; count: number; spellLevel: number | "castable"; prepare?: boolean; fromClasses?: string[]; school?: string };
+  | { kind: "spell"; key: string; label: string; count: number; spellLevel: number | "castable"; prepare?: boolean; fromClasses?: string[]; school?: string;
+      /** "castable" from this level up, not cantrips (Evocation Savant: level 1+). */
+      minLevel?: number;
+      /** Picks go into the Wizard's spellbook for free, not straight into the prepared spells (Evocation Savant). */
+      toSpellbook?: boolean };
 
 export interface ProgressionLevel {
   features: ClassFeature[];

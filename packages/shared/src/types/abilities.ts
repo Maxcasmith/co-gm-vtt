@@ -1,6 +1,7 @@
 import type { ActionResource, EffectSpec, HookSpec, Spell } from "./spells.ts";
 import { classLevel, hasClassLevel, resourceCurrent, resourceMax, spellSlotsLeft, type Character } from "./character.ts";
 import { FEATURE_SPELLS } from "./featureSpells.ts";
+import { hasFeature } from "../rules/features.ts";
 import { knownWildShapeForms } from "./wildShape.ts";
 
 /**
@@ -24,6 +25,8 @@ export interface AbilityDef {
   actionCost: ActionResource | "free";
   /** Key into RESOURCE_DEFS (character.ts) — this ability's limited-use pool, always spent from the caster regardless of `target`. Unset: no pool, usable whenever its action cost and gates allow (Reckless Attack). */
   resourceKey?: string;
+  /** Class or subclass feature that grants it — read through hasFeature, so any subclass listing the feature gets the ability. Replaces the `class` + `minLevel` gate when set. */
+  feature?: string;
   /** Class level it arrives at (Reckless Attack at Barbarian 2) — unset means level 1. Only read with `class`. */
   minLevel?: number;
   /** Only on the user's own turn (Action Surge, Reckless Attack). */
@@ -60,6 +63,11 @@ export interface AbilityDef {
   addLevelToHeal?: true;
   /** Also grants a Dash's worth of movement, same event the standard Dash action sends (Adrenaline Rush). */
   grantsDash?: true;
+  /** Only if the user hasn't moved this turn (Steady Aim). A self `speedModifier` with multiplier 0 among `hooks` also
+   * zeroes the movement left this turn. */
+  notAfterMoving?: true;
+  /** Laid on the Melee weapon in the main hand (Sacred Weapon): refused without one; `hooks` get its id (heldWeaponId). Only with the Attack action — an action left, or the Attack action taken this turn. */
+  imbuesHeldWeapon?: true;
   /** Adds one action to this turn's budget, once per turn and only on your own turn (Action Surge). */
   grantsAction?: true;
 }
@@ -67,6 +75,7 @@ export interface AbilityDef {
 /** Class abilities count from any class the character has levels in, not just the first (a Barbarian multiclassed into Fighter gets Second Wind). */
 export function ownsAbility(character: Pick<Character, "class" | "level" | "classes" | "species">, ability: AbilityDef): boolean {
   if (ability.species) return character.species === ability.species;
+  if (ability.feature) return hasFeature(character, ability.feature);
   return !!ability.class && hasClassLevel(character, ability.class) && classLevel(character, ability.class) >= (ability.minLevel ?? 1);
 }
 
@@ -139,9 +148,7 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   // dice idiom, same one Armor of Agathys' fixed temp HP already uses).
   // ponytail: RAW Rage ends early (no attack/damage-taken for a full turn, or donning Heavy
   // armor) and requires re-toggling each combat — 'endOfCombat' duration just keeps it on for
-  // the rest of the fight once activated, and OnHitBonusDamageHook doesn't gate melee-only the
-  // same way Sneak Attack's pilot doesn't (see passiveClassHooks.ts). Upgrade both together if
-  // early-end tracking or attack-type gating ever get built.
+  // the rest of the fight once activated. Upgrade if early-end tracking ever gets built.
   rage: {
     key: "rage",
     label: "Rage",
@@ -154,11 +161,50 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
       { type: "damageResistance", duration: { until: "endOfCombat" }, resistanceMode: "resistance", damageType: "Bludgeoning" },
       { type: "damageResistance", duration: { until: "endOfCombat" }, resistanceMode: "resistance", damageType: "Piercing" },
       { type: "damageResistance", duration: { until: "endOfCombat" }, resistanceMode: "resistance", damageType: "Slashing" },
+      // Advantage on Strength checks and Strength saving throws.
+      { type: "abilityCheckMode", duration: { until: "endOfCombat" }, checkAbility: "str", advantage: true, alsoSaves: true },
       {
         type: "onHitBonusDamage",
         duration: { until: "endOfCombat" },
+        requiresAttackAbility: "str",
         scaling: { mode: "cantrip", base: "0d4+2", tiers: [{ atLevel: 9, value: "0d4+3" }, { atLevel: 16, value: "0d4+4" }] },
       },
+    ],
+  },
+  // 2024 PHB Rogue 3 Steady Aim: a Bonus Action, only if you haven't moved this turn — Advantage on your next attack roll
+  // this turn (spent by it, own turn only), and your Speed is 0 until the end of the turn.
+  steadyAim: {
+    key: "steadyAim",
+    label: "Steady Aim",
+    class: "Rogue",
+    minLevel: 3,
+    actionCost: "bonusAction",
+    onOwnTurn: true,
+    notAfterMoving: true,
+    target: "self",
+    onUse: [],
+    hooks: [
+      { type: "grantAdvantage", self: true, consumeOnUse: true, ownTurnOnly: true, duration: { until: "startOfOwnerTurn" } },
+      { type: "speedModifier", multiplier: 0, duration: { until: "startOfOwnerTurn" } },
+    ],
+  },
+  // 2024 PHB Oath of Devotion 3 — Sacred Weapon: with the Attack action, a Channel Divinity use imbues the Melee weapon
+  // held for 10 minutes: +Charisma (min +1) to its attack rolls, Radiant on a hit if that's better (SacredWeaponHook),
+  // Bright Light 20 ft and Dim 20 ft beyond. Using it again replaces it.
+  sacredWeapon: {
+    key: "sacredWeapon",
+    label: "Sacred Weapon",
+    class: "Paladin",
+    feature: "Sacred Weapon",
+    actionCost: "free",
+    onOwnTurn: true,
+    imbuesHeldWeapon: true,
+    resourceKey: "channelDivinityPaladin",
+    target: "self",
+    onUse: [],
+    hooks: [
+      { type: "sacredWeapon", duration: { until: "gameTime", gameSecs: 600 } },
+      { type: "illuminationSource", illuminationRadiusFt: 20, duration: { until: "gameTime", gameSecs: 600 } },
     ],
   },
   // 2024 PHB Barbarian 2: declared on the turn's first attack roll — Advantage on Strength attack rolls and attack

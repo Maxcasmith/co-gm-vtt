@@ -728,7 +728,7 @@ export function hpBonusPerLevel(
   return bonus;
 }
 
-export { RESOURCE_DEFS, FAST_CRAFTING_TABLE, magicInitiateResourceKey, magicInitiateKeyForSpell, freeCastKeyForSpell, resourceMax, resourceCurrent, trySpendResource, trySpendResourceAmount, applyResourceRestRegain } from './characterResources.ts';
+export { RESOURCE_DEFS, bardicDie, FAST_CRAFTING_TABLE, magicInitiateResourceKey, magicInitiateKeyForSpell, freeCastKeyForSpell, resourceMax, resourceCurrent, trySpendResource, trySpendResourceAmount, applyResourceRestRegain } from './characterResources.ts';
 export type { ResourceDef } from './characterResources.ts';
 export { SPECIES_SENSES, getSenses, characterSenses, DRACONIC_ANCESTRIES, draconicDamageType, speciesSaveAdvantage, characterDamageResistances, CLASS_SPELLCASTING_ABILITY, CLASS_SAVING_THROWS, CLASS_WEAPON_PROFS, CLASS_ARMOR_TRAINING, MULTICLASS_WEAPON_PROFS, MULTICLASS_ARMOR_TRAINING, CLASS_ORDER_KEY, classOrderOf, effectiveWeaponProfs, effectiveArmorTraining, isProficientWithItem, untrainedArmorWorn, untrainedArmorCastBlocker, castingBlocker, currencyAmount, addCurrency, removeCurrency, COIN_VALUE_CP, purseCp, payCoins, DENOMINATIONS, COIN_ABBR, addCoins, lessCoins, holdsCoins, coinsText, changeCoins, coinsFor, statMod, calcACBreakdown, calcAC, characterLightRangeFt } from './characterTraits.ts';
 export type { SenseKind, Sense, WeaponProficiency, ArmorTraining, CurrencyDenomination, Coins, ACBreakdownPart, ACBreakdown, SpellAcEffect } from './characterTraits.ts';

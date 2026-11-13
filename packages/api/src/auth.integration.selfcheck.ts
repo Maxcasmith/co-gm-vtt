@@ -538,7 +538,7 @@ async function main(): Promise<void> {
     assert.ok(!missing.ok && /missing/.test(missing.error ?? ''), JSON.stringify(missing));
     const bogus = await levelUp(sa, ava, 'Wizard', { subclass: ['Champion'] });
     assert.ok(!bogus.ok && /isn't an option/.test(bogus.error ?? ''), JSON.stringify(bogus));
-    const extra = await levelUp(sa, ava, 'Wizard', { subclass: ['Evoker'], 'spell:Evocation Savant': ['Magic Missile', 'Burning Hands'], spells: ['Sleep', 'Shield'], feat: ['Grappler'] });
+    const extra = await levelUp(sa, ava, 'Wizard', { subclass: ['Evoker'], 'spell:Evocation Savant:3': ['Magic Missile', 'Burning Hands'], spells: ['Sleep', 'Shield'], feat: ['Grappler'] });
     assert.ok(!extra.ok, 'a feat at Wizard 3 was accepted');
     assert.equal((await fresh(AVA.id)).level, 2, 'a refused level-up changed the character');
   });

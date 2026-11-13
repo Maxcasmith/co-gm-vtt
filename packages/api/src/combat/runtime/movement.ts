@@ -1,6 +1,7 @@
+import { sacredDamageType, sacredWeaponLine } from '@/combat/stateEngine/hooks/SacredWeaponHook.ts';
 import type { AbilityKey, Character, ActiveCondition, CreatureSize, DamageContext, RollModifier } from 'shared';
 import { attackRollStages } from './rollPipeline.ts';
-import { COVER_BONUS, SIZE_CELLS, attackDamageType, covers, footprint, gap3dFt, gapFt, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
+import { COVER_BONUS, SIZE_CELLS, critThreshold, attackDamageType, covers, footprint, gap3dFt, gapFt, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
 import { getCharacter, listCharacters, getHouseRules, saveDungeon } from '../../storage.ts';
 import { broadcastDungeon } from '../../dungeon/index.ts';
 import { Participant, type Encounter } from '../../domain/encounter.ts';
@@ -172,7 +173,8 @@ export async function canMove(cid: string, tokenId: string): Promise<boolean> {
   const player = playerId ? await getCharacter(cid, playerId) : undefined;
   if (player && (player.deathState || (player.currentHp ?? 1) <= 0)) return false;
   // Players' tokens are keyed by name, everyone else by id — resolve to whoever holds the conditions and hooks.
-  let ownerId = tokenId;
+  // A player's token is their name; their hooks are on their id (Steady Aim's or Command's Speed 0 on a player).
+  let ownerId = fightOf(cid, tokenId)?.findParticipant(tokenId)?.id ?? tokenId;
   if (!(await conditionsHolder(cid, tokenId))) {
     const char = (await listCharacters(cid)).find(c => c.name === tokenId);
     if (!char) return true;
@@ -205,6 +207,7 @@ export async function checkMovementTriggers(
   if (!mover) return;
   const distanceFt = cellDistFt(fromGx, fromGy, toGx, toGy);
   if (distanceFt === 0) return;
+  if (fightOf(cid, moverId)?.currentActor?.id === mover.id) mover.movedThisTurn = true;
 
   await getStateEngine(cid).trigger('onMove', {
     participantId: moverId, participantName: mover.name, fromGx, fromGy, toGx, toGy, distanceFt,
@@ -243,6 +246,9 @@ async function checkOpportunityAttacks(
   fromElevFt = mover.elevationFt, toElevFt = mover.elevationFt,
 ): Promise<void> {
   if (mover.disengaging || mover.isDead()) return;
+  // Remarkable Athlete's move after a Critical Hit: a step that fits in what's left of it doesn't provoke.
+  const steppedFt = Math.max(Math.abs(toGx - fromGx), Math.abs(toGy - fromGy)) * 5;
+  if (mover.freeMoveFt > 0 && steppedFt <= mover.freeMoveFt && fromElevFt === toElevFt) { mover.freeMoveFt -= steppedFt; return; }
   if (getStateEngine(cid).hasHookOwnedBy(mover.id, 'provokeImmunity')) return; // Zephyr Strike: "your movement doesn't provoke"
   if ((await getHouseRules(cid)).noAttacksOfOpportunity) return;
   const encounter = fightOf(cid, mover.id);
@@ -345,6 +351,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
       { label: statName, value: statBonus },
       ...(isProficient ? [{ label: 'Proficiency', value: charProf }] : []),
       ...(weapon?.attackBonus ? [{ label: `${weapon.name} (Legend)`, value: weapon.attackBonus }] : []),
+      ...sacredWeaponLine(getStateEngine(cid), char, weapon?.id),
       ...exhaustionLine(char),
     ];
     magicBonus = weapon?.attackBonus || 0;
@@ -352,6 +359,8 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
     weaponName = effectiveWeapon.name;
     damageFormula = monkActive && isMonkWeapon(effectiveWeapon) ? martialArtsDie(monkLevel(char)) : effectiveWeapon.damage;
     damageType = weaponDamageType(char, effectiveWeapon);
+    const foe = target.creature;
+    damageType = sacredDamageType(getStateEngine(cid), char, weapon?.id, damageType, t => !!foe && [...foe.damageResistances, ...foe.damageImmunities].some(r => r.toLowerCase() === t.toLowerCase())) ?? damageType;
   } else if (reactor.creature) {
     // Its first attack it still has — a broken part may have taken the others (combat/bodyParts.ts).
     const atk = reactor.creature.attacks.find(a => !reactor.creature!.hasLost(a.name));
@@ -407,10 +416,11 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   if (encounter.ended) return;
   await attackRollStages(cid, atkCtx); // the generic roll stages, after the attack's own
   atkCtx.total = atkCtx.d20 + atkCtx.attackBonus;
-  atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac);
+  const critOn = critThreshold(reactorChar); // Improved Critical rides an Opportunity Attack too
+  atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac, critOn);
   breakdown = reconcile(breakdown, atkCtx.d20, atkCtx.attackBonus);
   // Paralyzed, Unconscious: a hit from within 5 ft is a Critical Hit.
-  const isCrit = atkCtx.d20 === 20 || (atkCtx.hit && critsFromClose((targetChar ?? target.creature)?.conditions, reactorTargetDistanceFt));
+  const isCrit = atkCtx.d20 >= critOn || (atkCtx.hit && critsFromClose((targetChar ?? target.creature)?.conditions, reactorTargetDistanceFt));
   const houseRules = await getHouseRules(cid);
 
   let damage: number | undefined;
@@ -427,7 +437,8 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
     const dmgCtx = await engine.trigger('beforeDamage', {
       sourceId: reactor.id, targetId: targetKeyId, targetName: target.name,
       amount: damageRoll + (damageStatBonus ?? 0),
-      damageType, sourceName: weaponName, weaponId, isMelee: true, // an Opportunity Attack is a melee weapon attack: Divine Favor's rider rides it
+      damageType, sourceName: weaponName, weaponId, attackAbility, crit: isCrit ? (houseRules.perkinsCrit ? 'perkins' : 'rolled') : undefined,
+      isMelee: true, // an Opportunity Attack is a melee weapon attack: Divine Favor's rider rides it
     });
     damage = Math.max(0, dmgCtx.amount);
     resistances = dmgCtx.resistances;

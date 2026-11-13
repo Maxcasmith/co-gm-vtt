@@ -4,6 +4,7 @@ import { type AbilityKey, type Character, characterClasses, hasClassLevel, isPac
 import { deadWandBlocker } from "./wandCores.ts";
 import { wildShapeForm } from "./wildShape.ts";
 import { armorLegend, armorLegendTier } from "../rules/armorLegend.ts";
+import { hasFeature } from "../rules/features.ts";
 import { itemAcFloor, itemBonusLines, itemDarkvisionFt, itemLightFt, itemResistances } from "../rules/magicItemEffects.ts";
 
 /**
@@ -538,23 +539,17 @@ function armorAC(character: Character): ACBreakdown {
     // Unarmored — class special cases. Checked against every class the character has levels
     // in, not just their primary one — Unarmored Defense is a passive feature you keep from
     // any class it came from.
-    if (hasClassLevel(character, "Barbarian")) {
-      const con = statMod(character.stats.con);
-      parts.unshift(
-        { label: "Con modifier (Unarmored Defense)", value: con },
-        { label: "Dex modifier", value: dex },
-        { label: "Base", value: 10 },
-      );
-      return { total: 10 + dex + con + shieldAc, parts };
-    }
-    if (hasClassLevel(character, "Monk")) {
-      const wis = statMod(character.stats.wis);
-      parts.unshift(
-        { label: "Wis modifier (Unarmored Defense)", value: wis },
-        { label: "Dex modifier", value: dex },
-        { label: "Base", value: 10 },
-      );
-      return { total: 10 + dex + wis, parts };
+    // More than one (a Barbarian/Monk, a Draconic Sorcerer/Barbarian): the best of them counts — they don't stack.
+    const unarmored = [
+      hasClassLevel(character, "Barbarian") && { label: "Con modifier (Unarmored Defense)", value: statMod(character.stats.con), shield: shieldAc },
+      // The Monk's isn't with a Shield (and no Shield AC with it).
+      hasClassLevel(character, "Monk") && !shield && { label: "Wis modifier (Unarmored Defense)", value: statMod(character.stats.wis), shield: 0 },
+      // Draconic Sorcery 3, Draconic Resilience: base AC 10 + Dex + Cha without armor; a Shield still adds.
+      hasFeature(character, "Draconic Resilience") && { label: "Cha modifier (Draconic Resilience)", value: statMod(character.stats.cha), shield: shieldAc },
+    ].filter((u): u is { label: string; value: number; shield: number } => !!u).sort((a, b) => b.value + b.shield - (a.value + a.shield))[0];
+    if (unarmored) {
+      parts.unshift({ label: unarmored.label, value: unarmored.value }, { label: "Dex modifier", value: dex }, { label: "Base", value: 10 });
+      return { total: 10 + dex + unarmored.value + unarmored.shield, parts };
     }
     parts.unshift(
       { label: "Dex modifier", value: dex },

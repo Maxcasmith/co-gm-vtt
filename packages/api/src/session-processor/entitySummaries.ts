@@ -11,7 +11,7 @@ import { ensureBoard, expireBoard } from '../missives.ts';
 import { factionsDigest } from '../worldGen.ts';
 import { looksLines } from '../prompts.ts';
 import { buildResolvePrompt, type EntityType } from './prompts.ts';
-import { formatWorldTime, heatAt, potionSummary, regionAt, skyLine, timeOfDay, trackTown } from 'shared';
+import { formatWorldTime, hasFeature, heatAt, potionSummary, regionAt, skyLine, timeOfDay, trackTown } from 'shared';
 import type { ChatPayload, Hex, WorldMapState, Character, CurrencyDenomination } from 'shared';
 import { logError } from '../logger.ts';
 import { planningStream } from '../planningProgress.ts';
@@ -94,6 +94,11 @@ const CURRENCY_DENOMS: CurrencyDenomination[] = ['platinum', 'gold', 'electrum',
 
 // So MANAGER MODE ("what's in my inventory") answers from what the character actually has,
 // not whatever the model improvises — the prompt used to receive only bare names.
+/** Class/subclass features the narrator plays, by feature name — what each lets the hero do. */
+const NARRATED_FEATURES: Record<string, string> = {
+  'Second-Story Work': 'climbs at their full Speed (a Climb Speed) and jumps using Dexterity instead of Strength',
+};
+
 function formatCharacterSummary(char: Character): string {
   const items = (char.inventory ?? []).map(i => i.quantity && i.quantity > 1 ? `${i.name} (x${i.quantity})` : i.name);
   const coins = CURRENCY_DENOMS
@@ -105,9 +110,12 @@ function formatCharacterSummary(char: Character): string {
   const marks = char.marks?.length ? `; bears ${char.marks.map(m => `${m.name} (${m.effect})`).join('; ')}` : '';
   // Potions they're under (combat/runtime/potions.ts) — some parts (flying, darkvision) only the narrator plays.
   const potions = char.activePotions?.length ? `; under ${potionSummary(char.activePotions)}` : '';
+  // Features with no engine of their own, which the narrator plays (climbing and jumping aren't modelled).
+  const narrated = Object.entries(NARRATED_FEATURES).filter(([f]) => hasFeature(char, f)).map(([, text]) => text);
+  const traits = narrated.length ? `; ${narrated.join('; ')}` : '';
   // Gender and the player's appearance text so narration gets pronouns and looks right.
   const looks = looksLines(char).trim().split('\n').filter(Boolean).join('; ');
-  return `- ${char.name}${looks ? ` (${looks})` : ''}: inventory — ${items.length ? items.join(', ') : 'nothing'}; currency — ${coins.length ? coins.join(', ') : 'none'}${exhaustion}${marks}${potions}`;
+  return `- ${char.name}${looks ? ` (${looks})` : ''}: inventory — ${items.length ? items.join(', ') : 'nothing'}; currency — ${coins.length ? coins.join(', ') : 'none'}${exhaustion}${marks}${potions}${traits}`;
 }
 
 export const summarizeParty = (chars: Character[]) => chars.length ? chars.map(formatCharacterSummary).join('\n') : '(no party members yet)';

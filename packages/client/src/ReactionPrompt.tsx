@@ -16,6 +16,10 @@ const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
   fall: 'Let it fall',
   boost: 'Keep the roll',
   heroicReroll: 'Keep the roll',
+  cuttingWords: 'Let it stand',
+  deflect: 'Take the hit',
+  openHand: 'No technique',
+  hordeBreaker: 'No extra attack',
 };
 
 interface Props {
@@ -92,7 +96,7 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
             onClick={() => setSelected(key)}
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(key); } }}
           >
-            <h3 className="reaction-option-title">{option.spellName}{option.slotLevel ? ` (level ${option.slotLevel} slot)` : ''}{option.kind === 'reroll' ? ` — ${option.targetName}` : ''}</h3>
+            <h3 className="reaction-option-title">{option.spellName}{option.slotLevel ? ` (level ${option.slotLevel} slot)` : ''}{option.kind === 'reroll' || option.kind === 'hordeBreaker' ? ` — ${option.targetName}` : ''}</h3>
             {option.roll && (
               <p className="reaction-roll">Rolled <strong>{option.roll.total}</strong> <span className="reaction-roll-die">(d20: {option.roll.d20})</span></p>
             )}
@@ -132,6 +136,22 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
             ) : option.kind === 'heroicReroll' ? (
               <p className="reaction-detail">
                 Your {option.sourceName} failed with {option.attackTotal}. Spend Heroic Inspiration to reroll the d20? The new roll stands.
+              </p>
+            ) : option.kind === 'cuttingWords' ? (
+              <p className="reaction-detail">
+                {option.attackerName}&apos;s attack hits {option.targetName} ({option.attackTotal} vs AC {option.currentAc}). Spend a Bardic Inspiration to cut its {option.sourceName}?
+              </p>
+            ) : option.kind === 'deflect' ? (
+              <p className="reaction-detail">
+                {option.key?.endsWith('redirect') ? `Deflected to nothing. Spend a Focus Point to ${option.sourceName.replace(' (1 Focus Point)', '')}?` : `${option.attackerName}'s ${option.sourceName} hits you for ${option.attackTotal}. Deflect it (1d10 + Dexterity + Monk level)?`}
+              </p>
+            ) : option.kind === 'openHand' ? (
+              <p className="reaction-detail">
+                Your Flurry strike hits {option.targetName}. {option.spellName.endsWith('Addle') ? 'It can\'t make Opportunity Attacks until its next turn.' : option.spellName.endsWith('Push') ? 'Strength save or pushed 15 feet away.' : 'Dexterity save or knocked Prone.'}
+              </p>
+            ) : option.kind === 'hordeBreaker' ? (
+              <p className="reaction-detail">
+                Make another attack with your {option.sourceName} against {option.targetName}, beside your first target?
               </p>
             ) : option.kind === 'luckReroll' ? (
               <p className="reaction-detail">

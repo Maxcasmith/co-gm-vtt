@@ -1,15 +1,16 @@
 import type { AbilityKey, ActiveCondition, Character, CharacterStats, CombatRollEvent, EffectSpec, HookSpec, RollBreakdown, RollModifier } from 'shared';
-import { BACKGROUND_SKILLS, itemBonusLines, statMod, classLevel, jackOfAllTrades, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines } from 'shared';
+import { BACKGROUND_SKILLS, hasFeature, itemBonusLines, statMod, classLevel, jackOfAllTrades, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines } from 'shared';
 import { failsSaveOutright, restrictionsOf } from '../conditions/restrictions.ts';
 import { getCharacter } from '../../storage.ts';
 import { fightOf, toFight, getStateEngine, STAT_FULL } from '../../state.ts';
-import { rollD20, withModifiers, keptDie, exhaustionLine, dis } from '../dice.ts';
+import { rollD20, withModifiers, keptDie, exhaustionLine, adv, dis } from '@/combat/dice.ts';
 import { conditionModeSources } from '../conditions/rollModeFor.ts';
 import { hookSaveModeSources, hookCheckModeSources } from '../stateEngine/attackModeSources.ts';
 import { rollAndConsumeRollMods, type RollModifierHook } from '../stateEngine/hooks/RollModifierHook.ts';
 import type { StateEngine } from '../stateEngine/StateEngine.ts';
 import type { IllusionTagHook } from '../stateEngine/hooks/IllusionTagHook.ts';
 import { legendaryResists } from '../legendary.ts';
+import { isRaging } from '@/combat/stateEngine/passiveClassHooks.ts';
 import { runRoll } from './rollPipeline.ts';
 
 function abilityLine(stats: CharacterStats, ability: AbilityKey): RollModifier {
@@ -69,7 +70,7 @@ export function rollSave(engine: StateEngine, ownerId: string, stats: CharacterS
   const eldritchMind = ability === 'con' && againstConditions.includes('Concentrating') && char?.invocations?.includes('Eldritch Mind');
   // Barbarian 2 Danger Sense: Advantage on Dexterity saves unless Incapacitated (Stunned, Paralyzed, ... included).
   const dangerSense = ability === 'dex' && !!char && classLevel(char, 'Barbarian') >= 2 && !restrictionsOf(holder.conditions).noActions;
-  return withModifiers(rollD20([...conditionModeSources(holder, 'save', ability), ...hookSaveModeSources(engine, ownerId), ...extraSources, speciesTrait && { label: speciesTrait, sign: 1 }, eldritchMind && { label: 'Eldritch Mind', sign: 1 }, dangerSense && { label: 'Danger Sense', sign: 1 }], char), [...saveModifiers(engine, ownerId, stats, char, ability), ...extraModifiers]);
+  return withModifiers(rollD20([...conditionModeSources(holder, 'save', ability), ...hookSaveModeSources(engine, ownerId, ability), ...extraSources, speciesTrait && { label: speciesTrait, sign: 1 }, eldritchMind && { label: 'Eldritch Mind', sign: 1 }, dangerSense && { label: 'Danger Sense', sign: 1 }], char), [...saveModifiers(engine, ownerId, stats, char, ability), ...extraModifiers]);
 }
 
 /** Every condition a save-gated effect/hook set would apply — what that save is "against". */
@@ -80,9 +81,19 @@ export function effectConditions(effects: EffectSpec[] | undefined, hooks?: Hook
   ];
 }
 
+/** Barbarian 3 Primal Knowledge: while raging, these skills can be rolled as Strength checks — taken when Strength is the better modifier. */
+const PRIMAL_KNOWLEDGE_SKILLS = ['Acrobatics', 'Intimidation', 'Perception', 'Stealth', 'Survival'];
+function primalKnowledgeAbility(engine: StateEngine, ownerId: string, stats: CharacterStats, char: Character | undefined, ability: AbilityKey, skill: string | undefined): AbilityKey {
+  if (!char || !skill || !PRIMAL_KNOWLEDGE_SKILLS.includes(skill) || !hasFeature(char, 'Primal Knowledge') || !isRaging(engine, ownerId)) return ability;
+  return statMod(stats.str) >= statMod(stats[ability]) ? 'str' : ability;
+}
+
 /** Rolls a d20 ability/skill check for a known roller — the exploration roll:check and rollSkillCheck share it. */
 export function rollCheck(engine: StateEngine, ownerId: string, stats: CharacterStats, holder: { conditions?: ActiveCondition[] | undefined }, char: Character | undefined, ability: AbilityKey, skill?: string, extraSources: Parameters<typeof rollD20>[0] = []): RollBreakdown {
-  return withModifiers(rollD20([...conditionModeSources(holder, 'check', ability), ...hookCheckModeSources(engine, ownerId, ability), ...extraSources], char), checkModifiers(engine, ownerId, stats, char, ability, skill));
+  ability = primalKnowledgeAbility(engine, ownerId, stats, char, ability, skill);
+  // Champion 3 Remarkable Athlete: Advantage on Strength (Athletics) checks.
+  const athlete = skill === 'Athletics' && !!char && hasFeature(char, 'Remarkable Athlete') && adv('Remarkable Athlete');
+  return withModifiers(rollD20([...conditionModeSources(holder, 'check', ability), ...hookCheckModeSources(engine, ownerId, ability), ...extraSources, athlete], char), checkModifiers(engine, ownerId, stats, char, ability, skill));
 }
 
 /**

@@ -130,6 +130,15 @@ export class Participant {
   /** Flurry of Blows' Unarmed Strikes still to make this turn (two per Focus Point spent). Per-turn, like the rest. */
   flurryLeft = 0;
 
+  /** Moved on its own turn (Steady Aim: "if you haven't moved during this turn"). Per-turn. */
+  movedThisTurn = false;
+
+  /** Horde Breaker (Hunter's Prey): its extra attack, once on each of your turns. Per-turn. */
+  hordeBreakerUsed = false;
+
+  /** Remarkable Athlete (Champion): feet of movement left that don't provoke Opportunity Attacks, after a Critical Hit. Per-turn. */
+  freeMoveFt = 0;
+
   /** Action Surge's "only once on a turn" — per-turn, like the rest. */
   actionSurgeUsed = false;
 
@@ -229,6 +238,9 @@ export class Participant {
     this.tavernBrawlerPushUsed = false;
     this.punchAndGrabUsed = false;
     this.actionSurgeUsed = false;
+    this.freeMoveFt = 0;
+    this.hordeBreakerUsed = false;
+    this.movedThisTurn = false;
     this.attackRolledThisTurn = false;
     this.flurryLeft = 0;
     this.attackActionTaken = false;

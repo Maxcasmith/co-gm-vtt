@@ -1074,6 +1074,19 @@ primary class's ability.
 - 2026-11-03 — Action Surge wired: free HUD button, +1 action pip for the turn, once per turn, own turn only (`ABILITY_DEFS.actionSurge`, `combatAbility.ts`); counted in `measureHero`. Its "not the Magic action" clause isn't enforced.
 - 2026-11-04 — level-2 pass: Barbarian (Danger Sense, Reckless Attack), Bard (Jack of All Trades; Expertise was already generic), Cleric (Channel Divinity: Divine Spark, Turn Undead — `FEATURE_SPELLS`), Druid (Wild Shape, Wild Companion) wired with tests in `api/src/combat/classes/`. Fighter's Tactical Mind still recorded only.
 - 2026-11-04 — rest of the level-2 pass: Monk (Focus actions, Unarmored Movement, Uncanny Metabolism), Paladin (Smite + styles verified; Great Weapon Fighting fixed to 2024's "1-2 count as 3"), Ranger (Expertise, Druidic Warrior verified), Rogue (Cunning Action), Sorcerer (Font of Magic, all ten Metamagic), Warlock (Magical Cunning, out of a fight), Wizard (Scholar verified), Fighter Tactical Mind (checks with a known DC only — exploration checks have no DC the engine knows). Still recorded only at level 2: Ranger Deft Explorer's languages (no languages system), Artificer Replicate Magic Item (non-SRD; no magic-item plan catalogue), the five non-SRD Fighting Styles (Protection, Interception, Blind/Thrown/Unarmed Fighting).
+- 2026-11-13 — level-3 pass (every SRD class + its SRD subclass), tests `api/src/combat/classes/<class>3.test.ts`; method in
+  `docs/CLASS-DEV.md`. Subclass mechanics are now feature-keyed (`hasFeature`, shared `rules/features.ts`), so a new
+  subclass plugs in by data. Wired: Primal Knowledge, Frenzy, Bonus Proficiencies, Cutting Words, Disciple of Life,
+  Preserve Life, Land's Aid, Improved Critical, Remarkable Athlete, Deflect Attacks, Open Hand Technique, Divine Sense,
+  Sacred Weapon, Hunter's Lore, Hunter's Prey (both), Steady Aim, Fast Hands, Draconic Resilience, Dark One's Blessing,
+  Evocation Savant, Potent Cantrip; subclass spell lists verified. Still not mechanical: **Second-Story Work** (climbing and
+  jumping have no engine — told to the narrator in the party summary), Divine Sense's 10-minute tracking (one reading),
+  Cutting Words against enemy ability checks or non-attack damage, Horde Breaker / Cutting Words / Deflect for an
+  AI-run hero (reaction prompts go to connected players only; Horde Breaker has an AI default), and several level-2
+  subclass spells that are still override stubs (Alter Self, Dragon's Breath, Aid, Lesser Restoration, Suggestion — the
+  level-2 spell pass). Combat chat (gpt-oss-20b probe, `experiments/combat-intent/run.ts`): the new features route 3/3
+  by name, but a paraphrase ("I steady my aim", "I open my senses for undead") lands only ~1 in 3 — revisit if players
+  describe features rather than name them.
 
 ---
 

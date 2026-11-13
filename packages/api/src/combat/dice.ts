@@ -1,5 +1,5 @@
 import type { EffectSpec, CreatureType, Character, CharacterStats, ActiveCondition, RollBreakdown, RollModeSource, RollModifier } from 'shared';
-import { HIT_DICE, resolveSpellDamageDice, effectApplies, statMod, hpBonusPerLevel, exhaustionPenalty } from 'shared';
+import { HIT_DICE, resolveSpellDamageDice, effectApplies, featureHitPoints, statMod, hpBonusPerLevel, exhaustionPenalty } from 'shared';
 import { CR_XP, CR_STEPS } from '../state.ts';
 import { conditionModeSources } from './conditions/rollModeFor.ts';
 
@@ -78,9 +78,10 @@ export function rollInitiative(holder: { conditions?: ActiveCondition[] | undefi
 export function fmtMod(n: number) { return n >= 0 ? `+${n}` : `${n}`; }
 
 /** 5e attack resolution: a natural 1 always misses, a natural 20 always hits (and crits), otherwise total vs AC. */
-export function resolveHit(d20: number, attackBonus: number, ac: number): boolean {
+/** `critOn`: the lowest d20 that's a Critical Hit (Improved Critical's 19) — a Critical Hit hits whatever the AC. */
+export function resolveHit(d20: number, attackBonus: number, ac: number, critOn = 20): boolean {
   if (d20 === 1) return false;
-  if (d20 === 20) return true;
+  if (d20 >= critOn) return true;
   return d20 + attackBonus >= ac;
 }
 
@@ -273,7 +274,7 @@ export function rollChainableDamage(
 
 export function calcMaxHp(char: Character): number {
   const levelBonus = hpBonusPerLevel(char) * (char.level ?? 1);
-  return (char.maxHp ?? ((HIT_DICE[char.class] ?? 8) + statMod(char.stats.con) + levelBonus));
+  return (char.maxHp ?? ((HIT_DICE[char.class] ?? 8) + statMod(char.stats.con) + levelBonus + featureHitPoints(char)));
 }
 
 export function crToXp(cr: number): number { return CR_XP.find(([c]) => c === cr)?.[1] ?? Math.round(cr * 200); }

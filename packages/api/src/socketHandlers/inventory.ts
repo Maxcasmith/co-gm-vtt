@@ -1,4 +1,4 @@
-import { COATED_AMMO, ITEM_NAME_MAX, attunementLimit, coatable, coatInInventory, isAmmunition, poisonCoating, flattenInventory, itemIdle, needsAttunement, scrollSpellName, learnBlocker, learnCostGp, learnProject, payCoins, useUpItem, consumableHealDice, isConsumable, isContainer, isWeapon, isArmor, moveInventoryItem, stampWeaponKind } from 'shared';
+import { COATED_AMMO, ITEM_NAME_MAX, hasFeature, attunementLimit, coatable, coatInInventory, isAmmunition, poisonCoating, flattenInventory, itemIdle, needsAttunement, scrollSpellName, learnBlocker, learnCostGp, learnProject, payCoins, useUpItem, consumableHealDice, isConsumable, isContainer, isWeapon, isArmor, moveInventoryItem, stampWeaponKind } from 'shared';
 import type { Character, Consumable, Item, Manoeuvre, RuneRequest } from 'shared';
 import { randomUUID } from 'node:crypto';
 import { getCharacter, getHouseRules, listCharacters, updateCharacter } from '../storage.ts';
@@ -24,9 +24,16 @@ import { heightApart } from '@/combat/runtime/proximity.ts';
 const LOCKPICK_NAME = /lockpick/i;
 const TRAP_DISARM_KIT_NAME = /trap disarm kit/i;
 
-/** Spends whatever the item itself says using it costs (Consumable.actionCost) — a no-op outside combat, see trySpendAction. Legacy items missing the field cost the action. */
-function spendItemCost(campaignId: string, characterId: string, item: Consumable): boolean {
-  return trySpendAction(campaignId, characterId, item.actionCost ?? 'action');
+/**
+ * Spends whatever the item itself says using it costs (Consumable.actionCost) — a no-op outside combat, see trySpendAction.
+ * Legacy items missing the field cost the action. Thief 3 Fast Hands: an item that takes the action (the Utilize action,
+ * a Lockpick or Trap Disarm Kit, a magic item's Magic action) is a Bonus Action instead while one is left — ponytail:
+ * always taken when free; a choice if a thief wants to keep the Bonus Action for Cunning Action.
+ */
+function spendItemCost(campaignId: string, char: Character, item: Consumable): boolean {
+  const cost = item.actionCost ?? 'action';
+  const fastHands = cost === 'action' && hasFeature(char, 'Fast Hands') && !!fightOf(campaignId, char.id)?.findParticipant(char.id)?.hasResource('bonusAction');
+  return trySpendAction(campaignId, char.id, fastHands ? 'bonusAction' : cost);
 }
 
 /**
@@ -71,7 +78,7 @@ export async function resolvePlayerItemUse(
       return `${target.name} is out of reach — ${char.name} must be within 5 ft to give them ${item.name}.`;
     }
   }
-  if (!spendItemCost(campaignId, characterId, item)) return;
+  if (!spendItemCost(campaignId, char, item)) return;
 
   const quantity = item.quantity - 1;
   await updateCharacter(campaignId, characterId, c => ({
@@ -119,7 +126,7 @@ export async function coatWith(campaignId: string, { characterId, poisonId, targ
   const coating = poisonCoating(poison.design, await getWorldTimeSecs(campaignId));
   if (!coating) return `${poison.name} isn't a poison to put on a weapon.`;
   if (!target || !coatable(target)) return 'Only a weapon or ammunition can be coated.';
-  if (!spendItemCost(campaignId, characterId, { ...poison, actionCost: 'bonusAction' })) return;
+  if (!spendItemCost(campaignId, char, { ...poison, actionCost: 'bonusAction' })) return;
   await updateCharacter(campaignId, characterId, c => {
     const inv = (c.inventory ?? []).flatMap(i => i.id !== poisonId ? [i] : i.quantity > 1 ? [{ ...i, quantity: i.quantity - 1 }] : []);
     return { ...c, inventory: coatInInventory(inv, targetId, coating) };

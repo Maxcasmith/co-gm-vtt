@@ -14,6 +14,9 @@ Before adding to or reordering the DM narrator prompts (`buildNarrationPrompt`, 
 `packages/api/src/session-processor/prompts.ts`), read "Prompt cache order" at the top of that file: stable text first,
 live game state last, or every turn pays full price for everything after the change.
 
+Before building any class or subclass feature (a level pass, a new homebrew/PHB subclass), read `docs/CLASS-DEV.md` —
+the feature loop, and the feature-keyed plug points (`hasFeature`) subclasses use instead of name checks.
+
 Before building or fixing any spell (overrides, hooks, V/S/M components, a new spell level),
 read `packages/api/storage/spells/CLAUDE-README.md` — it maps every system a spell touches and
 which level-1 spells already use each one.

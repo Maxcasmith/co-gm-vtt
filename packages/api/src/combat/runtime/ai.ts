@@ -295,7 +295,7 @@ export async function resolveCreatureAttack(
       amount: damageRoll,
       damageType,
       sourceName: atk.name,
-      isMelee: (atk.range ?? 5) <= 5, // Armor of Agathys answers melee attack rolls only
+      isMelee: (atk.range ?? 5) <= 10, // a reach (10 ft) attack is melee too — Armor of Agathys, Deflect Attacks' redirect read it
     });
     damage = Math.max(0, dmgCtx.amount);
     resistances = dmgCtx.resistances;
@@ -330,7 +330,7 @@ export async function resolveCreatureAttack(
     ...(cover !== 'none' ? { cover } : {}),
     attackerName: actor.name, attackerId: actor.id, targetName: targetParticipant.name, targetId,
     // The client picks the swing streak from this when the attack has no damage type (a miss).
-    weaponName: atk.name, isMelee: (atk.range ?? 5) <= 5, d20: atkCtx.d20, breakdown, attackBonus: atkCtx.attackBonus, statName: 'Attack', total, ac: targetAc,
+    weaponName: atk.name, isMelee: (atk.range ?? 5) <= 10, d20: atkCtx.d20, breakdown, attackBonus: atkCtx.attackBonus, statName: 'Attack', total, ac: targetAc,
     hit, isCrit, damage, damageRoll, damageType: hit ? damageType : undefined, damageFormula: hit ? atk.damage : undefined, critRolls, resistances, remainingHp, targetDead,
   };
   toFight(encounter).emit('combat:attack:result', atkResult);

@@ -1,4 +1,6 @@
 import type { Weapon } from "./items.ts";
+import { hasFeature } from "../rules/features.ts";
+import { bard } from "../rules/classes/bard.ts";
 import { draconicDamageType, statMod } from './characterTraits.ts';
 import { type AbilityKey, type Character, characterClasses, classLevel, hasSpellSlots, FEAT_SPELL_GRANTS, hasOriginFeat } from './character.ts';
 
@@ -16,8 +18,8 @@ export interface ResourceDef {
   class?: string;
   /** Class level the pool arrives at (Action Surge at Fighter 2) — unset means level 1. Only read with `class`. */
   minLevel?: number;
-  /** Subclass of `class` that grants the pool (Open Hand's Wholeness of Body). Only read with `class`. */
-  subclass?: string;
+  /** Class or subclass feature that grants the pool (Open Hand's Wholeness of Body) — read through hasFeature, so any subclass listing it gets the pool. Replaces the `class` + `minLevel` gate when set; `class` stays for labelling and free-cast lookup. */
+  feature?: string;
   /** Origin feat that grants this pool instead of a class (e.g. Lucky, Musician) — checked via hasOriginFeat. */
   featGate?: string;
   /** Species that grants this pool instead of a class or feat (Breath Weapon, Healing Hands, ...). */
@@ -29,6 +31,10 @@ export interface ResourceDef {
     long?: RegainAmount;
   };
 }
+
+/** The Bard table's Bardic Die column (d6, d8 at 5, d10 at 10, d12 at 15) as a size — Bardic Inspiration and Cutting Words. */
+export const bardicDie = (bardLevel: number): number =>
+  parseInt(String(bard.columns!.find(c => c.label === "Bardic Die")!.values[Math.max(1, bardLevel) - 1]).slice(1));
 
 /** Ability modifier, minimum 1 — the "a number of times equal to your X modifier (minimum of once)" pool size. */
 const modUses = (character: Character, ability: AbilityKey) =>
@@ -52,8 +58,7 @@ export const RESOURCE_DEFS: Record<string, ResourceDef> = {
     key: "intimidatingPresence",
     label: "Intimidating Presence",
     class: "Barbarian",
-    subclass: "Path of the Berserker",
-    minLevel: 14,
+    feature: "Intimidating Presence",
     max: () => 1,
     regain: { long: "full" },
   },
@@ -107,8 +112,7 @@ export const RESOURCE_DEFS: Record<string, ResourceDef> = {
     key: "naturalRecovery",
     label: "Natural Recovery",
     class: "Druid",
-    subclass: "Circle of the Land",
-    minLevel: 6,
+    feature: "Natural Recovery",
     max: () => 1,
     regain: { long: "full" },
   },
@@ -165,8 +169,7 @@ export const RESOURCE_DEFS: Record<string, ResourceDef> = {
     key: "wholenessOfBody",
     label: "Wholeness of Body",
     class: "Monk",
-    subclass: "Warrior of the Open Hand",
-    minLevel: 6,
+    feature: "Wholeness of Body",
     max: (c) => modUses(c, "wis"),
     regain: { long: "full" },
   },
@@ -201,8 +204,7 @@ export const RESOURCE_DEFS: Record<string, ResourceDef> = {
     key: "holyNimbus",
     label: "Holy Nimbus",
     class: "Paladin",
-    subclass: "Oath of Devotion",
-    minLevel: 20,
+    feature: "Holy Nimbus",
     max: () => 1,
     regain: { long: "full" },
   },
@@ -278,8 +280,7 @@ export const RESOURCE_DEFS: Record<string, ResourceDef> = {
     key: "dragonWings",
     label: "Dragon Wings",
     class: "Sorcerer",
-    subclass: "Draconic Sorcery",
-    minLevel: 14,
+    feature: "Dragon Wings",
     max: () => 1,
     regain: { long: "full" },
   },
@@ -337,8 +338,7 @@ export const RESOURCE_DEFS: Record<string, ResourceDef> = {
     key: "darkOnesOwnLuck",
     label: "Dark One's Own Luck",
     class: "Warlock",
-    subclass: "Fiend Patron",
-    minLevel: 6,
+    feature: "Dark One's Own Luck",
     max: (c) => modUses(c, "cha"),
     regain: { long: "full" },
   },
@@ -346,8 +346,7 @@ export const RESOURCE_DEFS: Record<string, ResourceDef> = {
     key: "hurlThroughHell",
     label: "Hurl Through Hell",
     class: "Warlock",
-    subclass: "Fiend Patron",
-    minLevel: 14,
+    feature: "Hurl Through Hell",
     max: () => 1,
     regain: { long: "full" },
   },
@@ -533,14 +532,14 @@ export function freeCastKeyForSpell(
 }
 
 function ownsResource(character: Character, def: ResourceDef): boolean {
+  if (def.feature) return hasFeature(character, def.feature);
   if (def.class) {
     const entry = characterClasses(character).find(
       (c) => c.class === def.class,
     );
     return (
       !!entry &&
-      entry.level >= (def.minLevel ?? 1) &&
-      (!def.subclass || entry.subclass === def.subclass)
+      entry.level >= (def.minLevel ?? 1)
     );
   }
   if (def.featGate) return hasOriginFeat(character, def.featGate);

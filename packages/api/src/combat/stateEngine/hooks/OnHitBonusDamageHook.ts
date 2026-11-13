@@ -1,8 +1,8 @@
-import type { DamageContext, Scaling } from 'shared';
+import type { AbilityKey, DamageContext, Scaling } from 'shared';
 import { resolveSpellDamageDice } from 'shared';
 import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
-import { rollDice } from '../../dice.ts';
+import { rollCritDamage, rollDice } from '@/combat/dice.ts';
 
 /**
  * Adds extra damage whenever its owner (the caster) lands a hit — Hunter's Mark's 1d6 Force
@@ -26,6 +26,9 @@ export class OnHitBonusDamageHook extends Hook<'beforeDamage'> {
   private readonly requiresSneakAttackConditions: boolean;
   /** Only a weapon attack's damage (Divine Favor, Zephyr Strike) — weapon-hit contexts set isMelee, a spell's never does. */
   private readonly weaponOnly: boolean;
+  private readonly requiresAttackAbility: AbilityKey | undefined;
+  /** A code-built passive's extra gate on the owner's state (Frenzy: raging and attacking recklessly), checked before it fires or is spent. */
+  private readonly requires: ((engine: StateEngine, ctx: DamageContext) => boolean) | undefined;
 
   constructor(props: HookProps & {
     markedTargetId?: string | undefined;
@@ -43,6 +46,8 @@ export class OnHitBonusDamageHook extends Hook<'beforeDamage'> {
      */
     requiresSneakAttackConditions?: boolean | undefined;
     weaponOnly?: boolean | undefined;
+    requiresAttackAbility?: AbilityKey | undefined;
+    requires?: ((engine: StateEngine, ctx: DamageContext) => boolean) | undefined;
   }) {
     super(props);
     this.markedTargetId = props.markedTargetId;
@@ -54,12 +59,15 @@ export class OnHitBonusDamageHook extends Hook<'beforeDamage'> {
     this.requiresOneHandedMeleeNoOffhand = props.requiresOneHandedMeleeNoOffhand ?? false;
     this.requiresSneakAttackConditions = props.requiresSneakAttackConditions ?? false;
     this.weaponOnly = props.weaponOnly ?? false;
+    this.requiresAttackAbility = props.requiresAttackAbility;
+    this.requires = props.requires;
   }
 
   matches(ctx: DamageContext): boolean {
     if (ctx.sourceId !== this.ownerId || ctx.missed) return false;
     if (this.markedTargetId !== undefined && ctx.targetId !== this.markedTargetId) return false;
     if (this.weaponOnly && ctx.isMelee === undefined) return false;
+    if (this.requiresAttackAbility && ctx.attackAbility !== this.requiresAttackAbility) return false;
     if (this.requiresOneHandedMeleeNoOffhand && !(ctx.isMelee && !ctx.weaponTwoHanded && !ctx.hasOffhandWeapon)) return false;
     if (this.requiresSneakAttackConditions) {
       if (!ctx.isFinesseOrRangedWeapon) return false;
@@ -71,10 +79,11 @@ export class OnHitBonusDamageHook extends Hook<'beforeDamage'> {
   }
 
   apply(ctx: DamageContext, engine: StateEngine): void {
-    if (!this.activeNow(engine)) return;
+    if (!this.activeNow(engine) || (this.requires && !this.requires(engine, ctx))) return;
     const dice = resolveSpellDamageDice(this.scaling, this.casterLevel, this.slotLevel) ?? this.scaling?.base;
     if (!dice) return;
-    const bonus = rollDice(dice);
+    // A Critical Hit rolls the extra dice twice too (2024 PHB); the flat part counts once.
+    const bonus = ctx.crit && !/^0d/.test(dice) ? rollCritDamage(dice, ctx.crit === 'perkins').total : rollDice(dice);
     ctx.amount += bonus;
     ctx.bonusSources = [...(ctx.bonusSources ?? []), { sourceName: this.source, amount: bonus, damageType: this.damageType }];
     console.log(`[hook] ${ctx.targetName} takes +${bonus} ${this.damageType ?? ''} bonus damage from ${this.source}`.replace('  ', ' '));

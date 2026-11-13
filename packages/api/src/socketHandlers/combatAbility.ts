@@ -1,5 +1,5 @@
 import type { Character, EffectSpec, Dungeon } from 'shared';
-import { abilityChoices, abilityUsesLeft, fontOfMagicLevel, SLOT_CREATION_COST, spendSpellSlot, resourceMax, resolveSpellDamageDice, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, ownsAbility } from 'shared';
+import { abilityChoices, isWeapon, speedFt, abilityUsesLeft, fontOfMagicLevel, SLOT_CREATION_COST, spendSpellSlot, resourceMax, resolveSpellDamageDice, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, ownsAbility } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter } from '../storage.ts';
 import { io, campaignRoom, fightOf, toFight, playerSocketIds, connected, getStateEngine } from '../state.ts';
@@ -54,6 +54,9 @@ export async function resolvePlayerAbilityUse(
   // Wild Shape's form: the one picked, else the first known (an AI tactic names none) — never one the druid doesn't know.
   const choices = abilityChoices(char, ability);
   const form = ability.formChoice ? (chosenItem && choices?.includes(chosenItem) ? chosenItem : chosenItem ? undefined : choices?.[0]) : undefined;
+  // Sacred Weapon: the Melee weapon in the main hand.
+  const held = char.inventory?.find(i => i.id === char.equipment?.mainHand);
+  const heldMelee = held && isWeapon(held) && held.range <= 10 ? held : undefined;
   // Every gate is checked before anything (action, pool) is spent.
   const refusal = encounter.cinematic && ability.actionCost === 'free' ? 'The fight is held'
     : ability.onOwnTurn && encounter.currentTurn?.participant !== casterParticipant ? `${ability.label} only on your turn`
@@ -63,6 +66,9 @@ export async function resolvePlayerAbilityUse(
     : ability.leavesWildShape && !char.wildShape ? 'You are not in Wild Shape'
     : ability.formChoice && !form ? 'Pick a Beast form you know'
     : ability.fontOfMagic && !(chosenItem && choices?.includes(chosenItem)) ? (ability.fontOfMagic === 'toPoints' ? 'Pick a spell slot you have left' : 'Pick a slot level you have the Sorcery Points for')
+    : ability.notAfterMoving && casterParticipant.movedThisTurn ? `${ability.label} only before you move this turn`
+    : ability.imbuesHeldWeapon && !heldMelee ? `${ability.label} needs a Melee weapon in your hand`
+    : ability.imbuesHeldWeapon && !casterParticipant.attackActionTaken && casterParticipant.actionsRemaining <= 0 ? `${ability.label} comes with the Attack action`
     : abilityUsesLeft(char, ability) <= 0 ? `No uses of ${ability.label} left` // before the action: an empty pool costs nothing
     : undefined;
   if (refusal) {
@@ -143,9 +149,16 @@ export async function resolvePlayerAbilityUse(
     const needsWorldTime = ability.hooks.some(h => h.duration.until === 'gameTime');
     await registerSpellHooks(getStateEngine(cid), ability.hooks, ability.label, {
       ownerId: effectId, casterId, casterLevel: char.level ?? 1, slotLevel: 0,
-      currentRound: encounter.currentRound?.number ?? 1,
+      currentRound: encounter.currentRound?.number ?? 1, heldWeaponId: ability.imbuesHeldWeapon ? heldMelee?.id : undefined,
       currentWorldTimeSecs: needsWorldTime ? await getWorldTimeSecs(cid) : undefined,
     });
+  }
+
+  // Speed 0 for the rest of the turn (Steady Aim): the movement left goes too.
+  if (ability.hooks?.some(h => h.type === 'speedModifier' && h.multiplier === 0) && effectId === casterId) {
+    const sid = playerSocketIds.get(casterId);
+    if (sid) io.to(sid).emit('movement:granted', { ft: -(casterParticipant.movementRemainingFt ?? speedFt(char) * 4) }); // the client floors it at 0
+    casterParticipant.movementRemainingFt = 0;
   }
 
   // Rage's damage-resistance hooks have no visible client state otherwise — drives the

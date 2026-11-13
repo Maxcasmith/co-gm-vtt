@@ -108,6 +108,10 @@ export interface DamageContext {
   /** The inventory id of the weapon that landed a player's weapon hit (resolvePlayerAttack, an Opportunity Attack) —
    * its runes ride the hit (RuneDamageHook). Never set on spell or effect damage. */
   weaponId?: string | undefined;
+  /** The ability the weapon attack was made with (Rage's and Frenzy's "Strength-based attack"). Weapon hits only. */
+  attackAbility?: "str" | "dex" | "con" | "int" | "wis" | "cha" | undefined;
+  /** A Critical Hit — bonus damage dice a hook adds are rolled twice too ('perkins': the second pass is max dice, the house rule). */
+  crit?: "rolled" | "perkins" | undefined;
   /** Damage from an attack that missed (Graze) — resistances still apply, nothing that rides on a hit does. */
   missed?: boolean | undefined;
   /**

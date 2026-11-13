@@ -10,9 +10,9 @@ const scene: CombatScene = {
   speaker: 'Tamsin', weapon: 'Mace',
   enemies: [{ id: 'ghoul-1', name: 'Ghoul', parts: ['head', 'left arm', 'right arm', 'left leg', 'right leg'] }, { id: 'ghoul-2', name: 'Ghoul', parts: ['head', 'left arm', 'right arm', 'left leg', 'right leg'] }],
   allies: [{ id: 'rook', name: 'Rook' }, { id: 'ilse', name: 'Ilse' }],
-  spells: ['Bless', 'Cure Wounds', 'Sacred Flame', 'Burning Hands', 'Shield of Faith', 'Divine Spark', 'Divine Spark: Heal', 'Turn Undead'],
+  spells: ['Bless', 'Cure Wounds', 'Sacred Flame', 'Burning Hands', 'Shield of Faith', 'Divine Spark', 'Divine Spark: Heal', 'Turn Undead', 'Preserve Life', 'Divine Sense', "Land's Aid"],
   items: { poh: 'Potion of Healing' },   // as buildCombatScene offers it: only what heals — the Flask of Oil carried isn't usable
-  features: { secondWind: 'Second Wind', layOnHands: 'Lay on Hands', recklessAttack: 'Reckless Attack', actionSurge: 'Action Surge', wildShape: 'Wild Shape' },
+  features: { secondWind: 'Second Wind', layOnHands: 'Lay on Hands', recklessAttack: 'Reckless Attack', actionSurge: 'Action Surge', wildShape: 'Wild Shape', steadyAim: 'Steady Aim', sacredWeapon: 'Sacred Weapon' },
 };
 const recent = 'Virtual DM: Two ghouls claw through the doorway. Rook is down, bleeding on the flagstones.';
 const cases: [string, string][] = [
@@ -31,6 +31,11 @@ const cases: [string, string][] = [
   ['Divine Spark to heal Rook', 'cast Divine Spark: Heal rook'],
   ['I raise my holy symbol and turn the undead', 'cast Turn Undead area'],
   ['I wild shape into a wolf', 'feature wildShape'],
+  // Level-3 features (2026-11-13).
+  ['I steady my aim, then swing at the ghoul', 'feature steadyAim + strike'],
+  ['I imbue my mace with holy light and attack', 'feature sacredWeapon + strike'],
+  ['I use Preserve Life on Rook and Ilse', 'cast Preserve Life'],
+  ['I open my senses for undead and fiends', 'cast Divine Sense'],
   ['I drink my potion and then smash the ghoul', 'use + strike'],
   ['I kick the brazier over onto the ghouls', 'other'],
   ['I throw my flask of oil at the ghoul and set it alight', 'other'],

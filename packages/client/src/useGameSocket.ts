@@ -203,7 +203,7 @@ useEffect(() => {
         ? Object.fromEntries(Object.entries(prev).filter(([id]) => id !== targetId))
         : { ...prev, [targetId]: elevationFt }));
     });
-    socket.on('movement:granted', ({ ft }) => applyMovement(n => n + ft));
+    socket.on('movement:granted', ({ ft }) => applyMovement(n => Math.max(0, n + ft))); // a negative grant takes it away (Steady Aim's Speed 0)
     socket.on('combat:cast:prompt', data => dispatch('vtt:combat:cast:prompt', data));
     socket.on('combat:attack:blocked', ({ reason }) => {
       const id = genId();

@@ -107,8 +107,14 @@ export interface ReactionOfferOption {
    * attackTotal/currentAc the missed roll and the AC it fell short of. Only 'defend' uses the AC
    * fields below. 'reroll' (Silvery Barbs): an enemy just succeeded on a d20 test — attackerName is who rolled,
    * sourceName what it was (an attack, a saving throw), attackTotal what it rolled, targetName the creature that
-   * would gain Advantage on its next d20 test; one option per candidate. 'fall' (Feather Fall): a creature is about to fall — attackerName is the one falling, sourceName the fall, targetName the creature the spell would land on. */
-  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall" | "boost" | "heroicReroll";
+   * would gain Advantage on its next d20 test; one option per candidate. 'fall' (Feather Fall): a creature is about to fall — attackerName is the one falling, sourceName the fall, targetName the creature the spell would land on.
+   * 'cuttingWords' (College of Lore): an enemy just hit — attackerName the attacker, targetName who it hit ('you'),
+   * sourceName what gets cut ("attack roll (1d6)" or "damage (1d6)"), attackTotal/currentAc the hit; spends a Bardic Inspiration use.
+   * 'deflect' (Monk Deflect Attacks): an attack's damage is about to land on you — attackerName who, sourceName with what,
+   * attackTotal the damage; the redirect follow-up has sourceName "redirect at X (1 Focus Point)".
+   * 'openHand' (Open Hand Technique): your Flurry strike hit — targetName who; Addle, Push or Topple. No Reaction spent.
+   * 'hordeBreaker' (Hunter's Prey): one more attack with sourceName (the weapon) at targetName, beside your first target. No Reaction spent. */
+  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall" | "boost" | "heroicReroll" | "cuttingWords" | "deflect" | "openHand" | "hordeBreaker";
   /** The roll the offer answers — shown as it fell, so a 20 never reads as a low total. 'boost' (Tactical Mind): the player's own failed check, attackerName the player, sourceName the skill. 'heroicReroll' (Heroic Inspiration, 2024): the player's own failed d20 test, same fields — reroll it, the new roll stands; no Reaction spent. */
   roll?: { d20: number; total: number };
   attackTotal?: number;

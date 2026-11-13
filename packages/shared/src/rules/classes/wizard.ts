@@ -1,4 +1,4 @@
-import type { ClassProgression, Subclass } from "./common.ts";
+import type { ClassProgression, LevelChoice, Subclass } from "./common.ts";
 import { ASI_LEVEL, EPIC_BOON_LEVEL, steps, subclassLevel } from "./common.ts";
 
 const WIZARD_SCHOLAR_SKILLS = ["Arcana", "History", "Investigation", "Medicine", "Nature", "Religion"];
@@ -49,6 +49,11 @@ export const wizard: ClassProgression = {
   },
 };
 
+/** Evoker 3 Evocation Savant: Wizard Evocation spells (level 1+, up to what the slots reach) into the spellbook for free. */
+const EVOCATION_SAVANT = (count: number): LevelChoice => ({
+  kind: "spell", key: "Evocation Savant", label: "Evocation Savant", count, spellLevel: "castable", minLevel: 1, prepare: true, school: "Evocation", toSpellbook: true,
+});
+
 export const evoker: Subclass = {
   name: "Evoker",
   short: "Evoker",
@@ -59,10 +64,12 @@ export const evoker: Subclass = {
     3: {
       features: [
         { name: "Evocation Savant", description: "Choose two Evocation spells of level 2 or lower from the Wizard list and add them to your spellbook for free; each new spell level you gain access to adds one more." },
-        { name: "Potent Cantrip", description: "When a creature succeeds on a save against your damaging cantrip, it still takes half the cantrip's damage." },
+        { name: "Potent Cantrip", description: "When you cast a cantrip at a creature and you miss with the attack roll or the target succeeds on its save, the target still takes half the cantrip's damage (if any), but no other effect of the cantrip." },
       ],
-      choices: [{ kind: "spell", key: "Evocation Savant", label: "Evocation Savant", count: 2, spellLevel: "castable", prepare: true, school: "Evocation" }],
+      choices: [EVOCATION_SAVANT(2)],
     },
+    // "Whenever you gain access to a new level of spell slots in this class": one more, free, at each.
+    ...Object.fromEntries([5, 7, 9, 11, 13, 15, 17].map(l => [l, { features: [], choices: [EVOCATION_SAVANT(1)] }])),
     6: { features: [{ name: "Sculpt Spells", description: "When you cast an Evocation spell affecting others you can see, choose up to 1 + the spell's level of them: they automatically succeed on its save and take no damage from it." }] },
     10: { features: [{ name: "Empowered Evocation", description: "Add your Intelligence modifier to one damage roll of any Wizard Evocation spell you cast." }] },
     14: { features: [{ name: "Overchannel", description: "When you cast a level 1-5 Wizard spell that deals damage, it deals maximum damage. After the first use each Long Rest, further uses deal you Necrotic damage that grows each time." }] },

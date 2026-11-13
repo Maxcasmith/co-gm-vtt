@@ -6,6 +6,7 @@ import { fightOf } from '../../../state.ts';
 import { getCharacter } from '../../../storage.ts';
 import { offerReaction } from '../reactionPrompt.ts';
 import { rerollOffer } from './RerollOfferHook.ts';
+import { cuttingWordsOffer } from '@/combat/stateEngine/cuttingWords.ts';
 import { spellCastBlocker, trySpendSpellCast } from '../../runtime/resources.ts';
 import { emitResources } from '../../runtime/shared.ts';
 import { registerSpellHooks } from '../registerSpellHooks.ts';
@@ -68,7 +69,9 @@ export class ReactionOfferHook extends Hook<'afterAttackRoll'> {
     }
     // Silvery Barbs on the same hit goes in the same sidebar — one Reaction, one pick.
     const reroll = await rerollOffer(ctx, 'afterAttackRoll', this.ownerId, engine);
-    if (!candidates.length && !reroll) return;
+    // Cutting Words on the hit too (College of Lore).
+    const words = await cuttingWordsOffer(ctx, this.ownerId, engine);
+    if (!candidates.length && !reroll && !words) return;
 
     const picked = await offerReaction(
       cid,
@@ -80,11 +83,12 @@ export class ReactionOfferHook extends Hook<'afterAttackRoll'> {
           attackTotal: ctx.total, currentAc: ctx.ac, boostedAc: ctx.ac + c.boost, roll: { d20: ctx.d20, total: ctx.total },
         })),
         ...(reroll?.options ?? []),
+        ...(words?.options ?? []),
       ],
     );
     if (!picked) return;
     const chosen = candidates.find(c => c.spell.name === picked);
-    if (!chosen) return reroll?.settle(picked);
+    if (!chosen) return words?.options.some(o => o.key === picked) ? words.settle(picked) : reroll?.settle(picked);
 
     // Re-check after the await — the player spent the whole window deciding, and anything could
     // have changed in it (another reaction resolved, the fight ended, the last slot went).

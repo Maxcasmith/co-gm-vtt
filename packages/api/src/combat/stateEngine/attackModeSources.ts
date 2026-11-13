@@ -44,15 +44,18 @@ function spendAnyD20Advantage(engine: StateEngine, ownerId: string): RollModeSou
   return hooks.map(h => adv(h.source));
 }
 
-/** Hook Advantage/Disadvantage on a saving throw: the owner's next-d20-test grants. */
-export function hookSaveModeSources(engine: StateEngine, ownerId: string): RollModeSource[] {
-  return spendAnyD20Advantage(engine, ownerId);
+/** Hook Advantage/Disadvantage on a saving throw with `ability`: a mode that covers that ability's saves too (Rage) and the owner's next-d20-test grants. */
+export function hookSaveModeSources(engine: StateEngine, ownerId: string, ability: string): RollModeSource[] {
+  return [...abilityModes(engine, ownerId, ability, true), ...spendAnyD20Advantage(engine, ownerId)];
+}
+
+function abilityModes(engine: StateEngine, ownerId: string, ability: string, save: boolean): RollModeSource[] {
+  return engine.getHooksOwnedBy(ownerId, 'abilityCheckMode')
+    .filter((h): h is AbilityCheckModeHook => h instanceof AbilityCheckModeHook && h.ability === ability && (!save || h.alsoSaves) && h.activeNow(engine))
+    .map(h => (h.sign > 0 ? adv(h.source) : dis(h.source)));
 }
 
 /** Hook Advantage/Disadvantage on an ability check with `ability`: a curse on that ability (Hex) and the owner's next-d20-test grants. */
 export function hookCheckModeSources(engine: StateEngine, ownerId: string, ability: string): RollModeSource[] {
-  const curses = engine.getHooksOwnedBy(ownerId, 'abilityCheckMode')
-    .filter((h): h is AbilityCheckModeHook => h instanceof AbilityCheckModeHook && h.ability === ability)
-    .map(h => (h.sign > 0 ? adv(h.source) : dis(h.source)));
-  return [...frightenedModeSources(engine.campaignId, ownerId), ...curses, ...spendAnyD20Advantage(engine, ownerId)];
+  return [...frightenedModeSources(engine.campaignId, ownerId), ...abilityModes(engine, ownerId, ability, false), ...spendAnyD20Advantage(engine, ownerId)];
 }

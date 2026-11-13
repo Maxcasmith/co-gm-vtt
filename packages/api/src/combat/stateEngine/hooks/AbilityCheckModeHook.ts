@@ -10,11 +10,14 @@ export class AbilityCheckModeHook extends Hook<'beforeTurn'> {
   readonly stage = 'beforeTurn' as const;
   readonly ability: AbilityKey;
   readonly sign: 1 | -1;
+  /** Saving throws with `ability` too (Rage) — read by hookSaveModeSources. */
+  readonly alsoSaves: boolean;
 
-  constructor(props: HookProps & { ability: AbilityKey; sign: 1 | -1 }) {
+  constructor(props: HookProps & { ability: AbilityKey; sign: 1 | -1; alsoSaves?: boolean | undefined }) {
     super(props);
     this.ability = props.ability;
     this.sign = props.sign;
+    this.alsoSaves = props.alsoSaves ?? false;
   }
 
   matches(_ctx: TurnContext): boolean {

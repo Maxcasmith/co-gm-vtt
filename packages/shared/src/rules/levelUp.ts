@@ -5,6 +5,7 @@ import { offSheetSpells } from "./preparation.ts";
 import type { HouseRules } from "../types/world.ts";
 import { hpBonusPerLevel, statMod } from "../types/character.ts";
 import type { ChoiceOption, LevelChoice } from "./classProgression.ts";
+import { featureHitPoints } from "./features.ts";
 import type { SourceId } from "./contentSources.ts";
 import { spellEnabled } from "./contentSources.ts";
 import { LANGUAGES, STANDARD_LANGUAGES, characterLanguages } from "./languages.ts";
@@ -32,6 +33,8 @@ export interface PickSection {
   cap?: number;
   /** Spells picked here are learned (prepared) and recorded under this spellSources label. */
   spellSource?: string;
+  /** Spells picked here go into the spellbook instead (Evocation Savant). */
+  toSpellbook?: boolean;
 }
 
 export interface LevelUpContext {
@@ -160,12 +163,13 @@ function choiceSections(ctx: LevelUpContext, picks: Picks, choice: LevelChoice, 
 function spellChoiceSection(ctx: LevelUpContext, picks: Picks, choice: Extract<LevelChoice, { kind: "spell" }>): PickSection {
   const { level } = taking(ctx, picks);
   const top = maxSpellLevel(ctx.className, level);
-  const [minLevel, maxLevel] = choice.spellLevel === "castable" ? [0, top] : [choice.spellLevel, choice.spellLevel];
+  const [minLevel, maxLevel] = choice.spellLevel === "castable" ? [choice.minLevel ?? 0, top] : [choice.spellLevel, choice.spellLevel];
   // Picks that add a spell (Mystic Arcanum, Magical Discoveries) come from the lists; ones that
   // mark a spell you already have (Spell Mastery, Signature Spells) come from your own spells.
   const options = choice.prepare
     ? spellPool(ctx, picks, { classes: choice.fromClasses ?? [ctx.className], minLevel, maxLevel, school: choice.school })
     : ctx.allSpells.filter(s => (ctx.character.spells?.includes(s.name) || ctx.character.spellbook?.includes(s.name)) && s.level >= minLevel && s.level <= maxLevel).map(spellOption);
+  if (choice.toSpellbook) return { id: `spell:${choice.key}:${level}`, title: choice.label, count: choice.count, options, toSpellbook: true };
   return { id: `spell:${choice.key}`, title: choice.label, count: choice.count, options, ...(choice.prepare ? { spellSource: choice.key } : {}) };
 }
 
@@ -291,10 +295,10 @@ export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character,
     for (const n of names) { spellSources[n] ??= source; learned.push(n); }
   };
   // A Wizard's new spells go in the spellbook; only the ones picked under "Prepare Spells" become castable.
-  const toBook = CLASS_PROGRESSION[ctx.className]?.spellbook ? picks["spells"] ?? [] : [];
-  for (const s of sections) if (s.spellSource && !(toBook.length && s.id === "spells")) add(picks[s.id] ?? [], s.spellSource);
+  const toBook = [...(CLASS_PROGRESSION[ctx.className]?.spellbook ? picks["spells"] ?? [] : []), ...sections.filter(s => s.toSpellbook).flatMap(s => picks[s.id] ?? [])];
+  for (const s of sections) if (s.spellSource && !(CLASS_PROGRESSION[ctx.className]?.spellbook && s.id === "spells")) add(picks[s.id] ?? [], s.spellSource);
   // Picks that mark a spell you have (Spell Mastery, Signature Spells) make it castable if it was only in the book — always prepared (preparation.ts).
-  for (const s of sections) if (s.id.startsWith("spell:") && !s.spellSource) add((picks[s.id] ?? []).filter(n => !c.spells?.includes(n)), ctx.className);
+  for (const s of sections) if (s.id.startsWith("spell:") && !s.spellSource && !s.toSpellbook) add((picks[s.id] ?? []).filter(n => !c.spells?.includes(n)), ctx.className);
   const newInvocations = picks["invocations"] ?? [];
   for (const inv of newInvocations) { const grant = INVOCATION_SPELLS[inv]; if (grant) add([grant.spell], inv); }
   for (const g of levelGains(ctx.className, level, subclass, featureChoices).spells) add([g.name], g.source);
@@ -327,12 +331,16 @@ export function proficiencyBonusForLevel(level: number): number {
  * Dwarven Toughness), minimum 1. `roll` is only called in "roll" mode — the server passes a real
  * die; the level-up preview shows the range instead.
  */
+/** `after`: the character's classes once this level is taken — what a feature's Hit Points (featureHitPoints: Draconic
+ * Resilience) gain over the level. */
 export function levelUpHitPoints(
-  mode: HouseRules["levelUpHp"], hitDie: number, character: Pick<Character, "stats" | "background" | "species" | "speciesOriginFeat">,
+  mode: HouseRules["levelUpHp"], hitDie: number, character: Pick<Character, "stats" | "background" | "species" | "speciesOriginFeat"> & Partial<Pick<Character, "class" | "level" | "classes">>,
   roll: (sides: number) => number = sides => Math.floor(Math.random() * sides) + 1,
+  after?: Pick<Character, "class" | "level" | "classes">,
 ): { die: number; gain: number } {
   const die = mode === "average" ? Math.floor(hitDie / 2) + 1 : mode === "max" ? hitDie : mode === "min" ? 1 : roll(hitDie);
-  return { die, gain: Math.max(1, die + statMod(character.stats.con) + hpBonusPerLevel(character)) };
+  const feature = after && character.class ? featureHitPoints(after) - featureHitPoints(character as Pick<Character, "class" | "level" | "classes">) : 0;
+  return { die, gain: Math.max(1, die + statMod(character.stats.con) + hpBonusPerLevel(character)) + feature };
 }
 
 /**

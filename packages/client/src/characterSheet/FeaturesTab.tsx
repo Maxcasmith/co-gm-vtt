@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Character } from "shared";
-import { characterClasses, resourceCurrent, ELDRITCH_INVOCATIONS, FEATS, FIGHTING_STYLES, featuresUpTo } from "shared";
+import { characterClasses, resourceCurrent, ELDRITCH_INVOCATIONS, FEATS, FIGHTING_STYLES, featuresUpTo, ownedFeatureSpells } from "shared";
 import { SPECIES_FEATURES, BACKGROUND_FEAT, BACKGROUND_SKILLS, ORIGIN_FEAT_DETAILS } from "../character-creation/srd.ts";
 import { Button } from "../components/Button/Button.tsx";
 import { ActionCostDot } from "./helpers.tsx";
@@ -55,6 +55,17 @@ export function FeaturesTab({ character, combatActive, canAction, canBonusAction
                 <div className="sheet-feature-desc">{f.description}</div>
                 <FeatureChoices character={character} name={raw.name} />
                 {raw.name === "Wild Shape" && !combatActive && <WildShapeControls character={character} />}
+                {/* Out of a fight, a Channel Divinity that works there (Divine Sense) is used from here — in one, from the hotbar. */}
+                {raw.name === "Channel Divinity" && !combatActive && ownedFeatureSpells(character).filter(sp => sp.combat?.explorationCastable).map(sp => (
+                  <Button
+                    key={sp.name}
+                    variant="ghost"
+                    className="sheet-spell-cast-btn"
+                    onClick={() => dispatch("vtt:combat:spell:cast", { casterId: character.id, casterName: character.name, spell: sp, slotLevel: 0, targetIds: [character.id] })}
+                  >
+                    {sp.name}
+                  </Button>
+                ))}
                 {raw.name === "Magical Cunning" && !combatActive && (
                   <Button
                     variant="ghost"

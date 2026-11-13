@@ -1,7 +1,7 @@
 import type { DamageContext, StoredFamiliar, Spell, SpellAttackResult, RollBreakdown, RollModifier, AttackContext, AbilityKey } from 'shared';
 import { feetApart } from '@/combat/runtime/proximity.ts';
 import { critsFromClose } from '@/combat/conditions/restrictions.ts';
-import { focusAttackLines, COVER_BONUS, castingBlocker, withWandDamageType, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
+import { hasFeature, focusAttackLines, COVER_BONUS, castingBlocker, withWandDamageType, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
 import { getCharacter, listCharacters, getConfig, getHouseRules } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateCombatFlavour } from '../session-processor/imagePrompts.ts';
@@ -321,6 +321,16 @@ export async function resolvePlayerSpellAttack(
             const next = pickChainTarget(cid, targetId, chainVisited);
             if (next) { chainVisited.add(next); leapFrom.set(next, targetId); chainJumps++; queue.push(next); }
           }
+        } else if (!hit && rolledDamage && spell.level === 0 && hasFeature(char, 'Potent Cantrip')) {
+          // Evoker 3 Potent Cantrip: a missed cantrip still deals half its damage — a miss, so nothing that rides a hit.
+          const dmgCtx = await engine.trigger('beforeDamage', {
+            sourceId: casterId, targetId, targetName: creature.name, amount: Math.floor(rolledDamage.total / 2),
+            damageType: rolledDamage.damageType, sourceName: `${spell.name} (Potent Cantrip)`, missed: true,
+          });
+          damage = Math.max(0, dmgCtx.amount);
+          resistances = dmgCtx.resistances;
+          await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, damageType: rolledDamage.damageType, via: 'spell' });
+          await engine.trigger('afterDamage', dmgCtx);
         }
 
         if (hit) {
