@@ -1,4 +1,4 @@
-import { featureSource, fightingStyles, huntersPrey, type Character } from 'shared';
+import { featurePick, featureSource, fightingStyles, huntersPrey, type Character } from 'shared';
 import { Hook } from './Hook.ts';
 import { fightOf } from '@/state.ts';
 import { RECKLESS } from '@/combat/conditions/rollModeFor.ts';
@@ -6,6 +6,7 @@ import type { StateEngine } from './StateEngine.ts';
 import { OnHitBonusDamageHook } from './hooks/OnHitBonusDamageHook.ts';
 import { AcModifierHook } from './hooks/AcModifierHook.ts';
 import { cunningStrike } from '@/combat/stateEngine/cunningStrike.ts';
+import { HeroicWarriorHook, SelfRestorationHook } from '@/combat/stateEngine/hooks/TurnFeatureHooks.ts';
 
 /**
  * A class feature that's always "on" rather than player-triggered (Sneak Attack, Fighting
@@ -105,6 +106,41 @@ export const PASSIVE_HOOK_DEFS: PassiveHookDef[] = [
       scaling: { mode: 'cantrip', base: '1d8', tiers: [] },
     }),
   },
+  // 2024 PHB Cleric 7 Blessed Strikes — Divine Strike, and Druid 7 Elemental Fury — Primal Strike: once on each of your
+  // turns, a weapon hit (a Beast form's attack is the weapon in hand) deals an extra 1d8. ponytail: the type is the pick's
+  // first (Radiant; Thunder) and only labels the line — a bonus is resisted by the hit's own type, like every bonus here.
+  ...([['Blessed Strikes', 'Divine Strike', 'Radiant'], ['Elemental Fury', 'Primal Strike', 'Thunder']] as const).map(([feature, option, damageType]): PassiveHookDef => ({
+    feature,
+    when: c => featurePick(c, feature, option),
+    source: option,
+    build: ownerId => new OnHitBonusDamageHook({
+      id: `passive:${ownerId}:${option}`,
+      ownerId,
+      source: option,
+      kind: 'onHitBonusDamage',
+      casterLevel: 1,
+      slotLevel: 0,
+      consumeOnUse: true,
+      ownTurnOnly: true,
+      weaponOnly: true,
+      damageType,
+      scaling: { mode: 'cantrip', base: '1d8', tiers: [] },
+    }),
+  })),
+  // 2024 PHB Paladin 11 Radiant Strikes: every hit with a Melee weapon or an Unarmed Strike deals an extra 1d8 Radiant.
+  {
+    feature: 'Radiant Strikes',
+    source: 'Radiant Strikes',
+    build: ownerId => new OnHitBonusDamageHook({
+      id: `passive:${ownerId}:radiantStrikes`, ownerId, source: 'Radiant Strikes', kind: 'onHitBonusDamage',
+      casterLevel: 1, slotLevel: 0, weaponOnly: true, damageType: 'Radiant',
+      requires: (_engine, ctx) => !!ctx.isMelee,
+      scaling: { mode: 'cantrip', base: '1d8', tiers: [] },
+    }),
+  },
+  // Champion 10 Heroic Warrior, Monk 10 Self-Restoration: turn-start / turn-end features (TurnFeatureHooks.ts).
+  { feature: 'Heroic Warrior', source: 'Heroic Warrior', build: ownerId => new HeroicWarriorHook({ id: `passive:${ownerId}:heroicWarrior`, ownerId, source: 'Heroic Warrior' }) },
+  { feature: 'Self-Restoration', source: 'Self-Restoration', build: ownerId => new SelfRestorationHook({ id: `passive:${ownerId}:selfRestoration`, ownerId, source: 'Self-Restoration' }) },
 ];
 
 export function registerPassiveClassHooks(engine: StateEngine, ownerId: string, char: Pick<Character, 'class' | 'level' | 'classes' | 'featureChoices'>): void {

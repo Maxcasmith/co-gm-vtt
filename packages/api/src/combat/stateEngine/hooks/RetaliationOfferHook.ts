@@ -1,6 +1,9 @@
 import type { DamageContext, Spell, SpellSaveResult, CreatureType, AbilityKey, HookSpec } from 'shared';
 import { feetApart } from '@/combat/runtime/proximity.ts';
-import { spellcastingAbilityFor, effectApplies, spellRangeFeet, castableSlotLevels } from 'shared';
+import { spellcastingAbilityFor, effectApplies, spellRangeFeet, castableSlotLevels, hasFeature } from 'shared';
+import { resolveOpportunityAttack } from '@/combat/runtime/movement.ts';
+
+const RETALIATION = 'Retaliation';
 import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
 import { positionsOf, pendingWeaponBonuses, fightOf, toFightOf } from '../../../state.ts';
@@ -82,7 +85,9 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
       // Offered only when it can be cast now — a slot, its components (Max, 2026-10-19: no reaction the player can't take).
       if (inRange(spell) && triggerTypeAllowed(spell) && !spellCastBlocker(char, spell.level, spell.name)) candidates.push(spell);
     }
-    if (!candidates.length) return;
+    // Berserker 10 Retaliation: a creature within 5 feet damaged you — one melee attack back (the Opportunity Attack swing).
+    const retaliation = hasFeature(char, 'Retaliation') && (feetApart(cid, attacker.id, this.ownerId) ?? 0) <= 5;
+    if (!candidates.length && !retaliation) return;
 
     // One option per slot level the player can pay with, so the reaction can be upcast (Hellish Rebuke's
     // extra 1d10 per level); a free cast (Magic Initiate) with no slot is the spell's own level.
@@ -93,12 +98,21 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
     const picked = await offerReaction(
       cid,
       this.ownerId,
-      choices.map(({ spell, slotLevel, key }) => ({
-        spellName: spell.name, key, slotLevel, kind: 'retaliate' as const,
-        attackerName: attacker.name, sourceName: ctx.sourceName ?? attacker.name,
-      })),
+      [
+        ...choices.map(({ spell, slotLevel, key }) => ({
+          spellName: spell.name, key, slotLevel, kind: 'retaliate' as const,
+          attackerName: attacker.name, sourceName: ctx.sourceName ?? attacker.name,
+        })),
+        ...(retaliation ? [{ spellName: RETALIATION, key: RETALIATION, kind: 'retaliate' as const, attackerName: attacker.name, sourceName: ctx.sourceName ?? attacker.name }] : []),
+      ],
     );
     if (!picked) return;
+    if (picked === RETALIATION) {
+      if (!fightOf(cid, this.ownerId) || attacker.isDead() || !participant.trySpend('reaction')) return;
+      emitResources(cid, participant);
+      await resolveOpportunityAttack(cid, participant, attacker);
+      return;
+    }
     const choice = choices.find(c => c.key === picked);
     if (!choice) return;
     const { spell, slotLevel } = choice;

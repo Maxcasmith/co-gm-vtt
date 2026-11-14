@@ -22,6 +22,7 @@ import { applyCondition } from './runtime/statusEffects.ts';
 import { walkParticipant } from './runtime/movement.ts';
 import { restrictionsOf } from './conditions/restrictions.ts';
 import { RoundExpiryHook } from './stateEngine/hooks/ExpiryHook.ts';
+import { damageAfterSave } from '@/combat/runtime/evasion.ts';
 import { RecurringDamageHook } from './stateEngine/hooks/RecurringDamageHook.ts';
 
 /** How long the landing plays (its VFX) before the boss's turn goes on. */
@@ -337,7 +338,7 @@ export async function landArea(cid: string, actor: Participant, creature: Creatu
     const { saved, breakdown } = await rollSavingThrow(cid, p.id, action.save, action.dc);
     emitCombatRoll(cid, p.id, { actorName: p.name, label: `${action.save.toUpperCase()} save vs ${action.name}`, dc: action.dc, success: saved, breakdown });
     const rolled = rollDice(action.damage);
-    const damage = saved ? (action.halfOnSave ? Math.floor(rolled / 2) : 0) : rolled;
+    const damage = await damageAfterSave(cid, p.id, action.save, rolled, saved, !!action.halfOnSave);
     if (damage > 0) await dealDamage(cid, actor.id, action.name, p, damage, action.damageType);
     fared.push({ name: p.name, how: saved ? (damage > 0 ? 'clipped' : 'clear') : 'full', down: p.isDown(), ...(!saved && action.condition ? { condition: action.condition } : {}) });
     if (!saved && action.condition && !p.isDown()) {

@@ -20,7 +20,8 @@ export type RestChoiceTarget =
   | { type: "grid"; cls: string }
   | { type: "spellSet"; source: string; level: number }
   | { type: "featureChoice"; key: string }
-  | { type: "arcaneRecovery"; budget: number };
+  /** Slots back up to `budget` levels, none above 5th, paying one use of `resource` (Arcane Recovery, Natural Recovery). */
+  | { type: "arcaneRecovery"; budget: number; resource: string };
 
 export interface RestChoiceFeature {
   key: string;
@@ -122,11 +123,19 @@ export function restChoiceFeatures(char: Character, restType: RestType, allSpell
   if (restType === "short" && wizard > 0 && resourceCurrent(char, "arcaneRecovery") > 0 && (char.spellSlotsUsed ?? []).slice(0, 5).some(n => n > 0)) {
     out.push({
       key: "arcaneRecovery", label: "Arcane Recovery", description: `Recover expended spell slots totalling up to ${Math.ceil(wizard / 2)} levels, none above 5th. Once per Long Rest.`,
-      target: { type: "arcaneRecovery", budget: Math.ceil(wizard / 2) }, current: [], options: [], maxSwaps: null,
+      target: { type: "arcaneRecovery", budget: Math.ceil(wizard / 2), resource: "arcaneRecovery" }, current: [], options: [], maxSwaps: null,
+    });
+  }
+  // Circle of the Land 6 Natural Recovery: the same slot recovery, half the Druid level (round up), once per Long Rest.
+  const druid = classLevel(char, "Druid");
+  if (restType === "short" && resourceCurrent(char, "naturalRecoverySlots") > 0 && (char.spellSlotsUsed ?? []).slice(0, 5).some(n => n > 0)) {
+    out.push({
+      key: "naturalRecoverySlots", label: "Natural Recovery", description: `Recover expended spell slots totalling up to ${Math.ceil(druid / 2)} levels, none above 5th. Once per Long Rest.`,
+      target: { type: "arcaneRecovery", budget: Math.ceil(druid / 2), resource: "naturalRecoverySlots" }, current: [], options: [], maxSwaps: null,
     });
   }
 
-  for (const key of ["Hunter's Prey", "Defensive Tactics"]) {
+  for (const key of ["Hunter's Prey", "Defensive Tactics", "Fiendish Resilience"]) {
     const current = char.featureChoices?.[key];
     if (current?.length) out.push(pick(key, key, "Swap to the other option.", current, optionChoices(char, key), null));
   }
@@ -146,8 +155,8 @@ export function restChoicesError(features: RestChoiceFeature[], answer: RestChoi
     if (!f) return `${key} can't be changed after this rest`;
     if (f.target.type === "arcaneRecovery") {
       const slots = value as number[];
-      if (!slots.every(n => Number.isInteger(n) && n >= 0) || slots.slice(5).some(n => n > 0)) return "Arcane Recovery recovers 1st–5th level slots only";
-      if (slots.reduce((sum, n, i) => sum + n * (i + 1), 0) > f.target.budget) return "Arcane Recovery is over its level budget";
+      if (!slots.every(n => Number.isInteger(n) && n >= 0) || slots.slice(5).some(n => n > 0)) return `${f.label} recovers 1st–5th level slots only`;
+      if (slots.reduce((sum, n, i) => sum + n * (i + 1), 0) > f.target.budget) return `${f.label} is over its level budget`;
       continue;
     }
     const names = value as (string | null)[];
@@ -175,7 +184,7 @@ export function applyRestChoices(char: Character, features: RestChoiceFeature[],
     if (t.type === "arcaneRecovery") {
       const slots = value as number[];
       if (!slots.some(n => n > 0)) continue;
-      const resourceUses = trySpendResource(next, "arcaneRecovery");
+      const resourceUses = trySpendResource(next, t.resource);
       if (!resourceUses) continue;
       const used = [...(next.spellSlotsUsed ?? [])];
       slots.forEach((n, i) => { used[i] = Math.max(0, (used[i] ?? 0) - n); });

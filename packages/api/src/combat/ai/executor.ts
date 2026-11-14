@@ -13,6 +13,7 @@ import { addToTurnOrder } from '../runtime/lifecycle.ts';
 import { RollModifierHook } from '../stateEngine/hooks/RollModifierHook.ts';
 import { AcModifierHook } from '../stateEngine/hooks/AcModifierHook.ts';
 import { RoundExpiryHook } from '../stateEngine/hooks/ExpiryHook.ts';
+import { damageAfterSave } from '@/combat/runtime/evasion.ts';
 import { postChat } from '../../partyGroups.ts';
 
 /**
@@ -65,8 +66,9 @@ async function executeAoe(cid: string, actor: Participant, action: Extract<Enemy
     if (action.saveAbility && action.saveDC !== undefined) {
       const { saved, breakdown } = await rollSavingThrow(cid, p.id, action.saveAbility, action.saveDC);
       emitCombatRoll(cid, p.id, { actorName: p.name, label: `${action.saveAbility.toUpperCase()} save vs ${action.name}`, dc: action.saveDC, success: saved, breakdown });
-      if (saved) damage = Math.floor(damage / 2);
+      damage = await damageAfterSave(cid, p.id, action.saveAbility, damage, saved, true);
     }
+    if (damage <= 0) continue;
     await dealDamage(cid, actor.id, action.name, p, damage, action.damageType);
   }
   announce(cid, actor, `${actor.name} unleashes ${action.name}!`);

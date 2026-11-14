@@ -128,6 +128,26 @@ export const FEATURE_SPELLS: Record<string, FeatureSpell> = {
       };
     },
   },
+  // 2024 PHB Paladin 9 Channel Divinity — Abjure Foes: Magic action; up to the Charisma modifier (at least one) of creatures
+  // within 60 feet make a Wisdom save or are Frightened for 1 minute, ending early if it takes damage; while Frightened it
+  // can take only one of an action or a Bonus Action on each of its turns (linkedActionEconomy). ponytail: RAW also counts
+  // moving as the one thing it does — movement isn't limited here.
+  "Abjure Foes": {
+    name: "Abjure Foes", poolLabel: "Channel Divinity", resourceKey: "channelDivinityPaladin", ability: "cha", owns: c => hasFeature(c, "Abjure Foes"),
+    build: c => {
+      const n = Math.max(1, statMod(c.stats.cha));
+      return {
+        ...base("Abjure Foes", "Paladin", "60 feet", `Channel Divinity. Up to ${n} creature${n === 1 ? "" : "s"} within 60 feet make a Wisdom save or are Frightened for 1 minute (until it takes damage), and can take only an action or a Bonus Action on each of their turns, not both.`),
+        combat: {
+          resolution: "save", save: { ability: "wis", halfOnSave: false }, excludesAllies: true, targetsMax: n,
+          hooks: [
+            { type: "recurringDamage", conditionNames: ["Frightened"], endsIfDamaged: true, duration: { until: "rounds", rounds: 10 } },
+            { type: "linkedActionEconomy", everyTurn: true, duration: { until: "rounds", rounds: 10 } },
+          ],
+        },
+      };
+    },
+  },
   // 2024 PHB Paladin 3 Channel Divinity — Divine Sense: a Bonus Action; for 10 minutes you know where every Celestial,
   // Fiend and Undead within 60 feet is, and its type. ponytail: one reading at the use (senses.ts, as Detect Evil and
   // Good) — not re-read as anyone moves; consecrated/desecrated places aren't modelled.

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import type { ReactionOffer, ReactionOfferOption } from 'shared';
 import { on } from './events';
 import { Button } from './components/Button/Button.tsx';
+import { PickTile } from './characterSheet/DamageTypeTiles.tsx';
+import { ConditionIcon } from './characterSheet/ConditionIcon.tsx';
 import './styles/reaction-prompt.css';
 
 /** The decline button, by what the offer answers. 'luck'/'protect' come before the d20 is rolled, so the attack may still miss. */
@@ -24,6 +26,13 @@ const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
   stunningStrike: 'No Stunning Strike',
   uncannyDodge: 'Take it all',
   cunningStrike: 'Full Sneak Attack',
+  darkLuck: 'Keep the roll',
+  countercharm: 'Let it stand',
+  brutalStrike: 'Keep the Advantage',
+  tacticalMaster: 'Weapon\'s own Mastery',
+  indomitable: 'Keep the roll',
+  selfRestoration: 'Keep them',
+  superiorPrey: 'Just the one',
 };
 
 interface Props {
@@ -87,6 +96,25 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
         <progress className="reaction-timer" max={offer.expiresInMs} value={msLeft} />
       </div>
 
+      {offer.options[0]?.kind === 'selfRestoration' ? (
+        // Self-Restoration (Monk 10): the three conditions as tiles, the ones not on you greyed out — the damage-type pick's look.
+        <div className="reaction-options">
+          <p className="reaction-detail">Your turn is ending. Shake off one of these?</p>
+          <div className="damage-tiles-grid">
+            {offer.options.map(option => (
+              <PickTile
+                key={option.spellName}
+                name={option.spellName}
+                icon={<ConditionIcon className="damage-tile-icon" name={option.spellName} />}
+                picked={selected === option.spellName}
+                locked={!!option.locked}
+                lockedTitle={`${option.spellName} — not on you`}
+                onPick={() => setSelected(option.spellName)}
+              />
+            ))}
+          </div>
+        </div>
+      ) : (
       <div className="reaction-options" role="radiogroup" aria-label="Reactions">
         {offer.options.map(option => {
           const key = option.key ?? option.spellName;
@@ -100,7 +128,7 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
             onClick={() => setSelected(key)}
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(key); } }}
           >
-            <h3 className="reaction-option-title">{option.spellName}{option.slotLevel ? ` (level ${option.slotLevel} slot)` : ''}{option.kind === 'reroll' || option.kind === 'hordeBreaker' ? ` — ${option.targetName}` : ''}</h3>
+            <h3 className="reaction-option-title">{option.spellName}{option.slotLevel ? ` (level ${option.slotLevel} slot)` : ''}{option.kind === 'reroll' || option.kind === 'hordeBreaker' || option.kind === 'superiorPrey' ? ` — ${option.targetName}` : ''}</h3>
             {option.roll && (
               <p className="reaction-roll">Rolled <strong>{option.roll.total}</strong> <span className="reaction-roll-die">(d20: {option.roll.d20})</span></p>
             )}
@@ -161,9 +189,33 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
               <p className="reaction-detail">
                 Your strike hits {option.targetName}. Spend a Focus Point: Constitution save or Stunned until your next turn (on a success, its Speed is halved and the next attack against it has Advantage)?
               </p>
+            ) : option.kind === 'superiorPrey' ? (
+              <p className="reaction-detail">
+                Your Hunter&apos;s Mark bites. Deal its {option.sourceName} to {option.targetName} as well?
+              </p>
+            ) : option.kind === 'brutalStrike' ? (
+              <p className="reaction-detail">
+                Brutal Strike on {option.targetName}: give up Advantage on this attack; if it hits, +1d10 and {option.spellName === 'Forceful Blow' ? 'it is pushed 15 feet away' : 'its Speed drops by 15 feet until your next turn'}?
+              </p>
+            ) : option.kind === 'tacticalMaster' ? (
+              <p className="reaction-detail">
+                Your hit lands on {option.targetName}. Use {option.spellName} instead of your weapon&apos;s {option.sourceName}?
+              </p>
+            ) : option.kind === 'indomitable' ? (
+              <p className="reaction-detail">
+                Your {option.sourceName} failed with {option.attackTotal}. Spend Indomitable to reroll it with {option.targetName}? The new roll stands.
+              </p>
+            ) : option.kind === 'countercharm' ? (
+              <p className="reaction-detail">
+                {option.targetName === 'you' ? 'You' : option.attackerName} failed the {option.sourceName} ({option.attackTotal}). Use your Reaction to reroll it with Advantage?
+              </p>
+            ) : option.kind === 'darkLuck' ? (
+              <p className="reaction-detail">
+                Your {option.sourceName} fell short with {option.attackTotal}. Spend a use of Dark One&apos;s Own Luck to add 1d10?
+              </p>
             ) : option.kind === 'cunningStrike' ? (
               <p className="reaction-detail">
-                Your Sneak Attack lands on {option.targetName}. Forgo {option.sourceName} for {option.spellName.endsWith('Poison') ? 'a Constitution save or Poisoned for a minute' : option.spellName.endsWith('Trip') ? 'a Dexterity save or Prone' : 'half your Speed of movement that doesn\'t provoke'}?
+                Your Sneak Attack lands on {option.targetName}. Forgo {option.sourceName} for {option.spellName.endsWith('Poison') ? 'a Constitution save or Poisoned for a minute' : option.spellName.endsWith('Trip') ? 'a Dexterity save or Prone' : option.spellName.endsWith('Stealth Attack') ? 'staying hidden, if you end the turn behind Three-Quarters or Total Cover' : 'half your Speed of movement that doesn\'t provoke'}?
               </p>
             ) : option.kind === 'uncannyDodge' ? (
               <p className="reaction-detail">
@@ -195,6 +247,7 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
           );
         })}
       </div>
+      )}
 
       <Button variant="ghost" className="reaction-accept" disabled={!selected} onClick={() => respond(selected)}>
         Confirm

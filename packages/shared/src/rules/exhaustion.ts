@@ -13,13 +13,14 @@ export const exhaustionPenalty = (level: number | undefined): number => (level ?
 
 type SpeedSheet = { speed?: number | undefined; exhaustion?: number | undefined } & Partial<Pick<Character, "class" | "level" | "classes" | "equipment" | "inventory" | "attuned">>;
 
-/** Fast Movement (Barbarian 5): +10 ft while not wearing Heavy armor. */
+/** Fast Movement (Barbarian 5) and Roving (Ranger 6): +10 ft each while not wearing Heavy armor. */
 function fastMovementFt(c: SpeedSheet): number {
-  if (!c.class || !hasFeature(c as Pick<Character, "class" | "level" | "classes">, "Fast Movement")) return 0;
+  if (!c.class) return 0;
   const body = c.inventory?.find(i => i.id === c.equipment?.body);
-  return body && isArmor(body) && body.armorType === "heavy" ? 0 : 10;
+  if (body && isArmor(body) && body.armorType === "heavy") return 0;
+  return ["Fast Movement", "Roving"].filter(f => hasFeature(c as Pick<Character, "class" | "level" | "classes">, f)).length * 10;
 }
 
-/** Walking Speed with Unarmored Movement (Monk 2+) and Fast Movement (Barbarian 5), after Exhaustion — never below 0. */
+/** Walking Speed with Unarmored Movement (Monk 2+), Fast Movement (Barbarian 5) and Roving (Ranger 6), after Exhaustion — never below 0. */
 export const speedFt = (c: SpeedSheet): number =>
   Math.max(0, (c.speed ?? 30) + unarmoredMovementFt(c) + fastMovementFt(c) + itemSpeedFt(c) - 5 * Math.min(EXHAUSTION_MAX, Math.max(0, c.exhaustion ?? 0)));

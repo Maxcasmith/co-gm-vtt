@@ -1,5 +1,5 @@
 import type { Ammunition, AmmoHeadKey, Item, DamageContext, Weapon, WeaponMastery, Spell, RollModifier, CreatureType, Character, AbilityKey, UnarmedMode, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, critThreshold, hasFeature, hasFightingStyle, speedFt, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, critThreshold, empoweredStrikeType, hasFeature, hasFightingStyle, speedFt, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS } from 'shared';
 import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
 import { landCoating } from '@/combat/runtime/potions.ts';
 import { resolveAmmoHead } from '@/combat/runtime/ammoHeads.ts';
@@ -38,6 +38,8 @@ import { critsFromClose } from '../combat/conditions/restrictions.ts';
 import { openHandTechnique, stunningStrike } from '@/combat/stateEngine/monkTechniques.ts';
 import { hordeBreaker as offerHordeBreaker } from '@/combat/runtime/huntersPrey.ts';
 import { sacredDamageType, sacredWeaponLine } from '@/combat/stateEngine/hooks/SacredWeaponHook.ts';
+import { brutalBlowLands, brutalStrikeAsk } from '@/combat/stateEngine/brutalStrike.ts';
+import { tacticalMaster } from '@/combat/stateEngine/tacticalMaster.ts';
 import { pushFrom, cellsOfId, hasHostileWithinMeleeRange, hasHelpfulAllyWithinMeleeRange, resolveSplashAoE, isRangedWeapon, pendingBonusFor, trySpendAction, trySpendAttack, pickChainTarget, targetBeyondAttackerVisionInDarkness } from './combatHelpers.ts';
 
 /** A weapon attack's fixed to-hit lines (stat, proficiency, magic +N, Archery) and the stat behind them — the dice (Bless, Bane, Blade Ward) are the caller's, rolled or averaged. */
@@ -439,8 +441,11 @@ export async function resolvePlayerAttack(
       const attackerPos = positions[attackerName];
       const targetPos = positions[targetId];
       const engine = getStateEngine(cid);
+      // Brutal Strike (Barbarian 9): asked before the roll — taken, this attack roll has no Advantage.
+      const brutal = await brutalStrikeAsk(cid, encounter, char, attacker, ability, creature.name);
+      if (encounter.ended) return;
       let breakdown = withModifiers(rollD20([
-        ...weaponModeSources(cid, char, attackerId, attackerName, targetId, creature, weapon, ability, attackerPos, targetPos),
+        ...weaponModeSources(cid, char, attackerId, attackerName, targetId, creature, weapon, ability, attackerPos, targetPos).filter(s => !(brutal && s.sign > 0)),
       ], char), toHitLines);
       let roll = keptDie(breakdown);
       if (attacker) attacker.attackRolledThisTurn = true;
@@ -528,6 +533,7 @@ export async function resolvePlayerAttack(
         const cleaveDropsMod = cleave && statBonus > 0;
         damageStatBonus = (offhandStatBonus && !cleaveDropsMod && (!imbuedBy || weapon.properties.includes(IMBUED_PLUS_MOD)) ? statBonus : 0) + (weapon.attackBonus || 0);
         damage = damageRoll + damageStatBonus;
+        if (brutal) damage += rollDice(isCrit ? '2d10' : '1d10'); // a Critical Hit rolls the extra die twice too
 
         // Divine-Smite-style bonus damage, evaluated against this actual target so appliesIf
         // (vs Fiend/Undead, ...) can gate it. Either bundled directly onto this attack (the
@@ -715,10 +721,12 @@ export async function resolvePlayerAttack(
 
         // Sneak Attack's gate: Advantage, or a non-Incapacitated ally within 5ft of the target.
         const helpfulAllyNearTarget = !!targetPos && await hasHelpfulAllyWithinMeleeRange(cid, attackerId, targetPos.gx, targetPos.gy);
+        const shrugs = (t: string) => [...creature.damageResistances, ...creature.damageImmunities].some(r => r.toLowerCase() === t.toLowerCase());
         const dmgCtx = await engine.trigger('beforeDamage', {
           sourceId: attackerId, targetId, targetName: creature.name,
           amount: damage, damageType: weaponOverride?.damageType ?? bonusWeaponDamageType
-            ?? sacredDamageType(engine, char, weapon.id, weaponDamageType(char, weapon), t => [...creature.damageResistances, ...creature.damageImmunities].some(r => r.toLowerCase() === t.toLowerCase()))
+            ?? sacredDamageType(engine, char, weapon.id, weaponDamageType(char, weapon), shrugs)
+            ?? empoweredStrikeType(char, weapon.id, weaponDamageType(char, weapon), shrugs)
             ?? weaponDamageType(char, weapon), sourceName: weapon.name,
           weaponId: weapon.id, isMelee, weaponTwoHanded: weapon.twoHanded, hasOffhandWeapon,
           attackRollMode: breakdown.mode, attackAbility: ability,
@@ -768,7 +776,10 @@ export async function resolvePlayerAttack(
         }
         // Grappler's Punch and Grab: an Unarmed Strike hit with the Attack action can also Grapple.
         if (weapon.id === 'unarmed-strike' && actionType !== 'bonusAction') await tryPunchAndGrab(cid, char, attackerParticipant, targetId);
-        if (mastery) cleaveTo = await masteryOnHit(cid, { char, attackerId, attackerName, targetId, creature, weapon, mastery, statBonus, charProf, damage, isMelee, cleave, autoCleave });
+        if (brutal && !creature.isDead()) await brutalBlowLands(cid, char, targetId, brutal, ft => pushAway(cid, attackerName, targetId, ft), encounter.currentRound?.number ?? 1);
+        // Tactical Master (Fighter 9): the hit's Mastery may be Push, Sap or Slow instead.
+        const hitMastery = mastery && !autoCleave ? await tacticalMaster(cid, char, mastery, creature.name) : mastery;
+        if (hitMastery) cleaveTo = await masteryOnHit(cid, { char, attackerId, attackerName, targetId, creature, weapon, mastery: hitMastery, statBonus, charProf, damage, isMelee, cleave, autoCleave });
       } else if (mastery === 'Graze' && statBonus > 0) {
         await graze(cid, char, attackerId, targetId, creature.name, weapon, statBonus);
       }

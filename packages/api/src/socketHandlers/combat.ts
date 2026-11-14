@@ -449,7 +449,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // One attack roll per entry in targetIds — most spells send a single entry (spellTargetCount
   // defaults to {min:1,max:1}), darts/blasts send one per accumulated target, and Chaos
   // Bolt/Chromatic Orb's dice-triggered leap pushes extra entries onto the queue mid-resolution.
-  socket.on('combat:spell:attack', (payload: { casterId: string; casterName: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string; targetPart?: string; metamagic?: string; scrollId?: string; itemCast?: { itemId: string; part: number } }) => {
+  socket.on('combat:spell:attack', (payload: { casterId: string; casterName: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string; targetPart?: string; metamagic?: string[]; scrollId?: string; itemCast?: { itemId: string; part: number } }) => {
     if (payload.casterId !== charId || payload.casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return;
     const { scrollId, itemCast, metamagic: _m, ...cast } = payload;

@@ -55,7 +55,7 @@ export const druid: ClassProgression = {
         ],
       }],
     },
-    8: ASI_LEVEL,
+    8: { ...ASI_LEVEL, choices: [...ASI_LEVEL.choices!, newForms(8)] }, // two more forms: CR 1 and flyers open up
     9: { features: [] },
     10: { features: [] },
     11: { features: [] },

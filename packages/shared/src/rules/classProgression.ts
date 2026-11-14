@@ -77,9 +77,13 @@ function classOfSpellSource(source: string): string | undefined {
 export function spellcastingAbilityFor(character: Pick<Character, "class" | "spellSources">, spellName: string): AbilityKey {
   const feature = featureSpellFor(spellName);
   if (feature) return feature.ability;
+  return CLASS_SPELLCASTING_ABILITY[spellClassFor(character, spellName)] ?? CLASS_SPELLCASTING_ABILITY[character.class] ?? "int";
+}
+
+/** The class a known spell is cast as ("a Sorcerer spell" — Elemental Affinity): its source's class, else the first class. */
+export function spellClassFor(character: Pick<Character, "class" | "spellSources">, spellName: string): string {
   const source = character.spellSources?.[spellName];
-  const cls = (source && classOfSpellSource(source)) || character.class;
-  return CLASS_SPELLCASTING_ABILITY[cls] ?? CLASS_SPELLCASTING_ABILITY[character.class] ?? "int";
+  return (source && classOfSpellSource(source)) || character.class;
 }
 
 interface SourcedFeature extends ClassFeature {

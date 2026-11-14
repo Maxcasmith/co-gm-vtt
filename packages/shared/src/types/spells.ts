@@ -272,8 +272,8 @@ export function spellVfxElement(combat: SpellCombatMeta | undefined, chosenDamag
 }
 
 export interface SpellCombatMeta {
-  /** The Metamagic option shaping this cast (metamagic.ts) — set on the server's copy only, read where the cast resolves. */
-  metamagic?: string;
+  /** The Metamagic options shaping this cast (metamagic.ts; two with Sorcery Incarnate) — set on the server's copy only, read where the cast resolves. */
+  metamagic?: string[];
   /** No attack roll or save — the target is affected automatically (Hunter's Mark, Hex). */
   autoHit?: boolean;
   resolution: "attack" | "save" | "auto" | "none";

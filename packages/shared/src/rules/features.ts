@@ -22,7 +22,12 @@ export function critThreshold(character: Pick<Character, "class" | "level" | "cl
 
 /** Hunter's Prey's pick (level-up / rest choice, featureChoices) is `option` — Colossus Slayer or Horde Breaker. */
 export function huntersPrey(character: Pick<Character, "class" | "level" | "classes" | "featureChoices">, option: string): boolean {
-  return hasFeature(character, "Hunter's Prey") && !!character.featureChoices?.["Hunter's Prey"]?.includes(option);
+  return featurePick(character, "Hunter's Prey", option);
+}
+
+/** The character has `feature` and picked `option` under it (Blessed Strikes' Divine Strike, Defensive Tactics' Escape the Horde). */
+export function featurePick(character: Pick<Character, "class" | "level" | "classes" | "featureChoices">, feature: string, option: string): boolean {
+  return hasFeature(character, feature) && !!character.featureChoices?.[feature]?.includes(option);
 }
 
 /** Hit Points a feature adds to the maximum (Draconic Resilience: 3 at Sorcerer 3, +1 each Sorcerer level after — the
@@ -58,4 +63,13 @@ export function attacksPerAction(character: Pick<Character, "class" | "level" | 
   const inv = character.invocations ?? [];
   const pact = weaponId && character.pactWeapon?.itemId === weaponId && inv.includes("Thirsting Blade") ? (inv.includes("Devouring Blade") ? 3 : 2) : 1;
   return Math.max(feature, pact);
+}
+
+/**
+ * Monk 6 Empowered Strikes (2024 PHB): an Unarmed Strike can deal Force instead of its normal type — Force, unless the
+ * target shrugs Force off and not the normal type. ponytail: RAW the monk picks per hit; the better one is the pick.
+ */
+export function empoweredStrikeType(character: Pick<Character, "class" | "level" | "classes">, weaponId: string | undefined, normal: string, resists: (type: string) => boolean): string | undefined {
+  if (weaponId !== "unarmed-strike" || !hasFeature(character, "Empowered Strikes")) return undefined;
+  return resists("Force") && !resists(normal) ? undefined : "Force";
 }

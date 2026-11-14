@@ -137,7 +137,8 @@ async function trySpendSpellSlot(cid: string, charId: string, char: Character, s
   const miKey = freeCastKeyForSpell(char, spellName);
   const nextResourceUses = miKey ? trySpendResource(char, miKey) : undefined;
   if (nextResourceUses) {
-    await updateCharacter(cid, charId, c => ({ ...c, resourceUses: nextResourceUses }));
+    // Divine Intervention's pick is spent with its use.
+    await updateCharacter(cid, charId, c => ({ ...c, resourceUses: nextResourceUses, ...(miKey === 'divineIntervention' ? { divineIntervention: undefined } : {}) }));
     io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: charId, resourceUses: nextResourceUses });
     return true;
   }

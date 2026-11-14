@@ -1,5 +1,5 @@
-import type { Condition as ConditionName, ActiveCondition } from 'shared';
-import { DAMAGE_TYPES } from 'shared';
+import type { Condition as ConditionName, ActiveCondition, Character } from 'shared';
+import { DAMAGE_TYPES, hasFeature } from 'shared';
 import { getCharacter, updateCharacter, saveEncounter } from '../../storage.ts';
 import { logDebug } from '../../logger.ts';
 import { io, campaignRoom, fightOf, getStateEngine } from '../../state.ts';
@@ -23,6 +23,8 @@ import { DamageResistanceHook } from '../stateEngine/hooks/DamageResistanceHook.
 import { ensureBurningHook } from './burning.ts';
 import { dropWetHooks, isWet, onWet } from './wet.ts';
 import { chargeConditionResolve } from '@/combat/stateEngine/hooks/ResolveHook.ts';
+import { isRaging } from '@/combat/stateEngine/passiveClassHooks.ts';
+import { auraImmuneTo } from '@/combat/runtime/auras.ts';
 
 /**
  * Resolves targetId to whoever holds its live conditions array — a creature or player mid-combat
@@ -76,11 +78,35 @@ async function setCondition(
   return holder.label;
 }
 
+/** targetId is a hero with `feature`. */
+async function hasFeatureOn(cid: string, targetId: string, feature: string): Promise<boolean> {
+  const char = await getCharacter(cid, targetId);
+  return !!char && hasFeature(char, feature);
+}
+
+/** Berserker 6 Mindless Rage (2024 PHB): Immunity to Charmed and Frightened while raging. */
+const MINDLESS_RAGE_BLOCKS: readonly ConditionName[] = ['Charmed', 'Frightened'];
+async function mindlessRage(cid: string, targetId: string, name: ConditionName): Promise<boolean> {
+  if (!MINDLESS_RAGE_BLOCKS.includes(name) || !isRaging(getStateEngine(cid), targetId)) return false;
+  const char = await getCharacter(cid, targetId);
+  return !!char && hasFeature(char, 'Mindless Rage');
+}
+
+/** Mindless Rage's other half: entering a Rage ends Charmed and Frightened on the berserker. */
+export async function mindlessRageStart(cid: string, char: Character): Promise<void> {
+  if (!hasFeature(char, 'Mindless Rage')) return;
+  for (const name of MINDLESS_RAGE_BLOCKS) if (char.conditions?.some(c => c.name === name)) await clearCondition(cid, char.id, name);
+}
+
 /** `sourceId` is whoever put it there — undefined for the story, a trap, the room — and feeds Resolve (Defiance, Cunning). */
 export async function applyCondition(cid: string, targetId: string, name: ConditionName, sourceId: string | undefined): Promise<void> {
   const immune = (getStateEngine(cid).getHooksOwnedBy(targetId, 'conditionImmunity') as ConditionImmunityHook[])
     .some(h => h.immuneConditions.includes(name));
-  if (immune) return;
+  if (immune || await mindlessRage(cid, targetId, name)) return;
+  // ponytail: entering an aura doesn't end a condition it's immune to that's already on.
+  if (await auraImmuneTo(cid, targetId, name)) return; // an aura's condition immunity (AURA_DEFS: Aura of Devotion, Aura of Courage)
+  // Land 10 Nature's Ward: Immunity to Poisoned.
+  if (name === 'Poisoned' && await hasFeatureOn(cid, targetId, "Nature's Ward")) return;
   if (name === 'Burning' && await isWet(cid, targetId)) return; // a Wet creature won't catch (wet.ts)
 
   const label = await setCondition(cid, targetId, name, addCondition);
@@ -217,10 +243,28 @@ export async function hideSelf(cid: string, actorId: string): Promise<void> {
   await applyCondition(cid, actorId, 'Invisible', actorId);
 }
 
+/** The turn (`fight:round:whose turn`) each Hide was ended in — what Supreme Sneak's Stealth Attack takes back. */
+const revealedIn = new Map<string, string>();
+const turnOf = (cid: string, actorId: string) => { const f = fightOf(cid, actorId); return `${f?.id ?? ''}:${f?.currentRound?.number ?? 0}:${f?.currentActor?.id ?? ''}`; };
+
 /** Ends a Hide (not a spell's Invisible) on actorId — it attacked or cast, or the fight is over. */
 export async function revealHidden(cid: string, actorId: string): Promise<void> {
   if (!hiding.delete(`${cid}:${actorId}`)) return;
+  revealedIn.set(`${cid}:${actorId}`, turnOf(cid, actorId));
   await clearCondition(cid, actorId, 'Invisible');
+}
+
+/** actorId's Hide was ended this turn (the attack that's landing). */
+export const hidRevealedThisTurn = (cid: string, actorId: string): boolean => revealedIn.get(`${cid}:${actorId}`) === turnOf(cid, actorId);
+
+/** Puts back a Hide ended this turn (Supreme Sneak's Stealth Attack); false when there was none to take back. */
+export async function restoreHide(cid: string, actorId: string): Promise<boolean> {
+  const key = `${cid}:${actorId}`;
+  if (revealedIn.get(key) !== turnOf(cid, actorId)) return false;
+  revealedIn.delete(key);
+  hiding.add(key);
+  await applyCondition(cid, actorId, 'Invisible', actorId);
+  return true;
 }
 
 /**

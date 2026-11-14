@@ -9,7 +9,7 @@ import { logError } from '../logger.ts';
 import { io, campaignRoom, fightOf, toFight, positionsOf, dungeonOf, playerSocketIds, pendingWeaponBonuses, getStateEngine, toDungeonOf } from '../state.ts';
 import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts';
 import { spellSaveDc } from '../combat/stateEngine/hooks/DcModifierHook.ts';
-import { discipleOfLife, healOneInArea, healPoolShares } from '@/combat/runtime/healRiders.ts';
+import { blessedHealer, discipleOfLife, healOneInArea, healPoolShares } from '@/combat/runtime/healRiders.ts';
 import { huntersLore } from '@/combat/runtime/huntersPrey.ts';
 import { adv, dis, keptDie, reconcile, rollDice, fmtMod, rollApplicableDamage, rollApplicableHeal } from '../combat/dice.ts';
 import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer, endHostilityCharms } from '../combat/runtime/damage.ts';
@@ -23,6 +23,7 @@ import { startConcentrating, isConcentratingOn, breakConcentration } from '../co
 import { revealToCaster } from '../combat/runtime/senses.ts';
 import { placeIllusion } from '../combat/runtime/illusions.ts';
 import { rollSave, effectConditions } from '../combat/runtime/rolls.ts';
+import { auraSaveLines } from '@/combat/runtime/auras.ts';
 import { checkTrapAt } from '../combat/runtime/traps.ts';
 import type { CastMarkerHook } from '../combat/stateEngine/hooks/CastMarkerHook.ts';
 import { extinguishArea, igniteObjectsIn, igniteObjectsInArea } from '../combat/runtime/objects.ts';
@@ -42,6 +43,7 @@ import { sleep, cellsOfId, expiryOf, grantItem, grantWeapon, sanitizeFamiliar, c
 import { empowerDice, metamagicSpell, spendMetamagic } from '../combat/runtime/metamagic.ts';
 import { runRoll } from '../combat/runtime/rollPipeline.ts';
 import { type SpellCastPayload, canonicalTargetIds } from './combatSpellAttack.ts';
+import { evades } from '@/combat/runtime/evasion.ts';
 import { grantWandCoreCastTempHp, markWandCoreTargets } from '@/combat/stateEngine/hooks/WandCoreHook.ts';
 
   // Save-based spell (single-target or AoE) — computes the DC once, then rolls each
@@ -67,7 +69,7 @@ export async function resolvePlayerSpellCast(
       // Only a spell the character has castable (cantrip, always prepared, or in the prepared grid — rules/preparation.ts), one from a held
       // crystal/rod, or a feature that plays out as a spell. A Wizard's unprepared spellbook ritual still goes as a Ritual (Ritual Adept).
       // Always prepared off the list (Favored Enemy's Hunter's Mark — rules/preparation.ts offSheetSpells) is prepared too.
-      const unprepared = caster && !featureSpellFor(spell.name) && !caster.spells?.includes(spell.name) && !offSheetSpells(caster).includes(spell.name) && !ladderSpellNames(caster).includes(spell.name) && !scrollCastFor(casterId, spell.name)
+      const unprepared = caster && !featureSpellFor(spell.name) && !caster.spells?.includes(spell.name) && caster.divineIntervention !== spell.name && !offSheetSpells(caster).includes(spell.name) && !ladderSpellNames(caster).includes(spell.name) && !scrollCastFor(casterId, spell.name)
         && !(ritual && hasClassLevel(caster, 'Wizard') && caster.spellbook?.includes(spell.name));
       const cantCast = (caster?.currentHp ?? 1) <= 0 ? `${casterName} is unconscious` : unprepared ? `${spell.name} isn't prepared` : caster && !featureSpellFor(spell.name) ? castingBlocker(caster) : null;
       if (cantCast) {
@@ -106,10 +108,10 @@ export async function resolvePlayerSpellCast(
       // A Mimic wand's pick (shared wandCores.ts): the spell is cast as a copy whose damage is all the chosen type.
       if (caster) spell = withWandDamageType(caster, spell, chosenDamageType);
       // Metamagic shapes the spell before anything reads it (cost, range, targets); it's paid once the cast goes ahead.
-      if (metamagic) {
+      if (metamagic?.length) {
         const sid = playerSocketIds.get(casterId);
         if (!caster || !fightOf(cid, casterId)) { if (sid) io.to(sid).emit('combat:attack:blocked', { reason: 'Metamagic is for casting in a fight' }); return; }
-        const shaped = metamagicSpell(caster, spell, metamagic, chosenDamageType);
+        const shaped = metamagicSpell(cid, caster, spell, metamagic, chosenDamageType);
         if ('refusal' in shaped) { if (sid) io.to(sid).emit('combat:attack:blocked', { reason: shaped.refusal }); return; }
         spell = shaped.spell;
       }
@@ -390,7 +392,7 @@ export async function resolvePlayerSpellCast(
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });
         return;
       }
-      if (metamagic) await spendMetamagic(cid, char, metamagic);
+      if (metamagic?.length) await spendMetamagic(cid, char, metamagic);
       await grantWandCoreCastTempHp(cid, char, spell.school);
 
       emitSpellVfx(cid, { casterId, casterName, spell, targetIds, chosenDamageType, originGx, originGy, aimGx, aimGy });
@@ -557,6 +559,7 @@ export async function resolvePlayerSpellCast(
         // the "marked" token icon can be raised once concentration is confirmed below.
         let markedTarget: { targetId: string; targetName: string } | undefined;
         const cursedIds: string[] = [];
+        let healedOther = false;
         let first = true;
         // A spell that names its target count (Magic Missile's darts, Bless's three) gets no more than the slot buys.
         // A spell that only lays terrain (Fog Cloud) has nothing to do to the creatures inside it.
@@ -617,6 +620,7 @@ export async function resolvePlayerSpellCast(
           const share = poolShares?.get(targetId);
           const rolledHeal = rolled ? { total: rolled.total + discipleOfLife(char, slotLevel) } : share ? { total: share } : undefined;
           if (rolledHeal) {
+            if (targetId !== casterId) healedOther = true;
             if (participant.isPlayer) {
               applyHealingToPlayer(cid, participant, targetId, rolledHeal.total, spell.name, casterId);
             } else if (participant.creature) {
@@ -629,6 +633,7 @@ export async function resolvePlayerSpellCast(
           const msg = { text: `${casterName} ${verb} ${participant.name} with ${spell.name}.`, senderName: 'System', timestamp: Date.now() };
           void postChat(cid, msg, [casterId]);
         }
+        if (healedOther) blessedHealer(cid, encounter, char, slotLevel, spell.name);
         markWandCoreTargets(cid, char, spell, picked);
 
         if (requiresConcentration(spell)) {
@@ -698,8 +703,11 @@ export async function resolvePlayerSpellCast(
       // Careful Spell: up to the Charisma modifier (at least one) of the caster's own side in it save outright and take
       // nothing on the save. Heightened Spell: the first of the other side saves with Disadvantage.
       const sideOfCaster = (id: string) => !!casterParticipant && encounter.findParticipant(id)?.teamId === casterParticipant.teamId;
-      const careful = new Set(combat?.metamagic === 'Careful Spell' ? targetIds.filter(sideOfCaster).slice(0, Math.max(1, statMod(char.stats.cha))) : []);
-      const heightened = combat?.metamagic === 'Heightened Spell' ? targetIds.find(id => !sideOfCaster(id)) : undefined;
+      // Sculpt Spells (Evoker 6): an Evocation spell's 1 + its level of the others on the caster's side, the same outright save
+      // and nothing on it. ponytail: RAW, any creatures the evoker can see — allies are the pick nearly every time.
+      const sculpted = spell.school === 'Evocation' && hasFeature(char, 'Sculpt Spells') ? targetIds.filter(id => id !== casterId && sideOfCaster(id)).slice(0, 1 + slotLevel) : [];
+      const careful = new Set([...(combat?.metamagic?.includes('Careful Spell') ? targetIds.filter(sideOfCaster).slice(0, Math.max(1, statMod(char.stats.cha))) : []), ...sculpted]);
+      const heightened = combat?.metamagic?.includes('Heightened Spell') ? targetIds.find(id => !sideOfCaster(id)) : undefined;
 
       let firstTarget = true;
       // A spell that names its target count (Command, Charm Person, Bane) gets no more than the slot buys.
@@ -733,8 +741,9 @@ export async function resolvePlayerSpellCast(
           : { blocked: false, modifiers: [] };
         if (coverEffect.blocked) continue;
         // Same modifier set every other save reads (rollSave) — Bless/Bane/Mind Sliver included.
+        const aura = await auraSaveLines(cid, targetId);
         let breakdown = (await runRoll(cid, { rollerId: targetId, rollerName: participant.name, kind: 'save', label: `${spell.name} save`, ability: saveAbility, dcs: [dc] },
-          () => rollSave(engine, targetId, saveStats, targetChar ?? participant.creature ?? {}, targetChar, saveAbility, [combat?.advantageIfFighting && hostileToCaster.has(targetId) && adv(`${casterName} is fighting it`), heightened === targetId && dis('Heightened Spell')], effectConditions(effectiveOnHit, effectiveHooks), coverEffect.modifiers))).breakdown;
+          () => rollSave(engine, targetId, saveStats, targetChar ?? participant.creature ?? {}, targetChar, saveAbility, [combat?.advantageIfFighting && hostileToCaster.has(targetId) && adv(`${casterName} is fighting it`), heightened === targetId && dis('Heightened Spell')], effectConditions(effectiveOnHit, effectiveHooks), [...coverEffect.modifiers, ...aura]))).breakdown;
         const d20 = keptDie(breakdown);
         const saveBonus = breakdown.total - d20;
         // Friends: automatic success against a non-Humanoid, against someone you're fighting, or on a
@@ -757,6 +766,7 @@ export async function resolvePlayerSpellCast(
           total: d20 + saveBonus,
           saved: d20 + saveBonus >= dc,
           autoSucceeds: !!autoSaveReason,
+          againstConditions: effectConditions(effectiveOnHit, effectiveHooks),
         });
         if (encounter.ended) return;
 
@@ -827,10 +837,11 @@ export async function resolvePlayerSpellCast(
         const rolledDamage = rollApplicableDamage(woundedOnHit, targetType, char.level ?? 1, slotLevel, chosenDamageType, casterAbilityMod, empowerDice(char, spell));
         // Evoker 3 Potent Cantrip: a made save against your cantrip still takes half its damage (and nothing else of it).
         const potent = spell.level === 0 && hasFeature(char, 'Potent Cantrip');
-        if (rolledDamage && (!saved || ((halfOnSave || potent) && !careful.has(targetId))) && pullDamageGateOk) {
+        const evading = evades(targetChar, saveAbility, halfOnSave || potent); // Evasion: none on a made Dex save, half on a failed one
+        if (rolledDamage && (!saved || ((halfOnSave || potent) && !careful.has(targetId) && !evading)) && pullDamageGateOk) {
           const dmgCtx = await engine.trigger('beforeDamage', {
             sourceId: casterId, targetId, targetName: participant.name,
-            amount: saved ? Math.floor(rolledDamage.total / 2) : rolledDamage.total,
+            amount: saved || evading ? Math.floor(rolledDamage.total / 2) : rolledDamage.total,
             damageType: rolledDamage.damageType, sourceName: spell.name, saved,
           });
           damage = Math.max(0, dmgCtx.amount);

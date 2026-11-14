@@ -117,9 +117,20 @@ export const RESOURCE_DEFS: Record<string, ResourceDef> = {
     max: () => 1,
     regain: { long: "full" },
   },
+  // 2024 PHB Circle of the Land 6, Natural Recovery: two once-per-Long-Rest halves. This one is the free cast of a circle
+  // spell (freeCastKeyForSpell: the "Circle of the Land" source spends it before a slot) ...
   naturalRecovery: {
     key: "naturalRecovery",
     label: "Natural Recovery",
+    class: "Druid",
+    feature: "Natural Recovery",
+    max: () => 1,
+    regain: { long: "full" },
+  },
+  // ... and this one the slots back on a Short Rest (restChoices.ts; applyShortRest when offline), like Arcane Recovery.
+  naturalRecoverySlots: {
+    key: "naturalRecoverySlots",
+    label: "Natural Recovery (slots)",
     class: "Druid",
     feature: "Natural Recovery",
     max: () => 1,
@@ -527,7 +538,7 @@ export function magicInitiateKeyForSpell(
  * see classProgression.ts spellSource), else its Magic Initiate charge.
  */
 /** A spell source paid from a pool with another name (Wild Companion spends a Wild Shape use). */
-const SOURCE_POOLS: Record<string, string> = { "Wild Companion": "wildShape" };
+const SOURCE_POOLS: Record<string, string> = { "Wild Companion": "wildShape", "Circle of the Land": "naturalRecovery" };
 
 export function freeCastKeyForSpell(
   character: Character,
@@ -537,6 +548,8 @@ export function freeCastKeyForSpell(
   const pool = source
     ? SOURCE_POOLS[source] ?? Object.values(RESOURCE_DEFS).find((d) => d.class && d.label === source)?.key
     : undefined;
+  // Divine Intervention's pick (Cleric 10) is paid from its pool, whatever source the spell has otherwise.
+  if (character.divineIntervention === spellName && resourceCurrent(character, "divineIntervention") > 0) return "divineIntervention";
   return pool ?? magicInitiateKeyForSpell(character, spellName);
 }
 
@@ -564,6 +577,8 @@ export function resourceMax(character: Character, key: string): number {
 
 /** Unspent (never touched this character) reads as full, same convention as spellSlotsUsed. */
 export function resourceCurrent(character: Character, key: string): number {
+  const def = RESOURCE_DEFS[key];
+  if (def && !ownsResource(character, def)) return 0; // a pool the sheet doesn't have (yet) — a stale count never spends
   return character.resourceUses?.[key] ?? resourceMax(character, key);
 }
 
@@ -589,11 +604,15 @@ export function trySpendResourceAmount(
 }
 
 /** Applies every RESOURCE_DEFS regain rule for one rest type, returning the character's next resourceUses map. */
+/** Barbarian 11 Relentless Rage: how many times it's been used since the last rest (its DC is 10 + 5 each). Not a pool. */
+export const RELENTLESS_RAGE_USES = "relentlessRageUses";
+
 export function applyResourceRestRegain(
   character: Character,
   restType: "short" | "long",
 ): Record<string, number> {
   const next: Record<string, number> = { ...(character.resourceUses ?? {}) };
+  delete next[RELENTLESS_RAGE_USES]; // a count, not a pool: any rest resets Relentless Rage's DC
   for (const def of Object.values(RESOURCE_DEFS)) {
     if (!ownsResource(character, def)) continue;
     const rule = def.regain[restType];

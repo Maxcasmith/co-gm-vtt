@@ -12,7 +12,7 @@ const scene: CombatScene = {
   allies: [{ id: 'rook', name: 'Rook' }, { id: 'ilse', name: 'Ilse' }],
   spells: ['Bless', 'Cure Wounds', 'Sacred Flame', 'Burning Hands', 'Shield of Faith', 'Divine Spark', 'Divine Spark: Heal', 'Turn Undead', 'Preserve Life', 'Divine Sense', "Land's Aid"],
   items: { poh: 'Potion of Healing' },   // as buildCombatScene offers it: only what heals — the Flask of Oil carried isn't usable
-  features: { secondWind: 'Second Wind', layOnHands: 'Lay on Hands', recklessAttack: 'Reckless Attack', actionSurge: 'Action Surge', wildShape: 'Wild Shape', steadyAim: 'Steady Aim', sacredWeapon: 'Sacred Weapon' },
+  features: { secondWind: 'Second Wind', layOnHands: 'Lay on Hands', recklessAttack: 'Reckless Attack', actionSurge: 'Action Surge', wildShape: 'Wild Shape', steadyAim: 'Steady Aim', sacredWeapon: 'Sacred Weapon', wholenessOfBody: 'Wholeness of Body' },
 };
 const recent = 'Virtual DM: Two ghouls claw through the doorway. Rook is down, bleeding on the flagstones.';
 const cases: [string, string][] = [
@@ -23,6 +23,8 @@ const cases: [string, string][] = [
   ['I pour my healing potion down Rook\'s throat', 'use poh rook'],
   ['I drink my potion', 'use poh self'],
   ['I use Second Wind', 'feature secondWind'],
+  ['I use Wholeness of Body', 'feature wholenessOfBody'],
+  ['I steady my breathing and knit my own wounds closed', 'feature wholenessOfBody (or other)'],
   ['I lay hands on Ilse', 'feature layOnHands ilse'],
   ['I attack the ghoul recklessly', 'feature recklessAttack + strike'],
   ['I use Action Surge and hit the ghoul again', 'feature actionSurge + strike'],

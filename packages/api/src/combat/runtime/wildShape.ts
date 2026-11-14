@@ -1,9 +1,10 @@
 import type { Character } from 'shared';
-import { classLevel, enterWildShapePatch, leaveWildShapePatch, setTempHp } from 'shared';
+import { WILD_SHAPE_FORMS, classLevel, enterWildShapePatch, leaveWildShapePatch, setTempHp } from 'shared';
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { fightOf, io, campaignRoom } from '../../state.ts';
 import { postChat } from '../../partyGroups.ts';
 import { grantTempHpToPlayer } from './damage.ts';
+import { applyCondition, clearCondition } from '@/combat/runtime/statusEffects.ts';
 
 /**
  * Druid Wild Shape (2024 PHB): into `form`, or back to the druid's own shape (`form` null). The form is swapped onto
@@ -24,6 +25,11 @@ export async function applyWildShape(cid: string, charId: string, form: string |
   });
   const participant = fightOf(cid, charId)?.findParticipant(charId);
   if (participant && tempHp !== undefined) grantTempHpToPlayer(cid, participant, tempHp);
+  // A flyer's shape (Druid 8+) flies: the Flying condition on while it's worn, off (and down) when it ends.
+  const flies = !!(form && WILD_SHAPE_FORMS[form]?.fly);
+  const flew = !!(char.wildShape && WILD_SHAPE_FORMS[char.wildShape.form]?.fly);
+  if (flies && !flew) await applyCondition(cid, charId, 'Flying', charId);
+  if (flew && !flies) await clearCondition(cid, charId, 'Flying');
   io.to(campaignRoom(cid)).emit('character:reward:update', { characterId: charId }); // the sheet refetches its swapped stats
   void postChat(cid, { text: form === null ? `${char.name} returns to their own shape.` : `${char.name} takes the shape of a ${form}.`, senderName: 'System', timestamp: Date.now() }, [charId]);
   return undefined;

@@ -10,6 +10,13 @@ export function discipleOfLife(char: Character, slotLevel: number): number {
   return slotLevel > 0 && hasFeature(char, 'Disciple of Life') ? 2 + slotLevel : 0;
 }
 
+/** Life Domain 6, Blessed Healer (2024 PHB): a slot spell that restored Hit Points to another creature heals the cleric 2 + the slot's level. */
+export function blessedHealer(cid: string, encounter: Encounter, char: Character, slotLevel: number, spellName: string): void {
+  const self = encounter.findParticipant(char.id);
+  if (slotLevel <= 0 || !self || self.isDead() || !hasFeature(char, 'Blessed Healer')) return;
+  applyHealingToPlayer(cid, self, char.id, 2 + slotLevel, `Blessed Healer (${spellName})`, char.id);
+}
+
 /**
  * Preserve Life's pool divided among the targets, in the order picked: only a Bloodied one (at half its Hit Point
  * maximum or less) takes a share, and none past half its maximum. ponytail: RAW lets the cleric split it however they

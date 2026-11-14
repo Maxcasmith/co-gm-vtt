@@ -143,6 +143,8 @@ export interface SaveContext {
   saved: boolean;
   /** True when the save will succeed whatever it rolls (a creature the spell can't affect) — a reaction that rerolls the d20 has nothing to change. */
   autoSucceeds?: boolean;
+  /** The conditions a failed save lays (effectConditions) — what Countercharm reads. */
+  againstConditions?: string[];
 }
 
 /**

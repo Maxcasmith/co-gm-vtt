@@ -1,5 +1,7 @@
 import type { Condition, DungeonRoom, RollModifier } from 'shared';
-import { resourceMax, trySpendResource } from 'shared';
+import { RELENTLESS_RAGE_USES, classLevel, hasFeature, resourceMax, trySpendResource } from 'shared';
+import { emitCombatRoll, rollSavingThrow } from '@/combat/runtime/rolls.ts';
+import { isRaging } from '@/combat/stateEngine/passiveClassHooks.ts';
 import { darkOnesBlessing } from '@/combat/runtime/darkOnesBlessing.ts';
 import { getCharacter, updateCharacter, saveEncounter, clearDungeon, saveDungeon, listCharacters, getConfig, removePartyAlly } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
@@ -100,6 +102,24 @@ export function bumpScore(cid: string, charId: string | undefined, field: 'enemi
 }
 
 /**
+ * Barbarian 11 Relentless Rage (2024 PHB): dropping to 0 Hit Points while raging, a DC 10 Constitution save leaves you at
+ * twice your Barbarian level instead. Each use raises the DC by 5 until a Short or Long Rest (the count is
+ * `resourceUses.relentlessRageUses`, cleared by applyResourceRestRegain). Taken by itself — declining never helps.
+ */
+async function relentlessRage(cid: string, participant: Participant, charId: string): Promise<void> {
+  const char = await getCharacter(cid, charId);
+  if (!char || !hasFeature(char, 'Relentless Rage') || !isRaging(getStateEngine(cid), charId)) return;
+  const uses = char.resourceUses?.[RELENTLESS_RAGE_USES] ?? 0;
+  const dc = 10 + 5 * uses;
+  const { saved, breakdown } = await rollSavingThrow(cid, charId, 'con', dc);
+  emitCombatRoll(cid, charId, { actorName: participant.name, label: 'CON save (Relentless Rage)', dc, success: saved, breakdown });
+  await updateCharacter(cid, charId, c => ({ ...c, resourceUses: { ...c.resourceUses, [RELENTLESS_RAGE_USES]: uses + 1 } }));
+  if (!saved) return;
+  participant.currentHp = 2 * classLevel(char, 'Barbarian');
+  void postChat(cid, { text: `${participant.name} refuses to fall — Relentless Rage keeps them up at ${participant.currentHp} HP.`, senderName: 'System', timestamp: Date.now() }, [charId]);
+}
+
+/**
  * Applies damage to a player participant and runs everything that follows from it — HP persistence,
  * the damage broadcast, death-save failures for damage taken while down, and the onDown/onKill
  * stages. Shared by enemy attacks, save-based spell damage, and start-of-turn recurring damage.
@@ -115,6 +135,7 @@ export async function applyDamageToPlayer(
   const wasDown = participant.isDown();
 
   participant.takeDamage(damage);
+  if (!wasDown && participant.isDown()) await relentlessRage(cid, participant, charId);
   // Orc Relentless Endurance (2024 PHB): dropping to 0 HP leaves them at 1 instead, once per Long
   // Rest. Spent automatically — RAW "you can", but there's no case where declining helps.
   // ponytail: massive-damage instant death isn't modeled anywhere, so "not killed outright" always holds.

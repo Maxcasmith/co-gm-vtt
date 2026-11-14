@@ -1,22 +1,31 @@
+import type { ReactNode } from "react";
 import type { DamageTypeChoice } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { DamageTypeIcon } from "./DamageTypeIcon.tsx";
 
-// The cast-time damage-type pick (shared damageTypeChoice): the spell's own type on top, preselected, then every other
-// type in a two-column grid — a spell's own options (Chromatic Orb) and a Mimic wand's, the locked ones greyed out.
-function DamageTypeTile({ type, picked, locked, onPick }: { type: string; picked: boolean; locked: boolean; onPick: () => void }) {
+/**
+ * One pick tile: an icon over its name, in the colour of `name` (the `damage-tile--<name>` class), outlined when picked and
+ * greyed out when locked. Every tile picker uses it — the damage-type pick below, Self-Restoration's conditions (ReactionPrompt).
+ */
+export function PickTile({ name, icon, picked, locked, lockedTitle, onPick }: { name: string; icon: ReactNode; picked: boolean; locked: boolean; lockedTitle: string; onPick: () => void }) {
   return (
     <Button
       variant="ghost"
-      className={`damage-tile damage-tile--${type.toLowerCase()}${picked ? " damage-tile--picked" : ""}${locked ? " damage-tile--locked" : ""}`}
+      className={`damage-tile damage-tile--${name.toLowerCase()}${picked ? " damage-tile--picked" : ""}${locked ? " damage-tile--locked" : ""}`}
       disabled={locked}
-      title={locked ? `${type} — not unlocked yet` : type}
+      title={locked ? lockedTitle : name}
       onClick={onPick}
     >
-      <DamageTypeIcon className="damage-tile-icon" type={type} />
-      <span className="damage-tile-label">{type}</span>
+      {icon}
+      <span className="damage-tile-label">{name}</span>
     </Button>
   );
+}
+
+// The cast-time damage-type pick (shared damageTypeChoice): the spell's own type on top, preselected, then every other
+// type in a two-column grid — a spell's own options (Chromatic Orb) and a Mimic wand's, the locked ones greyed out.
+function DamageTypeTile({ type, picked, locked, onPick }: { type: string; picked: boolean; locked: boolean; onPick: () => void }) {
+  return <PickTile name={type} icon={<DamageTypeIcon className="damage-tile-icon" type={type} />} picked={picked} locked={locked} lockedTitle={`${type} — not unlocked yet`} onPick={onPick} />;
 }
 
 export function DamageTypeTiles({ choice, value, onChange }: { choice: DamageTypeChoice; value: string | undefined; onChange: (type: string) => void }) {

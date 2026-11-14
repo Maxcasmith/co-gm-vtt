@@ -20,6 +20,7 @@ import { withUsageTags } from '../usage.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { logDebug, logError } from '../logger.ts';
 import { CLEAR_PROSE } from '../clearProse.ts';
+import { DETAIL_TEXT, NO_PRONOUNS } from './directorText.ts';
 import { phaseOf } from '@/dungeon/phase.ts';
 import { questsOf, toldBy } from '@/dungeon/facts.ts';
 
@@ -174,12 +175,10 @@ export const TOOLKITS: Record<DirectorState, ReadonlySet<DirectorCommand['cmd']>
 /** What a DETAIL may say — the room text tells it word for word. Castle Black test 4's DETAILs were story notes: the
  * girl's hopes, "the Count's anchored heart" in the crypt, "a man's footprints" for Boobarian, a key "somewhere
  * above", attendants standing in a line who weren't on the map. */
-export const DETAIL_TEXT = 'a lasting physical change anyone standing in that room would now see, hear or smell: one plain sentence, under 25 words. Never a creature or person (creatures come and go only by MOVE, SPAWN or LEAVE), a feeling or intention, what something secretly is, where something is kept, or a party member. Never a door opening, shutting or giving way (only DOOR changes a door)';
 /** A beat is the party's quest log: short, and only what they know. Test 4's ran to three long lines telling them how
  * to end the Count and where the mace was. */
 export const BEAT_TEXT = "- one or two lines, each starting '- ', each under 20 words: what to do next and why, as an instruction to the party (a verb first), from only what the party has seen or been told — never a report of it being done (a quest-log line that says a party member does it reads as already done), never a way through they haven't found, or where something is they haven't learned";
 /** Party members' genders are unknown to the game. */
-export const NO_PRONOUNS = 'Never call a party member he, she, him or her: use their name.';
 
 /**
  * Each phase's own tools (Max, 2026-10-30), on top of the state's: a tool is offered only in the phase it is any use in.

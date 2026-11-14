@@ -1106,6 +1106,44 @@ primary class's ability.
   Uncanny Dodge doesn't check the attacker is seen; an AI-run rogue never Cunning Strikes or Uncanny Dodges, an AI-run
   fighter never takes Tactical Shift's move; Sorcerous Restoration is automatic (only when it restores its full amount)
   rather than a rest-overlay pick. Revisit when a player asks to pick these themselves.
+- 2026-11-13 — level-6 pass (`api/src/combat/classes/level6.test.ts`). Fixed: **Second Wind healed by character level**
+  (a Fighter 2 / Wizard 4 got +6, not +2); **`resourceCurrent` counted a pool the sheet doesn't have** if a stale count was
+  stored (now 0). Built: Mindless Rage, Blessed Healer, Natural Recovery (free circle cast + Short Rest slots), Empowered
+  Strikes, Wholeness of Body, Aura of Protection (every save path, death saves too), Roving, Elemental Affinity (also in
+  `measureHero`), Dark One's Own Luck, Sculpt Spells; Magical Discoveries / Rogue Expertise / Fighter ASI were data, now
+  tested. Simplified (docs/CLASS-DEV.md "Level 6"): Sculpt Spells spares the evoker's side automatically, Empowered Strikes
+  and Natural Recovery's free cast are taken automatically (the better type; free before a slot), Aura of Protection out
+  of a fight covers only the paladin, Roving's Climb/Swim Speeds are narrated only, Dark One's Own Luck goes to a connected
+  player only. Revisit when a player asks to pick these themselves.
+- 2026-11-13 — level-7 pass (`api/src/combat/classes/level7.test.ts`). Built: Feral Instinct, Instinctive Pounce,
+  Countercharm, Blessed Strikes and Elemental Fury (both picks each), Evasion (Monk and Rogue — every save-for-half damage
+  site now goes through `damageAfterSave`), Reliable Talent (it only lived in parley's bounds), Sorcery Incarnate (Metamagic is
+  now a list end to end, HUD included), Additional Fighting Style (tested), Aura of Devotion, Defensive Tactics (both). Granted
+  but still override stubs or thin: the level-4 subclass spells (Aura of Life, Death Ward, Arcane Eye, Charm Monster, Fire
+  Shield, Wall of Fire) — the level-4 spell pass. Simplified (docs/CLASS-DEV.md "Level 7"): Countercharm sees spell saves only,
+  Aura of Devotion doesn't end a Charm on entering, Multiattack Defense tracks creature attacks only, Divine/Primal Strike's
+  type is fixed. Revisit when a player hits one.
+- 2026-11-13 — level-8 pass (`api/src/combat/classes/level8.test.ts`). The ASI at 8 for every class (tested). Druid 8: two
+  more Wild Shape forms; CR 1 and flying Beasts added (a flying form = the Flying condition, its Fly Speed as Speed). The
+  new forms' numbers are from memory of the SRD 5.2.1 stat blocks — check against the SRD when one matters in play.
+- 2026-11-13 — level-9 pass (`api/src/combat/classes/level9.test.ts`). Built: Brutal Strike, Indomitable, Tactical Master,
+  Abjure Foes, Supreme Sneak, Acrobatic Movement (narrated only — no climbing/liquid engine); tested: Contact Patron,
+  Expertise, 5th-level slots. Simplified (docs/CLASS-DEV.md "Level 9"): Forceful Blow's free move toward the target, Abjure
+  Foes not limiting movement, Brutal Strike / Tactical Master / Indomitable for connected players only. The level-5 subclass
+  spells granted at 9 (Greater Restoration, Mass Cure Wounds, Legend Lore, Summon Dragon, Geas, Insect Plague) and the
+  Paladin's level-3 ones (Beacon of Hope, Dispel Magic) are castable entries; their mechanics wait on those spell passes.
+- 2026-11-13 — level-10 pass (`api/src/combat/classes/level10.test.ts`). Built: Retaliation, Divine Intervention (HUD pick),
+  Nature's Ward, Heroic Warrior, Heightened Focus, Self-Restoration, Aura of Courage, Tireless (the action; its rest half
+  existed), Fiendish Resilience, Empowered Evocation. Simplified (docs/CLASS-DEV.md "Level 10"): Divine Intervention only from
+  the combat HUD, Step of the Wind carrying an ally not modelled, Self-Restoration picks Frightened first. Max: spell passes
+  after every level is done (2026-11-13).
+- 2026-11-14 — Max: Self-Restoration got its picker (condition tiles in the reaction prompt, the Mimic wand's tile style);
+  auras became data (`AURA_DEFS`: radius, allies/enemies/all, save bonus or penalty, condition immunity). Holders are
+  heroes only — a boss aura needs creature-side entries; revisit when a boss should radiate one.
+- 2026-11-14 — level-11 pass (`api/src/combat/classes/level11.test.ts`). Built: Relentless Rage, Fleet Step, Radiant
+  Strikes (in `measureHero`), Superior Hunter's Prey, Improved Cunning Strike; tested: Two Extra Attacks, Mystic Arcanum
+  (6th), 6th-level slots. Superior Hunter's Prey isn't in `measureHero` (it needs a second creature near the marked one,
+  like Horde Breaker's Cleave odds — add when hunters underprice bosses).
 
 ---
 

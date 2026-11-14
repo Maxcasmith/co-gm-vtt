@@ -88,6 +88,9 @@ export function draconicDamageType(
 }
 
 /** Species/lineage damage resistances (2024 PHB), keyed by species or lineage. Dragonborn's comes from draconicDamageType instead. */
+/** Circle of the Land 10 Nature's Ward: the Resistance each land gives. */
+const NATURES_WARD: Record<string, string> = { Arid: "Fire", Polar: "Cold", Temperate: "Lightning", Tropical: "Poison" };
+
 const SPECIES_RESISTANCES: Record<string, string[]> = {
   Aasimar: ["Necrotic", "Radiant"],
   Dwarf: ["Poison"],
@@ -136,9 +139,15 @@ export function characterDamageResistances(
   character: Pick<
     Character,
     "species" | "subspecies" | "draconicAncestry" | "damageResistances"
-  > & Partial<Pick<Character, "inventory" | "equipment" | "attuned">>,
+  > & Partial<Pick<Character, "inventory" | "equipment" | "attuned" | "class" | "level" | "classes" | "featureChoices">>,
 ): string[] {
   const draconic = draconicDamageType(character);
+  // Draconic Sorcery 6 Elemental Affinity: Resistance to the picked type.
+  const sheet = character.class ? character as Pick<Character, "class" | "level" | "classes"> : undefined;
+  const affinity = sheet && hasFeature(sheet, "Elemental Affinity") ? character.featureChoices?.["Elemental Affinity"]?.[0] : undefined;
+  // Fiend 10 Fiendish Resilience: the type picked at the last rest. Land 10 Nature's Ward: the land's type.
+  const fiendish = sheet && hasFeature(sheet, "Fiendish Resilience") ? character.featureChoices?.["Fiendish Resilience"]?.[0] : undefined;
+  const ward = sheet && hasFeature(sheet, "Nature's Ward") ? NATURES_WARD[character.featureChoices?.["Land"]?.[0] ?? ""] : undefined;
   return [
     ...new Set([
       ...(character.damageResistances ?? []),
@@ -148,6 +157,9 @@ export function characterDamageResistances(
         ? (SPECIES_RESISTANCES[character.subspecies] ?? [])
         : []),
       ...(draconic ? [draconic] : []),
+      ...(affinity ? [affinity] : []),
+      ...(fiendish ? [fiendish] : []),
+      ...(ward ? [ward] : []),
     ]),
   ];
 }

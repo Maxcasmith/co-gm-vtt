@@ -1,7 +1,7 @@
 import { sacredDamageType, sacredWeaponLine } from '@/combat/stateEngine/hooks/SacredWeaponHook.ts';
 import type { AbilityKey, Character, ActiveCondition, CreatureSize, DamageContext, RollModifier } from 'shared';
 import { attackRollStages } from './rollPipeline.ts';
-import { COVER_BONUS, SIZE_CELLS, critThreshold, attackDamageType, covers, footprint, gap3dFt, gapFt, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
+import { COVER_BONUS, SIZE_CELLS, critThreshold, attackDamageType, covers, footprint, gap3dFt, gapFt, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, empoweredStrikeType, featurePick } from 'shared';
 import { getCharacter, listCharacters, getHouseRules, saveDungeon } from '../../storage.ts';
 import { broadcastDungeon } from '../../dungeon/index.ts';
 import { Participant, type Encounter } from '../../domain/encounter.ts';
@@ -308,7 +308,8 @@ async function reactorReachFt(cid: string, reactor: Participant): Promise<number
  * Broadcasts the same `combat:attack:result` shape a normal weapon attack does, so it renders
  * identically (hit flash, floating damage) with no client changes needed.
  */
-async function resolveOpportunityAttack(cid: string, reactor: Participant, target: Participant): Promise<void> {
+/** One melee attack by `reactor` at `target` with the weapon in hand (or its first attack) — an Opportunity Attack, or Retaliation's swing. The caller spends the Reaction. */
+export async function resolveOpportunityAttack(cid: string, reactor: Participant, target: Participant): Promise<void> {
   const engine = getStateEngine(cid);
   const encounter = fightOf(cid, reactor.id);
   if (!encounter) return;
@@ -360,7 +361,8 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
     damageFormula = monkActive && isMonkWeapon(effectiveWeapon) ? martialArtsDie(monkLevel(char)) : effectiveWeapon.damage;
     damageType = weaponDamageType(char, effectiveWeapon);
     const foe = target.creature;
-    damageType = sacredDamageType(getStateEngine(cid), char, weapon?.id, damageType, t => !!foe && [...foe.damageResistances, ...foe.damageImmunities].some(r => r.toLowerCase() === t.toLowerCase())) ?? damageType;
+    const shrugs = (t: string) => !!foe && [...foe.damageResistances, ...foe.damageImmunities].some(r => r.toLowerCase() === t.toLowerCase());
+    damageType = sacredDamageType(getStateEngine(cid), char, weapon?.id, damageType, shrugs) ?? empoweredStrikeType(char, effectiveWeapon.id, damageType, shrugs) ?? damageType;
   } else if (reactor.creature) {
     // Its first attack it still has — a broken part may have taken the others (combat/bodyParts.ts).
     const atk = reactor.creature.attacks.find(a => !reactor.creature!.hasLost(a.name));
@@ -404,6 +406,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
     ...hookAttackModeSources(engine, reactor.id, targetKeyId, 'weapon'),
     ...recklessModeSources(reactor, attackAbility),
     !!(reactPos && tgtPos && isLineObscured(cid, tokenKey(reactor), reactPos.gx, reactPos.gy, tgtPos.gx, tgtPos.gy)) && dis('Obscured'),
+    !!targetChar && featurePick(targetChar, 'Defensive Tactics', 'Escape the Horde') && dis('Escape the Horde'), // Hunter 7
   ], reactorChar), toHitLines);
   const roll = keptDie(breakdown);
   const atkCtx = await engine.trigger('afterAttackRoll', await engine.trigger('beforeAttackRoll', {

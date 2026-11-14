@@ -97,6 +97,8 @@ const CURRENCY_DENOMS: CurrencyDenomination[] = ['platinum', 'gold', 'electrum',
 /** Class/subclass features the narrator plays, by feature name — what each lets the hero do. */
 const NARRATED_FEATURES: Record<string, string> = {
   'Second-Story Work': 'climbs at their full Speed (a Climb Speed) and jumps using Dexterity instead of Strength',
+  Roving: 'has a Climb Speed and a Swim Speed equal to their Speed',
+  'Acrobatic Movement': 'can move along vertical surfaces and across liquids on their turn without falling, while unarmored and without a Shield',
 };
 
 function formatCharacterSummary(char: Character): string {

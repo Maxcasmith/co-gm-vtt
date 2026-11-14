@@ -3,9 +3,10 @@ import { resourceCurrent } from "./character.ts";
 import type { HookSpec, Spell } from "./spells.ts";
 import { actionCostFromCastingTime, parseRangeFeet } from "./spells.ts";
 import { SPELL_MATERIALS } from "./spellComponents.ts";
+import { hasFeature } from "../rules/features.ts";
 
 /**
- * 2024 PHB Sorcerer Metamagic — one option per spell, paid in Sorcery Points. A spell rewrite where the option changes
+ * 2024 PHB Sorcerer Metamagic — one option per spell (two with Sorcery Incarnate while Innate Sorcery is active), paid in Sorcery Points. A spell rewrite where the option changes
  * the spell itself (Distant's range, Quickened's casting time, Subtle's components, Twinned's extra target, Transmuted's
  * damage-type pick, Extended's durations); the rest are read off `combat.metamagic` where the cast resolves (Careful and
  * Heightened at the save, Empowered at the damage roll, Seeking at the attack roll).
@@ -55,7 +56,7 @@ const doubleHook = (h: HookSpec): HookSpec => ({
 /** The spell as `option` shapes it — call metamagicBlocker first. */
 export function applyMetamagic(spell: Spell, option: string): Spell {
   const c = spell.combat ?? { resolution: "none" as const };
-  const tagged = { ...c, metamagic: option };
+  const tagged = { ...c, metamagic: [...(c.metamagic ?? []), option] };
   switch (option) {
     case "Distant Spell": {
       const touch = spell.range.trim().toLowerCase() === "touch";
@@ -73,6 +74,24 @@ export function applyMetamagic(spell: Spell, option: string): Spell {
     case "Extended Spell": return { ...spell, duration: doubleDuration(spell.duration), combat: { ...tagged, hooks: c.hooks?.map(doubleHook) } };
     default: return { ...spell, combat: tagged };
   }
+}
+
+/** The spell as every option in `options` shapes it, in order. */
+export const applyMetamagics = (spell: Spell, options: readonly string[]): Spell => options.reduce(applyMetamagic, spell);
+
+/**
+ * Why the character can't use these options on this spell right now, or undefined. One option, or two different ones
+ * with Sorcery Incarnate (Sorcerer 7) while Innate Sorcery is active (`innateActive`); the points cover them all.
+ */
+export function metamagicPlanBlocker(character: Character, spell: Spell, options: readonly string[], innateActive: boolean): string | undefined {
+  if (options.length > 2 || (options.length === 2 && !(hasFeature(character, "Sorcery Incarnate") && innateActive))) return "Only one Metamagic option per spell";
+  if (new Set(options).size !== options.length) return "Pick two different Metamagic options";
+  for (const o of options) {
+    const refusal = metamagicCastBlocker(character, spell, o);
+    if (refusal) return refusal;
+  }
+  const cost = options.reduce((sum, o) => sum + (METAMAGIC_COST[o] ?? 0), 0);
+  return resourceCurrent(character, "sorceryPoints") < cost ? `Those options need ${cost} Sorcery Points` : undefined;
 }
 
 /** Why the character can't use `option` on this spell right now (not known, no points, doesn't fit), or undefined. */

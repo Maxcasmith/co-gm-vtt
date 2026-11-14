@@ -17,6 +17,7 @@ import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
 import { runRoll } from '../combat/runtime/rollPipeline.ts';
 import { checkDcs, dcOutcome, saveDcs } from '../rollDcs.ts';
+import { auraSaveLines } from '@/combat/runtime/auras.ts';
 
 export function registerRollHandlers(ctx: JoinContext): void {
   const { socket } = ctx;
@@ -106,10 +107,11 @@ export function registerRollHandlers(ctx: JoinContext): void {
       const statUpper = stat.toUpperCase();
       const statLabel = STAT_FULL[statUpper] ?? statUpper;
       const dcs = await saveDcs(campaignId, char, stat);
+      const aura = await auraSaveLines(campaignId, characterId);
       await runRoll(campaignId,
         { rollerId: characterId, rollerName: char.name, kind: 'save', label: `${statLabel} save`, ability: statKey, dcs },
         () => rollSave(getStateEngine(campaignId), characterId, char.stats, char, char, statKey,
-          [luckSpent && adv('Luck Point')]),
+          [luckSpent && adv('Luck Point')], [], aura),
         async (_ctx, final) => {
           const d20 = keptDie(final);
           console.log(`[roll] ${char.name} rolls ${statLabel} Save: ${final.total}`);

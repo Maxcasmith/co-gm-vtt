@@ -12,6 +12,13 @@ import { fightOf } from '../../../state.ts';
  */
 export class LinkedActionEconomyHook extends Hook<'beforeTurn'> {
   readonly stage = 'beforeTurn' as const;
+  /** Every one of the owner's turns while it lasts (Abjure Foes), not just the next. */
+  private readonly everyTurn: boolean;
+
+  constructor(props: HookProps & { everyTurn?: boolean | undefined }) {
+    super(props);
+    this.everyTurn = !!props.everyTurn;
+  }
 
   matches(ctx: TurnContext): boolean {
     return ctx.participantId === this.ownerId;
@@ -20,7 +27,7 @@ export class LinkedActionEconomyHook extends Hook<'beforeTurn'> {
   apply(ctx: TurnContext, engine: StateEngine): void {
     const participant = fightOf(engine.campaignId, this.ownerId)?.findParticipant(this.ownerId);
     if (participant) participant.linkedActionEconomy = true;
-    engine.unregister(this.id);
+    if (!this.everyTurn) engine.unregister(this.id);
     engine.register(new LinkedActionEconomyClearHook({ ownerId: this.ownerId, source: this.source }));
   }
 }

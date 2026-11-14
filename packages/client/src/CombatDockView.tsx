@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import type { BreathShape, Character, EnemyStatBlock, Spell, UnarmedMode, Weapon } from 'shared';
-import { hasFreeHand, ABILITY_DEFS, METAMAGIC_COST, knownMetamagic, abilityChoices, abilityUsesLeft, resourceCurrent, resourceMax } from 'shared';
+import { hasFreeHand, hasFeature, ABILITY_DEFS, METAMAGIC_COST, knownMetamagic, abilityUsesLeft, resourceCurrent, resourceMax } from 'shared';
 import { dispatch} from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
@@ -19,7 +19,7 @@ import { PIPS, STANDARD_ACTIONS, ACTION_UNLOCKS } from './CombatDock.tsx';
 import type { Item, Armor, Consumable, Ammunition, AbilityDef, ActionResource, ResourceDef, SpellSlotTable } from 'shared';
 import type { Resources } from './CombatDock.tsx';
 
-export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, handleHealerKit, character, setHealerPicker, movementRemaining, elevationFt, isFlying, handleElevationChange, resources, targeting, ownedResources, activeResourceKey, slotTable, slotsLeft, castSpendsSlot, activeEffects, cleaveReady, btnClass, targetingWeapon, mainSlotWeapon, handleCleaveClick, actionUsable, attackUsable, handleWeaponClick, offWeapon, offhandIsTwf, nickReady, offhandReady, bonusUsable, handleOffhandClick, monkBonusStrike, handleMonkBonusClick, flurryLeft, handleFlurryClick, handleStandardAction, handleStudy, handleUnarmedMode, grappling, isProne, actionsDisabled, standCostFt, handleStandUp, isBurning, handleExtinguish, isRestrained, handleEscapeAttempt, activeBuffs, unlockUsed, handleActionUnlock, healersKit, metamagicArmed, setMetamagicArmed, hasClassSection, availableAbilities, chosenItems, setChosenItems, handleAbilityClick, huntersMark, huntersMarkCost, huntersMarkUnusable, targetingHuntersMark, huntersMarkActive, favoredEnemyLeft, handleCastHuntersMark, hasBreathWeapon, breathBlocked, setBreathModal, hasPactOfTheBlade, pactBlocked, setPactModal, hasPactOfTheChain, familiarBlocked, familiarTargeting, hotbarSpells, castCtx, handleSpellClick, isMyTurn, turnDone, spellModal, setSpellModal, confirmSpellModal, breathModal, handleBreathShape, familiarSpell, setFamiliarSpell, pactModal, amountModal, amountModalAbility, setAmountModal, amountModalPool, amountModalCureCost, amountModalCanCure, confirmAmountModal, amountModalCanAccept }: {
+export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, handleHealerKit, character, setHealerPicker, movementRemaining, elevationFt, isFlying, handleElevationChange, resources, targeting, ownedResources, activeResourceKey, slotTable, slotsLeft, castSpendsSlot, activeEffects, cleaveReady, btnClass, targetingWeapon, mainSlotWeapon, handleCleaveClick, actionUsable, attackUsable, handleWeaponClick, offWeapon, offhandIsTwf, nickReady, offhandReady, bonusUsable, handleOffhandClick, monkBonusStrike, handleMonkBonusClick, flurryLeft, handleFlurryClick, handleStandardAction, handleStudy, handleUnarmedMode, grappling, isProne, actionsDisabled, standCostFt, handleStandUp, isBurning, handleExtinguish, isRestrained, handleEscapeAttempt, activeBuffs, unlockUsed, handleActionUnlock, healersKit, metamagicArmed, setMetamagicArmed, choicesOf, fleetStepReady, hasClassSection, availableAbilities, chosenItems, setChosenItems, handleAbilityClick, huntersMark, huntersMarkCost, huntersMarkUnusable, targetingHuntersMark, huntersMarkActive, favoredEnemyLeft, handleCastHuntersMark, hasBreathWeapon, breathBlocked, setBreathModal, hasPactOfTheBlade, pactBlocked, setPactModal, hasPactOfTheChain, familiarBlocked, familiarTargeting, hotbarSpells, castCtx, handleSpellClick, isMyTurn, turnDone, spellModal, setSpellModal, confirmSpellModal, breathModal, handleBreathShape, familiarSpell, setFamiliarSpell, pactModal, amountModal, amountModalAbility, setAmountModal, amountModalPool, amountModalCureCost, amountModalCanCure, confirmAmountModal, amountModalCanAccept }: {
   canUseHealerKit: boolean;
   healerPicker: boolean;
   healerTargets: { name: string; id: string; }[];
@@ -73,8 +73,12 @@ export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, h
   unlockUsed: (kind: keyof typeof ACTION_UNLOCKS) => boolean;
   handleActionUnlock: (kind: keyof typeof ACTION_UNLOCKS) => void;
   healersKit: Item | Weapon | Armor | Consumable | Ammunition | undefined;
-  metamagicArmed: string | undefined;
-  setMetamagicArmed: (option: string | undefined) => void;
+  metamagicArmed: string[];
+  /** What an ability's picker offers (Wild Shape's forms, Divine Intervention's spells). */
+  choicesOf: (ability: AbilityDef) => string[];
+  /** Fleet Step: Step of the Wind is free right now, Bonus Action or not. */
+  fleetStepReady: boolean;
+  setMetamagicArmed: (options: string[]) => void;
   hasClassSection: boolean;
   availableAbilities: [string, AbilityDef][];
   chosenItems: Record<string, string>;
@@ -357,25 +361,28 @@ return (
               <ItemIcon className="combat-dock-weapon-icon" name="Healer's Kit" alt="Healer's Kit" />
             </Button>
           )}
-          {knownMetamagic(character).length > 0 && (
+          {/* Sorcery Incarnate (Sorcerer 7): a second option while Innate Sorcery is active — the server checks that it is. */}
+          {knownMetamagic(character).length > 0 && (hasFeature(character, 'Sorcery Incarnate') ? [0, 1] : [0]).map(slot => (slot === 0 || metamagicArmed[0]) && (
             <select
+              key={slot}
               className="combat-dock-ability-select"
-              title="Metamagic for your next spell"
-              value={metamagicArmed ?? ''}
-              onChange={e => setMetamagicArmed(e.target.value || undefined)}
+              title={slot === 0 ? 'Metamagic for your next spell' : 'A second Metamagic (Sorcery Incarnate, while Innate Sorcery is active)'}
+              value={metamagicArmed[slot] ?? ''}
+              // the second select only renders once a first option is armed, so metamagicArmed[0] is set there
+              onChange={e => setMetamagicArmed(slot === 0 ? (e.target.value ? [e.target.value] : []) : [metamagicArmed[0]!, ...(e.target.value ? [e.target.value] : [])])}
             >
-              <option value="">No Metamagic</option>
-              {knownMetamagic(character).map(o => (
+              <option value="">{slot === 0 ? 'No Metamagic' : 'No second option'}</option>
+              {knownMetamagic(character).filter(o => slot === 0 || o !== metamagicArmed[0]).map(o => (
                 <option key={o} value={o} disabled={resourceCurrent(character, 'sorceryPoints') < (METAMAGIC_COST[o] ?? 0)}>{o} ({METAMAGIC_COST[o]} SP)</option>
               ))}
             </select>
-          )}
+          ))}
         </div>
 
         {hasClassSection && (
           <div className="combat-hotbar-section">
             {availableAbilities.map(([key, ability]) => {
-              const choices = abilityChoices(character, ability) ?? [];
+              const choices = choicesOf(ability);
               return (
               <div className="combat-dock-ability-group" key={key}>
                 {choices.length > 0 && (
@@ -390,7 +397,7 @@ return (
                 <Button
                   variant="ghost"
                   data-action-cost={ability.actionCost}
-                  className={`combat-dock-ability-btn${(actionsDisabled || (ability.actionCost !== 'free' && !resources[ability.actionCost]) || abilityUsesLeft(character, ability) <= 0 || (!!ability.activeEffect && activeEffects.includes(ability.activeEffect))) ? ' combat-dock-ability-btn--spent' : ''}${targeting?.kind === 'ability' && targeting.abilityKey === key ? ' combat-dock-ability-btn--active' : ''}`}
+                  className={`combat-dock-ability-btn${(actionsDisabled || (ability.actionCost !== 'free' && !resources[ability.actionCost] && !(ability.fleetStep && fleetStepReady)) || abilityUsesLeft(character, ability) <= 0 || (!!ability.activeEffect && activeEffects.includes(ability.activeEffect))) ? ' combat-dock-ability-btn--spent' : ''}${targeting?.kind === 'ability' && targeting.abilityKey === key ? ' combat-dock-ability-btn--active' : ''}`}
                   title={ability.label}
                   onClick={() => handleAbilityClick(key, ability)}
                 >

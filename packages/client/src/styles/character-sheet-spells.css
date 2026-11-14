@@ -208,6 +208,10 @@
 .damage-tile--bludgeoning,
 .damage-tile--piercing,
 .damage-tile--slashing    { --dmg-color: var(--dmg-physical); }
+/* Condition tiles (Self-Restoration's pick) — the same tile, a condition's colour. */
+.damage-tile--charmed     { --dmg-color: var(--dmg-radiant); }
+.damage-tile--frightened  { --dmg-color: var(--dmg-psychic); }
+.damage-tile--poisoned    { --dmg-color: var(--dmg-poison); }
 
 .sheet-spell-cast-btn {
   display: flex;

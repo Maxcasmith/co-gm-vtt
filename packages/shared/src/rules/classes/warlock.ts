@@ -1,4 +1,5 @@
 import type { ClassProgression, ProgressionLevel, Subclass } from "./common.ts";
+import { DAMAGE_TYPES } from "../../types/combat.ts";
 import { ASI_LEVEL, EPIC_BOON_LEVEL, steps, subclassLevel } from "./common.ts";
 
 /** Mystic Arcanum: one Warlock spell of `spellLevel`, cast once per Long Rest from its own pool (RESOURCE_DEFS mysticArcanumN) — the key is also its spellSources label. */
@@ -63,6 +64,10 @@ export const fiendPatron: Subclass = {
     9: { features: [], spells: ["Geas", "Insect Plague"] },
     10: {
       features: [{ name: "Fiendish Resilience", description: "Choose one damage type other than Force when you finish a Short or Long Rest; you have Resistance to it until you choose another." }],
+      choices: [{
+        kind: "option", key: "Fiendish Resilience", label: "Fiendish Resilience", count: 1,
+        options: DAMAGE_TYPES.filter(t => t !== "Force").map(type => ({ name: type, description: `Resistance to ${type} damage — changed after any Short or Long Rest.` })),
+      }],
     },
     14: { features: [{ name: "Hurl Through Hell", description: "Once per turn when you hit with an attack roll, you can send the target through the Lower Planes: Charisma save or it vanishes until the end of your next turn and takes 8d10 Psychic damage on return. Once per Long Rest, or by expending a Pact Magic slot." }] },
   },

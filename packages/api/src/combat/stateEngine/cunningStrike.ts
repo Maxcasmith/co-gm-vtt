@@ -1,4 +1,5 @@
-import type { Character, DamageContext, ReactionOfferOption } from 'shared';
+import type { Character, DamageContext, ReactionOfferOption, TurnContext } from 'shared';
+import type { Participant } from '@/domain/encounter.ts';
 import { CREATURE_SIZES, hasFeature, speedFt, statMod } from 'shared';
 import type { StateEngine } from '@/combat/stateEngine/StateEngine.ts';
 import { offerReaction } from '@/combat/stateEngine/reactionPrompt.ts';
@@ -6,11 +7,14 @@ import { registerSpellHooks } from '@/combat/stateEngine/registerSpellHooks.ts';
 import { fightOf, io, playerSocketIds } from '@/state.ts';
 import { getCharacter } from '@/storage.ts';
 import { emitCombatRoll, rollSavingThrow } from '@/combat/runtime/rolls.ts';
-import { applyCondition } from '@/combat/runtime/statusEffects.ts';
+import { applyCondition, restoreHide, revealHidden, hidRevealedThisTurn } from '@/combat/runtime/statusEffects.ts';
+import { Hook } from '@/combat/stateEngine/Hook.ts';
+import { coverFrom } from '@/combat/runtime/cover.ts';
+import { tokenKey } from '@/combat/ai/planEvaluator.ts';
 import { postChat } from '@/partyGroups.ts';
 
-/** Cunning Strike's effects (2024 PHB Rogue 5), each costing 1d6 of the Sneak Attack. */
-const EFFECTS = ['Poison', 'Trip', 'Withdraw'] as const;
+/** Cunning Strike's effects (2024 PHB Rogue 5; Stealth Attack from Thief 9 Supreme Sneak), each costing 1d6 of the Sneak Attack. */
+const EFFECTS = ['Poison', 'Trip', 'Withdraw', 'Stealth Attack'] as const;
 type Effect = typeof EFFECTS[number];
 const LABEL = (e: Effect) => `Cunning Strike: ${e}`;
 
@@ -34,14 +38,36 @@ export async function cunningStrike(engine: StateEngine, ctx: DamageContext, own
   if (!char || !fight || !target?.creature || !hasFeature(char, 'Cunning Strike')) return dice;
   const hasKit = (char.inventory ?? []).some(i => i.name === "Poisoner's Kit");
   const tripable = CREATURE_SIZES.indexOf(target.creature.size ?? 'Medium') <= CREATURE_SIZES.indexOf('Large');
-  const usable = EFFECTS.filter(e => (e !== 'Poison' || hasKit) && (e !== 'Trip' || tripable));
-  const options: ReactionOfferOption[] = usable.map(e => ({ spellName: LABEL(e), key: LABEL(e), kind: 'cunningStrike', attackerName: char.name, sourceName: `1d6 of ${dice} Sneak Attack`, targetName: target.name }));
-  const answer = options.length ? await offerReaction(cid, ownerId, options) : null;
-  const pick = usable.find(e => LABEL(e) === answer);
-  if (!pick) return dice;
+  const chosen: Effect[] = [];
+  const usable = EFFECTS.filter(e => (e !== 'Poison' || hasKit) && (e !== 'Trip' || tripable) && (e !== 'Stealth Attack' || (hasFeature(char, 'Supreme Sneak') && hidRevealedThisTurn(cid, ownerId))));
+  // Rogue 11 Improved Cunning Strike: up to two effects, each its own 1d6 — asked again after the first, the rest offered.
+  const picks = hasFeature(char, 'Improved Cunning Strike') ? 2 : 1;
+  let left = count;
+  for (let i = 0; i < picks && left >= 1; i++) {
+    const offer = usable.filter(e => !chosen.includes(e));
+    const options: ReactionOfferOption[] = offer.map(e => ({ spellName: LABEL(e), key: LABEL(e), kind: 'cunningStrike', attackerName: char.name, sourceName: `1d6 of ${left}d6 Sneak Attack`, targetName: target.name }));
+    const answer = options.length ? await offerReaction(cid, ownerId, options) : null;
+    const pick = offer.find(e => LABEL(e) === answer);
+    if (!pick) break;
+    chosen.push(pick);
+    left--;
+  }
+  for (const pick of chosen) await applyEffect(engine, char, ownerId, target, pick);
+  return `${left}d6`;
+}
+
+/** One Cunning Strike effect, paid for already. */
+async function applyEffect(engine: StateEngine, char: Character, ownerId: string, target: Participant, pick: Effect): Promise<void> {
+  const cid = engine.campaignId;
+  const fight = fightOf(cid, ownerId)!; // the caller checked the rogue is in this fight
   const dc = cunningStrikeDc(char);
   const say = (text: string) => void postChat(cid, { text, senderName: 'System', timestamp: Date.now() }, [ownerId]);
-  if (pick === 'Withdraw') {
+  if (pick === 'Stealth Attack') {
+    // The Hide holds through the attack; it ends at the turn's end unless the rogue is then behind Three-Quarters or Total
+    // Cover from every enemy (StealthAttackHook).
+    if (await restoreHide(cid, ownerId)) engine.register(new StealthAttackHook({ id: `stealth-attack:${ownerId}`, ownerId, source: LABEL(pick) }));
+    say(`${char.name} strikes from hiding and stays unseen — if they end the turn behind cover.`);
+  } else if (pick === 'Withdraw') {
     // Extra movement that doesn't provoke, like Tactical Shift (Participant.freeMoveFt).
     const me = fight.findParticipant(ownerId);
     const ft = Math.floor(speedFt(char) / 10) * 5;
@@ -61,5 +87,23 @@ export async function cunningStrike(engine: StateEngine, ctx: DamageContext, own
     }
     if (!saved) say(pick === 'Trip' ? `${char.name}'s strike knocks ${target.name} Prone.` : `${char.name}'s strike leaves ${target.name} Poisoned.`);
   }
-  return `${count - 1}d6`;
+}
+
+/** Stealth Attack's end of turn: not behind Three-Quarters or Total Cover from every enemy, the Hide ends. Once, then gone. */
+class StealthAttackHook extends Hook<'afterTurn'> {
+  readonly stage = 'afterTurn' as const;
+
+  matches(ctx: TurnContext): boolean {
+    return ctx.participantId === this.ownerId;
+  }
+
+  async apply(_ctx: TurnContext, engine: StateEngine): Promise<void> {
+    engine.unregister(this.id);
+    const cid = engine.campaignId;
+    const fight = fightOf(cid, this.ownerId);
+    const me = fight?.findParticipant(this.ownerId);
+    if (!fight || !me) return;
+    const covered = fight.hostilesOf(me).filter(e => !e.isDead()).every(e => ['threeQuarters', 'total'].includes(coverFrom(cid, tokenKey(e), tokenKey(me))));
+    if (!covered) await revealHidden(cid, this.ownerId);
+  }
 }

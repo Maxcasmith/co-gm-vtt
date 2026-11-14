@@ -14,6 +14,7 @@ import { resolveHit, rollDice } from '../../dice.ts';
 import { findSpell } from '../../../routes/spells.ts';
 import { postChat } from '../../../partyGroups.ts';
 import { cuttingWordsOffer } from '@/combat/stateEngine/cuttingWords.ts';
+import { countercharmOffer } from '@/combat/stateEngine/countercharm.ts';
 
 /** The d20 test a reroll reaction can answer: its roller, what to call it, the die, and the way to put a new die back in the context. */
 interface Subject { rollerId: string; rollerName: string; label: string; total: number; apply: (d20: number) => void; d20: number }
@@ -118,7 +119,7 @@ export class RerollOfferHook<S extends 'afterAttackRoll' | 'afterSave'> extends 
   }
 
   matches(ctx: AttackContext | SaveContext): boolean {
-    if (this.stage === 'afterSave') return this.ownerId !== (ctx as SaveContext).targetId;
+    if (this.stage === 'afterSave') return true; // an enemy's made save (Silvery Barbs) or the own side's failed one (Countercharm), the owner's too
     const a = ctx as AttackContext;
     return this.ownerId !== a.attackerId && !(a.targetId === this.ownerId && a.targetIsPlayer);
   }
@@ -127,7 +128,10 @@ export class RerollOfferHook<S extends 'afterAttackRoll' | 'afterSave'> extends 
     const owner = fightOf(engine.campaignId, this.ownerId)?.findParticipant(this.ownerId);
     if (!owner?.hasResource('reaction') || engine.hasHookOwnedBy(this.ownerId, 'reactionLock')) return;
     // An enemy's hit on someone else: Silvery Barbs and Cutting Words in one sidebar — one Reaction, one pick.
-    const offers = [await rerollOffer(ctx, this.stage, this.ownerId, engine), this.stage === 'afterAttackRoll' ? await cuttingWordsOffer(ctx as AttackContext, this.ownerId, engine) : undefined]
+    const offers = [
+      this.stage === 'afterSave' && (ctx as SaveContext).targetId === this.ownerId ? undefined : await rerollOffer(ctx, this.stage, this.ownerId, engine),
+      this.stage === 'afterAttackRoll' ? await cuttingWordsOffer(ctx as AttackContext, this.ownerId, engine) : await countercharmOffer(ctx as SaveContext, this.ownerId, engine),
+    ]
       .filter((o): o is NonNullable<typeof o> => !!o);
     if (!offers.length) return;
     const picked = await offerReaction(engine.campaignId, this.ownerId, offers.flatMap(o => o.options));

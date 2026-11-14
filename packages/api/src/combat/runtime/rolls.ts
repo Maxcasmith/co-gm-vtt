@@ -3,7 +3,7 @@ import { BACKGROUND_SKILLS, hasFeature, itemBonusLines, statMod, classLevel, jac
 import { failsSaveOutright, restrictionsOf } from '../conditions/restrictions.ts';
 import { getCharacter } from '../../storage.ts';
 import { fightOf, toFight, getStateEngine, STAT_FULL } from '../../state.ts';
-import { rollD20, withModifiers, keptDie, exhaustionLine, adv, dis } from '@/combat/dice.ts';
+import { rollD20, withModifiers, keptDie, exhaustionLine, adv, dis, reconcile } from '@/combat/dice.ts';
 import { conditionModeSources } from '../conditions/rollModeFor.ts';
 import { hookSaveModeSources, hookCheckModeSources } from '../stateEngine/attackModeSources.ts';
 import { rollAndConsumeRollMods, type RollModifierHook } from '../stateEngine/hooks/RollModifierHook.ts';
@@ -12,6 +12,7 @@ import type { IllusionTagHook } from '../stateEngine/hooks/IllusionTagHook.ts';
 import { legendaryResists } from '../legendary.ts';
 import { isRaging } from '@/combat/stateEngine/passiveClassHooks.ts';
 import { runRoll } from './rollPipeline.ts';
+import { auraSaveLines } from '@/combat/runtime/auras.ts';
 
 function abilityLine(stats: CharacterStats, ability: AbilityKey): RollModifier {
   return { label: STAT_FULL[ability.toUpperCase()] ?? ability.toUpperCase(), value: statMod(stats[ability]) };
@@ -93,7 +94,10 @@ export function rollCheck(engine: StateEngine, ownerId: string, stats: Character
   ability = primalKnowledgeAbility(engine, ownerId, stats, char, ability, skill);
   // Champion 3 Remarkable Athlete: Advantage on Strength (Athletics) checks.
   const athlete = skill === 'Athletics' && !!char && hasFeature(char, 'Remarkable Athlete') && adv('Remarkable Athlete');
-  return withModifiers(rollD20([...conditionModeSources(holder, 'check', ability), ...hookCheckModeSources(engine, ownerId, ability), ...extraSources, athlete], char), checkModifiers(engine, ownerId, stats, char, ability, skill));
+  const rolled = withModifiers(rollD20([...conditionModeSources(holder, 'check', ability), ...hookCheckModeSources(engine, ownerId, ability), ...extraSources, athlete], char), checkModifiers(engine, ownerId, stats, char, ability, skill));
+  // Rogue 7 Reliable Talent: a d20 of 9 or lower on a check with a proficient skill counts as a 10.
+  const d20 = keptDie(rolled);
+  return d20 < 10 && !!char && !!skill && proficientIn(char, skill) && hasFeature(char, 'Reliable Talent') ? reconcile(rolled, 10, rolled.total - d20) : rolled;
 }
 
 /**
@@ -115,8 +119,9 @@ export async function rollSavingThrow(
   // A boss weak to a condition (dungeon/bossKit.ts) saves against it with Disadvantage.
   const weakness = creature?.weakness;
   const weak = weakness?.kind === 'condition' && againstConditions.includes(weakness.condition) ? [dis(`Weak to ${weakness.condition}`)] : [];
+  const aura = await auraSaveLines(cid, targetId);
   const { breakdown } = await runRoll(cid, { rollerId: targetId, rollerName: participant?.name ?? char?.name ?? targetId, kind: 'save', label: `${STAT_FULL[ability.toUpperCase()] ?? ability} save`, ability, dcs: [dc] },
-    () => rollSave(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, [...extraSources, ...weak], againstConditions));
+    () => rollSave(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, [...extraSources, ...weak], againstConditions, aura));
   const roll = keptDie(breakdown);
   // Paralyzed, Petrified, Stunned, Unconscious: a Strength or Dexterity save fails outright (the roll still shows). A boss
   // may still turn a failed save that would lay a condition into a success (combat/legendary.ts).

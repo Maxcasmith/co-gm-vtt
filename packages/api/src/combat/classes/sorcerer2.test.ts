@@ -26,11 +26,11 @@ function onMyTurn(f: ReturnType<typeof fight>) {
 }
 const font = async (abilityKey: string, chosenItem: string) => { aria.emit('combat:ability:use', { casterId: ARIA, casterName: 'Aria', abilityKey, targetId: ARIA, chosenItem }); await sleep(700); };
 const attackWith = async (spell: string, targetIds: string[], metamagic?: string, extra: Record<string, unknown> = {}) => {
-  aria.emit('combat:spell:attack', { casterId: ARIA, casterName: 'Aria', spell: spellOf(spell), slotLevel: spellOf(spell).level, targetIds, ...(metamagic ? { metamagic } : {}), ...extra });
+  aria.emit('combat:spell:attack', { casterId: ARIA, casterName: 'Aria', spell: spellOf(spell), slotLevel: spellOf(spell).level, targetIds, ...(metamagic ? { metamagic: [metamagic] } : {}), ...extra });
   await sleep(1500);
 };
 const castWith = async (spell: string, targetIds: string[], metamagic?: string, extra: Record<string, unknown> = {}) => {
-  aria.emit('combat:spell:cast', { casterId: ARIA, casterName: 'Aria', spell: spellOf(spell), slotLevel: spellOf(spell).level, targetIds, ...(metamagic ? { metamagic } : {}), ...extra });
+  aria.emit('combat:spell:cast', { casterId: ARIA, casterName: 'Aria', spell: spellOf(spell), slotLevel: spellOf(spell).level, targetIds, ...(metamagic ? { metamagic: [metamagic] } : {}), ...extra });
   await sleep(1500 + 400 * targetIds.length);
 };
 const lastSpellAttack = () => swingsSpell.at(-1) as { hit: boolean; damage?: number; damageType?: string; breakdown: { dice: number[] } };

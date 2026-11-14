@@ -56,6 +56,25 @@ which read every class's and subclass's feature tables up to the character's lev
 | Attacks per Attack action | `attacksPerAction(char, weaponId)` (features.ts) — Extra Attack / Two / Three Extra Attacks, Thirsting Blade; spent through `trySpendAttack` (combatHelpers.ts), never `trySpendAction('action')` for an attack | `feature` name |
 | "Expend a spell slot to regain a use" / the reverse | `AbilityDef.slotForUse` / `useForSlot` (abilities.ts) | `feature` |
 | Ask before an on-hit bonus rolls (forgo dice) | `OnHitBonusDamageHook.beforeRoll` (Cunning Strike) | — |
+| An aura (Aura of Protection, Devotion, Courage — or a homebrew one) | one `AURA_DEFS` entry (`shared/src/rules/auras.ts`): `feature`, `radiusFt(holder)`, `affects` allies / enemies / all, `includesHolder`, and an `effect` (`saveBonus` — negative for a penalty — or `conditionImmunity`). Read by `aurasOn` (`api/combat/runtime/auras.ts`): `auraSaveLines` goes into every save path's `extraModifiers`, `auraImmuneTo` into `applyCondition`. A new effect kind = a reader there | `feature` |
+| "Add a die after you see a check/save" | a system `afterRoll` hook like `TacticalMindHook` / `DarkOnesOwnLuckHook` (imported in `socketHandlers/index.ts`) | `hasFeature` + pool |
+| Flat damage on your own spells | an entry in `SPELL_DAMAGE_BONUSES` (`hooks/SpellDamageBonusHook.ts` — Elemental Affinity, Potent Spellcasting), registered at fight join and read by `measureHero`; `spellClassFor(char, spell)` says whose spell it is | `applies` |
+| A level-up pick's mechanic (Divine Strike, Escape the Horde) | `featurePick(char, feature, option)` (features.ts) — the feature held *and* that option picked | — |
+| Damage halved on a save | `damageAfterSave` / `evades` (`combat/runtime/evasion.ts`) — every save-for-half site goes through it (spells, boss set pieces, traps, creature area attacks) | `hasFeature` |
+| A reaction on your side's failed save | an offer in the after-save broker (`RerollOfferHook`, like `countercharm.ts`); the save's `againstConditions` say what it's against | `hasFeature` |
+| Decided before an attack roll (forgo Advantage) | a pre-roll ask in `resolvePlayerAttack` like `brutalStrikeAsk` (`stateEngine/brutalStrike.ts`) — the reaction sidebar, no Reaction spent | `hasFeature` |
+| Swap a hit's Weapon Mastery | `tacticalMaster` (`stateEngine/tacticalMaster.ts`), asked before `masteryOnHit` | `hasFeature` |
+| Reroll a failed save | a system `afterRoll` hook like `IndomitableHook` (sets `ctx.d20`; the pipeline reconciles) | `hasFeature` + pool |
+| "Only an action or a Bonus Action" each turn | `linkedActionEconomy` hook with `everyTurn` (Abjure Foes; once: Wardaway) | — |
+| Turn-start / turn-end feature | a `PASSIVE_HOOK_DEFS` entry whose `build` returns a `beforeTurn` / `afterTurn` hook (`TurnFeatureHooks.ts`: Heroic Warrior, Self-Restoration) | `feature` |
+| A feature's condition immunity | `applyCondition`'s checks (`statusEffects.ts`): an aura via `auraImmuneTo`, a plain feature via `hasFeatureOn` (Nature's Ward) | `hasFeature` |
+| A pick from a few tiles at a moment (Self-Restoration) | a reaction offer of one option per tile, `locked` for the ones that don't apply; `ReactionPrompt` draws them with `PickTile` (`characterSheet/DamageTypeTiles.tsx`, the damage-type pick's tile) | — |
+| A feature's damage resistance | `characterDamageResistances` (characterTraits.ts) — read off the sheet's picks (Elemental Affinity, Fiendish Resilience, Nature's Ward's land) | `hasFeature` |
+| "Cast any spell of a list once" | `AbilityDef.spellListChoice` + `Character.divineIntervention` — the HUD picks from the catalogue (`spellListAllows`), `freeCastKeyForSpell` pays it | pool |
+| "Out of uses: pay with another pool" | `AbilityDef.paidWhenEmpty` (Sorcery Incarnate's Innate Sorcery for 2 Sorcery Points) | `feature` |
+| Allies save outright, take nothing (Careful Spell, Sculpt Spells) | the `careful` set in the spell-save loop (`combatSpellCast.ts`) | — |
+| A spell's free cast once a rest by source | `SOURCE_POOLS` in `freeCastKeyForSpell` (Wild Companion, Natural Recovery's circle spell) | the pool's `feature` |
+| Slots back on a Short Rest | a `restChoiceFeatures` entry with target `arcaneRecovery` + its `resource` (Arcane / Natural Recovery); `applyShortRest` picks for an offline hero | pool |
 
 Passive hooks can also gate on the sheet (`PassiveHookDef.when` — Hunter's Prey's pick). Hook toolbox worth knowing: `OnHitBonusDamageHook` (`requiresAttackAbility`, `weaponOnly`, `ownTurnOnly`,
 `consumeOnUse`, `requires` predicate; crit doubles its dice), `AbilityCheckModeHook` (`checkAbility`, `alsoSaves`),
@@ -152,3 +171,113 @@ Stunning Strike (`monkTechniques.ts`), Uncanny Dodge (`uncannyDodge.ts`, a react
   sorcerer's choice).
 - **Tactical Shift / Withdraw** — like Remarkable Athlete, a connected player's move; an AI-run hero doesn't take it.
 
+
+## Level 6 (2026-11-13)
+
+Class features: Empowered Strikes (`empoweredStrikeType`, beside Sacred Weapon's type pick), Aura of Protection
+(`auras.ts`), Roving (`speedFt`, with Fast Movement), Rogue Expertise and Fighter's ASI (data, tested). Subclasses: Mindless
+Rage (`applyCondition` refuses Charmed/Frightened while raging; entering a Rage clears them), Magical Discoveries (data),
+Blessed Healer (`healRiders.ts`), Natural Recovery (free circle-spell cast + Short Rest slots), Wholeness of Body (an
+`ABILITY_DEFS` heal, `healAbility`), Elemental Affinity (Resistance in `characterDamageResistances`, Cha in
+`SpellDamageBonusHook` + `measureHero`), Dark One's Own Luck (`DarkOnesOwnLuckHook`, reaction kind `darkLuck`), Sculpt Spells
+(the careful set). Fixed on the way: Second Wind added character level, not Fighter level (a class ability's heal now reads
+its class level); `resourceCurrent` read a stored count for a pool the sheet doesn't own (a Druid 5 with a stale
+Natural Recovery count) — now 0. Tests: `api/src/combat/classes/level6.test.ts`.
+
+- **Aura of Protection** — 10 ft from the paladin's cells, height included (`withinFt`); out of a fight (no positions) only
+  the paladin's own saves. Two auras don't stack (the best counts).
+- **Elemental Affinity** — "one damage roll": once per spell per target each turn — an area spell's targets each get it, a
+  second ray at the same target doesn't. Registered at fight join, so a mid-fight subclass change waits for the next fight.
+- **Dark One's Own Luck** — offered only when the roll is short of its highest DC (no DC known, no offer), like Tactical
+  Mind; a connected player only. The use is spent once taken, hit or miss.
+- **Sculpt Spells** — spares the evoker's own side among the targets, up to 1 + the slot level (RAW: any creatures seen).
+- **Natural Recovery** — the circle spell's free cast is spent first, like Magic Initiate (RAW: the druid's choice), at the
+  slot level asked for. Slots: the rest overlay, budget half the Druid level rounded up, none above 5th.
+- **Roving** — the Climb and Swim Speeds are narrated (`NARRATED_FEATURES`); the engine has neither.
+- **Mindless Rage** — Charmed/Frightened applied through `applyCondition` only; a spell that checks immunity before its
+  save (none today) wouldn't see it.
+
+## Level 7 (2026-11-13)
+
+Class features: Feral Instinct (Initiative Advantage beside Remarkable Athlete), Instinctive Pounce (half Speed granted with
+Rage), Countercharm (`countercharm.ts`), Blessed Strikes / Elemental Fury (Divine / Primal Strike are once-a-turn passive
+`OnHitBonusDamageHook`s; Potent Spellcasting is a `SPELL_DAMAGE_BONUSES` entry), Evasion (`evasion.ts`, every save-for-half
+site), Reliable Talent (`rollCheck`), Sorcery Incarnate (`paidWhenEmpty`; `combat.metamagic` is now a list — two options with
+Innate Sorcery active, `metamagicPlanBlocker`; the HUD's second picker shows for any Sorcery Incarnate sorcerer and the
+server refuses it without Innate Sorcery). Subclasses: Additional Fighting Style (already read by `fightingStyles`), Aura of
+Devotion (`applyCondition`, `auraHolders`), Defensive Tactics (Escape the Horde in the Opportunity Attack roll, Multiattack
+Defense via `Participant.hitThisTurnBy` in the creature attack roll); Life / Draconic / Fiend level-4 spells granted (their
+mechanics are the level-4 spell pass). Tests: `api/src/combat/classes/level7.test.ts`.
+
+- **Divine Strike / Primal Strike** — the type is fixed (Radiant; Thunder): a bonus line is resisted by the hit's own type,
+  like every bonus. Primal Strike on a Beast form works because the form's attack is the weapon in hand.
+- **Countercharm** — only saves rolled in the spell-save loop carry `againstConditions`; a re-save at a turn's end isn't
+  offered. Own side only; a connected player only.
+- **Aura of Devotion** — entering the aura doesn't end a Charm already on.
+- **Multiattack Defense** — creature attacks only (`resolveCreatureAttack`); an enemy player's swing isn't tracked.
+- **Instinctive Pounce** — the move is ordinary movement (it provokes), granted like Dash's.
+
+## Level 8 (2026-11-13)
+
+Every class: the Ability Score Improvement (the level-4 machinery — tested again at 8, HP catch-up for seven levels). Druid:
+Beast Shapes' third step — `newForms(8)` (two more, eight known), CR 1 forms and flyers added to `WILD_SHAPE_FORMS`
+(`wildShapeLimits` already opened them at 8). A flying form puts the Flying condition on (`applyWildShape`) and its
+`speedFt` is the Fly Speed; leaving it, or shaping into a land form, clears Flying (and brings the druid down). Tests:
+`api/src/combat/classes/level8.test.ts`.
+
+- **New forms' stat blocks** (Brown Bear, Dire Wolf, Giant Hyena, Lion, Tiger, Eagle, Owl, Giant Owl, Giant Eagle) — one
+  attack each, like the rest; numbers written from the SRD 5.2.1 Beasts, not read from the SRD file here.
+
+## Level 9 (2026-11-13)
+
+Brutal Strike (asked before a Reckless Strength attack: no Advantage, +1d10 on the hit, Forceful Blow pushes 15 ft or
+Hamstring Blow −15 ft Speed; once a turn — `Participant.brutalStrikeTurn`), Indomitable (`IndomitableHook`), Tactical Master
+(Push/Sap/Slow on the hit), Abjure Foes (a Channel Divinity feature spell: Wis save or Frightened, ends on damage, and
+`linkedActionEconomy` every turn), Supreme Sneak (Cunning Strike's Stealth Attack: `restoreHide` puts back the Hide the attack
+ended, and a turn-end check reveals the rogue unless every enemy has Three-Quarters or Total Cover to them), Acrobatic
+Movement (narrated), Contact Patron (already the `contactPatron` free cast — tested), Bard and Ranger Expertise (data). 5th
+slots and the subclass spells at 9 are tested as data. Tests: `api/src/combat/classes/level9.test.ts`.
+
+- **Brutal Strike** — Forceful Blow's "move half your Speed toward it" isn't granted. AI-run barbarians don't use it.
+- **Abjure Foes** — RAW makes moving one of the three choices; movement isn't limited.
+- **Tactical Master** — asked on every hit with a mastered weapon (a player only); declined keeps the weapon's own.
+- Fixed on the way: "this turn" keys (Hide reveals, spell-damage bonuses) now carry the fight's id, so a new fight's round 1
+  can't match an old one's.
+
+## Level 10 (2026-11-13)
+
+Retaliation (an option in the after-damage broker — `RetaliationOfferHook` — swinging with the Opportunity Attack resolver,
+now exported), Magical Secrets (already in level-up), Divine Intervention (pick any Cleric spell of levels 1-5 from the HUD;
+it goes on the sheet as `divineIntervention`, is castable though unprepared, needs no slot or Material component, and is
+cleared when cast), Nature's Ward (Poisoned immunity + the land's Resistance), Heroic Warrior (a full Resolve meter at turn
+start), Heightened Focus (three Flurry strikes; Patient Defense with Focus gives two Martial Arts dice of Temporary HP),
+Self-Restoration (ends one of Frightened/Charmed/Poisoned at turn end), Aura of Courage (Frightened immunity in the aura),
+Tireless (Magic action Temporary HP; the Short Rest half now reads the feature), Fiendish Resilience (a level-10 pick, swapped
+on any rest), Empowered Evocation (a `SPELL_DAMAGE_BONUSES` entry — `measureHero` counts it on an Evocation cantrip).
+Weapon Mastery, Metamagic and the Rogue's feat at 10 are data (tested). Tests: `api/src/combat/classes/level10.test.ts`.
+
+- **Divine Intervention** — the pick is made from the combat HUD; out of a fight there's no picker. A pick left uncast at a
+  Long Rest stays (the pool refills, so it's the same as picking again).
+- **Heightened Focus** — Step of the Wind's "carry a willing creature" isn't modelled (no carried movement).
+- **Self-Restoration** — a connected player picks from three condition tiles (the damage-type pick's look; ones not on them
+  greyed out); an AI-run monk ends the first it has, Frightened first. The no-Exhaustion-from-hunger half has nothing to touch:
+  the food pot never gives Exhaustion.
+- **Auras** (2026-11-14) are data: `AURA_DEFS` in shared `rules/auras.ts`. Aura Expansion (Paladin 18) is already its radius.
+  Holders are heroes only — a creature's aura (a boss's) would need its stat block to carry entries.
+- **Retaliation** — a connected player only, like every reaction prompt.
+
+## Level 11 (2026-11-14)
+
+Relentless Rage (`applyDamageToPlayer`, before the Orc's Relentless Endurance: a Con save at 10 + 5 per use, the count in
+`resourceUses.relentlessRageUses` — not a pool, cleared by any rest in `applyResourceRestRegain`), Two Extra Attacks (already
+`attacksPerAction`, tested), Fleet Step (`Participant.fleetStep` / `fleetStepReady`: any Bonus Action spent arms a free Step of
+the Wind — `AbilityDef.fleetStep` — and the HUD keeps its button live off `fleetStepReady` in `combat:player:resources`),
+Radiant Strikes (a passive `OnHitBonusDamageHook` on every melee hit; `measureHero` adds it per hit), Superior Hunter's Prey
+(`SuperiorHuntersPreyHook`, after damage: the hit carried Hunter's Mark's bonus — the mark's 1d6 Force to a second creature
+within 30 ft, picked from the sidebar, once a turn), Improved Cunning Strike (Cunning Strike asks a second time, the first
+pick gone), Mystic Arcanum (6th) and the 6th-level slots (data). Tests: `api/src/combat/classes/level11.test.ts`.
+
+- **Relentless Rage** — taken by itself (declining never helps). Test note: a solo hero at 0 is a wipe, and a wipe ends the
+  session — keep an ally in any test fight that drops the hero.
+- **Superior Hunter's Prey** — "a creature you can see" isn't checked. An AI-run ranger takes the first one in range.
+- **Fleet Step** — a Step of the Wind taken with its own Bonus Action never arms another.

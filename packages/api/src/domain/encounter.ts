@@ -148,6 +148,15 @@ export class Participant {
   attacksLeft = 0;
   /** Stunning Strike's "once per turn" — any turn: the round and whose turn it was, `${round}:${actorId}`. Never cleared. */
   stunningStrikeTurn: string | undefined = undefined;
+  /** Hunter 7 Multiattack Defense: `round:whose turn:attacker` for each creature that hit this hero this turn — its other attacks on them this turn have Disadvantage. */
+  hitThisTurnBy = new Set<string>();
+  /** Barbarian 9 Brutal Strike: `round:id` of the turn it was used — once a turn. */
+  brutalStrikeTurn: string | undefined = undefined;
+  /** Hunter 11 Superior Hunter's Prey: `round:whose turn` it was last used — once per turn. */
+  superiorPreyTurn: string | undefined = undefined;
+  /** Open Hand 11 Fleet Step: the hero has it (set at fight join), and a Bonus Action spent this turn has left a free Step of the Wind. */
+  fleetStep = false;
+  fleetStepReady = false;
   /** Weapon Mastery's once-per-turn Cleave and Nick (shared/rules/weaponMastery.ts) — per-turn, like the rest. */
   cleaveUsed = false;
   nickUsed = false;
@@ -244,6 +253,7 @@ export class Participant {
     this.actionSurgeUsed = false;
     this.freeMoveFt = 0;
     this.hordeBreakerUsed = false;
+    this.fleetStepReady = false;
     this.movedThisTurn = false;
     this.attackRolledThisTurn = false;
     this.flurryLeft = 0;
@@ -262,7 +272,7 @@ export class Participant {
   trySpend(kind: ActionResource): boolean {
     if (!this.hasResource(kind)) return false;
     if (kind === 'action') this.actionsRemaining--;
-    else if (kind === 'bonusAction') this.bonusActionsRemaining--;
+    else if (kind === 'bonusAction') { this.bonusActionsRemaining--; if (this.fleetStep) this.fleetStepReady = true; }
     else this.reactionsRemaining--;
     // Wardaway: spending either action or bonus action this turn forfeits the other.
     if (this.linkedActionEconomy && (kind === 'action' || kind === 'bonusAction')) {

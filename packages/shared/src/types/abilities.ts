@@ -1,5 +1,6 @@
 import type { ActionResource, EffectSpec, HookSpec, Spell } from "./spells.ts";
-import { RESOURCE_DEFS, classLevel, hasClassLevel, resourceCurrent, resourceMax, spellSlotsLeft, type Character } from "./character.ts";
+import { actionCostFromCastingTime } from "./spells.ts";
+import { RESOURCE_DEFS, classLevel, hasClassLevel, resourceCurrent, resourceMax, spellSlotsLeft, type AbilityKey, type Character } from "./character.ts";
 import { FEATURE_SPELLS } from "./featureSpells.ts";
 import { hasFeature } from "../rules/features.ts";
 import { knownWildShapeForms } from "./wildShape.ts";
@@ -64,8 +65,11 @@ export interface AbilityDef {
   cureCost?: number;
   /** 'ally'-target abilities that may also target the caster (Lay on Hands can heal yourself). Unset/false abilities (Bardic Inspiration — "another creature" only) can't be self-targeted. */
   includeSelf?: boolean;
-  /** Adds the caster's character level to the onUse heal roll (Second Wind's "1d10 + Fighter level"). */
+  /** Adds the caster's level in `class` to the onUse heal roll (Second Wind's "1d10 + Fighter level"). A class ability's heal
+   * dice step with that class's level too (Wholeness of Body's Martial Arts die); a species one's with character level. */
   addLevelToHeal?: true;
+  /** Adds this ability's modifier to the onUse heal or Temporary Hit Points roll, at least 1 in all (Wholeness of Body's, Tireless's Wisdom). */
+  healAbility?: AbilityKey;
   /** Also grants a Dash's worth of movement, same event the standard Dash action sends (Adrenaline Rush). */
   grantsDash?: true;
   /** Only if the user hasn't moved this turn (Steady Aim). A self `speedModifier` with multiplier 0 among `hooks` also
@@ -75,6 +79,24 @@ export interface AbilityDef {
   imbuesHeldWeapon?: true;
   /** Adds one action to this turn's budget, once per turn and only on your own turn (Action Surge). */
   grantsAction?: true;
+  /** Step of the Wind: with Fleet Step (Open Hand 11), free right after another Bonus Action this turn (Participant.fleetStepReady). */
+  fleetStep?: true;
+  /** Pick a spell of `class`'s list, level 1 to `maxLevel`, to cast once from its pool (Divine Intervention) — the HUD lists them
+   * from the spell catalogue; the payload's chosenItem names it. The pick is free; the cast spends the pool (freeCastKeyForSpell). */
+  spellListChoice?: { class: string; maxLevel: number; pool: string };
+  /** With `resourceKey` empty, `feature` lets it be paid with `amount` of `resource` instead (Sorcery Incarnate: Innate Sorcery for 2 Sorcery Points). */
+  paidWhenEmpty?: { feature: string; resource: string; amount: number };
+}
+
+/** A spell `spellListChoice` allows (Divine Intervention: a Cleric spell, levels 1 to 5, not a Reaction). */
+export function spellListAllows(choice: NonNullable<AbilityDef["spellListChoice"]>, spell: Pick<Spell, "classes" | "level" | "castingTime">): boolean {
+  return spell.classes.includes(choice.class) && spell.level >= 1 && spell.level <= choice.maxLevel && actionCostFromCastingTime(spell.castingTime) !== "reaction";
+}
+
+/** The pool is empty but `paidWhenEmpty` can pay instead. */
+export function paysWhenEmpty(character: Character, ability: AbilityDef): boolean {
+  const alt = ability.paidWhenEmpty;
+  return !!alt && !!ability.resourceKey && resourceCurrent(character, ability.resourceKey) <= 0 && hasFeature(character, alt.feature) && resourceCurrent(character, alt.resource) >= alt.amount;
 }
 
 /** Class abilities count from any class the character has levels in, not just the first (a Barbarian multiclassed into Fighter gets Second Wind). */
@@ -86,7 +108,8 @@ export function ownsAbility(character: Pick<Character, "class" | "level" | "clas
 
 /** Uses left in the ability's pool — Infinity for one with no pool (Reckless Attack). */
 export function abilityUsesLeft(character: Character, ability: AbilityDef): number {
-  return ability.resourceKey ? resourceCurrent(character, ability.resourceKey) : Infinity;
+  if (!ability.resourceKey) return Infinity;
+  return resourceCurrent(character, ability.resourceKey) || (paysWhenEmpty(character, ability) ? 1 : 0);
 }
 
 /** Owned, its pool (if any) exists at this level, and it makes sense right now — what the HUD and the AI offer. */
@@ -274,11 +297,11 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   },
   stepOfTheWind: {
     key: "stepOfTheWind", label: "Step of the Wind", class: "Monk", minLevel: 2,
-    actionCost: "bonusAction", target: "self", onUse: [], grantsDash: true,
+    actionCost: "bonusAction", target: "self", onUse: [], grantsDash: true, fleetStep: true,
   },
   stepOfTheWindFocus: {
     key: "stepOfTheWindFocus", label: "Step of the Wind (Focus)", class: "Monk", minLevel: 2,
-    actionCost: "bonusAction", resourceKey: "focusPoints", target: "self", onUse: [], grantsDisengage: true, grantsDash: true,
+    actionCost: "bonusAction", resourceKey: "focusPoints", target: "self", onUse: [], grantsDisengage: true, grantsDash: true, fleetStep: true,
   },
   flurryOfBlows: {
     key: "flurryOfBlows", label: "Flurry of Blows", class: "Monk", minLevel: 2,
@@ -333,6 +356,7 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
     class: "Sorcerer",
     actionCost: "bonusAction",
     resourceKey: "innateSorcery",
+    paidWhenEmpty: { feature: "Sorcery Incarnate", resource: "sorceryPoints", amount: 2 },
     target: "self",
     onUse: [],
     hooks: [
@@ -378,6 +402,44 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   // pool (RESOURCE_DEFS.layOnHands) to heal it — see AbilityDef.amountChoice. 'ally' target
   // reuses the same self-or-other-party-member picker Bardic Inspiration uses (clicking your own
   // token is a valid "ally" pick there already).
+  // 2024 PHB Open Hand 6: Bonus Action, the Martial Arts die + Wisdom modifier (at least 1) Hit Points back. Uses are the
+  // Wisdom modifier per Long Rest (RESOURCE_DEFS.wholenessOfBody). The tiers are martialArtsDie's, by Monk level.
+  wholenessOfBody: {
+    key: "wholenessOfBody",
+    label: "Wholeness of Body",
+    class: "Monk",
+    feature: "Wholeness of Body",
+    actionCost: "bonusAction",
+    resourceKey: "wholenessOfBody",
+    target: "self",
+    onUse: [{ type: "heal", scaling: { mode: "cantrip", base: "1d6", tiers: [{ atLevel: 5, value: "1d8" }, { atLevel: 11, value: "1d10" }, { atLevel: 17, value: "1d12" }] } }],
+    healAbility: "wis",
+  },
+  // 2024 PHB Ranger 10 Tireless: Magic action, Temporary Hit Points 1d8 + Wisdom modifier (at least 1); Wisdom-modifier
+  // uses per Long Rest (RESOURCE_DEFS.tireless). The Short Rest's Exhaustion −1 is rest.ts.
+  tireless: {
+    key: "tireless",
+    label: "Tireless",
+    class: "Ranger",
+    feature: "Tireless",
+    actionCost: "action",
+    resourceKey: "tireless",
+    target: "self",
+    onUse: [{ type: "tempHp", scaling: { mode: "cantrip", base: "1d8", tiers: [] } }],
+    healAbility: "wis",
+  },
+  // 2024 PHB Cleric 10 Divine Intervention: any Cleric spell of level 5 or lower, cast without a slot or Material components,
+  // once per Long Rest. Picked here (no action); cast from the hotbar as the spell it is (Character.divineIntervention).
+  divineIntervention: {
+    key: "divineIntervention",
+    label: "Divine Intervention",
+    class: "Cleric",
+    minLevel: 10,
+    actionCost: "free",
+    target: "self",
+    onUse: [],
+    spellListChoice: { class: "Cleric", maxLevel: 5, pool: "divineIntervention" },
+  },
   layOnHands: {
     key: "layOnHands",
     label: "Lay on Hands",

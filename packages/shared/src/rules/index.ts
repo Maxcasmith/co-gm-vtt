@@ -3,9 +3,9 @@
 export type { ChoiceOption, ClassColumn, ClassFeature, ClassProgression, FeatCategory, LevelChoice, ProgressionLevel, Subclass } from "./classes/common.ts";
 export {
   CLASS_FEATURES, CLASS_PROGRESSION, SUBCLASSES, classLabel, columnChanges, featuresUpTo, invocationPicks, isSpellcaster,
-  levelGains, maxSpellLevel, spellcastingAbilityFor, spellPicks, subclassesFor,
+  levelGains, maxSpellLevel, spellcastingAbilityFor, spellClassFor, spellPicks, subclassesFor,
 } from "./classProgression.ts";
-export { attacksPerAction, critThreshold, featureHitPoints, featureSource, fightingStyles, hasFeature, hasFightingStyle, huntersPrey } from "./features.ts";
+export { attacksPerAction, critThreshold, empoweredStrikeType, featureHitPoints, featurePick, featureSource, fightingStyles, hasFeature, hasFightingStyle, huntersPrey } from "./features.ts";
 export type { Feat } from "./feats.ts";
 export { DC_TIERS, type Difficulty } from "./dcTiers.ts";
 export { ASI_FEAT, FEATS, featAbilityCap, meetsFeatPrerequisite } from "./feats.ts";
@@ -45,3 +45,4 @@ export * from "./magicItemEffects.ts";
 export * from "./magicItemSpells.ts";
 export * from "./magicItemDesign.ts";
 export * from "./magicItemText.ts";
+export { AURA_DEFS, aurasOf, paladinAuraFt, type AuraDef, type AuraEffect, type AuraTarget } from "./auras.ts";

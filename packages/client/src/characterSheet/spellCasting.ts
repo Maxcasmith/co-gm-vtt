@@ -1,5 +1,5 @@
 import type { AbilityKey, ActionResource, Character, Spell, StoredFamiliar } from "shared";
-import { applyMetamagic, metamagicBlocker, featureSpellFor, orbForSpell, hasClassLevel, ladderSpellNames, ladderChargeFor, ladderOnly, canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
+import { applyMetamagics, metamagicBlocker, featureSpellFor, orbForSpell, hasClassLevel, ladderSpellNames, ladderChargeFor, ladderOnly, canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
 import { dispatch } from "../events.ts";
 
 // Shared by the character sheet's Spells tab and the combat hotbar, so both cast through the
@@ -11,7 +11,7 @@ export interface CastContext {
   isMyTurn: boolean;
   resources: Record<ActionResource, number>;
   /** The Metamagic option armed on the HUD for the next cast, and what disarms it once used. */
-  metamagic?: string | undefined;
+  metamagic?: string[] | undefined;
   onMetamagicUsed?: () => void;
 }
 
@@ -207,8 +207,8 @@ export function scrollBlocked(ctx: CastContext, spell: Spell): boolean {
 
 export function castSpell(ctx: CastContext, unshaped: Spell, choices: SpellChoices) {
   // Metamagic armed on the HUD: the map and the cost read the shaped spell; the server reshapes its own copy by name. Never on a scroll.
-  const metamagic = ctx.metamagic && !choices.scrollId && !choices.itemCast && !metamagicBlocker(unshaped, ctx.metamagic) ? ctx.metamagic : undefined;
-  const spell = metamagic ? applyMetamagic(unshaped, metamagic) : unshaped;
+  const metamagic = ctx.metamagic?.length && !choices.scrollId && !choices.itemCast && ctx.metamagic.every(o => !metamagicBlocker(unshaped, o)) ? ctx.metamagic : undefined;
+  const spell = metamagic ? applyMetamagics(unshaped, metamagic) : unshaped;
   const scroll = choices.scrollId ? { scrollId: choices.scrollId } : choices.itemCast ? { itemCast: choices.itemCast } : {};
   if (choices.scrollId || choices.itemCast ? scrollBlocked(ctx, spell) : choices.ritual ? ritualBlock(ctx, spell)?.blocked !== false : castBlocked(ctx, spell)) return;
   const { character } = ctx;

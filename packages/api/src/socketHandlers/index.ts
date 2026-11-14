@@ -1,5 +1,7 @@
 import { io } from '../state.ts';
 import '../combat/stateEngine/hooks/TacticalMindHook.ts'; // registers itself on every campaign's StateEngine
+import '@/combat/stateEngine/hooks/DarkOnesOwnLuckHook.ts'; // likewise: a Fiend warlock's +1d10 on a check or save
+import '@/combat/stateEngine/hooks/IndomitableHook.ts'; // likewise: a Fighter's reroll of a failed save
 import '@/combat/stateEngine/hooks/ResolveHook.ts'; // likewise: what charges the Resolve meter
 import '@/combat/stateEngine/hooks/HeroicInspirationHook.ts'; // likewise: the 2024 reroll on a failed d20 test
 import { getCharacter } from '../storage.ts';

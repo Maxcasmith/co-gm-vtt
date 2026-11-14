@@ -127,6 +127,8 @@ export interface Character {
   resourceUses?: Record<string, number> | undefined;
   /** Resolve meter, 0–RESOLVE_MAX (rules/resolve.ts). Full = Heroic Inspiration ready; spending it empties the meter. Never shown to players. */
   resolve?: number;
+  /** Cleric 10 Divine Intervention: the Cleric spell picked to cast once without a slot or Material components — cleared when it's cast or at a Long Rest. */
+  divineIntervention?: string | undefined;
   /** Everything castable: cantrips, always-prepared spells, and each class's prepared grid (rules/preparation.ts). */
   spells?: string[];
   /** Wizard only: every levelled spell in the spellbook, prepared or not — what the Wizard's grid prepares from. */
@@ -729,7 +731,7 @@ export function hpBonusPerLevel(
   return bonus;
 }
 
-export { RESOURCE_DEFS, bardicDie, FAST_CRAFTING_TABLE, magicInitiateResourceKey, magicInitiateKeyForSpell, freeCastKeyForSpell, resourceMax, resourceCurrent, trySpendResource, trySpendResourceAmount, applyResourceRestRegain } from './characterResources.ts';
+export { RESOURCE_DEFS, RELENTLESS_RAGE_USES, bardicDie, FAST_CRAFTING_TABLE, magicInitiateResourceKey, magicInitiateKeyForSpell, freeCastKeyForSpell, resourceMax, resourceCurrent, trySpendResource, trySpendResourceAmount, applyResourceRestRegain } from './characterResources.ts';
 export type { ResourceDef } from './characterResources.ts';
 export { SPECIES_SENSES, getSenses, characterSenses, DRACONIC_ANCESTRIES, draconicDamageType, speciesSaveAdvantage, characterDamageResistances, CLASS_SPELLCASTING_ABILITY, CLASS_SAVING_THROWS, CLASS_WEAPON_PROFS, CLASS_ARMOR_TRAINING, MULTICLASS_WEAPON_PROFS, MULTICLASS_ARMOR_TRAINING, CLASS_ORDER_KEY, classOrderOf, effectiveWeaponProfs, effectiveArmorTraining, isProficientWithItem, untrainedArmorWorn, untrainedArmorCastBlocker, castingBlocker, currencyAmount, addCurrency, removeCurrency, COIN_VALUE_CP, purseCp, payCoins, DENOMINATIONS, COIN_ABBR, addCoins, lessCoins, holdsCoins, coinsText, changeCoins, coinsFor, statMod, calcACBreakdown, calcAC, characterLightRangeFt } from './characterTraits.ts';
 export type { SenseKind, Sense, WeaponProficiency, ArmorTraining, CurrencyDenomination, Coins, ACBreakdownPart, ACBreakdown, SpellAcEffect } from './characterTraits.ts';

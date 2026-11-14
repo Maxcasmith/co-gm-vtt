@@ -96,8 +96,8 @@ type CasterView = Pick<Character, "inventory" | "equipment" | "conditions"> & Pa
 
 /** Spell sources that cast with no Material component (Druid 2 Wild Companion's Find Familiar). */
 const MATERIAL_FREE_SOURCES = new Set(["Wild Companion"]);
-export function freeOfMaterial(char: Partial<Pick<Character, "spellSources">>, spellName: string): boolean {
-  return MATERIAL_FREE_SOURCES.has(char.spellSources?.[spellName] ?? "");
+export function freeOfMaterial(char: Partial<Pick<Character, "spellSources" | "divineIntervention">>, spellName: string): boolean {
+  return MATERIAL_FREE_SOURCES.has(char.spellSources?.[spellName] ?? "") || char.divineIntervention === spellName; // Divine Intervention: no Material components
 }
 
 /** Why this caster can't cast the spell right now (V: Silenced, S: no free hand or held focus, M: material/focus missing), or null if they can. */

@@ -1,5 +1,5 @@
 import type { Character, InventoryItem } from 'shared';
-import { EXHAUSTION_MAX, classLevel, hasClassLevel, hitDiceLeft, hitDicePool, statMod, applyResourceRestRegain, resourceCurrent, resourceMax, trySpendResource } from 'shared';
+import { EXHAUSTION_MAX, classLevel, hasClassLevel, hasFeature, hitDiceLeft, hitDicePool, statMod, applyResourceRestRegain, resourceCurrent, resourceMax, trySpendResource } from 'shared';
 import { calcMaxHp } from './combat/dice.ts';
 
 // Elves have Trance — a 4-hour long rest instead of the usual 8. Short rest is always 1 hour.
@@ -100,6 +100,11 @@ export function applyShortRest(char: Character, hitDiceSpent: number, bySize?: R
     spellSlotsUsed = arcaneRecovery(spellSlotsUsed, Math.ceil(classLevel(char, 'Wizard') / 2));
     resourceUses = trySpendResource({ ...char, resourceUses }, 'arcaneRecovery') ?? resourceUses;
   }
+  // Natural Recovery (Circle of the Land 6): the same, half the Druid level.
+  if (autoArcaneRecovery && resourceCurrent({ ...char, resourceUses }, 'naturalRecoverySlots') > 0 && spellSlotsUsed.slice(0, 5).some(n => n > 0)) {
+    spellSlotsUsed = arcaneRecovery(spellSlotsUsed, Math.ceil(classLevel(char, 'Druid') / 2));
+    resourceUses = trySpendResource({ ...char, resourceUses }, 'naturalRecoverySlots') ?? resourceUses;
+  }
 
   // Sorcerous Restoration (Sorcerer 5): once per Long Rest, finishing a Short Rest regains spent Sorcery Points, up to half
   // the Sorcerer level. ponytail: taken by itself, and only when it restores its whole amount — a short rest with a point
@@ -111,7 +116,7 @@ export function applyShortRest(char: Character, hitDiceSpent: number, bySize?: R
   }
 
   // Ranger 10 Tireless (2024): a Short Rest reduces Exhaustion by 1.
-  const exhaustion = char.exhaustion && classLevel(char, 'Ranger') >= 10 ? { exhaustion: char.exhaustion - 1 } : {};
+  const exhaustion = char.exhaustion && hasFeature(char, 'Tireless') ? { exhaustion: char.exhaustion - 1 } : {};
   return { hpGained, currentHp, maxHp, spellSlotsUsed, pactSlotsUsed: 0, hitDiceUsed: spentHitDice(char).length + spend, hitDiceUsedBySize, resourceUses, ...exhaustion };
 }
 

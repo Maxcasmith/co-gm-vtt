@@ -4,7 +4,7 @@
 // model never sets the DC. Whether a roll is needed at all depends on the speaker: a DC they can't
 // miss yields outright, a DC they can't reach is refused outright.
 import type { Character, EnemyStatBlock, Temperament } from 'shared';
-import { BACKGROUND_SKILLS, characterClasses, jackOfAllTrades, statMod, SKILL_ABILITY } from 'shared';
+import { BACKGROUND_SKILLS, hasFeature, jackOfAllTrades, statMod, SKILL_ABILITY } from 'shared';
 import { PLAYERS_TEAM_ID, type Encounter, type Participant } from '../domain/encounter.ts';
 import { fightDungeon } from '../state.ts';
 import { saveDungeon, saveEncounter } from '../storage.ts';
@@ -108,7 +108,7 @@ export function skillBounds(char: Character, skill: Approach): { mod: number; mi
   const proficient = char.skillProficiencies.includes(skill) || (BACKGROUND_SKILLS[char.background] ?? []).includes(skill);
   const pb = char.proficiencyBonus ?? 2;
   const mod = statMod(char.stats[SKILL_ABILITY[skill]!]) + (proficient ? pb : 0) + (proficient && char.expertiseSkills?.includes(skill) ? pb : 0) + jackOfAllTrades(char, skill, proficient); // every Approach is a SKILL_ABILITY key
-  const reliable = proficient && characterClasses(char).some(c => c.class === 'Rogue' && c.level >= 7);
+  const reliable = proficient && hasFeature(char, 'Reliable Talent');
   return { mod, min: mod + (reliable ? 10 : 1), max: mod + 20 };
 }
 

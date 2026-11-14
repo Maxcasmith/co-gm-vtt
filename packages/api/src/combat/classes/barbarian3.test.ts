@@ -14,7 +14,7 @@ import { registerPassiveClassHooks } from '@/combat/stateEngine/passiveClassHook
 import { StateEngine } from '@/combat/stateEngine/StateEngine.ts';
 import { measureHero } from '@/dungeon/bossBudget.ts';
 import { ALL_SPELLS } from '@/routes/spells.ts';
-import { SLUG, aria, blocked, bootFixture, bow, swings, check, fight, idOf, plainSwing, shutdownFixture, sleep, sword, withDice } from '@/spells/fixture.ts';
+import { SLUG, aria, blocked, bootFixture, bow, swings, check, fight, idOf, plainSwing, replyToOffers, shutdownFixture, sleep, sword, withDice } from '@/spells/fixture.ts';
 
 const ARIA = idOf('Aria');
 const BERSERKER = 'Path of the Berserker';
@@ -206,7 +206,9 @@ describe('Barbarian 3', () => {
     const f = await myTurnFight();
     await use('rage');
     await use('recklessAttack');
+    const declined = replyToOffers(null); // Brutal Strike (Barbarian 9) is asked first: keep the Advantage
     const r = await hit();
+    declined.stop();
     assert.strictEqual(r.bonusDamage, 3 + 12, 'Rage +3 and Frenzy 3d6 at 4s');
     f.teardown();
   });

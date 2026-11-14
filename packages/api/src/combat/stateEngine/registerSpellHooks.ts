@@ -171,7 +171,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
       if (spec.multiplier === undefined && spec.bonusFt === undefined) return null;
       return new SpeedModifierHook({ ...base, multiplier: spec.multiplier, bonusFt: spec.bonusFt });
     case 'linkedActionEconomy':
-      return new LinkedActionEconomyHook(base);
+      return new LinkedActionEconomyHook({ ...base, everyTurn: spec.everyTurn });
     case 'reactionLock':
       // opportunityOnly (Shocking Grasp) registers under a narrower kind so it only blocks
       // Opportunity Attacks specifically, not every reaction the owner has (Shield, Hellish

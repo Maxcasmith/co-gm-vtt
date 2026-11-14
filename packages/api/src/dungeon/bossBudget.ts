@@ -1,7 +1,8 @@
-import type { BossBuild, BossWeakness, Character, PartyMeasure, Spell } from 'shared';
-import { CLASS_SAVING_THROWS, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, attacksPerAction, critThreshold, hasFeature, hasFightingStyle, huntersPrey, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
+import type { BossBuild, BossWeakness, Character, DamageContext, PartyMeasure, Spell } from 'shared';
+import { CLASS_SAVING_THROWS, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, attacksPerAction, critThreshold, featurePick, hasFeature, hasFightingStyle, huntersPrey, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
+import { SPELL_DAMAGE_BONUSES } from '@/combat/stateEngine/hooks/SpellDamageBonusHook.ts';
 import { averageDamage } from '@/combat/ai/planEvaluator.ts';
 
 /**
@@ -45,7 +46,9 @@ function bestCantrip(c: Character): { avg: number; type: string; ability: number
     if (!damage) continue;
     const ability = Math.max(statMod(c.stats.int), statMod(c.stats.wis), statMod(c.stats.cha));
     const dice = resolveSpellDamageDice(damage.scaling, c.level ?? 1, 0, ability);
-    const avg = dice ? averageDamage(dice) : 0;
+    // Elemental Affinity, Potent Spellcasting: the flat spell-damage bonuses combat adds (SpellDamageBonusHook).
+    const flat = SPELL_DAMAGE_BONUSES.filter(b => b.applies(c)).reduce((sum, b) => sum + Math.max(0, b.bonus(c, s, { damageType: damage.damageType } as DamageContext)), 0);
+    const avg = (dice ? averageDamage(dice) : 0) + flat;
     if (!best || avg > best.avg) best = { avg, type: damage.damageType ?? 'Force', ability, school: s.school };
   }
   return best;
@@ -54,7 +57,7 @@ function bestCantrip(c: Character): { avg: number; type: string; ability: number
 /**
  * One hero as the boss budget reads them — only what combat runs today: their best weapon (its listed die, Strength or
  * Dexterity, its magic, its runes, Dueling, Rage, a mastered Graze or Cleave), or their best damage cantrip at their level, plus
- * Sneak Attack, Frenzy, Improved Critical, Sacred Weapon's to-hit, Hunter's Prey, Potent Cantrip, a monk's bonus strike and Flurry of Blows, Extra Attack, Action Surge, and Quickened Spell's second cantrip; a held wand's core shifts the cantrip's to-hit (and the Dragon Horn's damage). Not anything combat doesn't do yet — a boss priced for damage the party can't deal
+ * Sneak Attack, Frenzy, Improved Critical, Sacred Weapon's to-hit, Hunter's Prey, Potent Cantrip, Elemental Affinity, Potent Spellcasting, Divine Strike, Primal Strike, Brutal Strike, Radiant Strikes, a monk's bonus strike and Flurry of Blows, Extra Attack, Action Surge, and Quickened Spell's second cantrip; a held wand's core shifts the cantrip's to-hit (and the Dragon Horn's damage). Not anything combat doesn't do yet — a boss priced for damage the party can't deal
  * isn't fair. (CLAUDE.md: when combat gains a feature, count it here.)
  */
 export function measureHero(c: Character) {
@@ -84,7 +87,9 @@ export function measureHero(c: Character) {
     const wideCrit = averageDamage(w.damage) * (20 - critThreshold(c)) / 20 / TYPICAL_HIT;
     const cleave = mastery === 'Cleave' && melee ? (averageDamage(w.damage) + (w.attackBonus ?? 0) + runes) * TYPICAL_HIT * CLEAVE_CHANCE : 0;
     // Extra Attack (Thirsting Blade with the pact weapon): every hit's worth again per attack; Cleave stays once a turn.
-    const oneHit = averageDamage(w.damage) + mod + (w.attackBonus ?? 0) + runes + (dueling ? 2 : 0) + rage + graze + wideCrit;
+    // Radiant Strikes (Paladin 11): 1d8 on every Melee weapon hit.
+    const radiant = melee && hasFeature(c, 'Radiant Strikes') ? 4.5 : 0;
+    const oneHit = averageDamage(w.damage) + mod + (w.attackBonus ?? 0) + runes + (dueling ? 2 : 0) + rage + graze + wideCrit + radiant;
     return {
       avg: oneHit * attacksPerAction(c, w.id) + cleave, oneHit,
       // Sacred Weapon (Devotion): Charisma on a Melee weapon's attack rolls for the fight (a Channel Divinity use).
@@ -111,13 +116,17 @@ export function measureHero(c: Character) {
   const withWeapon = !!weapon && best === weapon;
   const prey = !withWeapon ? 0 : huntersPrey(c, 'Colossus Slayer') ? 4.5 : huntersPrey(c, 'Horde Breaker') ? weapon.oneHit * CLEAVE_CHANCE : 0;
   const strike = monkUnarmed ? unarmed : 0;
+  // Divine Strike (Cleric 7) / Primal Strike (Druid 7): 1d8 once a turn on a weapon hit.
+  const blessed = withWeapon && (featurePick(c, 'Blessed Strikes', 'Divine Strike') || featurePick(c, 'Elemental Fury', 'Primal Strike')) ? 4.5 : 0;
+  // Brutal Strike (Barbarian 9): 1d10 once a turn on a Reckless Strength hit, for the Advantage given up on it.
+  const brutal = withWeapon && best.strong && hasFeature(c, 'Brutal Strike') ? 5.5 : 0;
   // Flurry of Blows: each Focus Point makes that bonus strike two, a fight's 4-6 rounds over (the pool is back each Short Rest).
   const flurry = strike * Math.min(resourceMax(c, 'focusPoints'), 5) / 5;
   // Action Surge: one more action's swing per use, spread over a fight's 4-6 rounds (its pool is back each Short Rest).
   const surge = resourceMax(c, 'actionSurge') * best.avg / 5;
   // Quickened Spell: a second cantrip as the Bonus Action for every 2 Sorcery Points, a fight's 4-6 rounds over.
   const quickened = cantrip && knownMetamagic(c).includes('Quickened Spell') ? cantrip.avg * Math.floor(resourceMax(c, 'sorceryPoints') / 2) / 5 : 0;
-  let dpr = best.avg + sneak + frenzy + prey + strike + flurry + surge + quickened;
+  let dpr = best.avg + sneak + frenzy + prey + blessed + brutal + strike + flurry + surge + quickened;
   // ponytail: a 50/50 blend once their real average has REAL_DPR_TURNS turns behind it — a level-up shows in the sheet
   // half at once and in the real half slowly; weight by turns since the last change if that lag matters.
   const real = averageDpr(c);

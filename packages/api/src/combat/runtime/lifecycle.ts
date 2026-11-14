@@ -1,5 +1,7 @@
 import type { Character, Condition } from 'shared';
 import { ConditionImmunityHook } from '../stateEngine/hooks/ConditionImmunityHook.ts';
+import { registerSpellDamageBonuses } from '@/combat/stateEngine/hooks/SpellDamageBonusHook.ts';
+import { SuperiorHuntersPreyHook } from '@/combat/stateEngine/hooks/SuperiorHuntersPreyHook.ts';
 import { registerMagicItemHooks } from '../stateEngine/hooks/MagicItemHooks.ts';
 import { registerActivePotions } from './potions.ts';
 import { hasFeature, hasOriginFeat, itemInitiativeLines, wandCoreInitiativeLines, trackOf, characterDamageResistances, itemImmunities, speedFt, requiresConcentration } from 'shared';
@@ -546,7 +548,8 @@ export function registerReactionOffers(cid: string, char: Character): void {
   if (hasFeature(char, 'Deflect Attacks')) engine.register(new DeflectAttacksHook({ id: `reaction-broker:deflect:${char.id}`, ownerId: char.id, source: 'Reaction (deflect)' }));
   // Uncanny Dodge (Rogue 5): halve an attack's damage.
   if (hasFeature(char, 'Uncanny Dodge')) engine.register(new UncannyDodgeHook({ id: `reaction-broker:uncanny:${char.id}`, ownerId: char.id, source: 'Reaction (uncanny dodge)' }));
-  if (triggers.includes('takingDamage')) {
+  // Retaliation (Berserker 10) rides the same after-damage broker as Hellish Rebuke.
+  if (triggers.includes('takingDamage') || hasFeature(char, 'Retaliation')) {
     engine.register(new RetaliationOfferHook({ id: `reaction-broker:retaliate:${char.id}`, ownerId: char.id, source: 'Reaction (retaliate)' }));
   }
   // Silvery Barbs: an enemy's hit or made save (the two stages a d20 test can be answered at in a fight).
@@ -554,6 +557,8 @@ export function registerReactionOffers(cid: string, char: Character): void {
     engine.register(new RerollOfferHook({ id: `reaction-broker:reroll-attack:${char.id}`, ownerId: char.id, source: 'Reaction (reroll)', stage: 'afterAttackRoll' }));
     engine.register(new RerollOfferHook({ id: `reaction-broker:reroll-save:${char.id}`, ownerId: char.id, source: 'Reaction (reroll)', stage: 'afterSave' }));
   }
+  // Countercharm (Bard 7): an own side's failed save against Charmed or Frightened — the same after-save broker.
+  if (hasFeature(char, 'Countercharm')) engine.register(new RerollOfferHook({ id: `reaction-broker:reroll-save:${char.id}`, ownerId: char.id, source: 'Reaction (reroll)', stage: 'afterSave' }));
 }
 
 export function buildPlayerParticipant(cid: string, name: string, char: Character | undefined, surprised: boolean): Participant {
@@ -571,8 +576,8 @@ export function buildPlayerParticipant(cid: string, name: string, char: Characte
   const participant = new Participant({
     id: char?.id ?? name,
     name,
-    // Remarkable Athlete (Champion): Advantage on Initiative rolls.
-    initiativeRoll: rollInitiative(char ?? {}, initiativeLines, [...(surprised ? [dis('Surprised')] : []), ...(char && hasFeature(char, 'Remarkable Athlete') ? [adv('Remarkable Athlete')] : [])]),
+    // Remarkable Athlete (Champion 3) and Feral Instinct (Barbarian 7): Advantage on Initiative rolls.
+    initiativeRoll: rollInitiative(char ?? {}, initiativeLines, [...(surprised ? [dis('Surprised')] : []), ...(char ? ['Remarkable Athlete', 'Feral Instinct'].filter(f => hasFeature(char, f)).map(f => adv(f)) : [])]),
     isPlayer: true,
     teamId: 'players',
     currentHp: char?.currentHp ?? maxHp,
@@ -580,11 +585,14 @@ export function buildPlayerParticipant(cid: string, name: string, char: Characte
     tempHp: char?.tempHp ?? 0,
   });
   if (char) {
+    participant.fleetStep = hasFeature(char, 'Fleet Step');
     registerReactionOffers(cid, char);
     // Always on, deterministic ids like the brokers above: each reads the wand held at the moment, so a swap mid-fight counts.
     getStateEngine(cid).register(new WandCoreDamageHook({ id: `wand-core:damage:${char.id}`, ownerId: char.id, source: 'Wand core' }));
     getStateEngine(cid).register(new WandCoreDrainHook({ id: `wand-core:drain:${char.id}`, ownerId: char.id, source: 'Wand core' }));
     getStateEngine(cid).register(new RuneDamageHook({ id: `runes:${char.id}`, ownerId: char.id, source: 'Runes' }));
+    registerSpellDamageBonuses(getStateEngine(cid), char); // Elemental Affinity, Potent Spellcasting
+    if (hasFeature(char, "Superior Hunter's Prey")) getStateEngine(cid).register(new SuperiorHuntersPreyHook({ id: `superior-prey:${char.id}`, ownerId: char.id, source: "Superior Hunter's Prey" }));
     registerMagicItemHooks(getStateEngine(cid), char.id);
     registerActivePotions(cid, char); // their hooks don't outlive a server restart; the potions themselves do
     getStateEngine(cid).register(new WardHook({ id: `wards:${char.id}`, ownerId: char.id, source: 'Wards' }));

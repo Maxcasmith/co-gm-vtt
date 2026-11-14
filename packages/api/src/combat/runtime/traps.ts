@@ -13,6 +13,7 @@ import { applyDamageToCreature, applyDamageToPlayer } from './damage.ts';
 import { advanceTurn } from './lifecycle.ts';
 import { rollSavingThrow, effectConditions } from './rolls.ts';
 import { applyCondition } from './statusEffects.ts';
+import { damageAfterSave } from '@/combat/runtime/evasion.ts';
 import { postChat } from '../../partyGroups.ts';
 
 // Fallback only for a trap entity saved before manifest-authored traps carried real effect data
@@ -138,8 +139,9 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
   const targetType: CreatureType = isPlayer ? 'Humanoid' : (participant.creature?.creatureType ?? 'Humanoid');
   const rolledDamage = rollApplicableDamage(trapDef.effects, targetType, 1, 1);
   let damage: number | undefined;
-  if (rolledDamage && (!saved || trapDef.save?.halfOnSave)) {
-    damage = saved ? Math.floor(rolledDamage.total / 2) : rolledDamage.total;
+  const left = rolledDamage && (trapDef.save ? await damageAfterSave(cid, targetId, trapDef.save.ability, rolledDamage.total, saved, trapDef.save.halfOnSave) : rolledDamage.total);
+  if (rolledDamage && left) {
+    damage = left;
     if (isPlayer) await applyDamageToPlayer(cid, participant, damage, { charId: targetId, sourceName: entity.name, damageType: rolledDamage.damageType });
     else await applyDamageToCreature(cid, targetId, damage, { damageType: rolledDamage.damageType });
   }

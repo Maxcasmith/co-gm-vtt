@@ -1,12 +1,13 @@
-import type { Character, EffectSpec, Dungeon } from 'shared';
-import { abilityChoices, bardicDie, hasFeature, classLevel, slotForUseBlocker, isWeapon, speedFt, abilityUsesLeft, fontOfMagicLevel, SLOT_CREATION_COST, spendSpellSlot, resourceMax, resolveSpellDamageDice, ABILITY_DEFS, RESOURCE_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, ownsAbility } from 'shared';
+import type { AbilityDef, Character, EffectSpec, Dungeon } from 'shared';
+import { abilityChoices, bardicDie, hasFeature, classLevel, slotForUseBlocker, isWeapon, speedFt, abilityUsesLeft, fontOfMagicLevel, SLOT_CREATION_COST, spendSpellSlot, resourceMax, resolveSpellDamageDice, ABILITY_DEFS, RESOURCE_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, ownsAbility, statMod, paysWhenEmpty, spellListAllows, martialArtsDie, monkLevel } from 'shared';
+import { findSpell } from '@/routes/spells.ts';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter } from '../storage.ts';
 import { io, campaignRoom, fightOf, toFight, playerSocketIds, connected, getStateEngine } from '../state.ts';
 import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts';
 import { rollDice, rollApplicableHeal } from '../combat/dice.ts';
 import { applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer } from '../combat/runtime/damage.ts';
-import { clearCondition, hideSelf } from '../combat/runtime/statusEffects.ts';
+import { clearCondition, hideSelf, mindlessRageStart } from '../combat/runtime/statusEffects.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { postChat } from '../partyGroups.ts';
 import { dashFtFor, trySpendAction } from './combatHelpers.ts';
@@ -72,6 +73,8 @@ export async function resolvePlayerAbilityUse(
     : ability.notAfterMoving && casterParticipant.movedThisTurn ? `${ability.label} only before you move this turn`
     : ability.imbuesHeldWeapon && !heldMelee ? `${ability.label} needs a Melee weapon in your hand`
     : ability.imbuesHeldWeapon && !casterParticipant.attackActionTaken && casterParticipant.actionsRemaining <= 0 ? `${ability.label} comes with the Attack action`
+    : ability.spellListChoice && resourceCurrent(char, ability.spellListChoice.pool) <= 0 ? `No uses of ${ability.label} left`
+    : ability.spellListChoice && !spellListPick(ability.spellListChoice, chosenItem) ? `Pick a ${ability.spellListChoice.class} spell of level ${ability.spellListChoice.maxLevel} or lower`
     : abilityUsesLeft(char, ability) <= 0 ? `No uses of ${ability.label} left` // before the action: an empty pool costs nothing
     : undefined;
   if (refusal) {
@@ -79,7 +82,18 @@ export async function resolvePlayerAbilityUse(
     if (sid) io.to(sid).emit('combat:attack:blocked', { reason: refusal });
     return;
   }
-  if (ability.actionCost !== 'free' && !trySpendAction(cid, casterId, ability.actionCost)) return;
+  // Fleet Step (Open Hand 11): Step of the Wind right after another Bonus Action costs none. It never arms itself.
+  const fleet = ability.fleetStep && casterParticipant.fleetStepReady;
+  if (ability.actionCost !== 'free' && !fleet && !trySpendAction(cid, casterId, ability.actionCost)) return;
+  if (ability.fleetStep) { casterParticipant.fleetStepReady = false; emitResources(cid, casterParticipant); }
+
+  // Divine Intervention: the pick goes on the sheet; the hotbar casts it, paid from the pool (freeCastKeyForSpell).
+  if (ability.spellListChoice) {
+    await updateCharacter(cid, casterId, c => ({ ...c, divineIntervention: chosenItem }));
+    io.to(campaignRoom(cid)).emit('character:reward:update', { characterId: casterId });
+    void postChat(cid, { text: `${char.name} calls on Divine Intervention: ${chosenItem}, without a slot.`, senderName: 'System', timestamp: Date.now() }, [casterId]);
+    return;
+  }
 
   // Lay on Hands spends a chosen amount out of an HP pool rather than one fixed "use" —
   // trySpendResourceAmount is the variable-amount counterpart to trySpendResource. The cure
@@ -93,6 +107,7 @@ export async function resolvePlayerAbilityUse(
   if (resourceKey) {
     const nextResourceUses = ability.amountChoice
       ? (pool > 0 ? trySpendResourceAmount(char, resourceKey, spentAmount) : undefined)
+      : ability.paidWhenEmpty && paysWhenEmpty(char, ability) ? trySpendResourceAmount(char, ability.paidWhenEmpty.resource, ability.paidWhenEmpty.amount)
       : trySpendResource(char, resourceKey);
     if (!nextResourceUses) {
       const sid = playerSocketIds.get(casterId);
@@ -112,7 +127,7 @@ export async function resolvePlayerAbilityUse(
     casterParticipant.disengaging = true;
     if (!casterParticipant.activeEffects.includes('Disengaging')) casterParticipant.activeEffects.push('Disengaging');
   }
-  if (ability.flurry) casterParticipant.flurryLeft = 2;
+  if (ability.flurry) casterParticipant.flurryLeft = hasFeature(char, 'Heightened Focus') ? 3 : 2; // Monk 10: three strikes
   if (ability.hides) await hideSelf(cid, casterId);
   if (ability.fontOfMagic) await fontOfMagic(cid, char, ability.fontOfMagic, fontOfMagicLevel(chosenItem)!);
   if (ability.slotForUse) await slotForUse(cid, char.id, ability.slotForUse.resource, fontOfMagicLevel(chosenItem)!);
@@ -123,15 +138,23 @@ export async function resolvePlayerAbilityUse(
   // Second Wind's "1d10 + Fighter level" reuses the ability-mod dice idiom (base die +
   // a flat number added once) with the caster's level standing in for an ability modifier —
   // resolveSpellDamageDice doesn't care what the number represents, only that it's added.
-  const rolledHeal = rollApplicableHeal(ability.onUse, char.level ?? 1, 0, ability.addLevelToHeal ? char.level ?? 1 : 0);
+  const healLevel = ability.class ? classLevel(char, ability.class) : char.level ?? 1;
+  const rolledHeal = rollApplicableHeal(ability.onUse, healLevel, 0, (ability.addLevelToHeal ? healLevel : 0) + (ability.healAbility ? statMod(char.stats[ability.healAbility]) : 0));
   if (rolledHeal) {
-    if (effectParticipant.isPlayer) applyHealingToPlayer(cid, effectParticipant, effectId, rolledHeal.total, ability.label, casterId);
-    else if (effectParticipant.creature) applyHealingToCreature(cid, effectId, rolledHeal.total);
+    const healed = ability.healAbility ? Math.max(1, rolledHeal.total) : rolledHeal.total;
+    if (effectParticipant.isPlayer) applyHealingToPlayer(cid, effectParticipant, effectId, healed, ability.label, casterId);
+    else if (effectParticipant.creature) applyHealingToCreature(cid, effectId, healed);
   }
 
   // Temp HP onUse (Adrenaline Rush) — same resolve-then-grant as a tempHp spell's cast path.
   const tempHpDice = resolveSpellDamageDice(ability.onUse.find(e => e.type === 'tempHp')?.scaling, char.level ?? 1, 0);
-  if (tempHpDice && effectParticipant.isPlayer) grantTempHpToPlayer(cid, effectParticipant, rollDice(tempHpDice));
+  const tempHpMod = ability.healAbility ? statMod(char.stats[ability.healAbility]) : 0;
+  if (tempHpDice && effectParticipant.isPlayer) grantTempHpToPlayer(cid, effectParticipant, Math.max(ability.healAbility ? 1 : 0, rollDice(tempHpDice) + tempHpMod));
+  // Heightened Focus (Monk 10): Patient Defense with a Focus Point also gives two rolls of the Martial Arts die as Temporary Hit Points.
+  if (abilityKey === 'patientDefenseFocus' && hasFeature(char, 'Heightened Focus')) {
+    const die = martialArtsDie(monkLevel(char));
+    grantTempHpToPlayer(cid, casterParticipant, rollDice(die) + rollDice(die));
+  }
 
   // Tactical Shift (Fighter 5): Second Wind lets you move up to half your Speed without provoking — extra movement, like
   // Remarkable Athlete's (Participant.freeMoveFt).
@@ -181,6 +204,12 @@ export async function resolvePlayerAbilityUse(
   // "raging" token icon the same way combat:mark drives the marked-creature icon.
   if (abilityKey === 'rage') {
     toFight(encounter).emit('combat:raging', { targetId: effectId, targetName: effectParticipant.name, active: true });
+    await mindlessRageStart(cid, char);
+    // Instinctive Pounce (Barbarian 7): move up to half your Speed as part of the Rage's Bonus Action — ordinary movement.
+    if (hasFeature(char, 'Instinctive Pounce')) {
+      const sid = playerSocketIds.get(casterId);
+      if (sid) io.to(sid).emit('movement:granted', { ft: Math.floor(speedFt(char) / 10) * 5 });
+    }
   }
 
   // Tinker's Magic — a "pick a name from the list" ability grants that item to inventory
@@ -246,4 +275,10 @@ async function fontOfMagic(cid: string, char: Character, dir: 'toPoints' | 'toSl
   await updateCharacter(cid, char.id, c => ({ ...c, ...next, resourceUses }));
   io.to(campaignRoom(cid)).emit('combat:player:slots', { characterId: char.id, ...next });
   io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: char.id, resourceUses });
+}
+
+/** `chosen` names a spell the list allows (Divine Intervention's pick). */
+function spellListPick(choice: NonNullable<AbilityDef['spellListChoice']>, chosen: string | undefined): boolean {
+  const spell = chosen ? findSpell(chosen) : undefined;
+  return !!spell && spellListAllows(choice, spell);
 }

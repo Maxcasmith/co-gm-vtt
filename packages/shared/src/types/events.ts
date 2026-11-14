@@ -117,8 +117,17 @@ export interface ReactionOfferOption {
    * 'hordeBreaker' (Hunter's Prey): one more attack with sourceName (the weapon) at targetName, beside your first target. No Reaction spent.
    * 'stunningStrike' (Monk 5): your Monk weapon or Unarmed Strike hit targetName — spend a Focus Point for a Con save or Stunned. No Reaction spent.
    * 'uncannyDodge' (Rogue 5): an attack roll hit you — attackerName who, sourceName with what, attackTotal the damage; halve it.
-   * 'cunningStrike' (Rogue 5): your Sneak Attack is landing on targetName — forgo 1d6 of it (sourceName) for Poison, Trip or Withdraw. No Reaction spent. */
-  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall" | "boost" | "heroicReroll" | "cuttingWords" | "deflect" | "openHand" | "hordeBreaker" | "slowFall" | "stunningStrike" | "uncannyDodge" | "cunningStrike";
+   * 'cunningStrike' (Rogue 5): your Sneak Attack is landing on targetName — forgo 1d6 of it (sourceName) for Poison, Trip or Withdraw. No Reaction spent.
+   * 'darkLuck' (Fiend 6, Dark One's Own Luck): your check or save (sourceName) fell short with attackTotal — spend a use to add 1d10. No Reaction spent.
+   * 'countercharm' (Bard 7): attackerName failed sourceName (a save against Charmed or Frightened) with attackTotal — reroll it with Advantage.
+   * 'brutalStrike' (Barbarian 9): before your Reckless Strength attack on targetName — forgo its Advantage for +1d10 and spellName (Forceful or Hamstring Blow). No Reaction spent.
+   * 'tacticalMaster' (Fighter 9): your hit on targetName — use spellName (Push, Sap or Slow) instead of the weapon's sourceName Mastery. No Reaction spent.
+   * 'indomitable' (Fighter 9): your sourceName failed with attackTotal — reroll it with targetName (the Fighter level) added. No Reaction spent.
+   * 'superiorPrey' (Hunter 11): your Hunter's Mark damage landed — deal its sourceName to targetName too (one option per creature within 30 ft). No Reaction spent.
+   * 'selfRestoration' (Monk 10): your turn is ending — end spellName (a condition) on yourself; one tile per condition it can end, `locked` when you don't have it. No Reaction spent. */
+  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall" | "boost" | "heroicReroll" | "cuttingWords" | "deflect" | "openHand" | "hordeBreaker" | "slowFall" | "stunningStrike" | "uncannyDodge" | "cunningStrike" | "darkLuck" | "countercharm" | "brutalStrike" | "tacticalMaster" | "indomitable" | "selfRestoration" | "superiorPrey";
+  /** Shown but not pickable (Self-Restoration's tile for a condition you don't have). */
+  locked?: boolean;
   /** The roll the offer answers — shown as it fell, so a 20 never reads as a low total. 'boost' (Tactical Mind): the player's own failed check, attackerName the player, sourceName the skill. 'heroicReroll' (Heroic Inspiration, 2024): the player's own failed d20 test, same fields — reroll it, the new roll stands; no Reaction spent. */
   roll?: { d20: number; total: number };
   attackTotal?: number;
@@ -334,6 +343,8 @@ export interface ServerToClientEvents {
     flurryLeft?: number;
     /** Attacks left in the Attack action already taken (Extra Attack). */
     attacksLeft?: number;
+    /** Fleet Step: a free Step of the Wind is on offer. */
+    fleetStepReady?: boolean;
   }) => void;
   "combat:player:slots": (data: {
     characterId: string;
@@ -586,7 +597,7 @@ export interface ClientToServerEvents {
     casterId: string;
     casterName: string;
     /** A Sorcerer's Metamagic option shaping this cast. */
-    metamagic?: string;
+    metamagic?: string[];
     /** One entry per attack roll — blasts (Spellfire Flare) or the
      * plain single-target case (most attack spells) all go through the same array. */
     targetIds: string[];
@@ -603,7 +614,7 @@ export interface ClientToServerEvents {
     casterId: string;
     casterName: string;
     /** A Sorcerer's Metamagic option shaping this cast. */
-    metamagic?: string;
+    metamagic?: string[];
     spell: Spell;
     slotLevel: number;
     targetIds: string[];

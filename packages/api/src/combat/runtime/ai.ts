@@ -2,7 +2,7 @@ import type { AttackResult, Character, DamageContext, Weapon } from 'shared';
 import { feetApart, heightApart } from '@/combat/runtime/proximity.ts';
 import { critsFromClose } from '@/combat/conditions/restrictions.ts';
 import { attackRollStages } from './rollPipeline.ts';
-import { COVER_BONUS, attackDamageType, gapFt, calcAC, grappleAttackSources, grapplerOf, hasFightingStyle, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
+import { COVER_BONUS, attackDamageType, gapFt, calcAC, grappleAttackSources, grapplerOf, featurePick, hasFightingStyle, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
 import { getCharacter, updateCharacter, listCharacters, getConfig, getHouseRules } from '../../storage.ts';
 import { getFeatureProvider } from '../../providers/index.ts';
 import { generateCombatFlavour } from '../../session-processor/imagePrompts.ts';
@@ -225,6 +225,9 @@ export async function resolveCreatureAttack(
   const attackBonus = sumModifiers(toHitLines);
   const from = positions[tokenKey(actor)];
   const obscured = !!(from && targetPos && isLineObscured(cid, tokenKey(actor), from.gx, from.gy, targetPos.gx, targetPos.gy));
+  // Hunter 7 Defensive Tactics — Multiattack Defense: a creature that hit the ranger this turn attacks them with Disadvantage.
+  const hitKey = `${encounter.currentRound?.number ?? 0}:${encounter.currentActor?.id ?? ''}:${actor.id}`;
+  const multiattackDefense = !!targetCharForAttack && featurePick(targetCharForAttack, 'Defensive Tactics', 'Multiattack Defense');
   let breakdown = withModifiers(rollD20([
     ...conditionModeSources(creature, 'attack'), ...targetModeSources(targetHolder ?? {}, targetParticipant, positions[tokenKey(actor)] && targetPos ? feetApart(cid, actor.id, targetParticipant.id) ?? gapFt(positions[tokenKey(actor)]!, sizeOf(actor), targetPos, sizeOf(targetParticipant)) : undefined),
     ...grappleAttackSources({ id: actor.id, conditions: creature.conditions }, { id: targetKeyId, conditions: targetHolder?.conditions }),
@@ -232,6 +235,7 @@ export async function resolveCreatureAttack(
     luckDisadvantage && dis('Luck Point'), ...hookAttackModeSources(engine, actor.id, targetKeyId, 'weapon'),
     // Fog Cloud: it can't see through the cloud any better than a player can.
     obscured && dis('Obscured'),
+    multiattackDefense && targetParticipant.hitThisTurnBy.has(hitKey) && dis('Multiattack Defense'),
   ]), toHitLines);
   const roll = keptDie(breakdown);
 
@@ -269,6 +273,8 @@ export async function resolveCreatureAttack(
     atkCtx.hit = false;
     console.log(`[ai] ${actor.name}'s attack on ${targetParticipant.name} fails — Sanctuary`);
   }
+
+  if (atkCtx.hit && multiattackDefense) targetParticipant.hitThisTurnBy.add(hitKey);
 
   // Paralyzed, Unconscious: a hit from within 5 ft is a Critical Hit.
   if (atkCtx.hit && critsFromClose(targetHolder?.conditions, feetApart(cid, actor.id, targetParticipant.id))) isCrit = true;

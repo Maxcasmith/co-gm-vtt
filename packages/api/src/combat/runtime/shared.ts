@@ -34,5 +34,6 @@ export function emitResources(cid: string, participant: Participant): void {
     nickUsed: participant.nickUsed,
     flurryLeft: participant.flurryLeft,
     attacksLeft: participant.attacksLeft,
+    fleetStepReady: participant.fleetStepReady,
   });
 }

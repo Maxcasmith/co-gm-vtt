@@ -6,6 +6,7 @@ import { advanceTurn, endCombatDefeated } from './lifecycle.ts';
 import { delay } from './shared.ts';
 import { postChat } from '../../partyGroups.ts';
 import { recordFact } from '../../dungeon/facts.ts';
+import { auraSaveLines } from '@/combat/runtime/auras.ts';
 import { runRoll } from '@/combat/runtime/rollPipeline.ts';
 
 export async function runDeathSave(cid: string, actor: Participant): Promise<void> {
@@ -24,8 +25,9 @@ export async function runDeathSave(cid: string, actor: Participant): Promise<voi
   const char = (await getCharacter(cid, actor.id)) ?? undefined;
   // Exhaustion's penalty applies (it's a D20 Test); naturals 1 and 20 still read the raw die. Through the roll stages
   // against its DC 10, so a failed one can take a Heroic Inspiration reroll.
+  const aura = await auraSaveLines(cid, actor.id); // a paladin standing over them (Aura of Protection)
   const { breakdown } = await runRoll(cid, { rollerId: actor.id, rollerName: actor.name, kind: 'save', label: 'Death save', dcs: [10] },
-    () => withModifiers(rollD20([], char), exhaustionLine(char)));
+    () => withModifiers(rollD20([], char), [...exhaustionLine(char), ...aura]));
   const roll = keptDie(breakdown);
   const isNat20 = roll === 20;
   const isNat1 = roll === 1;
