@@ -1,5 +1,5 @@
-import { concentrationSecs, type Condition, type ConcentrationLink } from 'shared';
-import { listCharacters } from '../../storage.ts';
+import { concentrationSecs, hasFeature, type Condition, type ConcentrationLink } from 'shared';
+import { getCharacter, listCharacters } from '../../storage.ts';
 import { findSpell } from '../../routes/spells.ts';
 import { getWorldTimeSecs } from './environment.ts';
 import { io, campaignRoom, fightOf, toFightOf, getStateEngine } from '../../state.ts';
@@ -133,6 +133,11 @@ export async function checkConcentration(cid: string, targetId: string, damage: 
   const holder = await conditionsHolder(cid, targetId);
   const link = holder?.conditions?.find(c => c.name === 'Concentrating')?.concentration;
   if (!holder || !link) return;
+  // Hunter 13 Relentless Hunter: taking damage can't break Concentration on Hunter's Mark.
+  if (link.spellName === "Hunter's Mark") {
+    const char = await getCharacter(cid, targetId);
+    if (char && hasFeature(char, 'Relentless Hunter')) return;
+  }
 
   const dc = Math.max(CONCENTRATION_MIN_DC, Math.floor(damage / 2));
   const { saved, roll, bonus, total, breakdown } = await rollSavingThrow(cid, targetId, 'con', dc, ['Concentrating']);

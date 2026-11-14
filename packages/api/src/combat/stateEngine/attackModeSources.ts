@@ -4,6 +4,7 @@ import { adv, dis } from '../dice.ts';
 import { frightenedModeSources } from '../runtime/fear.ts';
 import { invisibleModeSources } from '../runtime/invisibility.ts';
 import { GrantAdvantageHook } from './hooks/GrantAdvantageHook.ts';
+import { Hook } from '@/combat/stateEngine/Hook.ts';
 import { AbilityCheckModeHook } from './hooks/AbilityCheckModeHook.ts';
 
 /**
@@ -44,9 +45,22 @@ function spendAnyD20Advantage(engine: StateEngine, ownerId: string): RollModeSou
   return hooks.map(h => adv(h.source));
 }
 
-/** Hook Advantage/Disadvantage on a saving throw with `ability`: a mode that covers that ability's saves too (Rage) and the owner's next-d20-test grants. */
+/** Hook Advantage/Disadvantage on a saving throw with `ability`: a mode that covers that ability's saves too (Rage), the owner's next-d20-test grants, and a next-save Disadvantage (Staggering Blow). */
 export function hookSaveModeSources(engine: StateEngine, ownerId: string, ability: string): RollModeSource[] {
-  return [...abilityModes(engine, ownerId, ability, true), ...spendAnyD20Advantage(engine, ownerId)];
+  return [...abilityModes(engine, ownerId, ability, true), ...spendAnyD20Advantage(engine, ownerId), ...spendNextSaveDisadvantage(engine, ownerId)];
+}
+
+/** Disadvantage on the owner's next saving throw, used up by it (Barbarian 13 Staggering Blow). Pure bookkeeping, read here. */
+export class NextSaveDisadvantageHook extends Hook<'beforeTurn'> {
+  readonly stage = 'beforeTurn' as const;
+  matches(): boolean { return false; }
+  apply(): void {}
+}
+
+function spendNextSaveDisadvantage(engine: StateEngine, ownerId: string): RollModeSource[] {
+  const hooks = engine.getHooksOwnedBy(ownerId, 'nextSaveDisadvantage');
+  for (const h of hooks) engine.unregister(h.id);
+  return hooks.map(h => dis(h.source));
 }
 
 function abilityModes(engine: StateEngine, ownerId: string, ability: string, save: boolean): RollModeSource[] {

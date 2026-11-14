@@ -397,7 +397,7 @@ export async function resolveOpportunityAttack(cid: string, reactor: Participant
   // separate resolution function so they need their own offer, not shared plumbing.
   const luckDisadvantage = target.isPlayer && await offerLuckDisadvantage(cid, targetKeyId, target.name, reactor.name);
   if (encounter.ended) return;
-  toHitLines.push(...attackRollMods(getStateEngine(cid), reactor.id), ...bladeWardPenalty(cid, targetKeyId));
+  toHitLines.push(...attackRollMods(getStateEngine(cid), reactor.id), ...bladeWardPenalty(cid, targetKeyId, reactor.id));
   const attackBonus = sumModifiers(toHitLines);
   let breakdown = withModifiers(rollD20([
     ...conditionModeSources(reactorChar ?? reactor.creature ?? {}, 'attack', attackAbility),

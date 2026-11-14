@@ -148,6 +148,10 @@ export interface HookSpec {
   consumeOnUse?: boolean;
   /** speedModifier only — fraction of base speed available (0.5 = halved). Omit for a pure-bonusFt modifier (Longstrider). */
   multiplier?: number;
+  /** rollModifier only — a fixed amount instead of a die (Sundering Blow's +5). */
+  flatBonus?: number;
+  /** rollModifier with appliesToAttacker — the hook's caster's own attacks don't get it (Sundering Blow: "another creature"). */
+  notByCaster?: true;
   /** speedModifier only — flat feet added to base speed before multiplier (Longstrider's +10). */
   bonusFt?: number;
   /**

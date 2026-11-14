@@ -7,6 +7,7 @@ import type { Item } from "../types/items.ts";
 import { Consumable, isContainer } from "../types/items.ts";
 import type { Spell } from "../types/spells.ts";
 import { actionCostFromCastingTime } from "../types/spells.ts";
+import { hasFeature } from "./features.ts";
 import { maxSpellLevel } from "./classProgression.ts";
 
 type ScrollSpell = Pick<Spell, "name" | "level" | "classes" | "castingTime">;
@@ -81,8 +82,8 @@ export function highestCastableLevel(char: Pick<Character, "class" | "level" | "
   return Math.max(top, table.pact?.level ?? 0);
 }
 
-/** 2024 Rogue 13 Use Magic Device: any Spell Scroll, reading higher-level ones with an Arcana check. */
-const usesAnyScroll = (char: Pick<Character, "class" | "level" | "classes">) => classLevel(char, "Rogue") >= 13;
+/** 2024 Thief 13 Use Magic Device: any Spell Scroll, reading higher-level ones with an Arcana check. */
+const usesAnyScroll = (char: Pick<Character, "class" | "level" | "classes">) => hasFeature(char, "Use Magic Device");
 
 /** Why this character can't read a scroll of `spell`, or null. `anyoneReads` is the house rule. */
 export function scrollReadBlocker(char: Pick<Character, "class" | "level" | "classes">, spell: ScrollSpell, anyoneReads: boolean): string | null {

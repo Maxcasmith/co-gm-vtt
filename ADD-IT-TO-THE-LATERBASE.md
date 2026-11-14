@@ -1144,6 +1144,11 @@ primary class's ability.
   Strikes (in `measureHero`), Superior Hunter's Prey, Improved Cunning Strike; tested: Two Extra Attacks, Mystic Arcanum
   (6th), 6th-level slots. Superior Hunter's Prey isn't in `measureHero` (it needs a second creature near the marked one,
   like Horde Breaker's Cleave odds — add when hunters underprice bosses).
+- 2026-11-14 — level 12: ASI only, already working; tested (`level12.test.ts`). The level-11 spell-suite regression was cut
+  short by low memory (class suites all green) — rerun the spell groups when there's room.
+- 2026-11-14 — level-13 pass (`api/src/combat/classes/level13.test.ts`): Improved Brutal Strike, Studied Attacks, Relentless
+  Hunter, Use Magic Device; Deflect Energy was already done. Full regression green, spell suites included (the level-11 gap is
+  closed). Fixed: any-scroll reading had been every Rogue 13's, not just the Thief's.
 
 ---
 

@@ -3,13 +3,14 @@
 // the scroll, at the item's own DC. Triggers that reach past their wearer cast the same way, for free.
 import { randomUUID } from 'node:crypto';
 import type { Character, Item, ItemDesign, ItemEffect, Spell } from 'shared';
-import { effectSpell, flattenInventory, isRuneHolder, itemDc, itemIdle, meetsRequirement, powerSpell, workingDesigns } from 'shared';
+import { effectSpell, flattenInventory, hasFeature, isRuneHolder, itemDc, itemIdle, meetsRequirement, powerSpell, workingDesigns } from 'shared';
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { fightOf, io, playerSocketIds, positionsOf } from '../../state.ts';
 import { findSpell } from '../../routes/spells.ts';
 import { rollDice } from '../dice.ts';
 import { getWorldTimeSecs } from './environment.ts';
 import { endScrollCast, startScrollCast } from './scrollCasts.ts';
+import { postChat } from '@/partyGroups.ts';
 import { resolvePlayerSpellCast } from '../../socketHandlers/combatSpellCast.ts';
 
 const DAY = 86400;
@@ -57,6 +58,12 @@ export async function rechargeAll(cid: string, charId: string, rest?: 'short' | 
 /** Takes `cost` charges off the item (a set rune's own too) and tells its holder's sheet. */
 export async function spendCharges(cid: string, charId: string, itemId: string, cost: number): Promise<void> {
   if (cost <= 0) return;
+  // Thief 13 Use Magic Device: a d6 each time an item's charges would go — on a 6, they don't.
+  const user = await getCharacter(cid, charId);
+  if (user && hasFeature(user, 'Use Magic Device') && rollDice('1d6') === 6) {
+    void postChat(cid, { text: `${user.name}'s knack with magic items keeps the charges (Use Magic Device).`, senderName: 'System', timestamp: Date.now() }, [charId]);
+    return;
+  }
   const updated = await updateCharacter(cid, charId, c => ({ ...c, inventory: mapCarried(c.inventory ?? [], i => (i.id === itemId ? { ...i, charges: Math.max(0, chargesOf(i) - cost) } : i)) }));
   const sid = playerSocketIds.get(charId);
   if (sid && updated) io.to(sid).emit('character:inventory:set', { characterId: charId, inventory: updated.inventory ?? [] });

@@ -187,7 +187,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
       if (!ctx.heldWeaponId) return null;
       return new SacredWeaponHook({ ...base, weaponId: ctx.heldWeaponId });
     case 'rollModifier': {
-      if (!spec.dieSize || !spec.sign) return null;
+      if ((!spec.dieSize && spec.flatBonus === undefined) || !spec.sign) return null;
       // Blade Ward, Guidance, and Mind Sliver each register under their own narrower kind so
       // they're only ever read at the roll they actually apply to (bladeWardPenalty; roll:check
       // filtered by skill; rollSavingThrow only), never mistaken for a Bless/Bane-style
@@ -197,7 +197,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
         : spec.savesOnly ? 'rollModifierSaveOnly'
         : spec.forInitiative ? 'rollModifierInitiative'
         : base.kind;
-      return new RollModifierHook({ ...base, kind, dieSize: spec.dieSize, sign: spec.sign, skill: spec.scopedToChosenSkill ? ctx.chosenSkill : undefined, consumeOnUse: spec.consumeOnUse });
+      return new RollModifierHook({ ...base, kind, dieSize: spec.dieSize ?? 0, sign: spec.sign, skill: spec.scopedToChosenSkill ? ctx.chosenSkill : undefined, consumeOnUse: spec.consumeOnUse, flat: spec.flatBonus, exceptAttackerId: spec.notByCaster ? ctx.casterId : undefined });
     }
     case 'conditionImmunity':
       if (!spec.immuneConditions?.length) return null;

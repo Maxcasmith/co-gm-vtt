@@ -39,7 +39,7 @@ import { openHandTechnique, stunningStrike } from '@/combat/stateEngine/monkTech
 import { hordeBreaker as offerHordeBreaker } from '@/combat/runtime/huntersPrey.ts';
 import { sacredDamageType, sacredWeaponLine } from '@/combat/stateEngine/hooks/SacredWeaponHook.ts';
 import { brutalBlowLands, brutalStrikeAsk } from '@/combat/stateEngine/brutalStrike.ts';
-import { tacticalMaster } from '@/combat/stateEngine/tacticalMaster.ts';
+import { studiedAttacks, tacticalMaster } from '@/combat/stateEngine/tacticalMaster.ts';
 import { pushFrom, cellsOfId, hasHostileWithinMeleeRange, hasHelpfulAllyWithinMeleeRange, resolveSplashAoE, isRangedWeapon, pendingBonusFor, trySpendAction, trySpendAttack, pickChainTarget, targetBeyondAttackerVisionInDarkness } from './combatHelpers.ts';
 
 /** A weapon attack's fixed to-hit lines (stat, proficiency, magic +N, Archery) and the stat behind them — the dice (Bless, Bane, Blade Ward) are the caller's, rolled or averaged. */
@@ -432,7 +432,7 @@ export async function resolvePlayerAttack(
       const toHitLines: RollModifier[] = [
         ...lines,
         ...attackRollMods(getStateEngine(cid), attackerId),
-        ...bladeWardPenalty(cid, targetId),
+        ...bladeWardPenalty(cid, targetId, attackerId),
         ...exhaustionLine(char),
       ];
       const attackBonus = sumModifiers(toHitLines);
@@ -780,8 +780,9 @@ export async function resolvePlayerAttack(
         // Tactical Master (Fighter 9): the hit's Mastery may be Push, Sap or Slow instead.
         const hitMastery = mastery && !autoCleave ? await tacticalMaster(cid, char, mastery, creature.name) : mastery;
         if (hitMastery) cleaveTo = await masteryOnHit(cid, { char, attackerId, attackerName, targetId, creature, weapon, mastery: hitMastery, statBonus, charProf, damage, isMelee, cleave, autoCleave });
-      } else if (mastery === 'Graze' && statBonus > 0) {
-        await graze(cid, char, attackerId, targetId, creature.name, weapon, statBonus);
+      } else {
+        if (mastery === 'Graze' && statBonus > 0) await graze(cid, char, attackerId, targetId, creature.name, weapon, statBonus);
+        await studiedAttacks(cid, char, targetId, creature.name, encounter.currentRound?.number ?? 1); // Fighter 13
       }
 
       // A special head: its burst goes off where the shot lands, hit or miss; its extra damage only on the hit.

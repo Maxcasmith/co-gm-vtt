@@ -50,8 +50,10 @@ import { logError } from '@/logger.ts';
  * attack-roll site (weapon, spell, enemy AI, Opportunity Attack) so Blade Ward applies no matter
  * who or what is attacking its owner.
  */
-export function bladeWardPenalty(cid: string, targetId: string): RollModifier[] {
-  const mods = getStateEngine(cid).getHooksOwnedBy(targetId, 'rollModifierVsAttacker') as RollModifierHook[];
+export function bladeWardPenalty(cid: string, targetId: string, attackerId: string): RollModifier[] {
+  const engine = getStateEngine(cid);
+  const mods = (engine.getHooksOwnedBy(targetId, 'rollModifierVsAttacker') as RollModifierHook[]).filter(h => h.exceptAttackerId !== attackerId);
+  for (const h of mods) if (h.consumeOnUse) engine.unregister(h.id); // a one-shot (Sundering Blow's next attack) is used by this one
   return mods.map(h => {
     const line = rollModLine(h);
     return { ...line, label: `Target's ${line.label}` };

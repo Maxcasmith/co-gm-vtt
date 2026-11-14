@@ -221,7 +221,7 @@ export async function resolveCreatureAttack(
     cid, targetKeyId, targetParticipant.name, actor.name,
   );
   if (encounter.ended) return;
-  const toHitLines = [{ label: 'Attack bonus', value: atk.bonus }, ...attackRollMods(engine, actor.id), ...bladeWardPenalty(cid, targetKeyId)];
+  const toHitLines = [{ label: 'Attack bonus', value: atk.bonus }, ...attackRollMods(engine, actor.id), ...bladeWardPenalty(cid, targetKeyId, actor.id)];
   const attackBonus = sumModifiers(toHitLines);
   const from = positions[tokenKey(actor)];
   const obscured = !!(from && targetPos && isLineObscured(cid, tokenKey(actor), from.gx, from.gy, targetPos.gx, targetPos.gy));

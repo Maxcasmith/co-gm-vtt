@@ -29,6 +29,7 @@ import { postChat } from '../partyGroups.ts';
 import { sleep, cellsOfId, resolveSplashAoE, trySpendAction, pickChainTarget, impactVisualFor } from './combatHelpers.ts';
 import { empowerDice, metamagicSpell, spendMetamagic } from '../combat/runtime/metamagic.ts';
 import { attackRollStages } from '../combat/runtime/rollPipeline.ts';
+import { studiedAttacks } from '@/combat/stateEngine/tacticalMaster.ts';
 import { spellModeSources, resolvePlayerAttack } from './combatAttack.ts';
 
 /** What a cast of a non-attack spell carries — the `combat:spell:cast` socket payload, also what an AI-controlled party member's turn sends. */
@@ -210,7 +211,7 @@ export async function resolvePlayerSpellAttack(
         const part = targetId === aimedAt ? findPart(creature.parts, targetPart) : undefined;
         const creatureAc = creature.ac + COVER_BONUS[cover] + (part?.acMod ?? 0);
         attackIndex++;
-        const toHitLines = [...baseToHitLines, ...bladeWardPenalty(cid, targetId)];
+        const toHitLines = [...baseToHitLines, ...bladeWardPenalty(cid, targetId, casterId)];
         const attackBonus = sumModifiers(toHitLines);
 
         // Redirecting an already-sustained spell (Witch Bolt) auto-hits, no roll — only the
@@ -290,6 +291,7 @@ export async function resolvePlayerSpellAttack(
         let damageRoll: number | undefined;
         let resistances: DamageContext['resistances'];
         let bonus: { spellName: string; damageType: string | undefined; total: number } | undefined;
+        if (!hit) await studiedAttacks(cid, char, targetId, creature.name, encounter.currentRound?.number ?? 1); // Fighter 13
         if (hit && rolledDamage) {
           damageRoll = rolledDamage.total;
           const dmgCtx = await engine.trigger('beforeDamage', {

@@ -5,9 +5,12 @@ import { RECKLESS } from '@/combat/conditions/rollModeFor.ts';
 import { offerReaction } from '@/combat/stateEngine/reactionPrompt.ts';
 import { registerSpellHooks } from '@/combat/stateEngine/registerSpellHooks.ts';
 import { getStateEngine } from '@/state.ts';
+import { NextSaveDisadvantageHook } from '@/combat/stateEngine/attackModeSources.ts';
 
-export type BrutalBlow = 'Forceful Blow' | 'Hamstring Blow';
-const BLOWS: BrutalBlow[] = ['Forceful Blow', 'Hamstring Blow'];
+export type BrutalBlow = 'Forceful Blow' | 'Hamstring Blow' | 'Staggering Blow' | 'Sundering Blow';
+const BLOWS: BrutalBlow[] = ['Forceful Blow', 'Hamstring Blow', 'Staggering Blow', 'Sundering Blow'];
+/** Barbarian 13 Improved Brutal Strike's two more blows. */
+const IMPROVED: BrutalBlow[] = ['Staggering Blow', 'Sundering Blow'];
 
 /**
  * Barbarian 9 Brutal Strike (2024 PHB): with Reckless Attack on, forgo any Advantage on one Strength-based attack roll on
@@ -20,8 +23,9 @@ export async function brutalStrikeAsk(cid: string, encounter: Encounter, char: C
   const turn = `${encounter.currentRound?.number ?? 0}:${char.id}`;
   if (!attacker || ability !== 'str' || !hasFeature(char, 'Brutal Strike') || !attacker.activeEffects.includes(RECKLESS)) return undefined;
   if (encounter.currentActor?.id !== attacker.id || attacker.brutalStrikeTurn === turn) return undefined;
-  const picked = await offerReaction(cid, char.id, BLOWS.map(blow => ({ spellName: blow, kind: 'brutalStrike' as const, attackerName: char.name, targetName, sourceName: '1d10' })));
-  const blow = BLOWS.find(b => b === picked);
+  const blows = BLOWS.filter(b => !IMPROVED.includes(b) || hasFeature(char, 'Improved Brutal Strike'));
+  const picked = await offerReaction(cid, char.id, blows.map(blow => ({ spellName: blow, kind: 'brutalStrike' as const, attackerName: char.name, targetName, sourceName: '1d10' })));
+  const blow = blows.find(b => b === picked);
   if (blow) attacker.brutalStrikeTurn = turn;
   return blow;
 }
@@ -29,7 +33,16 @@ export async function brutalStrikeAsk(cid: string, encounter: Encounter, char: C
 /** The blow's effect on a hit (the 1d10 is the caller's, in the damage roll). */
 export async function brutalBlowLands(cid: string, char: Character, targetId: string, blow: BrutalBlow, push: (ft: number) => void, round: number): Promise<void> {
   if (blow === 'Forceful Blow') { push(15); return; }
-  await registerSpellHooks(getStateEngine(cid), [{ type: 'speedModifier', bonusFt: -15, duration: { until: 'startOfCasterNextTurn' } }], 'Hamstring Blow', {
-    ownerId: targetId, casterId: char.id, casterLevel: char.level ?? 1, slotLevel: 0, currentRound: round,
-  });
+  const engine = getStateEngine(cid);
+  const ctx = { ownerId: targetId, casterId: char.id, casterLevel: char.level ?? 1, slotLevel: 0, currentRound: round };
+  const untilMyTurn = { until: 'startOfCasterNextTurn' as const };
+  if (blow === 'Hamstring Blow') await registerSpellHooks(engine, [{ type: 'speedModifier', bonusFt: -15, duration: untilMyTurn }], blow, ctx);
+  // Staggering Blow: Disadvantage on its next save, and no Opportunity Attacks until the barbarian's next turn.
+  if (blow === 'Staggering Blow') {
+    await registerSpellHooks(engine, [{ type: 'reactionLock', opportunityOnly: true, duration: untilMyTurn }], blow, ctx);
+    // After: registerSpellHooks replaces what the source already had on the target, this included.
+    engine.register(new NextSaveDisadvantageHook({ id: `staggering:${targetId}`, ownerId: targetId, source: blow, kind: 'nextSaveDisadvantage' }));
+  }
+  // Sundering Blow: the next attack roll another creature makes against it, before the barbarian's next turn, gets +5.
+  if (blow === 'Sundering Blow') await registerSpellHooks(engine, [{ type: 'rollModifier', appliesToAttacker: true, flatBonus: 5, sign: 1, notByCaster: true, consumeOnUse: true, duration: untilMyTurn }], blow, ctx);
 }

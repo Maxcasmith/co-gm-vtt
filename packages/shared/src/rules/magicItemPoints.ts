@@ -10,6 +10,7 @@ import { describePart } from "./magicItemText.ts";
 import { RUNECARVERS_TOOLS } from "../types/toolCatalog.ts";
 // classProgression before srd: srd's class tables read it at load.
 import "./classProgression.ts";
+import { hasFeature } from "./features.ts";
 import { BACKGROUND_SKILLS, toolProficient } from "./srd.ts";
 
 export const RARITIES = ["Common", "Uncommon", "Rare", "Very Rare", "Legendary"] as const;
@@ -202,9 +203,9 @@ export function itemFromDesign(d: ItemDesign, id: string): Item {
   return new ItemClass({ ...common, type: "item", weight: 1 });
 }
 
-/** 2024 PHB: three attuned items; the house rule makes it the proficiency bonus. */
-export const attunementLimit = (char: Pick<Character, "proficiencyBonus">, rule: "raw" | "proficiency") =>
-  rule === "proficiency" ? char.proficiencyBonus ?? 2 : 3;
+/** 2024 PHB: three attuned items; the house rule makes it the proficiency bonus. Thief 13 Use Magic Device: four, at least. */
+export const attunementLimit = (char: Pick<Character, "proficiencyBonus"> & Partial<Pick<Character, "class" | "level" | "classes">>, rule: "raw" | "proficiency") =>
+  Math.max(rule === "proficiency" ? char.proficiencyBonus ?? 2 : 3, char.class && hasFeature(char as Pick<Character, "class" | "level" | "classes">, "Use Magic Device") ? 4 : 0);
 
 /** The craft project making a design (rules/crafting.ts projects): supplies at a Mystic for its rarity's gp, its days of work. */
 export function designProject(id: string, d: ItemDesign): Project | null {

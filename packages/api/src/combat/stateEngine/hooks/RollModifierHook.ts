@@ -39,9 +39,12 @@ export class RollModifierHook extends Hook<'beforeTurn'> {
   readonly consumeOnUse: boolean;
   /** A fixed amount instead of a die (Harpy Feather's −1): `dieSize` is then ignored. */
   readonly flat: number | undefined;
+  /** A `rollModifierVsAttacker` this attacker's rolls don't get (Sundering Blow's barbarian). */
+  readonly exceptAttackerId: string | undefined;
 
-  constructor(props: HookProps & { dieSize: number; sign: 1 | -1; skill?: string | undefined; consumeOnUse?: boolean | undefined; flat?: number | undefined }) {
+  constructor(props: HookProps & { dieSize: number; sign: 1 | -1; skill?: string | undefined; consumeOnUse?: boolean | undefined; flat?: number | undefined; exceptAttackerId?: string | undefined }) {
     super(props);
+    this.exceptAttackerId = props.exceptAttackerId;
     this.flat = props.flat;
     this.dieSize = props.dieSize;
     this.sign = props.sign;

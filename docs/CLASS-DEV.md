@@ -71,6 +71,8 @@ which read every class's and subclass's feature tables up to the character's lev
 | A pick from a few tiles at a moment (Self-Restoration) | a reaction offer of one option per tile, `locked` for the ones that don't apply; `ReactionPrompt` draws them with `PickTile` (`characterSheet/DamageTypeTiles.tsx`, the damage-type pick's tile) | — |
 | A feature's damage resistance | `characterDamageResistances` (characterTraits.ts) — read off the sheet's picks (Elemental Affinity, Fiendish Resilience, Nature's Ward's land) | `hasFeature` |
 | "Cast any spell of a list once" | `AbilityDef.spellListChoice` + `Character.divineIntervention` — the HUD picks from the catalogue (`spellListAllows`), `freeCastKeyForSpell` pays it | pool |
+| A bonus on attacks *against* a creature (Blade Ward's −, Sundering Blow's +5) | a `rollModifier` spec with `appliesToAttacker` (kind `rollModifierVsAttacker`), read by `bladeWardPenalty(cid, target, attacker)` on every attack path; `flatBonus` for a fixed number, `notByCaster` to skip its caster, `consumeOnUse` for the next attack only | — |
+| Disadvantage on a creature's next save | `NextSaveDisadvantageHook` (attackModeSources.ts), used up by `hookSaveModeSources` | — |
 | "Out of uses: pay with another pool" | `AbilityDef.paidWhenEmpty` (Sorcery Incarnate's Innate Sorcery for 2 Sorcery Points) | `feature` |
 | Allies save outright, take nothing (Careful Spell, Sculpt Spells) | the `careful` set in the spell-save loop (`combatSpellCast.ts`) | — |
 | A spell's free cast once a rest by source | `SOURCE_POOLS` in `freeCastKeyForSpell` (Wild Companion, Natural Recovery's circle spell) | the pool's `feature` |
@@ -281,3 +283,22 @@ pick gone), Mystic Arcanum (6th) and the 6th-level slots (data). Tests: `api/src
   session — keep an ally in any test fight that drops the hero.
 - **Superior Hunter's Prey** — "a creature you can see" isn't checked. An AI-run ranger takes the first one in range.
 - **Fleet Step** — a Step of the Wind taken with its own Bonus Action never arms another.
+
+## Level 12 (2026-11-14)
+
+The Ability Score Improvement only, for every class (the level-4 machinery; tested at 12 with HP catch-up for eleven levels).
+The columns that step at 12 were already right and are now tested: Rage 5 uses, an eighth Eldritch Invocation, 12 Sorcery and
+Focus Points. No code changed. Tests: `api/src/combat/classes/level12.test.ts`.
+
+## Level 13 (2026-11-14)
+
+Improved Brutal Strike (Staggering Blow: Disadvantage on the next save + no Opportunity Attacks until the barbarian's next turn;
+Sundering Blow: the next attack by another creature against it +5), Studied Attacks (a miss — weapon or spell attack — gives
+Vex's one-target Advantage), Deflect Energy (already in Deflect Attacks; tested), Relentless Hunter (`checkConcentration`
+skips Hunter's Mark), Use Magic Device (Thief: any Spell Scroll, four attuned items, a d6 of 6 keeps an item's charges),
+Mystic Arcanum (7th), 7th-level slots and the Devotion spells (data). Tests: `api/src/combat/classes/level13.test.ts`.
+
+- Fixed on the way: reading any Spell Scroll was given to every Rogue 13 — it's the Thief's Use Magic Device.
+- Gotcha: `registerSpellHooks` clears what the source already has on the target first — register a hand-made hook of the
+  same source after it, not before (Staggering Blow lost its save Disadvantage that way).
+- **Use Magic Device** — the charge roll is taken by itself (RAW "you can roll"; rolling never costs anything).
