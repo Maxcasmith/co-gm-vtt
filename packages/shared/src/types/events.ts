@@ -123,9 +123,12 @@ export interface ReactionOfferOption {
    * 'brutalStrike' (Barbarian 9): before your Reckless Strength attack on targetName — forgo its Advantage for +1d10 and spellName (Forceful or Hamstring Blow). No Reaction spent.
    * 'tacticalMaster' (Fighter 9): your hit on targetName — use spellName (Push, Sap or Slow) instead of the weapon's sourceName Mastery. No Reaction spent.
    * 'indomitable' (Fighter 9): your sourceName failed with attackTotal — reroll it with targetName (the Fighter level) added. No Reaction spent.
+   * 'hurlThroughHell' (Fiend 14): your attack hit targetName — Charisma save or hurled through the Lower Planes; sourceName is what it costs (the free use or a Pact slot). No Reaction spent.
+   * 'disciplinedSurvivor' (Monk 14): your sourceName failed with attackTotal — a Focus Point to reroll it. No Reaction spent.
+   * 'peerlessSkill' (Lore 14): your sourceName (a check or an attack roll) fell short with attackTotal — add targetName (your Bardic die). No Reaction spent.
    * 'superiorPrey' (Hunter 11): your Hunter's Mark damage landed — deal its sourceName to targetName too (one option per creature within 30 ft). No Reaction spent.
    * 'selfRestoration' (Monk 10): your turn is ending — end spellName (a condition) on yourself; one tile per condition it can end, `locked` when you don't have it. No Reaction spent. */
-  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall" | "boost" | "heroicReroll" | "cuttingWords" | "deflect" | "openHand" | "hordeBreaker" | "slowFall" | "stunningStrike" | "uncannyDodge" | "cunningStrike" | "darkLuck" | "countercharm" | "brutalStrike" | "tacticalMaster" | "indomitable" | "selfRestoration" | "superiorPrey";
+  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall" | "boost" | "heroicReroll" | "cuttingWords" | "deflect" | "openHand" | "hordeBreaker" | "slowFall" | "stunningStrike" | "uncannyDodge" | "cunningStrike" | "darkLuck" | "countercharm" | "brutalStrike" | "tacticalMaster" | "indomitable" | "selfRestoration" | "superiorPrey" | "disciplinedSurvivor" | "peerlessSkill" | "hurlThroughHell";
   /** Shown but not pickable (Self-Restoration's tile for a condition you don't have). */
   locked?: boolean;
   /** The roll the offer answers — shown as it fell, so a 20 never reads as a low total. 'boost' (Tactical Mind): the player's own failed check, attackerName the player, sourceName the skill. 'heroicReroll' (Heroic Inspiration, 2024): the player's own failed d20 test, same fields — reroll it, the new roll stands; no Reaction spent. */

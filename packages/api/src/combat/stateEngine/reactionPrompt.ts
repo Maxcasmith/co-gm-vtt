@@ -1,5 +1,6 @@
 import type { ReactionOfferOption } from 'shared';
 import { io, playerSocketIds } from '../../state.ts';
+import { isVanished } from '@/combat/runtime/vanish.ts';
 import { getHouseRules } from '../../storage.ts';
 
 /** Fallback if a campaign somehow has no house rules on record — matches DEFAULT_HOUSE_RULES. */
@@ -23,7 +24,7 @@ export async function offerReaction(
   options: ReactionOfferOption[],
 ): Promise<string | null> {
   const socketId = playerSocketIds.get(charId);
-  if (!socketId || !options.length) return null;
+  if (!socketId || !options.length || isVanished(cid, charId)) return null; // nothing to react to from another plane
 
   const rules = await getHouseRules(cid);
   const timeoutMs = (rules.reactionTimeoutSecs ?? DEFAULT_REACTION_WINDOW_MS / 1000) * 1000;

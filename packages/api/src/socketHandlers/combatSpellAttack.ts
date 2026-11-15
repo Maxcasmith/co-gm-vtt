@@ -30,6 +30,7 @@ import { sleep, cellsOfId, resolveSplashAoE, trySpendAction, pickChainTarget, im
 import { empowerDice, metamagicSpell, spendMetamagic } from '../combat/runtime/metamagic.ts';
 import { attackRollStages } from '../combat/runtime/rollPipeline.ts';
 import { studiedAttacks } from '@/combat/stateEngine/tacticalMaster.ts';
+import { isVanished } from '@/combat/runtime/vanish.ts';
 import { spellModeSources, resolvePlayerAttack } from './combatAttack.ts';
 
 /** What a cast of a non-attack spell carries — the `combat:spell:cast` socket payload, also what an AI-controlled party member's turn sends. */
@@ -55,7 +56,8 @@ export interface SpellCastPayload {
 export async function canonicalTargetIds(cid: string, casterId: string, ids: string[]): Promise<string[]> {
   const encounter = fightOf(cid, casterId);
   const chars = ids.some(id => !encounter?.findParticipant(id)) ? await listCharacters(cid) : [];
-  return ids.map(id => encounter?.findParticipant(id)?.id ?? chars.find(c => c.id === id || c.name === id)?.id ?? id);
+  // A creature that's vanished (Banishment, Blink, Hurl Through Hell) can't be targeted from the battlefield.
+  return ids.map(id => encounter?.findParticipant(id)?.id ?? chars.find(c => c.id === id || c.name === id)?.id ?? id).filter(id => id === casterId || !isVanished(cid, id));
 }
 
 export async function resolvePlayerSpellAttack(
@@ -295,7 +297,7 @@ export async function resolvePlayerSpellAttack(
         if (hit && rolledDamage) {
           damageRoll = rolledDamage.total;
           const dmgCtx = await engine.trigger('beforeDamage', {
-            sourceId: casterId, targetId, targetName: creature.name,
+            sourceId: casterId, targetId, targetName: creature.name, fromAttackRoll: true,
             amount: damageRoll, // no spellcasting-mod bonus on spell damage, per 5e rules
             damageType: rolledDamage.damageType, sourceName: spell.name,
           });

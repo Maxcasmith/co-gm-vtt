@@ -49,8 +49,8 @@ import { grantWandCoreCastTempHp, markWandCoreTargets } from '@/combat/stateEngi
   // Save-based spell (single-target or AoE) — computes the DC once, then rolls each
   // affected target's save mechanically and applies damage/conditions behind the curtain.
 /** Spends one use of a feature spell's pool, or says why not. */
-async function spendFeaturePool(cid: string, char: Character, key: string, label: string): Promise<string | null> {
-  const resourceUses = trySpendResource(char, key);
+async function spendFeaturePool(cid: string, char: Character, key: string, label: string, alt?: string): Promise<string | null> {
+  const resourceUses = trySpendResource(char, key) ?? (alt ? trySpendResource(char, alt) : undefined); // the fallback pool (Intimidating Presence: a Rage use)
   if (!resourceUses) return `No uses of ${label} left`;
   await updateCharacter(cid, char.id, c => ({ ...c, resourceUses }));
   io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: char.id, resourceUses });
@@ -169,7 +169,7 @@ export async function resolvePlayerSpellCast(
         const char = await getCharacter(cid, casterId);
         if (!char) return;
         // A feature spell (Divine Sense) pays from its pool out here too.
-        const castRefusal = featureDef ? await spendFeaturePool(cid, char, featureDef.resourceKey, featureDef.poolLabel)
+        const castRefusal = featureDef ? await spendFeaturePool(cid, char, featureDef.resourceKey, featureDef.poolLabel, featureDef.altResourceKey)
           : ritual ? await tryRitualCast(cid, casterId, char, spell) : await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
         if (castRefusal) {
           const sid = playerSocketIds.get(casterId);
@@ -333,7 +333,7 @@ export async function resolvePlayerSpellCast(
       let featureUses: Record<string, number> | undefined;
       if (feature) {
         const rebuilt = feature.owns(char) ? feature.build(char, spell) : undefined;
-        featureUses = rebuilt ? trySpendResource(char, feature.resourceKey) : undefined;
+        featureUses = rebuilt ? trySpendResource(char, feature.resourceKey) ?? (feature.altResourceKey ? trySpendResource(char, feature.altResourceKey) : undefined) : undefined; // the fallback pool (Intimidating Presence's Rage use)
         if (!rebuilt || !featureUses) {
           const sid = playerSocketIds.get(casterId);
           if (sid) io.to(sid).emit('combat:attack:blocked', { reason: rebuilt ? `No uses of ${feature.poolLabel} left` : `You don't have ${feature.name}` });
@@ -741,7 +741,7 @@ export async function resolvePlayerSpellCast(
           : { blocked: false, modifiers: [] };
         if (coverEffect.blocked) continue;
         // Same modifier set every other save reads (rollSave) — Bless/Bane/Mind Sliver included.
-        const aura = await auraSaveLines(cid, targetId);
+        const aura = await auraSaveLines(cid, targetId, saveAbility);
         let breakdown = (await runRoll(cid, { rollerId: targetId, rollerName: participant.name, kind: 'save', label: `${spell.name} save`, ability: saveAbility, dcs: [dc] },
           () => rollSave(engine, targetId, saveStats, targetChar ?? participant.creature ?? {}, targetChar, saveAbility, [combat?.advantageIfFighting && hostileToCaster.has(targetId) && adv(`${casterName} is fighting it`), heightened === targetId && dis('Heightened Spell')], effectConditions(effectiveOnHit, effectiveHooks), [...coverEffect.modifiers, ...aura]))).breakdown;
         const d20 = keptDie(breakdown);

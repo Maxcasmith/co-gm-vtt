@@ -12,7 +12,7 @@ const scene: CombatScene = {
   allies: [{ id: 'rook', name: 'Rook' }, { id: 'ilse', name: 'Ilse' }],
   spells: ['Bless', 'Cure Wounds', 'Sacred Flame', 'Burning Hands', 'Shield of Faith', 'Divine Spark', 'Divine Spark: Heal', 'Turn Undead', 'Preserve Life', 'Divine Sense', "Land's Aid"],
   items: { poh: 'Potion of Healing' },   // as buildCombatScene offers it: only what heals — the Flask of Oil carried isn't usable
-  features: { secondWind: 'Second Wind', layOnHands: 'Lay on Hands', recklessAttack: 'Reckless Attack', actionSurge: 'Action Surge', wildShape: 'Wild Shape', steadyAim: 'Steady Aim', sacredWeapon: 'Sacred Weapon', wholenessOfBody: 'Wholeness of Body' },
+  features: { secondWind: 'Second Wind', layOnHands: 'Lay on Hands', recklessAttack: 'Reckless Attack', actionSurge: 'Action Surge', wildShape: 'Wild Shape', steadyAim: 'Steady Aim', sacredWeapon: 'Sacred Weapon', wholenessOfBody: 'Wholeness of Body', dragonWings: 'Dragon Wings', naturesVeil: "Nature's Veil", overchannel: 'Overchannel' },
 };
 const recent = 'Virtual DM: Two ghouls claw through the doorway. Rook is down, bleeding on the flagstones.';
 const cases: [string, string][] = [
@@ -25,6 +25,11 @@ const cases: [string, string][] = [
   ['I use Second Wind', 'feature secondWind'],
   ['I use Wholeness of Body', 'feature wholenessOfBody'],
   ['I steady my breathing and knit my own wounds closed', 'feature wholenessOfBody (or other)'],
+  ['I use Dragon Wings', 'feature dragonWings'],
+  ['Wings burst from my back and I take to the air', 'feature dragonWings (or other)'],
+  ["I use Nature's Veil", 'feature naturesVeil'],
+  ['I fade from sight into the shadows of the leaves', 'feature naturesVeil (or other)'],
+  ['I overchannel my next spell', 'feature overchannel'],
   ['I lay hands on Ilse', 'feature layOnHands ilse'],
   ['I attack the ghoul recklessly', 'feature recklessAttack + strike'],
   ['I use Action Surge and hit the ghoul again', 'feature actionSurge + strike'],

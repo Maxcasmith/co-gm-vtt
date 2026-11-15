@@ -30,6 +30,8 @@ import { sizeOf, tokenKey } from '../ai/planEvaluator.ts';
 import { isLineObscured } from './hazards.ts';
 import { checkSanctuary } from './statusEffects.ts';
 import { postChat } from '../../partyGroups.ts';
+import { auraCover } from '@/combat/runtime/auras.ts';
+import { isVanished } from '@/combat/runtime/vanish.ts';
 import { creditHit } from '@/weaponLegend.ts';
 
 /**
@@ -181,6 +183,7 @@ export async function resolveCreatureAttack(
 ): Promise<void> {
   const encounter = fightOf(cid, actor.id);
   if (!encounter) return;
+  if (isVanished(cid, targetParticipant.id)) { console.log(`[ai] ${actor.name} can't reach ${targetParticipant.name} — it has vanished`); return; }
   // A flyer above its reach (height counts — proximity.ts): the swing never lands. Flat reach is the tactics' (they only
   // offer a swing in reach — gapBetween); a creature's attack never comes from a client, so this is only the height floor.
   if (heightApart(cid, actor.id, targetParticipant.id) > (atk.range ?? 5)) { console.log(`[ai] ${actor.name} can't reach ${targetParticipant.name} — too high`); return; }
@@ -195,7 +198,7 @@ export async function resolveCreatureAttack(
     targetAc = encounter.findCreature(targetParticipant.id)?.ac ?? 10;
   }
   // Cover between the swing and its target (2024 PHB): Half/Three-Quarters raise AC, Total can't be attacked directly.
-  const cover = coverFrom(cid, tokenKey(actor), tokenKey(targetParticipant));
+  const cover = await auraCover(cid, targetParticipant.id, coverFrom(cid, tokenKey(actor), tokenKey(targetParticipant))); // Nature's Sanctuary's Half Cover
   if (cover === 'total') { console.log(`[ai] ${actor.name} can't attack ${targetParticipant.name} — total cover`); return; }
   targetAc += COVER_BONUS[cover];
 

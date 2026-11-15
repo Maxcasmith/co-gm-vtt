@@ -11,6 +11,7 @@ import { postChat } from '../../partyGroups.ts';
 import { endLastingFrom } from './potions.ts';
 import { clearHazardsOf } from './hazards.ts';
 import { clearIllusionsOf } from './illusions.ts';
+import { VanishHook } from '@/combat/runtime/vanish.ts';
 import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
 
 /** Ends whatever targetId is concentrating on — tears down its linked hooks. No-op if not concentrating. */
@@ -25,7 +26,7 @@ export async function breakConcentration(cid: string, targetId: string): Promise
   const engine = getStateEngine(cid);
   for (const ownerId of link.targetIds) {
     for (const hook of engine.hooksFrom(ownerId, link.spellName)) {
-      if (hook instanceof RecurringDamageHook) await hook.forceEnd(engine);
+      if (hook instanceof RecurringDamageHook || hook instanceof VanishHook) await hook.forceEnd(engine); // a banished creature comes back
     }
     engine.unregisterBySource(ownerId, link.spellName);
   }

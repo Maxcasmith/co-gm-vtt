@@ -14,6 +14,8 @@ export interface FeatureSpell {
   /** The pool's name in a refusal ("No uses of Channel Divinity left"). */
   poolLabel: string;
   resourceKey: string;
+  /** Spent instead when `resourceKey` is empty (Intimidating Presence: a Rage use). */
+  altResourceKey?: string;
   ability: AbilityKey;
   owns(character: Character): boolean;
   /** The spell for this character; `sent` is the client's copy, read only for its pick (Breath Weapon's shape). */
@@ -127,6 +129,22 @@ export const FEATURE_SPELLS: Record<string, FeatureSpell> = {
         },
       };
     },
+  },
+  // 2024 PHB Berserker 14 — Intimidating Presence: Bonus Action; creatures of your choice in a 30-foot Emanation make a
+  // Wisdom save (DC 8 + Strength modifier + Proficiency Bonus) or are Frightened for 1 minute, repeating the save at the end
+  // of each of their turns. Once per Long Rest, or expend a Rage use. ponytail: "out of line of sight and 60 feet away, it
+  // ends" isn't checked.
+  "Intimidating Presence": {
+    name: "Intimidating Presence", poolLabel: "Intimidating Presence", resourceKey: "intimidatingPresence", altResourceKey: "rage", ability: "str", owns: c => hasFeature(c, "Intimidating Presence"),
+    build: () => ({
+      ...base("Intimidating Presence", "Path of the Berserker", "Self", "Each enemy in a 30-foot Emanation makes a Wisdom save or is Frightened of you for 1 minute, repeating the save at the end of each of its turns. Once per Long Rest, or by expending a Rage use."),
+      castingTime: "Bonus Action", duration: "1 minute", school: "Enchantment",
+      combat: {
+        resolution: "save", save: { ability: "wis", halfOnSave: false }, excludesAllies: true,
+        area: { shape: "sphere", size: 30, origin: "self" },
+        hooks: [{ type: "recurringDamage", conditionName: "Frightened", saveToEnd: { ability: "wis" }, recurringStage: "afterTurn", duration: { until: "rounds", rounds: 10 } }],
+      },
+    }),
   },
   // 2024 PHB Paladin 9 Channel Divinity — Abjure Foes: Magic action; up to the Charisma modifier (at least one) of creatures
   // within 60 feet make a Wisdom save or are Frightened for 1 minute, ending early if it takes damage; while Frightened it

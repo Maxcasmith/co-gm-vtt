@@ -2,6 +2,7 @@ import type { Character } from "../types/character.ts";
 import type { Condition } from "../types/conditions.ts";
 import { statMod } from "../types/character.ts";
 import { hasFeature } from "./features.ts";
+import { NATURES_WARD } from "../types/characterTraits.ts";
 
 /** Who an aura reaches, from its holder's side: their side (`allies`), the other side (`enemies`), or everyone in it. */
 export type AuraTarget = "allies" | "enemies" | "all";
@@ -11,7 +12,11 @@ export type AuraEffect =
   /** A bonus to saving throws (Aura of Protection) — negative for a penalty on enemies. Two of the same name don't stack: the highest counts. */
   | { kind: "saveBonus"; value: (holder: Character) => number }
   /** Immunity to these conditions while inside (Aura of Devotion, Aura of Courage). */
-  | { kind: "conditionImmunity"; conditions: Condition[] };
+  | { kind: "conditionImmunity"; conditions: Condition[] }
+  /** Half Cover while inside: +2 AC against attacks and to Dexterity saves (Nature's Sanctuary). */
+  | { kind: "halfCover" }
+  /** Resistance to these damage types while inside (Nature's Sanctuary's Nature's Ward type). */
+  | { kind: "resistance"; types: (holder: Character) => string[] };
 
 /**
  * An aura: an Emanation around its holder. Data, not code — a new aura (a homebrew subclass's, a magic item's) is one entry:
@@ -26,6 +31,8 @@ export interface AuraDef {
   affects: AuraTarget;
   includesHolder: boolean;
   effect: AuraEffect;
+  /** A temporary aura: on only while the holder has a hook from this source (an activated feature's). Unset: always on. */
+  whileSource?: string;
 }
 
 /** Paladin 6's Aura of Protection is a 10-foot Emanation — 30 feet from Aura Expansion (18). The Paladin's other auras are "in your Aura of Protection". */
@@ -38,6 +45,11 @@ export const AURA_DEFS: AuraDef[] = [
   { name: "Aura of Devotion", feature: "Aura of Devotion", radiusFt: paladinAuraFt, affects: "allies", includesHolder: true, effect: { kind: "conditionImmunity", conditions: ["Charmed"] } },
   // Paladin 10: Immunity to Frightened.
   { name: "Aura of Courage", feature: "Aura of Courage", radiusFt: paladinAuraFt, affects: "allies", includesHolder: true, effect: { kind: "conditionImmunity", conditions: ["Frightened"] } },
+  // Circle of the Land 14 Nature's Sanctuary, while it's up (a Magic action and a Wild Shape use, 1 minute): Half Cover and
+  // the Nature's Ward Resistance for the druid and allies in it. ponytail: RAW a 15-foot Cube the druid places within 120
+  // feet and can move; here it's around the druid, 10 feet.
+  { name: "Nature's Sanctuary", feature: "Nature's Sanctuary", whileSource: "Nature's Sanctuary", radiusFt: () => 10, affects: "allies", includesHolder: true, effect: { kind: "halfCover" } },
+  { name: "Nature's Sanctuary (ward)", feature: "Nature's Sanctuary", whileSource: "Nature's Sanctuary", radiusFt: () => 10, affects: "allies", includesHolder: true, effect: { kind: "resistance", types: c => { const t = NATURES_WARD[c.featureChoices?.["Land"]?.[0] ?? ""]; return t ? [t] : []; } } },
 ];
 
 /** The auras this sheet radiates. */

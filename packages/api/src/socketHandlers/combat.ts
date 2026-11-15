@@ -1,4 +1,4 @@
-import type { Weapon, Spell, UnarmedMode } from 'shared';
+import type { Condition, Weapon, Spell, UnarmedMode } from 'shared';
 import { heightApart } from '@/combat/runtime/proximity.ts';
 import { hitDiceLeft, hitDicePool, isWeapon, findPath, hasOriginFeat, hasLineOfSight, closedDoorCells, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grapplerOf, speedFt, spellTargetCount, ABILITY_DEFS, ownsAbility, knownWildShapeForms, trySpendResource, spellSlotTable, resourceMax, creationLanguages } from 'shared';
 import { applyWildShape } from '../combat/runtime/wildShape.ts';
@@ -40,6 +40,7 @@ import { resolvePlayerSpellAttack } from './combatSpellAttack.ts';
 import { resolvePlayerSpellCast } from './combatSpellCast.ts';
 import { readScroll } from '../combat/runtime/scrolls.ts';
 import { castFromItem } from '../combat/runtime/magicItems.ts';
+import { withOverchannel } from '@/combat/runtime/overchannel.ts';
 import { findSpell } from '../routes/spells.ts';
 
 export function registerCombatHandlers(ctx: JoinContext): void {
@@ -454,7 +455,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     if (!inSession(ctx)) return;
     const { scrollId, itemCast, metamagic: _m, ...cast } = payload;
     if (itemCast) { void castFromItemPart(itemCast, (spell, slotLevel) => resolvePlayerSpellAttack(campaignId, { ...cast, spell, slotLevel })); return; }
-    if (!scrollId) { void resolvePlayerSpellAttack(campaignId, payload); return; }
+    if (!scrollId) { void withOverchannel(campaignId, payload.casterId, payload.spell, payload.slotLevel, () => resolvePlayerSpellAttack(campaignId, payload)); return; }
     void castFromScroll(scrollId, cast.spell.name, spell => resolvePlayerSpellAttack(campaignId, { ...cast, spell, slotLevel: spell.level }));
   });
 
@@ -463,7 +464,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     if (!inSession(ctx)) return;
     const { scrollId, itemCast, ritual: _r, metamagic: _m, ...cast } = payload;
     if (itemCast) { void castFromItemPart(itemCast, (spell, slotLevel) => resolvePlayerSpellCast(campaignId, { ...cast, spell, slotLevel })); return; }
-    if (!scrollId) { void resolvePlayerSpellCast(campaignId, payload); return; }
+    if (!scrollId) { void withOverchannel(campaignId, payload.casterId, payload.spell, payload.slotLevel, () => resolvePlayerSpellCast(campaignId, payload)); return; }
     void castFromScroll(scrollId, cast.spell.name, spell => resolvePlayerSpellCast(campaignId, { ...cast, spell, slotLevel: spell.level }));
   });
 
@@ -482,7 +483,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   }
 
   // Generic "use ability" action — see resolvePlayerAbilityUse.
-  socket.on('combat:ability:use', ({ casterId, casterName, abilityKey, targetId, chosenItem, chosenAmount, cureCondition }: { casterId: string; casterName: string; abilityKey: string; targetId?: string; chosenItem?: string; chosenAmount?: number; cureCondition?: boolean }) => {
+  socket.on('combat:ability:use', ({ casterId, casterName, abilityKey, targetId, chosenItem, chosenAmount, cureCondition }: { casterId: string; casterName: string; abilityKey: string; targetId?: string; chosenItem?: string; chosenAmount?: number; cureCondition?: Condition }) => {
     if (casterId !== charId || casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return;
     void resolvePlayerAbilityUse(campaignId, { casterId, abilityKey, targetId, chosenItem, chosenAmount, cureCondition });

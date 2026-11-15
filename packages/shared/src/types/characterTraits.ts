@@ -89,7 +89,7 @@ export function draconicDamageType(
 
 /** Species/lineage damage resistances (2024 PHB), keyed by species or lineage. Dragonborn's comes from draconicDamageType instead. */
 /** Circle of the Land 10 Nature's Ward: the Resistance each land gives. */
-const NATURES_WARD: Record<string, string> = { Arid: "Fire", Polar: "Cold", Temperate: "Lightning", Tropical: "Poison" };
+export const NATURES_WARD: Record<string, string> = { Arid: "Fire", Polar: "Cold", Temperate: "Lightning", Tropical: "Poison" };
 
 const SPECIES_RESISTANCES: Record<string, string[]> = {
   Aasimar: ["Necrotic", "Radiant"],

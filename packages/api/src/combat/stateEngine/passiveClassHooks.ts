@@ -109,22 +109,23 @@ export const PASSIVE_HOOK_DEFS: PassiveHookDef[] = [
   // 2024 PHB Cleric 7 Blessed Strikes — Divine Strike, and Druid 7 Elemental Fury — Primal Strike: once on each of your
   // turns, a weapon hit (a Beast form's attack is the weapon in hand) deals an extra 1d8. ponytail: the type is the pick's
   // first (Radiant; Thunder) and only labels the line — a bonus is resisted by the hit's own type, like every bonus here.
-  ...([['Blessed Strikes', 'Divine Strike', 'Radiant'], ['Elemental Fury', 'Primal Strike', 'Thunder']] as const).map(([feature, option, damageType]): PassiveHookDef => ({
+  // Cleric 14 Improved Blessed Strikes: Divine Strike's die becomes 2d8 (`casterLevel` is the class level).
+  ...([['Blessed Strikes', 'Divine Strike', 'Radiant', 14], ['Elemental Fury', 'Primal Strike', 'Thunder', 99]] as const).map(([feature, option, damageType, twoAt]): PassiveHookDef => ({
     feature,
     when: c => featurePick(c, feature, option),
     source: option,
-    build: ownerId => new OnHitBonusDamageHook({
+    build: (ownerId, casterLevel) => new OnHitBonusDamageHook({
       id: `passive:${ownerId}:${option}`,
       ownerId,
       source: option,
       kind: 'onHitBonusDamage',
-      casterLevel: 1,
       slotLevel: 0,
       consumeOnUse: true,
       ownTurnOnly: true,
       weaponOnly: true,
       damageType,
-      scaling: { mode: 'cantrip', base: '1d8', tiers: [] },
+      casterLevel,
+      scaling: { mode: 'cantrip', base: '1d8', tiers: [{ atLevel: twoAt, value: '2d8' }] },
     }),
   })),
   // 2024 PHB Paladin 11 Radiant Strikes: every hit with a Melee weapon or an Unarmed Strike deals an extra 1d8 Radiant.

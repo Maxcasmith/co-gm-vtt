@@ -34,10 +34,21 @@
       "ability": "cha",
       "halfOnSave": false
     },
+    "targetsMax": 1,
+    "targetsScaleWithSlot": true,
     "onHit": [
       {
         "type": "condition",
         "condition": "Incapacitated"
+      }
+    ],
+    "hooks": [
+      {
+        "type": "vanish",
+        "plane": "harmless demiplane",
+        "duration": {
+          "until": "endOfCombat"
+        }
       }
     ]
   },

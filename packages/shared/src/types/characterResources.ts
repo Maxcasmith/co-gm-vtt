@@ -613,6 +613,7 @@ export function applyResourceRestRegain(
 ): Record<string, number> {
   const next: Record<string, number> = { ...(character.resourceUses ?? {}) };
   delete next[RELENTLESS_RAGE_USES]; // a count, not a pool: any rest resets Relentless Rage's DC
+  if (restType === "long") delete next.overchannelUses; // Evoker 14 Overchannel's count: a Long Rest only
   for (const def of Object.values(RESOURCE_DEFS)) {
     if (!ownsResource(character, def)) continue;
     const rule = def.regain[restType];

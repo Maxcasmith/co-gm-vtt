@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
-import type { BreathShape, Character, EnemyStatBlock, Spell, UnarmedMode, Weapon } from 'shared';
-import { hasFreeHand, hasFeature, ABILITY_DEFS, METAMAGIC_COST, knownMetamagic, abilityUsesLeft, resourceCurrent, resourceMax } from 'shared';
+import type { BreathShape, Character, Condition, EnemyStatBlock, Spell, UnarmedMode, Weapon } from 'shared';
+import { hasFreeHand, hasFeature, curableConditions, ABILITY_DEFS, METAMAGIC_COST, knownMetamagic, abilityUsesLeft, resourceCurrent, resourceMax } from 'shared';
 import { dispatch} from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
@@ -17,6 +17,8 @@ import { SpellCastModal } from './characterSheet/SpellCastModal.tsx';
 import type { Dispatch, SetStateAction } from 'react';
 import { PIPS, STANDARD_ACTIONS, ACTION_UNLOCKS } from './CombatDock.tsx';
 import type { Item, Armor, Consumable, Ammunition, AbilityDef, ActionResource, ResourceDef, SpellSlotTable } from 'shared';
+import { PickTile } from './characterSheet/DamageTypeTiles.tsx';
+import { ConditionIcon } from './characterSheet/ConditionIcon.tsx';
 import type { Resources } from './CombatDock.tsx';
 
 export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, handleHealerKit, character, setHealerPicker, movementRemaining, elevationFt, isFlying, handleElevationChange, resources, targeting, ownedResources, activeResourceKey, slotTable, slotsLeft, castSpendsSlot, activeEffects, cleaveReady, btnClass, targetingWeapon, mainSlotWeapon, handleCleaveClick, actionUsable, attackUsable, handleWeaponClick, offWeapon, offhandIsTwf, nickReady, offhandReady, bonusUsable, handleOffhandClick, monkBonusStrike, handleMonkBonusClick, flurryLeft, handleFlurryClick, handleStandardAction, handleStudy, handleUnarmedMode, grappling, isProne, actionsDisabled, standCostFt, handleStandUp, isBurning, handleExtinguish, isRestrained, handleEscapeAttempt, activeBuffs, unlockUsed, handleActionUnlock, healersKit, metamagicArmed, setMetamagicArmed, choicesOf, fleetStepReady, hasClassSection, availableAbilities, chosenItems, setChosenItems, handleAbilityClick, huntersMark, huntersMarkCost, huntersMarkUnusable, targetingHuntersMark, huntersMarkActive, favoredEnemyLeft, handleCastHuntersMark, hasBreathWeapon, breathBlocked, setBreathModal, hasPactOfTheBlade, pactBlocked, setPactModal, hasPactOfTheChain, familiarBlocked, familiarTargeting, hotbarSpells, castCtx, handleSpellClick, isMyTurn, turnDone, spellModal, setSpellModal, confirmSpellModal, breathModal, handleBreathShape, familiarSpell, setFamiliarSpell, pactModal, amountModal, amountModalAbility, setAmountModal, amountModalPool, amountModalCureCost, amountModalCanCure, confirmAmountModal, amountModalCanAccept }: {
@@ -113,9 +115,9 @@ export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, h
   familiarSpell: Spell | null;
   setFamiliarSpell: Dispatch<SetStateAction<Spell | null>>;
   pactModal: boolean;
-  amountModal: { key: string; amount: number; cure: boolean; } | null;
+  amountModal: { key: string; amount: number; cure: Condition | undefined; } | null;
   amountModalAbility: AbilityDef | undefined;
-  setAmountModal: Dispatch<SetStateAction<{ key: string; amount: number; cure: boolean; } | null>>;
+  setAmountModal: Dispatch<SetStateAction<{ key: string; amount: number; cure: Condition | undefined; } | null>>;
   amountModalPool: number;
   amountModalCureCost: number | undefined;
   amountModalCanCure: boolean;
@@ -559,7 +561,7 @@ return (
               type="number"
               min={1}
               max={Math.max(1, amountModalPool)}
-              disabled={amountModal.cure}
+              disabled={!!amountModal.cure}
               value={amountModal.amount}
               onChange={e => {
                 const amount = Math.max(1, Math.min(Number(e.target.value) || 1, amountModalPool));
@@ -568,18 +570,27 @@ return (
             />
           </label>
           {amountModalCureCost !== undefined && (
-            <label className="feature-checkbox">
-              <input
-                type="checkbox"
-                checked={amountModal.cure}
-                disabled={!amountModalCanCure}
-                onChange={() => setAmountModal(prev => prev && { ...prev, cure: !prev.cure })}
-              />
-              <span className="create-label-row">
-                Cure Poisoned ({amountModalCureCost} points)
-                <InfoTooltip text={`Instead of healing, spend ${amountModalCureCost} points from your ${amountModalAbility.label} pool to remove the Poisoned condition from the target. Requires at least ${amountModalCureCost} points remaining.`} />
-              </span>
-            </label>
+            // Instead of healing: a condition to lift for cureCost points — Poisoned, and Restoring Touch's six (curableConditions).
+            // The damage-type pick's tiles; a second click on the picked one goes back to healing.
+            <div className="create-label-row">
+              <span>Or cure ({amountModalCureCost} points)</span>
+              <InfoTooltip text={`Instead of healing, spend ${amountModalCureCost} points from your ${amountModalAbility.label} pool to remove one condition from the target. Requires at least ${amountModalCureCost} points remaining.`} />
+            </div>
+          )}
+          {amountModalCureCost !== undefined && (
+            <div className="damage-tiles-grid">
+              {curableConditions(character).map(name => (
+                <PickTile
+                  key={name}
+                  name={name}
+                  icon={<ConditionIcon className="damage-tile-icon" name={name} />}
+                  picked={amountModal.cure === name}
+                  locked={!amountModalCanCure}
+                  lockedTitle={`${name} — needs ${amountModalCureCost} points`}
+                  onPick={() => setAmountModal(prev => prev && { ...prev, cure: prev.cure === name ? undefined : name })}
+                />
+              ))}
+            </div>
           )}
         </div>
         <div className="modal-actions">

@@ -1149,6 +1149,15 @@ primary class's ability.
 - 2026-11-14 — level-13 pass (`api/src/combat/classes/level13.test.ts`): Improved Brutal Strike, Studied Attacks, Relentless
   Hunter, Use Magic Device; Deflect Energy was already done. Full regression green, spell suites included (the level-11 gap is
   closed). Fixed: any-scroll reading had been every Rogue 13's, not just the Thief's.
+- 2026-11-14 — level-14 pass (`api/src/combat/classes/level14.test.ts`), every feature at 14 built. Simplified (docs/CLASS-DEV.md
+  "Level 14"): Hurl Through Hell's vanish is Incapacitated (not taken off the map); Nature's Sanctuary is an aura on the druid,
+  not a placed, movable cube; Dragon Wings lasts the fight. The combat-chat probe for the new abilities wasn't run — the local
+  model endpoint (192.168.0.118:8008) stopped answering mid-session.
+- 2026-11-14 — Max: "vanishing is its own thing". Built `combat/runtime/vanish.ts` (off the map, untargetable, no turns, no
+  reactions; back to its space or the nearest free one) and moved Hurl Through Hell, Banishment and Blink onto it
+  (`vanish.test.ts`). Owed (CLAUDE.md "new combat capability"): a boss setback that vanishes a hero or the boss itself
+  (`setbackCommands.ts` / `bossKit.ts`) and the `setback-pool.ts` re-run on the local model — not done, the model endpoint was
+  offline. Also not yet: Banishment's permanent exile for outsiders, Blink's chosen landing space, Ethereal-sighted creatures.
 
 ---
 

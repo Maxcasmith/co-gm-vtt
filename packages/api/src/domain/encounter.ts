@@ -155,6 +155,10 @@ export class Participant {
   /** Hunter 11 Superior Hunter's Prey: `round:whose turn` it was last used — once per turn. */
   superiorPreyTurn: string | undefined = undefined;
   /** Open Hand 11 Fleet Step: the hero has it (set at fight join), and a Bonus Action spent this turn has left a free Step of the Wind. */
+  /** Fiend 14 Hurl Through Hell: `fight:round:whose turn` it was used — once per turn. */
+  hurlTurn: string | undefined = undefined;
+  /** Off the battlefield (Banishment, Blink, Hurl Through Hell — combat/runtime/vanish.ts): where it went, where it left from. */
+  vanished: { plane: string; at: { gx: number; gy: number }; by: string } | undefined = undefined;
   fleetStep = false;
   fleetStepReady = false;
   /** Weapon Mastery's once-per-turn Cleave and Nick (shared/rules/weaponMastery.ts) — per-turn, like the rest. */

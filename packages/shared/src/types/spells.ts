@@ -82,7 +82,7 @@ export interface EffectSpec {
  * 'dcModifier' is Innate Sorcery's +1 to the owner's own spell save DC — reuses `value` the same
  * way acModifier does, just added at each DC computation site (dcBonusFor) instead of an AC one.
  */
-export type HookType = "castMarker" | "healingBlock" | "acModifier" | "recurringDamage" | "onHitBonusDamage" | "grantAdvantage" | "damageResistance" | "acOverride" | "retaliateDamage" | "attackerDisadvantage" | "sanctuaryWard" | "speedModifier" | "linkedActionEconomy" | "reactionLock" | "actionUnlock" | "rollModifier" | "conditionImmunity" | "illusionTag" | "movementDamage" | "illuminationSource" | "weaponAttackOverride" | "dcModifier" | "forcedTurn" | "tether" | "abilityCheckMode" | "provokeImmunity" | "sacredWeapon";
+export type HookType = "castMarker" | "healingBlock" | "acModifier" | "recurringDamage" | "onHitBonusDamage" | "grantAdvantage" | "damageResistance" | "acOverride" | "retaliateDamage" | "attackerDisadvantage" | "sanctuaryWard" | "speedModifier" | "linkedActionEconomy" | "reactionLock" | "actionUnlock" | "rollModifier" | "conditionImmunity" | "illusionTag" | "movementDamage" | "illuminationSource" | "weaponAttackOverride" | "dcModifier" | "forcedTurn" | "tether" | "abilityCheckMode" | "provokeImmunity" | "sacredWeapon" | "vanish" | "blink";
 
 /**
  * A hook declared by a spell, instantiated into a live Hook class by the engine's factory
@@ -148,6 +148,8 @@ export interface HookSpec {
   consumeOnUse?: boolean;
   /** speedModifier only — fraction of base speed available (0.5 = halved). Omit for a pure-bonusFt modifier (Longstrider). */
   multiplier?: number;
+  /** vanish only — where the creature goes (Banishment's "a harmless demiplane"). It comes back when the source ends. */
+  plane?: string;
   /** rollModifier only — a fixed amount instead of a die (Sundering Blow's +5). */
   flatBonus?: number;
   /** rollModifier with appliesToAttacker — the hook's caster's own attacks don't get it (Sundering Blow: "another creature"). */

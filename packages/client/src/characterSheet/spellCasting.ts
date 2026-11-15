@@ -164,7 +164,7 @@ export function castBlocked(ctx: CastContext, spell: Spell): boolean {
   if (!featureSpellFor(spell.name) && !isPrepared(ctx.character, spell.name)) return true;
   // A feature that plays out as a spell (Divine Spark, Turn Undead): its pool, not a slot; no armor or component gate.
   const feature = featureSpellFor(spell.name);
-  if (feature) return !ctx.combatActive || !ctx.isMyTurn || !ctx.resources[castCost(ctx.character, spell)] || resourceCurrent(ctx.character, feature.resourceKey) <= 0;
+  if (feature) return !ctx.combatActive || !ctx.isMyTurn || !ctx.resources[castCost(ctx.character, spell)] || (resourceCurrent(ctx.character, feature.resourceKey) <= 0 && (!feature.altResourceKey || resourceCurrent(ctx.character, feature.altResourceKey) <= 0)); // the fallback pool (Intimidating Presence's Rage use)
   // Exploration-castable spells (Snare) skip the action-economy gate entirely outside combat —
   // same spell slot spend, no action/turn requirement. Cast mid-fight, they're gated normally.
   // journalOnly (Ceremony) needs the same bypass since it never resolves through combat at all

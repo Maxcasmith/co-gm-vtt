@@ -251,7 +251,7 @@ function featureUsable(cid: string, actor: Participant, character: Character, di
 function castableByAi(character: Character, spellName: string | undefined): boolean {
   const spell = spellName ? spellFor(character, spellName) : undefined;
   const feature = spellName ? featureSpellFor(spellName) : undefined;
-  return !!spell && aiCastRoute(spell) !== undefined && (!feature || resourceCurrent(character, feature.resourceKey) > 0);
+  return !!spell && aiCastRoute(spell) !== undefined && (!feature || resourceCurrent(character, feature.resourceKey) > 0 || (!!feature.altResourceKey && resourceCurrent(character, feature.altResourceKey) > 0));
 }
 
 /** The party-member side of ActorKit: spell slots, equipped weapon, features and consumables, all read off the Character record (re-read from storage every decision). */

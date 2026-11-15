@@ -34,6 +34,7 @@ import { AbilityCheckModeHook } from './hooks/AbilityCheckModeHook.ts';
 import { SacredWeaponHook } from '@/combat/stateEngine/hooks/SacredWeaponHook.ts';
 import { applyCondition, clearCondition } from '../runtime/statusEffects.ts';
 import { recomputeLightSources } from '../runtime/environment.ts';
+import { BlinkHook, vanish } from '@/combat/runtime/vanish.ts';
 import { dungeonOf, fightOf } from '../../state.ts';
 
 /** The pick that means "keep the weapon's own damage type" in a spell's damageTypeOptions (Shillelagh). */
@@ -160,6 +161,10 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
     case 'attackerDisadvantage':
       if (!spec.creatureTypes?.length) return null;
       return new AttackerDisadvantageHook({ ...base, creatureTypes: spec.creatureTypes });
+    case 'blink':
+      return new BlinkHook(base);
+    case 'vanish':
+      return null; // registerSpellHooks vanishes the creature itself (combat/runtime/vanish.ts)
     case 'castMarker':
       return new CastMarkerHook({ ...base, casterId: ctx.casterId });
     case 'healingBlock':
@@ -296,6 +301,8 @@ export async function registerSpellHooks(engine: StateEngine, specs: HookSpec[],
     // creature types skips entirely for a target outside that list (Cause Fear's Construct/Undead
     // immunity), reusing the identical shape and effectApplies rather than a new exclude-list.
     if (spec.appliesIf && !effectApplies({ appliesIf: spec.appliesIf }, ctx.targetCreatureType ?? 'Humanoid')) continue;
+    // Off the battlefield until the source ends (Banishment) — combat/runtime/vanish.ts holds it with a VanishHook.
+    if (spec.type === 'vanish') { await vanish(engine.campaignId, ctx.ownerId, spec.plane ?? 'a demiplane', source); continue; }
     const hook = hookFromSpec(spec, source, ctx, acBonus);
     if (!hook) continue;
     engine.register(hook);

@@ -33,6 +33,20 @@ const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
   indomitable: 'Keep the roll',
   selfRestoration: 'Keep them',
   superiorPrey: 'Just the one',
+  disciplinedSurvivor: 'Keep the roll',
+  peerlessSkill: 'Keep the roll',
+  hurlThroughHell: 'Not this time',
+};
+
+/** What each Cunning Strike effect does, for its offer's line (server: combat/stateEngine/cunningStrike.ts). */
+const CUNNING_STRIKE_EFFECT: Record<string, string> = {
+  Poison: 'a Constitution save or Poisoned for a minute',
+  Trip: 'a Dexterity save or Prone',
+  Withdraw: "half your Speed of movement that doesn't provoke",
+  'Stealth Attack': 'staying hidden, if you end the turn behind Three-Quarters or Total Cover',
+  Daze: 'a Constitution save or only an action or a Bonus Action on its next turn',
+  'Knock Out': 'a Constitution save or Unconscious for a minute',
+  Obscure: 'a Dexterity save or Blinded until the end of its next turn',
 };
 
 interface Props {
@@ -189,6 +203,18 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
               <p className="reaction-detail">
                 Your strike hits {option.targetName}. Spend a Focus Point: Constitution save or Stunned until your next turn (on a success, its Speed is halved and the next attack against it has Advantage)?
               </p>
+            ) : option.kind === 'hurlThroughHell' ? (
+              <p className="reaction-detail">
+                Your attack hits {option.targetName}. Spend {option.sourceName} to hurl it through the Lower Planes — a Charisma save, or it&apos;s gone until the end of your next turn and returns for 8d10 Psychic?
+              </p>
+            ) : option.kind === 'disciplinedSurvivor' ? (
+              <p className="reaction-detail">
+                Your {option.sourceName} failed with {option.attackTotal}. Spend a Focus Point to reroll it? The new roll stands.
+              </p>
+            ) : option.kind === 'peerlessSkill' ? (
+              <p className="reaction-detail">
+                Your {option.sourceName} fell short with {option.attackTotal}. Add your Bardic Inspiration die ({option.targetName})? It&apos;s only spent if that makes it.
+              </p>
             ) : option.kind === 'superiorPrey' ? (
               <p className="reaction-detail">
                 Your Hunter&apos;s Mark bites. Deal its {option.sourceName} to {option.targetName} as well?
@@ -215,7 +241,7 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
               </p>
             ) : option.kind === 'cunningStrike' ? (
               <p className="reaction-detail">
-                Your Sneak Attack lands on {option.targetName}. Forgo {option.sourceName} for {option.spellName.endsWith('Poison') ? 'a Constitution save or Poisoned for a minute' : option.spellName.endsWith('Trip') ? 'a Dexterity save or Prone' : option.spellName.endsWith('Stealth Attack') ? 'staying hidden, if you end the turn behind Three-Quarters or Total Cover' : 'half your Speed of movement that doesn\'t provoke'}?
+                Your Sneak Attack lands on {option.targetName}. Forgo {option.sourceName} for {CUNNING_STRIKE_EFFECT[option.spellName.replace('Cunning Strike: ', '')] ?? option.spellName}?
               </p>
             ) : option.kind === 'uncannyDodge' ? (
               <p className="reaction-detail">

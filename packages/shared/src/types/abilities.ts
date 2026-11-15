@@ -1,6 +1,7 @@
 import type { ActionResource, EffectSpec, HookSpec, Spell } from "./spells.ts";
 import { actionCostFromCastingTime } from "./spells.ts";
 import { RESOURCE_DEFS, classLevel, hasClassLevel, resourceCurrent, resourceMax, spellSlotsLeft, type AbilityKey, type Character } from "./character.ts";
+import type { Condition } from "./conditions.ts";
 import { FEATURE_SPELLS } from "./featureSpells.ts";
 import { hasFeature } from "../rules/features.ts";
 import { knownWildShapeForms } from "./wildShape.ts";
@@ -79,6 +80,8 @@ export interface AbilityDef {
   imbuesHeldWeapon?: true;
   /** Adds one action to this turn's budget, once per turn and only on your own turn (Action Surge). */
   grantsAction?: true;
+  /** A condition the use puts on the target (Dragon Wings' Flying, Nature's Veil's Invisible); `hooks` may end it later. */
+  grantsCondition?: Condition;
   /** Step of the Wind: with Fleet Step (Open Hand 11), free right after another Bonus Action this turn (Participant.fleetStepReady). */
   fleetStep?: true;
   /** Pick a spell of `class`'s list, level 1 to `maxLevel`, to cast once from its pool (Divine Intervention) — the HUD lists them
@@ -86,6 +89,14 @@ export interface AbilityDef {
   spellListChoice?: { class: string; maxLevel: number; pool: string };
   /** With `resourceKey` empty, `feature` lets it be paid with `amount` of `resource` instead (Sorcery Incarnate: Innate Sorcery for 2 Sorcery Points). */
   paidWhenEmpty?: { feature: string; resource: string; amount: number };
+}
+
+/**
+ * The conditions Lay on Hands' cure can remove for its cureCost: Poisoned, and with Restoring Touch (Paladin 14) Blinded,
+ * Charmed, Deafened, Frightened, Paralyzed and Stunned too (5 points each).
+ */
+export function curableConditions(character: Character): Condition[] {
+  return ["Poisoned", ...(hasFeature(character, "Restoring Touch") ? (["Blinded", "Charmed", "Deafened", "Frightened", "Paralyzed", "Stunned"] as Condition[]) : [])];
 }
 
 /** A spell `spellListChoice` allows (Divine Intervention: a Cleric spell, levels 1 to 5, not a Reaction). */
@@ -414,6 +425,59 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
     target: "self",
     onUse: [{ type: "heal", scaling: { mode: "cantrip", base: "1d6", tiers: [{ atLevel: 5, value: "1d8" }, { atLevel: 11, value: "1d10" }, { atLevel: 17, value: "1d12" }] } }],
     healAbility: "wis",
+  },
+  // 2024 PHB Draconic 14 Dragon Wings: Bonus Action, a Fly Speed for an hour (the Flying condition — it lasts the fight).
+  // Once per Long Rest, then 3 Sorcery Points a use.
+  dragonWings: {
+    key: "dragonWings",
+    label: "Dragon Wings",
+    class: "Sorcerer",
+    feature: "Dragon Wings",
+    actionCost: "bonusAction",
+    resourceKey: "dragonWings",
+    paidWhenEmpty: { feature: "Dragon Wings", resource: "sorceryPoints", amount: 3 },
+    target: "self",
+    onUse: [],
+    grantsCondition: "Flying",
+  },
+  // 2024 PHB Ranger 14 Nature's Veil: Bonus Action, Invisible until the end of your next turn (attacking doesn't end it —
+  // it isn't the Hide action). Wisdom-modifier uses per Long Rest.
+  naturesVeil: {
+    key: "naturesVeil",
+    label: "Nature's Veil",
+    class: "Ranger",
+    feature: "Nature's Veil",
+    actionCost: "bonusAction",
+    resourceKey: "naturesVeil",
+    target: "self",
+    onUse: [],
+    grantsCondition: "Invisible",
+    hooks: [{ type: "recurringDamage", conditionNames: ["Invisible"], duration: { until: "endOfOwnerNextTurn" } }],
+  },
+  // 2024 PHB Circle of the Land 14 Nature's Sanctuary: Magic action and a Wild Shape use — for 1 minute the druid's
+  // sanctuary aura is up (AURA_DEFS "Nature's Sanctuary": Half Cover and the Nature's Ward Resistance for allies in it).
+  naturesSanctuary: {
+    key: "naturesSanctuary",
+    label: "Nature's Sanctuary",
+    class: "Druid",
+    feature: "Nature's Sanctuary",
+    actionCost: "action",
+    resourceKey: "wildShape",
+    target: "self",
+    onUse: [],
+    hooks: [{ type: "castMarker", duration: { until: "rounds", rounds: 10 } }],
+  },
+  // 2024 PHB Evoker 14 Overchannel: armed for the next level 1-5 Wizard damage spell this turn (api combat/runtime/overchannel.ts).
+  overchannel: {
+    key: "overchannel",
+    label: "Overchannel",
+    class: "Wizard",
+    feature: "Overchannel",
+    actionCost: "free",
+    onOwnTurn: true,
+    target: "self",
+    onUse: [],
+    activeEffect: "Overchannel",
   },
   // 2024 PHB Ranger 10 Tireless: Magic action, Temporary Hit Points 1d8 + Wisdom modifier (at least 1); Wisdom-modifier
   // uses per Long Rest (RESOURCE_DEFS.tireless). The Short Rest's Exhaustion −1 is rest.ts.

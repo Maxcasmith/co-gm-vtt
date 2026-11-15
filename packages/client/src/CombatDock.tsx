@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import type { AbilityDef, BreathShape, Character, EnemyStatBlock, Spell, UnarmedMode, Weapon } from 'shared';
+import type { AbilityDef, BreathShape, Character, Condition, EnemyStatBlock, Spell, UnarmedMode, Weapon } from 'shared';
 import { abilityAvailable, abilityChoices, spellListAllows, abilityUsesLeft, applyMetamagics, metamagicBlocker, featureSpellFor, ownedFeatureSpells, actionCostFromCastingTime, castableSlotLevels, isWeapon, hasOriginFeat, unarmedStrikeFor, offhandAttackFor, activeMastery, spellSlotTable, spellSlotsLeft, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, speedFt, ladderSpellNames } from 'shared';
 import { dispatch, on } from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
@@ -89,7 +89,8 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   // Selected item name for a "pick a name" ability (Tinker's Magic) — keyed by ability key.
   const [chosenItems, setChosenItems] = useState<Record<string, string>>({});
   // Params modal for a "spend up to what's left" ability (Lay on Hands) — open when set.
-  const [amountModal, setAmountModal] = useState<{ key: string; amount: number; cure: boolean } | null>(null);
+  /** `cure`: the condition picked to lift instead of healing (Lay on Hands), undefined to heal. */
+  const [amountModal, setAmountModal] = useState<{ key: string; amount: number; cure: Condition | undefined } | null>(null);
   // Dragonborn Breath Weapon's cone-or-line pick, asked before targeting starts.
   const [breathModal, setBreathModal] = useState(false);
   const [pactModal, setPactModal] = useState(false);
@@ -369,7 +370,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
     const pool = abilityUsesLeft(character, ability);
     if (pool <= 0 || (ability.activeEffect && activeEffects.includes(ability.activeEffect))) return;
     if (ability.amountChoice) {
-      setAmountModal({ key, amount: pool, cure: false });
+      setAmountModal({ key, amount: pool, cure: undefined });
       return;
     }
     dispatch('vtt:sheet:closed', {});
@@ -393,9 +394,9 @@ export default function CombatDock({ character, combatActive, movementRemaining,
     dispatch('vtt:sheet:closed', {});
     const chosenAmount = cure ? ability.cureCost : amount;
     if (ability.target === 'self') {
-      dispatch('vtt:combat:ability:use', { casterId: character.id, casterName: character.name, abilityKey: key, targetId: character.id, chosenAmount, ...(cure ? { cureCondition: true } : {}) });
+      dispatch('vtt:combat:ability:use', { casterId: character.id, casterName: character.name, abilityKey: key, targetId: character.id, chosenAmount, ...(cure ? { cureCondition: cure } : {}) });
     } else {
-      dispatch('vtt:targeting:start', { kind: 'ability', abilityKey: key, label: ability.label, casterId: character.id, actionCost: ability.actionCost, chosenAmount, ...(cure ? { cureCondition: true } : {}), ...(ability.includeSelf ? { includeSelf: true } : {}) });
+      dispatch('vtt:targeting:start', { kind: 'ability', abilityKey: key, label: ability.label, casterId: character.id, actionCost: ability.actionCost, chosenAmount, ...(cure ? { cureCondition: cure } : {}), ...(ability.includeSelf ? { includeSelf: true } : {}) });
     }
   }
 

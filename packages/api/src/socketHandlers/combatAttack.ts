@@ -40,6 +40,7 @@ import { hordeBreaker as offerHordeBreaker } from '@/combat/runtime/huntersPrey.
 import { sacredDamageType, sacredWeaponLine } from '@/combat/stateEngine/hooks/SacredWeaponHook.ts';
 import { brutalBlowLands, brutalStrikeAsk } from '@/combat/stateEngine/brutalStrike.ts';
 import { studiedAttacks, tacticalMaster } from '@/combat/stateEngine/tacticalMaster.ts';
+import { isVanished } from '@/combat/runtime/vanish.ts';
 import { pushFrom, cellsOfId, hasHostileWithinMeleeRange, hasHelpfulAllyWithinMeleeRange, resolveSplashAoE, isRangedWeapon, pendingBonusFor, trySpendAction, trySpendAttack, pickChainTarget, targetBeyondAttackerVisionInDarkness } from './combatHelpers.ts';
 
 /** A weapon attack's fixed to-hit lines (stat, proficiency, magic +N, Archery) and the stat behind them — the dice (Bless, Bane, Blade Ward) are the caller's, rolled or averaged. */
@@ -287,6 +288,7 @@ export async function resolvePlayerAttack(
       const char = await getCharacter(cid, attackerId);
       const creature = encounter.findCreature(targetId);
       if (!char || !creature || creature.isDead()) return;
+      if (isVanished(cid, targetId)) { const sid = playerSocketIds.get(attackerId); if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `${creature.name} isn't here — it has vanished` }); return; }
       // Only a weapon in hand (or an Unarmed Strike) attacks, and with the server's copy of it — never the payload's stats.
       const held = weapon.id === 'unarmed-strike' ? unarmedStrikeFor(char)
         : [char.equipment?.mainHand, char.equipment?.offHand].includes(weapon.id) ? char.inventory?.find(i => i.id === weapon.id) : undefined;
@@ -728,7 +730,7 @@ export async function resolvePlayerAttack(
             ?? sacredDamageType(engine, char, weapon.id, weaponDamageType(char, weapon), shrugs)
             ?? empoweredStrikeType(char, weapon.id, weaponDamageType(char, weapon), shrugs)
             ?? weaponDamageType(char, weapon), sourceName: weapon.name,
-          weaponId: weapon.id, isMelee, weaponTwoHanded: weapon.twoHanded, hasOffhandWeapon,
+          weaponId: weapon.id, isMelee, weaponTwoHanded: weapon.twoHanded, hasOffhandWeapon, fromAttackRoll: true,
           attackRollMode: breakdown.mode, attackAbility: ability,
           crit: isCrit ? (houseRules.perkinsCrit ? 'perkins' : 'rolled') : undefined,
           isFinesseOrRangedWeapon: weapon.isFinesse || !isMelee,

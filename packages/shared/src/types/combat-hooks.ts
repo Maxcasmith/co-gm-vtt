@@ -112,6 +112,8 @@ export interface DamageContext {
   attackAbility?: "str" | "dex" | "con" | "int" | "wis" | "cha" | undefined;
   /** A Critical Hit — bonus damage dice a hook adds are rolled twice too ('perkins': the second pass is max dice, the house rule). */
   crit?: "rolled" | "perkins" | undefined;
+  /** Damage from an attack roll that hit — a weapon's or a spell's (Hurl Through Hell's trigger). */
+  fromAttackRoll?: boolean | undefined;
   /** Damage from an attack that missed (Graze) — resistances still apply, nothing that rides on a hit does. */
   missed?: boolean | undefined;
   /**

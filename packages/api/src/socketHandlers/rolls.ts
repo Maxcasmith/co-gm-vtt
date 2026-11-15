@@ -107,7 +107,7 @@ export function registerRollHandlers(ctx: JoinContext): void {
       const statUpper = stat.toUpperCase();
       const statLabel = STAT_FULL[statUpper] ?? statUpper;
       const dcs = await saveDcs(campaignId, char, stat);
-      const aura = await auraSaveLines(campaignId, characterId);
+      const aura = await auraSaveLines(campaignId, characterId, statKey);
       await runRoll(campaignId,
         { rollerId: characterId, rollerName: char.name, kind: 'save', label: `${statLabel} save`, ability: statKey, dcs },
         () => rollSave(getStateEngine(campaignId), characterId, char.stats, char, char, statKey,

@@ -27,7 +27,8 @@ function abilityLine(stats: CharacterStats, ability: AbilityKey): RollModifier {
  */
 export function saveModifiers(engine: StateEngine, ownerId: string, stats: CharacterStats, char: Character | undefined, ability: AbilityKey): RollModifier[] {
   const lines = [abilityLine(stats, ability)];
-  if (char && (CLASS_SAVING_THROWS[char.class] as readonly AbilityKey[] | undefined)?.includes(ability)) lines.push({ label: 'Proficiency', value: char.proficiencyBonus ?? 2 });
+  // Monk 14 Disciplined Survivor: proficient in every saving throw.
+  if (char && ((CLASS_SAVING_THROWS[char.class] as readonly AbilityKey[] | undefined)?.includes(ability) || hasFeature(char, 'Disciplined Survivor'))) lines.push({ label: 'Proficiency', value: char.proficiencyBonus ?? 2 });
   const hooks = [...engine.getHooksOwnedBy(ownerId, 'rollModifier'), ...engine.getHooksOwnedBy(ownerId, 'rollModifierSaveOnly')] as RollModifierHook[];
   return [...lines, ...(char ? itemBonusLines(char, 'saves') : []), ...exhaustionLine(char), ...rollAndConsumeRollMods(engine, hooks)];
 }
@@ -119,7 +120,7 @@ export async function rollSavingThrow(
   // A boss weak to a condition (dungeon/bossKit.ts) saves against it with Disadvantage.
   const weakness = creature?.weakness;
   const weak = weakness?.kind === 'condition' && againstConditions.includes(weakness.condition) ? [dis(`Weak to ${weakness.condition}`)] : [];
-  const aura = await auraSaveLines(cid, targetId);
+  const aura = await auraSaveLines(cid, targetId, ability);
   const { breakdown } = await runRoll(cid, { rollerId: targetId, rollerName: participant?.name ?? char?.name ?? targetId, kind: 'save', label: `${STAT_FULL[ability.toUpperCase()] ?? ability} save`, ability, dcs: [dc] },
     () => rollSave(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, [...extraSources, ...weak], againstConditions, aura));
   const roll = keptDie(breakdown);

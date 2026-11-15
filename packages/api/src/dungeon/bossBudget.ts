@@ -117,7 +117,8 @@ export function measureHero(c: Character) {
   const prey = !withWeapon ? 0 : huntersPrey(c, 'Colossus Slayer') ? 4.5 : huntersPrey(c, 'Horde Breaker') ? weapon.oneHit * CLEAVE_CHANCE : 0;
   const strike = monkUnarmed ? unarmed : 0;
   // Divine Strike (Cleric 7) / Primal Strike (Druid 7): 1d8 once a turn on a weapon hit.
-  const blessed = withWeapon && (featurePick(c, 'Blessed Strikes', 'Divine Strike') || featurePick(c, 'Elemental Fury', 'Primal Strike')) ? 4.5 : 0;
+  // Improved Blessed Strikes (Cleric 14): Divine Strike's die becomes 2d8.
+  const blessed = !withWeapon ? 0 : featurePick(c, 'Blessed Strikes', 'Divine Strike') ? (hasFeature(c, 'Improved Blessed Strikes') ? 9 : 4.5) : featurePick(c, 'Elemental Fury', 'Primal Strike') ? 4.5 : 0;
   // Brutal Strike (Barbarian 9): 1d10 once a turn on a Reckless Strength hit, for the Advantage given up on it.
   const brutal = withWeapon && best.strong && hasFeature(c, 'Brutal Strike') ? 5.5 : 0;
   // Flurry of Blows: each Focus Point makes that bonus strike two, a fight's 4-6 rounds over (the pool is back each Short Rest).

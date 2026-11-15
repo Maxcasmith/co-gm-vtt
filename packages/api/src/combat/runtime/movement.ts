@@ -26,6 +26,7 @@ import { fearBlocks } from './fear.ts';
 import { canSeeSubject } from './invisibility.ts';
 import { postChat } from '../../partyGroups.ts';
 import { offerFallReactions } from './fallReaction.ts';
+import { auraCover } from '@/combat/runtime/auras.ts';
 import { creditHit } from '@/weaponLegend.ts';
 
 // Dead tokens stay on the map (faded) but don't hold their cell — anyone can walk through or stop
@@ -384,7 +385,7 @@ export async function resolveOpportunityAttack(cid: string, reactor: Participant
   } else {
     targetAc = target.creature?.ac ?? 10;
   }
-  const cover = coverFrom(cid, tokenKey(reactor), tokenKey(target));
+  const cover = await auraCover(cid, target.id, coverFrom(cid, tokenKey(reactor), tokenKey(target))); // Nature's Sanctuary's Half Cover
   if (cover === 'total') return; // can't be struck through total cover
   targetAc += COVER_BONUS[cover];
   const targetKeyId = target.isPlayer ? (targetChar?.id ?? target.id) : target.id;

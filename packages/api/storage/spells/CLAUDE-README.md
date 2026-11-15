@@ -529,3 +529,18 @@ applied server-side by `withWandDamageType` at the two cast entries (`resolvePla
 the spell is cast as a copy whose damage effects, recurring-damage hooks and sustained beam are all the chosen type.
 A new damaging spell needs nothing extra to be shiftable; one channelled through a weapon (`armsOnNextHit`,
 `weaponDamageTypeOptions`) is left alone.
+
+## Vanishing (2026-11-14)
+
+A creature that leaves the battlefield — Banishment's demiplane, Blink's Ethereal Plane, the Fiend warlock's Hurl Through
+Hell — goes through `api/src/combat/runtime/vanish.ts`: `vanish(cid, id, plane, source)` takes its token off the map (its space
+is free) and sets `Participant.vanished`; `reappear(cid, id)` puts it back in the space it left, or the nearest free one.
+While gone it can't be targeted (`canonicalTargetIds` filters it out of every spell; a weapon attack is refused; a creature's
+attack skips it; areas miss it — it has no position), it takes no turns (the AI skips a creature with no position; a hero's
+turn is passed), and it's offered no reactions. A `VanishHook` from the source holds it: concentration ending
+(`breakConcentration` → `forceEnd`) or the source's own return brings it back; the end of the fight brings everyone back.
+
+- Spell data: hook `{ "type": "vanish", "plane": "…" }` (Banishment — with its Incapacitated onHit), hook `{ "type": "blink" }`
+  (the d6 at the end of each of the caster's turns).
+- Not yet: Banishment's "doesn't return" for an Aberration/Celestial/Elemental/Fey/Fiend kept a full minute; Blink's "a space
+  of your choice within 10 feet" (it's the space left, or the nearest free); creatures that see or act on the Ethereal Plane.

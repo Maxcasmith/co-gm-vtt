@@ -330,7 +330,7 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
                 e.preventDefault();
                 return () => {
                   if (targetingNow.kind === 'ability') {
-                    dispatch('vtt:combat:ability:use', { casterId: targetingNow.casterId, casterName: player, abilityKey: targetingNow.abilityKey, targetId: name, ...(targetingNow.chosenAmount !== undefined ? { chosenAmount: targetingNow.chosenAmount } : {}), ...(targetingNow.cureCondition ? { cureCondition: true } : {}) });
+                    dispatch('vtt:combat:ability:use', { casterId: targetingNow.casterId, casterName: player, abilityKey: targetingNow.abilityKey, targetId: name, ...(targetingNow.chosenAmount !== undefined ? { chosenAmount: targetingNow.chosenAmount } : {}), ...(targetingNow.cureCondition ? { cureCondition: targetingNow.cureCondition } : {}) });
                   } else {
                     tryCastOnTarget(name);
                   }

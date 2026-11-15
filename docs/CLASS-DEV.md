@@ -73,6 +73,12 @@ which read every class's and subclass's feature tables up to the character's lev
 | "Cast any spell of a list once" | `AbilityDef.spellListChoice` + `Character.divineIntervention` — the HUD picks from the catalogue (`spellListAllows`), `freeCastKeyForSpell` pays it | pool |
 | A bonus on attacks *against* a creature (Blade Ward's −, Sundering Blow's +5) | a `rollModifier` spec with `appliesToAttacker` (kind `rollModifierVsAttacker`), read by `bladeWardPenalty(cid, target, attacker)` on every attack path; `flatBonus` for a fixed number, `notByCaster` to skip its caster, `consumeOnUse` for the next attack only | — |
 | Disadvantage on a creature's next save | `NextSaveDisadvantageHook` (attackModeSources.ts), used up by `hookSaveModeSources` | — |
+| A feature spell with a fallback pool | `FeatureSpell.altResourceKey` (Intimidating Presence's Rage use) — read at both spend sites in `combatSpellCast.ts`, the HUD and the AI | — |
+| "Every die at its maximum" for one cast | run the cast inside `maxDamageDice.run(true, …)` (`combat/maxDamage.ts`, AsyncLocalStorage) — `rollApplicableDamage` reads it (Overchannel) | — |
+| A temporary aura (while a feature is active) | an `AURA_DEFS` entry with `whileSource`: on only while its holder has a hook from that source (Nature's Sanctuary's castMarker). Effect kinds now include `halfCover` (`auraCover` in the attacks on heroes, +2 Dex saves) and `resistance` (`AuraResistanceHook`) | `feature` |
+| An ability that puts a condition on (Flying, Invisible) | `AbilityDef.grantsCondition` (+ a `recurringDamage` hook with `conditionNames` to end it) | — |
+| "Reroll a failed save" | a `SAVE_REROLLS` entry (`hooks/IndomitableHook.ts`): Indomitable, Disciplined Survivor | `feature` + pool |
+| Taking a creature off the battlefield (Banishment, Blink, Hurl Through Hell) | `vanish` / `reappear` (`combat/runtime/vanish.ts`) — never a stand-in condition; see the spells README "Vanishing" | — |
 | "Out of uses: pay with another pool" | `AbilityDef.paidWhenEmpty` (Sorcery Incarnate's Innate Sorcery for 2 Sorcery Points) | `feature` |
 | Allies save outright, take nothing (Careful Spell, Sculpt Spells) | the `careful` set in the spell-save loop (`combatSpellCast.ts`) | — |
 | A spell's free cast once a rest by source | `SOURCE_POOLS` in `freeCastKeyForSpell` (Wild Companion, Natural Recovery's circle spell) | the pool's `feature` |
@@ -302,3 +308,26 @@ Mystic Arcanum (7th), 7th-level slots and the Devotion spells (data). Tests: `ap
 - Gotcha: `registerSpellHooks` clears what the source already has on the target first — register a hand-made hook of the
   same source after it, not before (Staggering Blow lost its save Disadvantage that way).
 - **Use Magic Device** — the charge roll is taken by itself (RAW "you can roll"; rolling never costs anything).
+
+## Level 14 (2026-11-14)
+
+Intimidating Presence (a Berserker feature spell — Wis save or Frightened, repeating at its turn's end; once a Long Rest, then a
+Rage use via `altResourceKey`), Peerless Skill (an afterRoll hook on checks and attack rolls — the Bardic die, spent only if it
+turns the roll), Improved Blessed Strikes (Divine Strike 2d8 from Cleric 14; Potent Spellcasting's cantrip damage gives twice
+Wisdom in Temporary HP), Nature's Sanctuary (a Wild Shape use raises a temporary aura: Half Cover + the land's Resistance), Fighter
+ASI, Disciplined Survivor (every save proficient; a Focus Point rerolls a failed one), Restoring Touch (Lay on Hands' cure names
+its condition — `cureCondition` is now a `Condition`, picked from condition tiles in the HUD), Nature's Veil (Invisible until the
+end of the next turn), Devious Strikes (Daze 2d6, Knock Out 6d6, Obscure 3d6 — Cunning Strike options now cost their own dice),
+Dragon Wings (Flying; again for 3 Sorcery Points), Hurl Through Hell (after an attack-roll hit: Cha save or Incapacitated until
+the end of the warlock's next turn, then 8d10 Psychic; its use or a Pact slot), Overchannel (armed from the HUD; the next level
+1-5 Wizard damage spell rolls every die at its maximum; from the second use a Long Rest, 2d12 Necrotic per spell level, +1d12
+each time). Tests: `api/src/combat/classes/level14.test.ts`.
+
+- Fixed on the way: Cunning Strike's effects landed before the Sneak Attack's own damage — Knock Out's "ends if it takes damage"
+  ended at once. They now land after it (`CunningEffectsHook`).
+- **Hurl Through Hell** — the creature vanishes (`combat/runtime/vanish.ts`, 2026-11-14 — Max: vanishing is its own thing):
+  off the map, untargetable, no turns, back at the end of the warlock's next turn.
+- **Nature's Sanctuary** — around the druid, 10 feet (RAW: a 15-foot Cube placed within 120 feet, movable).
+- **Improved Blessed Strikes** — the Temporary HP go to the cleric (RAW: them or a creature within 60 feet).
+- **Dragon Wings** — lasts the fight (RAW: an hour).
+- **Intimidating Presence** — "out of sight and 60 feet away, it ends" isn't checked.

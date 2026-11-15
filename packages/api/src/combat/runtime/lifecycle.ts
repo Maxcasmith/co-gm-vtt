@@ -2,6 +2,7 @@ import type { Character, Condition } from 'shared';
 import { ConditionImmunityHook } from '../stateEngine/hooks/ConditionImmunityHook.ts';
 import { registerSpellDamageBonuses } from '@/combat/stateEngine/hooks/SpellDamageBonusHook.ts';
 import { SuperiorHuntersPreyHook } from '@/combat/stateEngine/hooks/SuperiorHuntersPreyHook.ts';
+import { HurlThroughHellHook } from '@/combat/stateEngine/hooks/HurlThroughHellHook.ts';
 import { registerMagicItemHooks } from '../stateEngine/hooks/MagicItemHooks.ts';
 import { registerActivePotions } from './potions.ts';
 import { hasFeature, hasOriginFeat, itemInitiativeLines, wandCoreInitiativeLines, trackOf, characterDamageResistances, itemImmunities, speedFt, requiresConcentration } from 'shared';
@@ -52,6 +53,7 @@ import { triggerHazardsAtTurnEnd } from './hazards.ts';
 import { clearBattlefield } from '../battlefield.ts';
 import { delay, emitResources } from './shared.ts';
 import { getPartyGroups, postChat } from '../../partyGroups.ts';
+import { reappear } from '@/combat/runtime/vanish.ts';
 import { chargeFightEndResolve } from '@/combat/stateEngine/hooks/ResolveHook.ts';
 
 /**
@@ -231,6 +233,8 @@ export async function evaluateNemesisAfterCombat(cid: string, encounter: Encount
 }
 
 export async function endCombat(cid: string, encounter: Encounter): Promise<void> {
+  // Whoever vanished comes back to the map — the fight that held them is over.
+  for (const p of encounter.turnOrder) if (p.vanished) await reappear(cid, p.id);
   encounter.ended = true;
   const scope = fightScope(encounter);
   // Awaited before teardown so afterCombat hooks still see a live encounter.
@@ -497,6 +501,12 @@ export function advanceTurn(cid: string, encounter: Encounter) {
       if (encounter.ended) return;
 
       emitTurn(cid, encounter);
+      // A hero who's vanished (Banishment) has no turn here; a creature's AI already skips one with no place on the map.
+      const gone = encounter.currentActor;
+      if (gone?.isPlayer && gone.vanished) {
+        void postChat(cid, { text: `${gone.name} is gone to the ${gone.vanished.plane} — no turn.`, senderName: 'System', timestamp: Date.now() }, [gone.id]);
+        setTimeout(() => advanceTurn(cid, encounter), 400);
+      }
       void saveEncounter(cid, encounter);
     } finally {
       encounter.advancing = false;
@@ -592,6 +602,7 @@ export function buildPlayerParticipant(cid: string, name: string, char: Characte
     getStateEngine(cid).register(new WandCoreDrainHook({ id: `wand-core:drain:${char.id}`, ownerId: char.id, source: 'Wand core' }));
     getStateEngine(cid).register(new RuneDamageHook({ id: `runes:${char.id}`, ownerId: char.id, source: 'Runes' }));
     registerSpellDamageBonuses(getStateEngine(cid), char); // Elemental Affinity, Potent Spellcasting
+    if (hasFeature(char, 'Hurl Through Hell')) getStateEngine(cid).register(new HurlThroughHellHook({ id: `hurl-through-hell:${char.id}`, ownerId: char.id, source: 'Hurl Through Hell' }));
     if (hasFeature(char, "Superior Hunter's Prey")) getStateEngine(cid).register(new SuperiorHuntersPreyHook({ id: `superior-prey:${char.id}`, ownerId: char.id, source: "Superior Hunter's Prey" }));
     registerMagicItemHooks(getStateEngine(cid), char.id);
     registerActivePotions(cid, char); // their hooks don't outlive a server restart; the potions themselves do

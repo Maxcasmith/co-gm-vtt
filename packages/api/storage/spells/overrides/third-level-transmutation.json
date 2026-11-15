@@ -9,7 +9,16 @@
     ]
   },
   "Blink": {
-    "resolution": "none"
+    "resolution": "none",
+    "hooks": [
+      {
+        "type": "blink",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      }
+    ]
   },
   "Elemental Weapon": {
     "resolution": "none"

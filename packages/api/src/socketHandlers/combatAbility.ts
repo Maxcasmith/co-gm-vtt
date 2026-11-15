@@ -1,5 +1,5 @@
-import type { AbilityDef, Character, EffectSpec, Dungeon } from 'shared';
-import { abilityChoices, bardicDie, hasFeature, classLevel, slotForUseBlocker, isWeapon, speedFt, abilityUsesLeft, fontOfMagicLevel, SLOT_CREATION_COST, spendSpellSlot, resourceMax, resolveSpellDamageDice, ABILITY_DEFS, RESOURCE_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, ownsAbility, statMod, paysWhenEmpty, spellListAllows, martialArtsDie, monkLevel } from 'shared';
+import type { AbilityDef, Character, Condition, EffectSpec, Dungeon } from 'shared';
+import { abilityChoices, bardicDie, hasFeature, classLevel, slotForUseBlocker, isWeapon, speedFt, abilityUsesLeft, fontOfMagicLevel, SLOT_CREATION_COST, spendSpellSlot, resourceMax, resolveSpellDamageDice, ABILITY_DEFS, RESOURCE_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, ownsAbility, statMod, paysWhenEmpty, spellListAllows, martialArtsDie, monkLevel, curableConditions } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter } from '../storage.ts';
@@ -7,7 +7,7 @@ import { io, campaignRoom, fightOf, toFight, playerSocketIds, connected, getStat
 import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts';
 import { rollDice, rollApplicableHeal } from '../combat/dice.ts';
 import { applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer } from '../combat/runtime/damage.ts';
-import { clearCondition, hideSelf, mindlessRageStart } from '../combat/runtime/statusEffects.ts';
+import { applyCondition, clearCondition, hideSelf, mindlessRageStart } from '../combat/runtime/statusEffects.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { postChat } from '../partyGroups.ts';
 import { dashFtFor, trySpendAction } from './combatHelpers.ts';
@@ -26,7 +26,7 @@ import { resolvePlayerSpellAttack } from './combatSpellAttack.ts';
  */
 export async function resolvePlayerAbilityUse(
   cid: string,
-  { casterId, abilityKey, targetId, chosenItem, chosenAmount, cureCondition }: { casterId: string; abilityKey: string; targetId?: string | undefined; chosenItem?: string | undefined; chosenAmount?: number | undefined; cureCondition?: boolean | undefined },
+  { casterId, abilityKey, targetId, chosenItem, chosenAmount, cureCondition }: { casterId: string; abilityKey: string; targetId?: string | undefined; chosenItem?: string | undefined; chosenAmount?: number | undefined; cureCondition?: Condition | undefined },
 ): Promise<void> {
   const encounter = fightOf(cid, casterId);
   if (!encounter) return;
@@ -98,11 +98,12 @@ export async function resolvePlayerAbilityUse(
   // Lay on Hands spends a chosen amount out of an HP pool rather than one fixed "use" —
   // trySpendResourceAmount is the variable-amount counterpart to trySpendResource. The cure
   // option spends a flat cureCost instead of an arbitrary heal amount (see AbilityDef.cureCost).
-  const isCure = !!cureCondition && ability.cureCost !== undefined;
+  // The condition named must be one this character's cure can lift (curableConditions — Restoring Touch adds six).
+  const isCure = !!cureCondition && ability.cureCost !== undefined && curableConditions(char).includes(cureCondition);
   const resourceKey = ability.resourceKey;
   const pool = ability.amountChoice && resourceKey ? resourceCurrent(char, resourceKey) : 0;
   const spentAmount = ability.amountChoice
-    ? (cureCondition && ability.cureCost !== undefined ? ability.cureCost : Math.max(1, Math.min(chosenAmount ?? pool, pool)))
+    ? (isCure ? ability.cureCost! : Math.max(1, Math.min(chosenAmount ?? pool, pool))) // isCure implies a cureCost
     : 1;
   if (resourceKey) {
     const nextResourceUses = ability.amountChoice
@@ -123,6 +124,7 @@ export async function resolvePlayerAbilityUse(
     casterParticipant.actionSurgeUsed = true;
   }
   if (ability.activeEffect) casterParticipant.activeEffects.push(ability.activeEffect);
+  if (ability.grantsCondition) await applyCondition(cid, effectId, ability.grantsCondition, casterId);
   if (ability.grantsDisengage) {
     casterParticipant.disengaging = true;
     if (!casterParticipant.activeEffects.includes('Disengaging')) casterParticipant.activeEffects.push('Disengaging');
@@ -172,10 +174,10 @@ export async function resolvePlayerAbilityUse(
   }
 
   // Lay on Hands: heal the chosen amount straight out of the pool — no dice, no scaling.
-  // The cure option spends cureCost instead of healing, clearing Poisoned off the target.
+  // The cure option spends cureCost instead of healing, clearing the named condition off the target.
   if (ability.amountChoice) {
     if (isCure) {
-      await clearCondition(cid, effectId, 'Poisoned');
+      await clearCondition(cid, effectId, cureCondition!); // isCure checked it's set
     } else if (effectParticipant.isPlayer) applyHealingToPlayer(cid, effectParticipant, effectId, spentAmount, ability.label, casterId);
     else if (effectParticipant.creature) applyHealingToCreature(cid, effectId, spentAmount);
   }

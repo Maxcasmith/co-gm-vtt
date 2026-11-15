@@ -1,6 +1,7 @@
 import type { EffectSpec, CreatureType, Character, CharacterStats, ActiveCondition, RollBreakdown, RollModeSource, RollModifier } from 'shared';
 import { HIT_DICE, resolveSpellDamageDice, effectApplies, featureHitPoints, statMod, hpBonusPerLevel, exhaustionPenalty } from 'shared';
 import { CR_XP, CR_STEPS } from '../state.ts';
+import { maxDamageDice, maxRoll } from '@/combat/maxDamage.ts'; // Overchannel's scope (combat/runtime/overchannel.ts)
 import { conditionModeSources } from './conditions/rollModeFor.ts';
 
 export const adv = (label: string): RollModeSource => ({ label, sign: 1 });
@@ -190,7 +191,7 @@ export function rollApplicableDamage(
     if (!dice) continue;
     if (e.explodeOnMaxDie) total += rollDiceExploding(dice, casterAbilityMod ?? 0).total;
     else if (rerolls > 0) { const r = rollDiceEmpowered(dice, rerolls); total += r.total; rerolls -= r.rerolled; }
-    else total += rollDice(dice);
+    else total += maxDamageDice.getStore() ? maxRoll(dice) : rollDice(dice); // Overchannel: every die its maximum
     formulas.push(dice);
     const type = chosenDamageType && e.damageTypeOptions?.includes(chosenDamageType) ? chosenDamageType : e.damageType;
     damageType ??= type;
