@@ -43,6 +43,12 @@ import { creditKill, creditWin, type KillVia } from '@/weaponLegend.ts';
 import { chargeFightEndResolve, chargeHealResolve } from '@/combat/stateEngine/hooks/ResolveHook.ts';
 import { logError } from '@/logger.ts';
 
+/** The damage dealer's token key (players by name, the rest by id — see tokenKey), for combat:damage:dealt. */
+function sourceKeyOf(encounter: Encounter | undefined, sourceId: string | undefined): string | undefined {
+  const source = sourceId ? encounter?.findParticipant(sourceId) : undefined;
+  return source ? (source.isPlayer ? source.name : source.id) : undefined;
+}
+
 /**
  * Blade Ward's "-1d4 from the attacker's roll" — sums every rollModifierVsAttacker hook the
  * DEFENDER owns and rerolls each fresh, same as Bless/Bane's own-roll query (see
@@ -169,7 +175,7 @@ export async function applyDamageToPlayer(
   });
   // One event drives the damage float/flash for every source — weapon hit, spell hit, spell-save
   // damage, recurring ticks — since they all funnel through this function to apply HP loss.
-  if (damage > 0) toFightOf(cid, charId).emit('combat:damage:dealt', { targetId: charId, targetName: participant.name, damage, isCrit: !!opts?.isCrit, damageType: opts?.damageType });
+  if (damage > 0) toFightOf(cid, charId).emit('combat:damage:dealt', { targetId: charId, targetName: participant.name, damage, isCrit: !!opts?.isCrit, damageType: opts?.damageType, sourceKey: sourceKeyOf(fightOf(cid, charId), opts?.sourceId) });
   if (damage > 0) bumpScore(cid, charId, 'damageReceived', damage);
   if (damage > 0) checkDamageEndings(cid, charId, opts?.sourceId);
   if (damage > 0 && opts?.sourceId) void endHostilityCharms(cid, opts.sourceId);
@@ -364,7 +370,7 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
   // A boss's skull waits for its finale to close (combat/finishHim.ts) — it's shown dead only once that's told.
   const skull = (effects: string[]) => toFight(encounter).emit('creature:update', { id: targetId, currentHp: creature.currentHp, maxHp: creature.hp, effects });
   skull(creature.isBoss ? creature.effects.filter(e => e !== 'Dead') : creature.effects);
-  if (damage > 0) toFight(encounter).emit('combat:damage:dealt', { targetId, targetName: creature.name, damage, isCrit: !!opts?.isCrit, damageType: opts?.damageType });
+  if (damage > 0) toFight(encounter).emit('combat:damage:dealt', { targetId, targetName: creature.name, damage, isCrit: !!opts?.isCrit, damageType: opts?.damageType, sourceKey: sourceKeyOf(encounter, opts?.sourceId) });
   if (damage > 0) bumpScore(cid, opts?.sourceId, 'damageDealt', damage);
   if (damage > 0) checkDamageEndings(cid, targetId, opts?.sourceId);
   if (damage > 0 && opts?.sourceId) void endHostilityCharms(cid, opts.sourceId);

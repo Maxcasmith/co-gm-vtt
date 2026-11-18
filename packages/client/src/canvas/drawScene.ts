@@ -11,11 +11,11 @@ import { drawTokenIconStack, markIconFor, type TokenIconKey } from './tokenIcons
 import { drawDoorMarker } from './drawDoor.ts';
 import { drawStairsMarker } from './drawStairs.ts';
 import { drawHazardCell } from './drawHazard.ts';
-import { drawSwing, lungeCells } from './drawSwing.ts';
+import { drawSwing, grapplePose, lungeCells } from './drawSwing.ts';
 import { computeLighting, applyGroundLighting, tokenLightFilter } from './lighting.ts';
 import { buildGroundCache, resolveFloorSlice, type GroundCache } from './groundCache.ts';
 import { containFit, spriteBounds } from './spriteBounds.ts';
-import type { FloatEffect, FlashEffect, TokenSpecialEffect, SwingEffect, SenseCells, TokenDim, LightSourceCells } from './types.ts';
+import type { FloatEffect, FlashEffect, GrappleEffect, TokenSpecialEffect, SwingEffect, SenseCells, TokenDim, LightSourceCells } from './types.ts';
 
 // ponytail: debug-only perf overlay — draws aren't on a continuous rAF loop here (they fire per
 // state change, see Canvas.tsx's draw effect deps), so "FPS" is draws/sec over a trailing 1s
@@ -140,6 +140,8 @@ export interface DrawSceneParams {
   tokenEffectsRef: RefObject<TokenSpecialEffect[]>;
   floatEffectsRef: RefObject<FloatEffect[]>;
   swingEffectsRef: RefObject<SwingEffect[]>;
+  /** Landed grapples by held token — their pose holds while the held creature is still Grappled (its encounter conditions). */
+  grapplesRef: RefObject<Map<string, GrappleEffect>>;
   /** Whose turn it is in combat — players match by name (their token key), creatures/companions by id. */
   turnActor: { id: string; name: string } | null;
 }
@@ -173,18 +175,29 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
     companions, visiblePolygon, litCells, lightSources, senses, elevations, visibleCells,
     hoverHitChance, multiTargetCursor, multiTargetsPicked,
     floorVariantRef, dungeonZoomRef, dungeonPanRef, dragRef, reachableRef, combatReachableRef, groundCacheRef, aoeMouseRef,
-    tokenImgCache, enemyImgCache, propImgCache, flashEffectsRef, tokenEffectsRef, swingEffectsRef, turnActor,
+    tokenImgCache, enemyImgCache, propImgCache, flashEffectsRef, tokenEffectsRef, swingEffectsRef, grapplesRef, turnActor,
   } = p;
-  // Where a token is painted: its movement lerp, nudged toward its target while a melee swing of its plays.
+  // Where a token is painted: its movement lerp, pulled toward another token by a melee swing's lunge and by a
+  // grapple's pose (grappler toward the held, held toward the grappler) while it holds, easing back once it breaks.
   const drawPos = (id: string, pos: { gx: number; gy: number }) => {
     const at = p.drawPos(id, pos);
+    const pulls: [string, number][] = [];
     const swing = swingEffectsRef.current.find(s => s.melee && s.fromKey === id);
-    const target = swing && tokenPositions[swing.toKey];
-    if (!swing || !target) return at;
-    const to = p.drawPos(swing.toKey, target);
-    const dx = to.gx - at.gx, dy = to.gy - at.gy, dist = Math.hypot(dx, dy) || 1;
-    const k = lungeCells(swing.startTime) / dist;
-    return { gx: at.gx + dx * k, gy: at.gy + dy * k };
+    if (swing) pulls.push([swing.toKey, lungeCells(swing.startTime)]);
+    for (const g of grapplesRef.current.values()) {
+      if (g.grapplerKey !== id && g.heldKey !== id) continue;
+      const pose = grapplePose(g.startTime, g.releasedAt);
+      pulls.push(g.grapplerKey === id ? [g.heldKey, pose.grappler] : [g.grapplerKey, pose.held]);
+    }
+    let { gx, gy } = at;
+    for (const [key, cells] of pulls) {
+      const other = tokenPositions[key];
+      if (!other || !cells) continue;
+      const to = p.drawPos(key, other);
+      const dx = to.gx - at.gx, dy = to.gy - at.gy, dist = Math.hypot(dx, dy) || 1;
+      gx += (dx / dist) * cells; gy += (dy / dist) * cells;
+    }
+    return { gx, gy };
   };
 
   if (showBattleMap) {
@@ -745,6 +758,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
         effectDraws.forEach(draw => draw());
 
         for (const swing of swingEffectsRef.current) {
+          if (swing.startTime > Date.now()) continue; // queued behind a move or an earlier swing
           const fromPos = tokenPositions[swing.fromKey];
           const toPos = tokenPositions[swing.toKey];
           if (!fromPos || !toPos) continue;
@@ -897,6 +911,7 @@ export function drawFloats(ctx: CanvasRenderingContext2D, p: DrawSceneParams, ox
   // a float still shows in full if the token it's attached to was in sight when it fired.
   const now = Date.now();
   for (const eff of floatEffectsRef.current) {
+    if (eff.startTime > now) continue; // queued behind its swing
     if (dungeon && visibleCells && !visibleCells.has(`${eff.gx},${eff.gy}`)) continue;
     const t = Math.min((now - eff.startTime) / FLOAT_DUR, 1);
     const scale   = t < 0.2 ? 0.3 + (t / 0.2) * 0.85 : 1.15 - t * 0.15; // pop up, slight shrink

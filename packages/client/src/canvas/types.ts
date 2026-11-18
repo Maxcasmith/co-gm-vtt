@@ -43,5 +43,14 @@ export type TokenSpecialEffect =
   | { kind: 'aura'; tokenKey: string; color: string; style?: 'fire' | undefined; startTime: number }
   | { kind: 'impact'; tokenKey: string; color: string; style?: 'fire' | 'heal' | undefined; startTime: number };
 
+/** A landed grapple: the grappler reaches in then pulls the held token toward it over GRAPPLE_DUR, and both hold that pose while the target stays Grappled. */
+export interface GrappleEffect {
+  grapplerKey: string; heldKey: string; startTime: number;
+  /** The held creature has shown Grappled — only then can its loss mean a release (not a condition still on its way). */
+  gripped?: boolean;
+  /** Date.now ms the grapple broke — the pose eases back to 0 over GRAPPLE_DUR from here, then the entry is dropped. */
+  releasedAt?: number;
+}
+
 /** A one-shot two-endpoint effect for a weapon attack's swing — expires after SWING_DUR. Kind is the weapon's damage type, not its range. */
 export interface SwingEffect { kind: 'slashing' | 'bludgeoning' | 'piercing'; fromKey: string; toKey: string; startTime: number; /** A melee attack — the attacker's token lunges at the target and back. */ melee?: boolean }

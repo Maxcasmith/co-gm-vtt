@@ -7,6 +7,7 @@ export const FLASH_DUR = 220;   // ms for token flash
 export const BUFF_PULSE_PERIOD = 1400; // ms per ring cycle for an armed self-buff (Searing/Thunderous Smite)
 export const TURN_PULSE_PERIOD = 1600; // ms per glow breath + outward ring for whoever's turn it is
 export const IMPACT_DUR = 450; // ms for the one-shot burst when an armed buff's hit lands
+export const GRAPPLE_DUR = 400; // ms for a grapple's reach-in-then-pull, before its pose holds
 export const SWING_DUR = 250;  // ms for a weapon attack's slash/streak effect
 export const SIGHT_RADIUS = 20; // square (Chebyshev) fog-of-war radius, in cells — mirrors PLAYER_SIGHT_RADIUS server-side
 // Doors render by flat distance from the player's own token, not the wall-blocked fog polygon

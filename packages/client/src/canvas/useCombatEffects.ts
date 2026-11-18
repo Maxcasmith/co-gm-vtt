@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { on } from '../events.ts';
-import { vfxElementOf } from 'shared';
-import { CELL, FLOAT_DUR, FLASH_DUR, IMPACT_DUR, SWING_DUR } from './constants.ts';
-import type { FloatEffect, FlashEffect, TokenSpecialEffect, SwingEffect } from './types.ts';
+import { grapplerOf, vfxElementOf, type EnemyStatBlock } from 'shared';
+import { CELL, FLOAT_DUR, FLASH_DUR, GRAPPLE_DUR, IMPACT_DUR, SWING_DUR } from './constants.ts';
+import type { FloatEffect, FlashEffect, GrappleEffect, TokenSpecialEffect, SwingEffect } from './types.ts';
 import type { DiceProvider, VfxPoint, VfxProvider } from './vfx/types.ts';
 import { d20Throws, damageThrows } from './vfx/dice/throws.ts';
+import { grappleBusyUntil, swingBusyUntil } from './drawSwing.ts';
 
 /**
  * Every transient combat visual (damage/heal/miss/save floats, hit flashes, aura/impact badges,
@@ -20,6 +21,10 @@ export function useCombatEffects(
   diceRef: RefObject<DiceProvider>,
   /** Whether a combatant (token id or name) is on the enemy side — their rolls throw no 3D dice. */
   isEnemyRef: RefObject<(idOrName: string) => boolean>,
+  /** Date.now ms when a token's current glide ends (useTokenLerp) — a swing waits for both its tokens to stop. */
+  movingUntil: (id: string) => number,
+  /** Live combatants — a grapple's pose eases back once its held creature is no longer Grappled. */
+  encounter: EnemyStatBlock[] | null | undefined,
 ) {
   const floatEffectsRef = useRef<FloatEffect[]>([]);
   const flashEffectsRef = useRef<FlashEffect[]>([]);
@@ -28,6 +33,9 @@ export function useCombatEffects(
   const tokenEffectsRef = useRef<TokenSpecialEffect[]>([]);
   // Weapon attack swing effects (attacker → target) — expire after SWING_DUR.
   const swingEffectsRef = useRef<SwingEffect[]>([]);
+  // Landed grapples, keyed by the held token — drawScene holds their pose while the creature is still Grappled.
+  // shortcut: filled only by live combat:unarmed events, so a page reload mid-grapple draws no pose until the next one.
+  const grapplesRef = useRef(new Map<string, GrappleEffect>());
   // Who's concentrating on what, keyed by both id and name since tokens are looked up either
   // way depending on kind (enemies/companions by id, players by name — see Canvas.tsx's draw loop).
   const [concentrating, setConcentrating] = useState<Record<string, string>>({});
@@ -52,14 +60,30 @@ export function useCombatEffects(
       flashEffectsRef.current = flashEffectsRef.current.filter(e => now - e.startTime < FLASH_DUR);
       tokenEffectsRef.current = tokenEffectsRef.current.filter(e => e.kind === 'aura' || now - e.startTime < IMPACT_DUR);
       swingEffectsRef.current = swingEffectsRef.current.filter(e => now - e.startTime < SWING_DUR);
+      for (const [k, g] of grapplesRef.current) if (g.releasedAt !== undefined && now - g.releasedAt >= GRAPPLE_DUR) grapplesRef.current.delete(k);
       setAnimTick(t => t + 1);
-      if (floatEffectsRef.current.length > 0 || flashEffectsRef.current.length > 0 || tokenEffectsRef.current.length > 0 || swingEffectsRef.current.length > 0) {
+      const grabbing = [...grapplesRef.current.values()].some(g => now - g.startTime < GRAPPLE_DUR || g.releasedAt !== undefined);
+      if (floatEffectsRef.current.length > 0 || flashEffectsRef.current.length > 0 || tokenEffectsRef.current.length > 0 || swingEffectsRef.current.length > 0 || grabbing) {
         animRafRef.current = requestAnimationFrame(tick);
       } else {
         animRafRef.current = null;
       }
     }
     animRafRef.current = requestAnimationFrame(tick);
+  }
+
+  /** Date.now ms until which a token is busy with an attack swing or a grapple's grab — its next glide waits for it (useTokenLerp). */
+  function holdUntil(key: string): number {
+    return Math.max(swingBusyUntil(swingEffectsRef.current, key), grappleBusyUntil(grapplesRef.current.values(), key));
+  }
+
+  /**
+   * When an attack visual between these tokens may start: now, or once each has stopped gliding and finished
+   * any swing/grab it's already in — one after the other, never on top. A hit's damage:dealt and its attack:result
+   * name the same two tokens, so the flash/number and the swing get the same start.
+   */
+  function queuedStart(...keys: (string | undefined)[]): number {
+    return Math.max(Date.now(), ...keys.flatMap(k => (k ? [movingUntil(k), holdUntil(k)] : [])));
   }
 
   function resolveTokenPos(id: string, name: string): { pos: { gx: number; gy: number }; tokenKey: string } | null {
@@ -78,10 +102,10 @@ export function useCombatEffects(
 
   // The one place damage gets drawn — flash + floating number. Every damage source (weapon hit,
   // spell hit, spell-save damage) routes through this instead of each pushing its own float.
-  function pushDamageFloat(targetId: string, targetName: string, damage: number, isCrit?: boolean) {
+  // `now` may be ahead: the flash and number wait with the swing they belong to (see queuedStart).
+  function pushDamageFloat(targetId: string, targetName: string, damage: number, isCrit: boolean | undefined, now: number) {
     const resolved = resolveTokenPos(targetId, targetName);
     if (!resolved) return;
-    const now = Date.now();
     flashEffectsRef.current.push({ tokenKey: resolved.tokenKey, startTime: now });
     floatEffectsRef.current.push({ id: now, gx: resolved.pos.gx, gy: resolved.pos.gy, text: `-${damage}`, isHit: true, startTime: now });
     // A second float, same origin — drawScene.ts renders it above the damage number in a
@@ -90,10 +114,9 @@ export function useCombatEffects(
     kickAnimLoop();
   }
 
-  function pushMissFloat(targetId: string, targetName: string) {
+  function pushMissFloat(targetId: string, targetName: string, now: number) {
     const resolved = resolveTokenPos(targetId, targetName);
     if (!resolved) return;
-    const now = Date.now();
     floatEffectsRef.current.push({ id: now, gx: resolved.pos.gx, gy: resolved.pos.gy, text: 'Miss', isHit: false, startTime: now });
     kickAnimLoop();
   }
@@ -134,10 +157,12 @@ export function useCombatEffects(
   // server-side, so every damage source (weapon hit, spell hit, spell-save damage, recurring
   // ticks) draws the same way without each attack-result handler needing its own float call.
   useEffect(() => on('vtt:combat:damage:dealt', result => {
-    pushDamageFloat(result.targetId, result.targetName, result.damage, result.isCrit);
+    // Held with the swing that dealt it: until the dealer and the target stop gliding and finish any earlier swing.
+    const startTime = queuedStart(resolveTokenPos(result.targetId, result.targetName)?.tokenKey, result.sourceKey);
+    pushDamageFloat(result.targetId, result.targetName, result.damage, result.isCrit, startTime);
     const element = vfxElementOf(result.damageType);
     const at = element && tokenCenter(result.targetId, result.targetName);
-    if (element && at) vfxRef.current.hit(element, at);
+    if (element && at) setTimeout(() => vfxRef.current.hit(element, at), startTime - Date.now());
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A spell's cast visual (its combat.vfx). Payload origins/aims are continuous grid coords (a token's centre is
@@ -155,24 +180,36 @@ export function useCombatEffects(
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => on('vtt:combat:attack:result', result => {
-    if (!result.hit) pushMissFloat(result.targetId, result.targetName);
-    if (!isEnemyRef.current(result.attackerId ?? result.attackerName)) {
-      diceRef.current.roll([...d20Throws(result.breakdown), ...(result.hit ? damageThrows(result.damageFormula, result.damageRoll, result.critRolls) : [])]);
-    }
     // Swing effect plays on the swing itself, hit or miss — anyone's: a player, an ally or an enemy.
     // Creatures' tokens are keyed by id (attackerId); a player's by name.
     const from = resolveTokenPos(result.attackerId ?? result.attackerName, result.attackerName);
     const to = resolveTokenPos(result.targetId, result.targetName);
+    // In sequence, never on top — and the same start this hit's damage:dealt got, so flash, number and swing land together.
+    const startTime = queuedStart(from?.tokenKey, to?.tokenKey);
+    if (!result.hit) pushMissFloat(result.targetId, result.targetName, startTime);
+    if (!isEnemyRef.current(result.attackerId ?? result.attackerName)) {
+      diceRef.current.roll([...d20Throws(result.breakdown), ...(result.hit ? damageThrows(result.damageFormula, result.damageRoll, result.critRolls) : [])]);
+    }
     if (from && to) {
       const dt = result.damageType?.toLowerCase();
       const kind: SwingEffect['kind'] = dt === 'slashing' || dt === 'bludgeoning' || dt === 'piercing' ? dt : (result.isMelee ? 'slashing' : 'piercing');
-      swingEffectsRef.current.push({ kind, fromKey: from.tokenKey, toKey: to.tokenKey, startTime: Date.now(), melee: result.isMelee });
+      swingEffectsRef.current.push({ kind, fromKey: from.tokenKey, toKey: to.tokenKey, startTime, melee: result.isMelee });
       kickAnimLoop();
     }
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Shove: the lunge, landed or not, before the push glide (which queues behind it). Grapple: a landed one holds its
+  // grab-and-pull pose (drawScene) while the target stays Grappled; a resisted one is just the lunge.
+  useEffect(() => on('vtt:combat:unarmed', e => {
+    if (!tokenPositionsRef.current?.[e.attackerKey] || !tokenPositionsRef.current[e.targetKey]) return;
+    const startTime = queuedStart(e.attackerKey, e.targetKey);
+    if (e.mode === 'grapple' && e.landed) grapplesRef.current.set(e.targetKey, { grapplerKey: e.attackerKey, heldKey: e.targetKey, startTime });
+    else swingEffectsRef.current.push({ kind: 'bludgeoning', fromKey: e.attackerKey, toKey: e.targetKey, startTime, melee: true });
+    kickAnimLoop();
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => on('vtt:combat:spell:attack:result', result => {
-    if (!result.hit) pushMissFloat(result.targetId, result.targetName);
+    if (!result.hit) pushMissFloat(result.targetId, result.targetName, queuedStart(resolveTokenPos(result.targetId, result.targetName)?.tokenKey, resolveTokenPos(result.attackerName, result.attackerName)?.tokenKey));
     if (!isEnemyRef.current(result.attackerName)) {
       diceRef.current.roll([...d20Throws(result.breakdown), ...(result.hit ? damageThrows(result.damageFormula, result.damageRoll, result.critRolls) : [])]);
     }
@@ -248,7 +285,17 @@ export function useCombatEffects(
     });
   }), []);
   // Concentration outlasts the fight (the server ends it with its own null event), so its badge stays.
-  useEffect(() => on('vtt:combat:state', ({ active }) => { if (!active) { setMarks({}); setRaging({}); } }), []);
+  // A grapple breaks when its held creature, having shown Grappled, no longer does: start the ease back.
+  useEffect(() => {
+    let released = false;
+    for (const g of grapplesRef.current.values()) {
+      if (grapplerOf(encounter?.find(e => e.id === g.heldKey)?.conditions)) g.gripped = true;
+      else if (g.gripped && g.releasedAt === undefined) { g.releasedAt = Date.now(); released = true; }
+    }
+    if (released) kickAnimLoop();
+  }, [encounter]);
 
-  return { floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, concentrating, marks, raging, invisible, animTick };
+  useEffect(() => on('vtt:combat:state', ({ active }) => { if (!active) { setMarks({}); setRaging({}); grapplesRef.current.clear(); } }), []);
+
+  return { floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, grapplesRef, holdUntil, concentrating, marks, raging, invisible, animTick };
 }

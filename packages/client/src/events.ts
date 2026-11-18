@@ -86,7 +86,8 @@ export interface CombatVictoryPayload extends CombatVictory {}
 export interface PlayerDamagePayload { characterId: string; characterName: string; damage: number; currentHp: number; maxHp: number; tempHp: number }
 export interface PlayerTempHpPayload { characterId: string; characterName: string; tempHp: number }
 export interface PlayerHealPayload { characterId: string; characterName: string; healAmount: number; currentHp: number; maxHp: number; sourceName: string }
-export interface DamageDealtPayload { targetId: string; targetName: string; damage: number; isCrit: boolean; damageType?: string | undefined }
+export interface DamageDealtPayload { targetId: string; targetName: string; damage: number; isCrit: boolean; damageType?: string | undefined; sourceKey?: string | undefined }
+export interface CombatUnarmedPayload { attackerKey: string; targetKey: string; mode: 'grapple' | 'shovePush'; landed: boolean }
 export interface CombatSpellVfxPayload extends SpellVfxPayload {}
 export interface CombatConcentrationPayload { targetId: string; targetName: string; spellName: string | null }
 export interface CombatMarkPayload { casterId: string; targetId: string; targetName: string; spellName: string; active: boolean }
@@ -349,6 +350,7 @@ export interface VTTEventMap {
   'vtt:combat:player:tempHp':   PlayerTempHpPayload;
   'vtt:combat:player:heal':     PlayerHealPayload;
   'vtt:combat:damage:dealt':    DamageDealtPayload;
+  'vtt:combat:unarmed':         CombatUnarmedPayload;
   'vtt:combat:concentration':   CombatConcentrationPayload;
   'vtt:combat:mark':            CombatMarkPayload;
   'vtt:combat:raging':          CombatRagingPayload;

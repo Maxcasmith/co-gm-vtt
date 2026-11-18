@@ -460,7 +460,8 @@ export async function resolveOpportunityAttack(cid: string, reactor: Participant
 
   console.log(`[aoo] ${reactor.name} makes an Opportunity Attack on ${target.name}: ${roll}${fmtMod(attackBonus)}=${atkCtx.total} vs AC ${targetAc} — ${atkCtx.hit ? `HIT ${damage}` : 'MISS'}`);
   toFightOf(cid, reactor.id).emit('combat:attack:result', {
-    attackerName: reactor.name, targetName: target.name, targetId: targetKeyId,
+    // A creature's token is keyed by its id, so without attackerId the client can't find it to play the swing.
+    attackerName: reactor.name, ...(reactor.isPlayer ? {} : { attackerId: reactor.id }), targetName: target.name, targetId: targetKeyId,
     weaponName, isMelee: true, d20: atkCtx.d20, breakdown, attackBonus: atkCtx.attackBonus, statName,
     ...(cover !== 'none' ? { cover } : {}), total: atkCtx.total, ac: targetAc, hit: atkCtx.hit, isCrit, damage, damageRoll, damageType: atkCtx.hit ? damageType : undefined, damageFormula: atkCtx.hit ? damageFormula : undefined,
     damageStatBonus, critRolls, resistances, remainingHp, targetDead,

@@ -1,4 +1,30 @@
-import { SWING_DUR } from './constants.ts';
+import { GRAPPLE_DUR, SWING_DUR } from './constants.ts';
+import type { GrappleEffect, SwingEffect } from './types.ts';
+
+/** When (Date.now ms) the grab-and-pull of a grapple `key` is in finishes — 0 if none. Its pose after that holds still, so nothing waits on it. */
+export function grappleBusyUntil(grapples: Iterable<GrappleEffect>, key: string): number {
+  let end = 0;
+  for (const g of grapples) if (g.grapplerKey === key || g.heldKey === key) end = Math.max(end, g.startTime + GRAPPLE_DUR);
+  return end;
+}
+
+/** A grapple's pose right now, in cells each token is pulled toward the other: the grappler reaches 0.6 in, then pulls back 0.3, drawing the held token 0.3 with it. */
+export function grapplePose(startTime: number, releasedAt?: number): { grappler: number; held: number } {
+  const now = Date.now();
+  const e = Math.max(0, Math.min((Math.min(now, releasedAt ?? now) - startTime) / GRAPPLE_DUR, 1));
+  const ease = (k: number) => Math.sin((k * Math.PI) / 2);
+  const k = ease(Math.max(0, (e - 0.5) / 0.5));
+  const pose = e < 0.5 ? { grappler: 0.6 * ease(e / 0.5), held: 0 } : { grappler: 0.6 - 0.3 * k, held: 0.3 * k };
+  if (releasedAt === undefined) return pose;
+  // Released: both ease back from wherever the grab was to their own cells over GRAPPLE_DUR.
+  const left = 1 - ease(Math.max(0, Math.min((now - releasedAt) / GRAPPLE_DUR, 1)));
+  return { grappler: pose.grappler * left, held: pose.held * left };
+}
+
+/** When (Date.now ms) the last swing `key` is in, as attacker or target, finishes — 0 if none. Moves and later swings queue behind it. */
+export function swingBusyUntil(swings: SwingEffect[], key: string): number {
+  return swings.reduce((end, s) => (s.fromKey === key || s.toKey === key ? Math.max(end, s.startTime + SWING_DUR) : end), 0);
+}
 
 /** Stylized slash mark near the target: tan-yellow blade with a deep red outline, fixed top-left → bottom-right diagonal, growing out from its top-left tip before fading. */
 function drawSlashing(ctx: CanvasRenderingContext2D, fromX: number, fromY: number, toX: number, toY: number, t: number) {
@@ -89,7 +115,8 @@ function drawPiercing(ctx: CanvasRenderingContext2D, fromX: number, fromY: numbe
 
 /** How far (in cells, toward the target) a melee attacker's token is lunged right now: out 0.3 cells and back over SWING_DUR. */
 export function lungeCells(startTime: number): number {
-  const t = Math.min((Date.now() - startTime) / SWING_DUR, 1);
+  // Clamped at 0: a queued swing (startTime ahead) must not pull the token backwards.
+  const t = Math.max(0, Math.min((Date.now() - startTime) / SWING_DUR, 1));
   return Math.sin(Math.PI * t) * 0.3;
 }
 

@@ -132,6 +132,7 @@ export function flushNameplates(ctx: CanvasRenderingContext2D, show: (x: number,
 export function drawHitFlash(ctx: CanvasRenderingContext2D, x: number, y: number, tokenR: number, flash: FlashEffect | undefined) {
   if (!flash) return;
   const ft = (Date.now() - flash.startTime) / FLASH_DUR;
+  if (ft < 0) return; // queued behind its swing
   ctx.save();
   ctx.globalAlpha = Math.sin(ft * Math.PI) * 0.6;
   ctx.fillStyle = '#ff2222';

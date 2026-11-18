@@ -301,6 +301,7 @@ useEffect(() => {
     socket.on('combat:effect:aura:end', data => dispatch('vtt:combat:effect:aura:end', data));
     socket.on('combat:effect:impact', data => dispatch('vtt:combat:effect:impact', data));
     socket.on('combat:damage:dealt', data => dispatch('vtt:combat:damage:dealt', data));
+    socket.on('combat:unarmed', data => dispatch('vtt:combat:unarmed', data));
     socket.on('combat:spell:vfx', data => dispatch('vtt:combat:spell:vfx', data));
     socket.on('combat:concentration', data => dispatch('vtt:combat:concentration', data));
     socket.on('combat:mark', data => dispatch('vtt:combat:mark', data));

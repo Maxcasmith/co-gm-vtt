@@ -108,7 +108,9 @@ export default function Canvas({ player, characterId, character, connected, show
     dungeonPanRef, dungeonZoomRef, isPanningRef, panStartRef, dragRef, dragOffset, reachableRef, dragTick, sizeTick, armStairsRecenter,
   } = useCanvasPointerControls(ref, player, tokenPositions, dungeon, playerRef, tokenPositionsRef, movementRef, dungeonRef, showBattleMapRef, visibleCellsRef, moveCostRef, aloftRef);
   // Before the draw effect below: a drop's commit reads the drag point that effect noted on the last move.
-  const { drawPos, noteDrag } = useTokenLerp(tokenPositions, dungeon, () => scheduleDraw());
+  // A token's glide waits out any attack swing it's in (filled below, once useCombatEffects has the swings).
+  const swingHoldRef = useRef<(id: string) => number>(() => 0);
+  const { drawPos, noteDrag, movingUntil } = useTokenLerp(tokenPositions, dungeon, () => scheduleDraw(), swingHoldRef);
 
   // Wall-aware combat move-reach highlight — computed once when the player's own token drag
   // starts (movementRemaining doesn't change mid-drag), not re-walked by drawScene every redraw.
@@ -148,8 +150,9 @@ export default function Canvas({ player, characterId, character, connected, show
   useEnvironmentVfx(envRef, ref, dungeon?.rooms, weather, dungeon?.cells, visiblePolygon, dungeonPanRef, dungeonZoomRef, !!showBattleMap && !!dungeon);
 
   const {
-    floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, concentrating, marks, raging, invisible, animTick,
-  } = useCombatEffects(tokenPositionsRef, vfxRef, diceRef, isEnemyRef);
+    floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, grapplesRef, holdUntil, concentrating, marks, raging, invisible, animTick,
+  } = useCombatEffects(tokenPositionsRef, vfxRef, diceRef, isEnemyRef, movingUntil, encounter);
+  swingHoldRef.current = holdUntil;
 
   // Targeting state — ref for window handlers, state for draw trigger
   const targetingRef = useRef<TargetingStartPayload | null>(null);
@@ -405,7 +408,7 @@ export default function Canvas({ player, characterId, character, connected, show
       companions, visiblePolygon, litCells, lightSources, senses, elevations, visibleCells,
       hoverHitChance, multiTargetCursor, multiTargetsPicked,
       floorVariantRef, dungeonZoomRef, dungeonPanRef, dragRef, reachableRef, combatReachableRef, groundCacheRef, aoeMouseRef,
-      tokenImgCache, enemyImgCache, propImgCache, flashEffectsRef, tokenEffectsRef, floatEffectsRef, swingEffectsRef, turnActor,
+      tokenImgCache, enemyImgCache, propImgCache, flashEffectsRef, tokenEffectsRef, floatEffectsRef, swingEffectsRef, grapplesRef, turnActor,
     };
 
     scheduleDraw();

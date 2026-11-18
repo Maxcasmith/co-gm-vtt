@@ -5,7 +5,7 @@ import {
 } from 'shared';
 import type { Encounter, Participant } from '../../domain/encounter.ts';
 import { sizeOf } from '../ai/planEvaluator.ts';
-import { io, campaignRoom, fightOf, positionsOf, dungeonOf, toDungeonOf, playerSocketIds } from '../../state.ts';
+import { io, campaignRoom, fightOf, positionsOf, dungeonOf, toDungeonOf, toFightOf, playerSocketIds } from '../../state.ts';
 import { postChat } from '../../partyGroups.ts';
 import { rollSavingThrow, rollSkillCheck, emitCombatRoll } from './rolls.ts';
 import { applyCondition, clearCondition, conditionsHolder } from './statusEffects.ts';
@@ -44,6 +44,8 @@ async function contestUnarmed(cid: string, char: Character, target: Participant,
   const label = mode === 'grapple' ? 'Grapple' : 'Shove';
   const { saved, breakdown } = await rollSavingThrow(cid, target.id, ability, dc, mode === 'grapple' ? ['Grappled'] : []);
   emitCombatRoll(cid, target.id, { actorName: target.name, label: `${ability.toUpperCase()} save vs ${char.name}'s ${label}`, dc, success: saved, breakdown });
+  // Before the push/condition below, so the client plays the lunge or grab first and the push glide queues behind it.
+  toFightOf(cid, target.id).emit('combat:unarmed', { attackerKey: char.name, targetKey: target.id, mode, landed: !saved });
   if (saved) {
     void postChat(cid, { text: `${target.name} resists ${char.name}'s ${label}.`, senderName: 'System', timestamp: Date.now() }, [char.id]);
     return false;

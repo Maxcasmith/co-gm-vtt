@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import type { Dungeon } from 'shared';
 import { findPath, closedDoorCells, hasLineOfSight } from 'shared';
 
@@ -18,7 +18,13 @@ const MAX_MS = 700;
  * walkable route snaps, and so does one the server flags `teleport` (stairs, the join-time position sync). A token
  * you drop glides from where you let go of it.
  */
-export function useTokenLerp(tokenPositions: Record<string, Pos & { teleport?: boolean }> | undefined, dungeon: Dungeon | null | undefined, onFrame: () => void) {
+export function useTokenLerp(
+  tokenPositions: Record<string, Pos & { teleport?: boolean }> | undefined,
+  dungeon: Dungeon | null | undefined,
+  onFrame: () => void,
+  /** Date.now ms until which a token is busy with an attack swing — its next glide waits for it, so a move never plays over a lunge. */
+  holdUntilRef: RefObject<(id: string) => number>,
+) {
   const anims = useRef(new Map<string, Anim>());
   const prev = useRef(tokenPositions);
   const dungeonId = useRef(dungeon?.id);
@@ -31,7 +37,8 @@ export function useTokenLerp(tokenPositions: Record<string, Pos & { teleport?: b
     const a = anims.current.get(id);
     if (!a) return pos;
     // Constant speed along the line: `at` is each corner's share of the whole length.
-    const t = Math.min(1, (now - a.start) / a.dur);
+    // Clamped at 0: a glide held behind a swing (start ahead) waits at its first point.
+    const t = Math.max(0, Math.min(1, (now - a.start) / a.dur));
     let i = 0;
     while (i < a.pts.length - 2 && a.at[i + 1]! < t) i++;
     const p = a.pts[i]!, q = a.pts[i + 1]!, span = a.at[i + 1]! - a.at[i]!;
@@ -74,7 +81,8 @@ export function useTokenLerp(tokenPositions: Record<string, Pos & { teleport?: b
       const total = lens.reduce((a, b) => a + b, 0) || 1;
       let run = 0;
       const at = [0, ...lens.map(l => (run += l) / total)];
-      anims.current.set(id, { pts, at, start: now, dur: Math.min(MAX_MS, STEP_MS * total) });
+      const wait = Math.max(0, holdUntilRef.current(id) - Date.now());
+      anims.current.set(id, { pts, at, start: now + wait, dur: Math.min(MAX_MS, STEP_MS * total) });
     }
     if (anims.current.size && !raf.current) raf.current = requestAnimationFrame(tick);
   }, [tokenPositions, dungeon?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -84,7 +92,13 @@ export function useTokenLerp(tokenPositions: Record<string, Pos & { teleport?: b
   /** Where a dragged token is right now (fractional cells), so its drop glides from the cursor instead of from its old cell. */
   function noteDrag(at: (Pos & { id: string }) | null) { dropFrom.current = at; }
 
-  return { drawPos, noteDrag };
+  /** Date.now ms when a token's current glide ends — 0 if it isn't moving. Swings wait for it. */
+  function movingUntil(id: string): number {
+    const a = anims.current.get(id);
+    return a ? Date.now() + Math.max(0, a.start + a.dur - performance.now()) : 0;
+  }
+
+  return { drawPos, noteDrag, movingUntil };
 }
 
 /** Drops every route cell a straight line can skip — the glide cuts across open floor instead of tracing findPath's 8-way staircase. */

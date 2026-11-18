@@ -328,7 +328,11 @@ export interface ServerToClientEvents {
     isCrit: boolean;
     /** Drives the on-token element hit effect (Fire → a flare). Absent when the source has no type. */
     damageType?: string | undefined;
+    /** The dealer's token key (players by name, the rest by id), when there is one — the client holds the flash/number until that token stops moving, so it lands with the swing. */
+    sourceKey?: string | undefined;
   }) => void;
+  /** A Grapple or Shove attempt (Unarmed Strike) after its save — token keys, so the client plays the lunge (Shove) or the grab-and-pull pose (Grapple, held while the target stays Grappled). */
+  "combat:unarmed": (data: { attackerKey: string; targetKey: string; mode: "grapple" | "shovePush"; landed: boolean }) => void;
   /** A spell with `combat.vfx` was cast (its cost paid) — the cast's visual. Once per cast, before its results; positions are grid cells, origin/aim only when the cast was aimed (areas). */
   "combat:spell:vfx": (data: SpellVfxPayload) => void;
   /** The acting player's remaining action economy, pushed on refill and after every spend. */

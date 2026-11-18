@@ -144,7 +144,16 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
           >
             <h3 className="reaction-option-title">{option.spellName}{option.slotLevel ? ` (level ${option.slotLevel} slot)` : ''}{option.kind === 'reroll' || option.kind === 'hordeBreaker' || option.kind === 'superiorPrey' ? ` — ${option.targetName}` : ''}</h3>
             {option.roll && (
-              <p className="reaction-roll">Rolled <strong>{option.roll.total}</strong> <span className="reaction-roll-die">(d20: {option.roll.d20})</span></p>
+              <div
+                className={`reaction-roll${option.roll.d20 === 20 ? ' reaction-roll--crit' : option.roll.d20 === 1 ? ' reaction-roll--fumble' : ''}`}
+                title={`d20: ${option.roll.d20}`}
+              >
+                <svg className="reaction-roll-icon" viewBox="0 0 100 100" aria-hidden="true">
+                  <polygon points="50,3 93,27 93,73 50,97 7,73 7,27" />
+                  <polygon className="reaction-roll-facet" points="50,3 93,73 7,73" />
+                </svg>
+                <span className="reaction-roll-total">{option.roll.total}</span>
+              </div>
             )}
             {option.kind === 'defend' ? (
               <>
