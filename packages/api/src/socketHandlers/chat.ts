@@ -6,7 +6,7 @@ import { buildCombatScene, classifyCombatAction, type CombatCommand } from '@/se
 import { executeDirective } from '@/combat/tactics/executionLoop.ts';
 import type { TacticalContext } from '@/combat/ai/types.ts';
 import type { Encounter } from '@/domain/encounter.ts';
-import { resolveImprovisedAction, generateCombatFlavour, type ImprovisedActionResult } from '../session-processor/imagePrompts.ts';
+import { resolveImprovisedAction, generateCombatFlavour, postFlavourInOrder, type ImprovisedActionResult } from '../session-processor/imagePrompts.ts';
 import { weaponFor } from '../combat/runtime/ai.ts';
 import { cancelBattlefieldAction } from '../combat/battlefield.ts';
 import { answerFinishHim, finaleTells, promptedId } from '../combat/finishHim.ts';
@@ -319,11 +319,8 @@ export function registerChatHandlers(ctx: JoinContext): void {
                   targetDead: encounter.findCreature(result.targetId)?.isDead() ?? false,
                 };
                 if (hasFeatureProvider(config, 'combatNarration') && !finaleTells(encounter, atkResult)) {
-                  const flavour = await generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'), text);
-                  if (flavour) {
-                    const flavourMsg = { text: flavour, senderName: 'Combat', timestamp: Date.now() }; // per-hit flavour stays unvoiced — only the aftermath is narrated
-                    await postChat(campaignId, flavourMsg, [player]);
-                  }
+                  await postFlavourInOrder(campaignId, generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'), text),
+                    flavour => postChat(campaignId, { text: flavour, senderName: 'Combat', timestamp: Date.now() }, [player])); // per-hit flavour stays unvoiced — only the aftermath is narrated
                 }
               } else if (result.type === 'aoe_damage' && char && result.damageFormula && result.radiusFt) {
                 const matchedObject = result.originObjectId ? objects.find(o => o.id === result.originObjectId) : undefined;

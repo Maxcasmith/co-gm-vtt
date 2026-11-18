@@ -4,7 +4,7 @@
 // town, and a new place takes an empty building (or a new one) without moving anything else.
 import assert from 'node:assert';
 import { pointInPolygon, type TownMap, type TownPoint } from 'shared';
-import { claimBuilding, layoutTown, segmentsCross, townEntrance, type TownInput } from './townMap.ts';
+import { claimBuilding, layoutTown, namedNeighbour, segmentsCross, townEntrance, type TownInput } from './townMap.ts';
 
 // Arrival uses the last hex of the approach, including bends in a longer march.
 {
@@ -94,6 +94,16 @@ for (const [tier, seed] of [['town', 'r1'], ['city', 'r2'], ['capital', 'r3']] a
 
 // Same seed, same town.
 assert.strictEqual(JSON.stringify(layoutTown(input('city', 'coast', 12, 'x'))), JSON.stringify(layoutTown(input('city', 'coast', 12, 'x'))));
+
+// A place named after another goes beside that one, not wherever the group stands.
+{
+  const n = layoutTown(input('town', 'coast', 4, 'named'));
+  const mill = n.buildings.find(b => b.place === 'place-1')!;
+  const names = { 'place-0': 'The Weigh House', 'place-1': 'The Mill', cot: 'the cot behind the Mill', barn: 'Millbrook Barn' };
+  assert.strictEqual(namedNeighbour(n, names, 'cot'), mill, 'cot beside the Mill');
+  assert.strictEqual(namedNeighbour(n, names, 'barn'), undefined, 'part of a word is no match');
+  assert.strictEqual(namedNeighbour(n, names, 'place-0'), undefined, 'names no other place');
+}
 
 // Claiming: an empty building near the spot, nothing else moves; once full, a new building.
 const t = layoutTown(input('town', 'coast', 10, 'claim'));

@@ -414,6 +414,18 @@ export function claimBuilding(town: TownMap, slug: string, near: TownPoint): Tow
   return b;
 }
 
+/** A place named after another of the town's ("the cot behind the Mill") goes beside that one's building, not beside
+ * wherever the group happens to be standing. The longest name found wins; undefined when it names none. */
+export function namedNeighbour(town: TownMap, names: Record<string, string>, slug: string): TownBuilding | undefined {
+  const key = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/^the /, '')} `;
+  const own = key(names[slug] ?? '');
+  return Object.keys(names)
+    .filter(o => o !== slug && key(names[o]!).trim() && own.includes(key(names[o]!)))
+    .sort((a, b) => names[b]!.length - names[a]!.length)
+    .map(o => town.buildings.find(b => b.place === o))
+    .find(b => b !== undefined);
+}
+
 // ── From the world map ───────────────────────────────────────────────────────
 
 /** A settlement's places — every direct child on the world map. Each one gets a building. */

@@ -281,7 +281,9 @@ of the hex map. Layout in `api/src/townMap.ts` (pure, seeded), glue + per-track 
 - **Saved whole on first view** (`town-maps/<slug>.json`), never re-laid-out — changing the
   generator doesn't touch existing towns. Deliberately far more buildings than places: a place
   added in play (SCENE_BUILD) moves into the empty building nearest the group's current place;
-  only a full town grows a new building. Nothing else ever moves.
+  only a full town grows a new building. Nothing else ever moves. Exception (2026-11-18): a place whose name contains
+  another of the town's place names ("the cot behind the Mill") goes beside that one instead (`namedNeighbour`). Missive
+  addresses are told to take names of their own. SCENE_BUILD walks the group's tokens to the place's door, as TRAVEL does.
 - **Unlit places are just buildings** — their names never reach the browser (`playerTownMap`).
 - Parchment look only for now; tone-driven styling is planned next (Max).
 - **The town's hex shows through (2026-11-01).** Palette by the hex's terrain + snow (`palette.ts`); land marks round
@@ -1095,6 +1097,9 @@ Bought like every other brick (dungeon/bossBudget.ts), run by combat/legendary.t
   broken: its speed is halved…"), "has new tricks — and hits harder", the enrage's "now attacks 3 times a turn" and the
   harden's "AC rises by 2" — the fight shows them. Kept, dimmed (`rulesNote`): a setback hazard's "From now on, at the
   start of each of your turns: CON save…", and a stopped set piece ("…is stopped — why").
+- **Flavour lines post in blow order** (2026-11-18): every per-hit/spell flavour goes through `postFlavourInOrder`
+  (imagePrompts.ts), so a hero's slow model line (a part break) no longer lands after the enemy's next blow. Engine lines
+  (mastery, "has perished") are instant and can still come before a flavour line.
 - **A hit line ends on the blow** (Max, 2026-10-22): the flavour prompt no longer tells the model the target "is still
   standing and fighting" — 20b said it back on every hit ("the golem stays standing") — and it's told never to say a
   target stays up or survives. 0/10 on 20b after.

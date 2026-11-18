@@ -4,7 +4,7 @@ import { critsFromClose } from '@/combat/conditions/restrictions.ts';
 import { hasFeature, focusAttackLines, COVER_BONUS, castingBlocker, withWandDamageType, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
 import { getCharacter, listCharacters, getConfig, getHouseRules } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
-import { generateCombatFlavour } from '../session-processor/imagePrompts.ts';
+import { generateCombatFlavour, postFlavourInOrder } from '../session-processor/imagePrompts.ts';
 import { logError } from '../logger.ts';
 import { io, fightOf, toFight, positionsOf, dungeonOf, playerSocketIds, getStateEngine, STAT_FULL, toDungeonOf } from '../state.ts';
 import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts';
@@ -416,16 +416,11 @@ export async function resolvePlayerSpellAttack(
         // Only narrate the first attack roll of a multi-roll cast — a wall of AI flavour text
         // for every dart/blast/leap isn't worth the extra provider calls.
         if (attackIndex === 1) {
-          void (async () => {
-            try {
-              const config = await getConfig();
-              if (!hasFeatureProvider(config, 'combatNarration') || finaleTells(encounter, atkResult)) return;
-              const flavour = await generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'));
-              if (!flavour) return;
-              const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now() }; // per-hit flavour stays unvoiced — only the aftermath is narrated
-              await postChat(cid, msg, [casterId]);
-            } catch (err) { logError('index:combatFlavour', err); }
-          })();
+          void postFlavourInOrder(cid, (async () => {
+            const config = await getConfig();
+            if (!hasFeatureProvider(config, 'combatNarration') || finaleTells(encounter, atkResult)) return null;
+            return generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'));
+          })(), text => postChat(cid, { text, senderName: 'Combat', timestamp: Date.now() }, [casterId])); // per-hit flavour stays unvoiced — only the aftermath is narrated
         }
       }
 

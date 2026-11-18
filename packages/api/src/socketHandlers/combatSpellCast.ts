@@ -4,7 +4,7 @@ import { hasFeature, ladderSpellNames, offSheetSpells, orbForSpell, orbDay, orbS
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
-import { generateSpellSaveFlavour } from '../session-processor/imagePrompts.ts';
+import { generateSpellSaveFlavour, postFlavourInOrder } from '../session-processor/imagePrompts.ts';
 import { logError } from '../logger.ts';
 import { io, campaignRoom, fightOf, toFight, positionsOf, dungeonOf, playerSocketIds, pendingWeaponBonuses, getStateEngine, toDungeonOf } from '../state.ts';
 import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts';
@@ -968,15 +968,10 @@ export async function resolvePlayerSpellCast(
       toFight(encounter).emit('combat:spell:save:result', result);
 
       if (outcomes.length) {
-        void (async () => {
-          try {
-            const config = await getConfig();
-            if (!hasFeatureProvider(config, 'combatNarration')) return;
-            const flavour = await generateSpellSaveFlavour(result, getFeatureProvider(config, 'combatNarration'));
-            if (!flavour) return;
-            const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now() }; // per-hit flavour stays unvoiced — only the aftermath is narrated
-            await postChat(cid, msg, [casterId]);
-          } catch (err) { logError('index:combatFlavour', err); }
-        })();
+        void postFlavourInOrder(cid, (async () => {
+          const config = await getConfig();
+          if (!hasFeatureProvider(config, 'combatNarration')) return null;
+          return generateSpellSaveFlavour(result, getFeatureProvider(config, 'combatNarration'));
+        })(), text => postChat(cid, { text, senderName: 'Combat', timestamp: Date.now() }, [casterId])); // per-hit flavour stays unvoiced — only the aftermath is narrated
       }
 }

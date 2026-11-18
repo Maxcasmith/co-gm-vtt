@@ -5,7 +5,7 @@ import { attackRollStages } from './rollPipeline.ts';
 import { COVER_BONUS, attackDamageType, gapFt, calcAC, grappleAttackSources, grapplerOf, featurePick, hasFightingStyle, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
 import { getCharacter, updateCharacter, listCharacters, getConfig, getHouseRules } from '../../storage.ts';
 import { getFeatureProvider } from '../../providers/index.ts';
-import { generateCombatFlavour } from '../../session-processor/imagePrompts.ts';
+import { generateCombatFlavour, postFlavourInOrder } from '../../session-processor/imagePrompts.ts';
 import { Participant } from '../../domain/encounter.ts';
 import type { Creature } from '../../domain/creature.ts';
 import { io, campaignRoom, fightOf, toFight, positionsOf, getStateEngine } from '../../state.ts';
@@ -346,11 +346,7 @@ export async function resolveCreatureAttack(
 
   const cfg = await getConfig();
   const cfgAdapter = getFeatureProvider(cfg, 'combatNarration');
-  {
-    const flavour = await generateCombatFlavour(atkResult, cfgAdapter);
-    if (flavour) {
-      const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now() }; // per-hit flavour stays unvoiced — only the aftermath is narrated
-      void postChat(cid, msg, [actor.id]);
-    }
-  }
+  // Behind any hero's line still coming, so the log reads in the order the blows landed.
+  await postFlavourInOrder(cid, generateCombatFlavour(atkResult, cfgAdapter),
+    flavour => postChat(cid, { text: flavour, senderName: 'Combat', timestamp: Date.now() }, [actor.id])); // per-hit flavour stays unvoiced — only the aftermath is narrated
 }

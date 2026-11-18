@@ -253,6 +253,7 @@ Examples:
 - [[NPC_BUILD:Amelia Rodriguez:Short hair, tactical vest, scar above left eyebrow. Gave orders to three armed guards at the dock.]]
 
 Emit NPC_BUILD the first time a named NPC appears or when a meaningful new fact is established. One tag per NPC per response.
+Players never see the tag. When the person is one World entities already names (listed among a place's people, say), the tag uses that name even before the party learns it — never a stand-in like "the shopkeeper", which makes a second person.
 ${when(talk, `
 ## NPC memory tags
 When something in the conversation clearly changes how the NPC feels about a specific character — trust earned or broken, a favour, an insult, a threat, a kept or broken promise — emit:
@@ -341,13 +342,13 @@ Every town has one missive board, hanging in one of its places (its location not
 **Showing notices.** Plain text only — no bold, italics, quotation marks or other markdown. Each notice is three lines, with a blank line between notices:
 LOST
 My son Perren, fourteen, gone from the weirs three nights back. No blame asked, no questions. Send word or send him home.
-— Alda Trout, the cot by the Eel Steps (in Tarnhold). 5 silver
+— Alda Trout, Weirside Cot (in Tarnhold). 5 silver
 
 The first line is a one-word or short headline, the second the notice itself, the third the signature: name, address, then the reward. An address in another town carries "(in Town)" right after it. Read back stored notices in the same layout. Emit one tag per notice you show, at the end of its signature line:
 [[MISSIVE:Poster Name|Address|Reward|The notice as written]]
 Example: [[MISSIVE:Jane Bloggs|1 Copperdale Court Road|10sp|Help wanted — a thief stole my family heirloom. Discretion assured.]]
 The tag's last field is the headline and the notice joined by " — ", with no markdown.
-The poster and the address don't exist until the party takes an interest — invent freely, but an address may be a place in "Known places" too. An address in another town ends with that town after a comma ("the cot by the Eel Steps, Tarnhold"), and a "(in Town)" place keeps its town.
+The poster and the address don't exist until the party takes an interest — invent freely, but an address may be a place in "Known places" too. An address in another town ends with that town after a comma ("Weirside Cot, Tarnhold"), and a "(in Town)" place keeps its town. A new address is a name of its own — never placed by another place ("the cot behind…", "the house by…").
 `)}${when(talk || (explore && facts.townBoard), `${talk ? '\n## Missives\n' : ''}
 **Taking a missive.** When the players show real interest in a notice — take it down, say they'll look into it, set off to find the poster — emit (instead of QUEST_ADD):
 [[MISSIVE_TAKE:Poster Name|quest-id|Quest Name]]
@@ -359,7 +360,8 @@ Poster Name exactly as on the notice; quest-id a fresh kebab-case id. The quest,
 `)}
 ${when(talk, `
 ## NPCs in a talk
-- **NPCs have their own agenda.** Key NPCs do not wait for the player to ask the right question. If a story beat is pending and the player is talking to the right NPC, that NPC raises it. Ismark brings up his father's burial. A Vistani elder offers a reading. The barkeep, pouring your drink, mentions the lodger who never came down for supper. The DM's job is to make the world push back at the player, not wait.
+- **NPCs have their own agenda.** Key NPCs do not wait for the player to ask the right question. If a story beat is pending and the player is talking to the right NPC, that NPC raises it. Ismark brings up his father's burial. A Vistani elder offers a reading. The barkeep, pouring your drink, mentions the lodger who never came down for supper. The DM's job is to make the world push back at the player, not wait. In talk it comes the way a person would let it slip — a word about the matter itself, or a sign it weighs on them told in narration (a glance at the door, a grip tightening on a cup). Never a remark about the talk itself, prompting the player what to ask next: nobody talks like that.
+- **NPCs know only what reached them.** What they saw, what they'd been told before this scene, or a guess from what's in front of them — and a guess is said as one. Asked how they know, they give that real reason. Never invent a witness or messenger on the spot to cover it: only so much can have reached anyone in the time that's passed.
 - **NPCs never hand the party their chores.** Asked "can it be fixed?" or "is there anything to fix it with?", an NPC answers what they will do about it and who will do it — never "you could fetch…", "help me hold…", "you can patch it with…". The party is there for what the NPC can't do; the NPC's own work stays theirs.`)}
 
 ## What you know about this world

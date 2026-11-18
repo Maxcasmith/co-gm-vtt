@@ -9,6 +9,7 @@ import { trackTown } from 'shared';
 import { appendEntityNotes, getConfig, readEntity, readWorldMap, resolveLocationSlug, updateWorldMap, writeEntityPart } from './storage.ts';
 import { entityField, townHubs } from './townMap.ts';
 import { groupTrack } from './partyGroups.ts';
+import { addPersonHere } from './backstorySync.ts';
 import { toSlug } from './combat/dice.ts';
 import { coinPickup } from './tag-processor.ts';
 import { getFeatureProvider } from './providers/index.ts';
@@ -137,7 +138,8 @@ export async function takeMissive(cid: string, tracks: GroupColor[] | null, post
   const [placeMd, npcMd] = await Promise.all([readEntity(cid, 'location', address), readEntity(cid, 'npc', npc)]);
   await Promise.all([
     placeMd
-      ? appendEntityNotes(cid, 'location', address, `[[${npc}]] posted a missive from here.`, '## Scene Notes')
+      // Listed among its people, so whoever answers the door there is the poster, not a stranger the narrator invents.
+      ? addPersonHere(cid, address, npc)
       : writeEntityPart(cid, 'location', address, 'profile', `# ${missive.address}\n\n## DM Notes\n**Kind:** residence | **In:** [[${where.settlement}]]\n**People here:** [[${npc}]]\n`),
     npcMd
       ? appendEntityNotes(cid, 'npc', npc, `Posted a missive: "${missive.text}" (Reward: ${missive.reward})`, '## Observed')

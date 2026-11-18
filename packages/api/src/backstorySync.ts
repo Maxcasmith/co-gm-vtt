@@ -73,7 +73,7 @@ export function planBackstory(x: Extracted, map: WorldMapState, fallback: string
 }
 
 /** Adds an NPC to a place's "People here" line, starting the file if the place has none. */
-async function addPersonHere(slug: string, place: string, npc: string): Promise<void> {
+export async function addPersonHere(slug: string, place: string, npc: string): Promise<void> {
   const md = await readEntity(slug, 'location', place, ['profile']);
   if (md === null) return void await writeEntityPart(slug, 'location', place, 'profile', `# ${slugToName(place)}\n\n## DM Notes\n**People here:** [[${npc}]]\n`);
   if (md.includes(`[[${npc}]]`)) return;

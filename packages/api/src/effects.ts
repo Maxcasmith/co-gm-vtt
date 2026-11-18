@@ -387,6 +387,8 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       console.log(`[scene] location → ${locationSlug}${tracks ? ` (tracks ${tracks.join(',')})` : ''}, zones: [${links.locations.join(', ')}]`);
       // After the scene moves, so the town map's marker follows the group (and a new place is shown).
       await broadcastWorldMap(cid);
+      // "I go into the house": the tokens walk to its door, as a TRAVEL's do — after the broadcast gives a new place its building.
+      await walkGroupTo(cid, track, locationSlug);
     } else if (effect.type === 'scene_state' || effect.type === 'npc_state') {
       const [kind, name] = effect.type === 'scene_state' ? ['location', effect.locationName] as const : ['npc', effect.npcName] as const;
       const slug = kind === 'location' ? await resolveLocationSlug(cid, name) : toSlug(name);

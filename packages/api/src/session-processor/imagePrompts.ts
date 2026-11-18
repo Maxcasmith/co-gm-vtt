@@ -48,6 +48,21 @@ function breakShown(part: string): string {
   return 'that part of it is wrecked and useless';
 }
 
+const flavourQueue = new Map<string, Promise<void>>();
+/** Posts a fight's flavour lines in the order the blows landed. Each model call starts at once, but they answer out of
+ * order: a hero's part-breaking hit, fired and forgotten, came in after the enemy's next blow. Register synchronously
+ * (pass the line's promise, not its awaited text) or the slot is taken late. */
+export function postFlavourInOrder(cid: string, line: Promise<string | null>, post: (text: string) => Promise<unknown>): Promise<void> {
+  // Caught now, not when its turn comes: a line that fails while an earlier one is pending would go unhandled.
+  const text = line.catch(err => { logError('imagePrompts:postFlavourInOrder', err); return null; });
+  const next = (flavourQueue.get(cid) ?? Promise.resolve())
+    .then(() => text)
+    .then(t => t ? post(t) : undefined)
+    .then(() => {}, err => logError('imagePrompts:postFlavourInOrder', err));
+  flavourQueue.set(cid, next);
+  return next;
+}
+
 export async function generateCombatFlavour(result: AttackResult | SpellAttackResult, adapter: StoryProviderAdapter, improvisedAction?: string): Promise<string | null> {
   const actionName = 'weaponName' in result ? result.weaponName : result.spellName;
   const outcome = result.hit

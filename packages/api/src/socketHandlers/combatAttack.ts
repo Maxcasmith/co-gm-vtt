@@ -5,7 +5,7 @@ import { landCoating } from '@/combat/runtime/potions.ts';
 import { resolveAmmoHead } from '@/combat/runtime/ammoHeads.ts';
 import { getCharacter, updateCharacter, getConfig, getHouseRules } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
-import { generateCombatFlavour } from '../session-processor/imagePrompts.ts';
+import { generateCombatFlavour, postFlavourInOrder } from '../session-processor/imagePrompts.ts';
 import { Participant } from '../domain/encounter.ts';
 import { logError } from '../logger.ts';
 import { io, fightOf, toFight, positionsOf, dungeonOf, playerSocketIds, pendingWeaponBonuses, getStateEngine, STAT_FULL, toDungeonOf } from '../state.ts';
@@ -830,16 +830,11 @@ export async function resolvePlayerAttack(
       };
       toFight(encounter).emit('combat:attack:result', atkResult);
 
-      void (async () => {
-        try {
-          const config = await getConfig();
-          if (!hasFeatureProvider(config, 'combatNarration') || finaleTells(encounter, atkResult)) return;
-          const flavour = await generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'));
-          if (!flavour) return;
-          const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now() }; // per-hit flavour stays unvoiced — only the aftermath is narrated
-          await postChat(cid, msg, [attackerId]);
-        } catch (err) { logError('index:combatFlavour', err); }
-      })();
+      void postFlavourInOrder(cid, (async () => {
+        const config = await getConfig();
+        if (!hasFeatureProvider(config, 'combatNarration') || finaleTells(encounter, atkResult)) return null;
+        return generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'));
+      })(), text => postChat(cid, { text, senderName: 'Combat', timestamp: Date.now() }, [attackerId])); // per-hit flavour stays unvoiced — only the aftermath is narrated
       if (cleaveTo && !encounter.ended) await resolvePlayerAttack(cid, { attackerId, attackerName, targetId: cleaveTo, weapon, actionType: 'action' }, { cleave: true });
       // Horde Breaker (Hunter's Prey): one more attack with this weapon at a creature beside the first, hit or miss.
       if (!freeSwing && !encounter.ended) await offerHordeBreaker(cid, char, attackerName, targetId, weapon, next => resolvePlayerAttack(cid, { attackerId, attackerName, targetId: next, weapon, actionType: 'action' }, { hordeBreaker: true }));
