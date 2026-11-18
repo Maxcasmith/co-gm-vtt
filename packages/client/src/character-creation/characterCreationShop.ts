@@ -1,10 +1,10 @@
-import { Shop, SRD_WEAPONS, Weapon, Shield, LeatherArmour, PotionOfHealing, Arrow, Bolt, SlingBullet, Needle, FirearmBullet, ScaleMail, ChainMail, Torch, HealersKit, Lockpick, TrapDisarmKit, Orb, CORED_WANDS, Crystal, Rod, Staff, HolySymbol, DruidicFocus, Lute, hasOriginFeat } from 'shared';
+import { Shop, SRD_WEAPONS, SRD_ARMOR, Armor, Weapon, LeatherArmour, PotionOfHealing, Arrow, Bolt, SlingBullet, Needle, FirearmBullet, ScaleMail, ChainMail, Torch, HealersKit, Lockpick, TrapDisarmKit, Orb, CORED_WANDS, Crystal, Rod, Staff, HolySymbol, DruidicFocus, Lute, hasOriginFeat } from 'shared';
 import type { Character, InventoryItem } from 'shared';
 
 export const CHARACTER_CREATION_SHOP = new Shop({ buybackPercent: 100 });
 [
   ...Object.values(SRD_WEAPONS).map(w => new Weapon(w)),
-  new Shield(), new LeatherArmour(), new PotionOfHealing(),
+  ...Object.values(SRD_ARMOR).filter(a => a.isShield).map(a => new Armor(a)), new LeatherArmour(), new PotionOfHealing(),
   new Arrow(), new Bolt(), new SlingBullet(), new Needle(), new FirearmBullet(), new ScaleMail(), new ChainMail(),
   new Torch(), new HealersKit(), new Lockpick(), new TrapDisarmKit(),
   new Orb(), ...CORED_WANDS, new Crystal(), new Rod(), new Staff(), new HolySymbol(), new DruidicFocus(), new Lute(),

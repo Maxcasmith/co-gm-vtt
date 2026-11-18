@@ -1,5 +1,5 @@
 import type { Ammunition, AmmoHeadKey, Item, DamageContext, Weapon, WeaponMastery, Spell, RollModifier, CreatureType, Character, AbilityKey, UnarmedMode, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, critThreshold, empoweredStrikeType, hasFeature, hasFightingStyle, speedFt, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, critThreshold, empoweredStrikeType, hasFeature, hasFightingStyle, speedFt, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS, SHIELD_BASH_ID, shieldBashFor, offHandAsWielded, effectiveArmorTraining } from 'shared';
 import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
 import { landCoating } from '@/combat/runtime/potions.ts';
 import { resolveAmmoHead } from '@/combat/runtime/ammoHeads.ts';
@@ -72,7 +72,9 @@ function weaponToHit(cid: string, char: Character, attackerId: string, weapon: W
   const ability: AbilityKey = castSource ? spellAbilityKey : usePactCha ? 'cha' : useDex ? 'dex' : 'str';
   const charProf = char.proficiencyBonus ?? 2;
   const classWeaponProfs = effectiveWeaponProfs(char);
-  const isProficient = pact || !!imbuedBy || weapon.properties?.some(p => classWeaponProfs.includes(p as 'simple' | 'martial'));
+  // Shield Bash: proficient with Shield training, not a weapon category.
+  const isProficient = weapon.id === SHIELD_BASH_ID ? effectiveArmorTraining(char).includes('shield')
+    : pact || !!imbuedBy || weapon.properties?.some(p => classWeaponProfs.includes(p as 'simple' | 'martial'));
   const lines: RollModifier[] = [
     { label: castSource ? `${statName} (${castSource})` : statName, value: statBonus },
     ...(isProficient ? [{ label: 'Proficiency', value: charProf }] : []),
@@ -291,13 +293,15 @@ export async function resolvePlayerAttack(
       if (isVanished(cid, targetId)) { const sid = playerSocketIds.get(attackerId); if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `${creature.name} isn't here — it has vanished` }); return; }
       // Only a weapon in hand (or an Unarmed Strike) attacks, and with the server's copy of it — never the payload's stats.
       const held = weapon.id === 'unarmed-strike' ? unarmedStrikeFor(char)
+        : weapon.id === SHIELD_BASH_ID ? shieldBashFor(char)
         : [char.equipment?.mainHand, char.equipment?.offHand].includes(weapon.id) ? char.inventory?.find(i => i.id === weapon.id) : undefined;
       if (!held || !isWeapon(held)) {
         const sid = playerSocketIds.get(attackerId);
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `You aren't holding ${weapon.name}` });
         return;
       }
-      weapon = held;
+      // The off hand's weapon is Cumbersome under a Free Handed shield — the main hand's own copy of a stack isn't.
+      weapon = isOffhand || char.equipment?.mainHand !== held.id ? offHandAsWielded(char, held) : held;
       // Unarmed Strike's Grapple/Shove options replace the attack roll with the target's save.
       if (weapon.id === 'unarmed-strike' && unarmedMode && unarmedMode !== 'damage') {
         await resolveUnarmedSpecial(cid, char, targetId, unarmedMode);
@@ -427,7 +431,8 @@ export async function resolvePlayerAttack(
       // True Strike: the swing's own damage may be Radiant instead of the weapon's type.
       const bonusWeaponDamageType = bonusSpell?.combat?.weaponDamageTypeOptions?.includes(bonusSpellDamageType ?? '') && bonusSpellDamageType !== WEAPON_TYPE_PICK ? bonusSpellDamageType : undefined;
       const { weaponOverride, isMelee, monkActive, hasOffhandWeapon, imbuedBy, statBonus, statName, ability, charProf, lines } = weaponToHit(cid, char, attackerId, weapon, bonusSpell);
-      const mastery = activeMastery(char, weapon);
+      // Shield Bash pushes on every hit — the shield's own, not a Weapon Mastery pick.
+      const mastery = weapon.id === SHIELD_BASH_ID ? 'Push' : activeMastery(char, weapon);
       let cleaveTo: string | undefined;
       // Bless/Bane — rerolled fresh against every attack, not fixed at cast time (see RollModifierHook).
       // Bardic Inspiration's single die is unregistered the moment it's summed in (consumeOnUse).

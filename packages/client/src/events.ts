@@ -100,7 +100,7 @@ export type CombatDefeatPayload = Record<string, never>;
 export interface PlayerDeadPayload { characterId: string; characterName: string }
 export interface ConsumableUsedPayload { item: Consumable; characterId: string; targetName?: string }
 export interface ConsumableHealResultPayload { characterId: string; characterName: string; healAmount: number; currentHp: number; maxHp: number }
-export interface EquipmentUpdatePayload { characterId: string; slot: 'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand'; itemId: string | null }
+export interface EquipmentUpdatePayload { characterId: string; slot: 'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand' | 'shieldArm'; itemId: string | null }
 export interface InventoryMovePayload { characterId: string; itemId: string; toContainerId: string | null }
 export interface ItemRenamePayload { characterId: string; itemId: string; name: string }
 export type RunePayload = { characterId: string } & RuneRequest;
@@ -130,6 +130,7 @@ export interface HealerKitUsePayload { casterId: string; casterName: string; tar
 export interface ElevationSetPayload { targetId: string; elevationFt: number }
 export interface DisengagePayload { actorId: string }
 export interface StandardActionUsedPayload { actorId: string; key: string; effect?: string }
+export interface ShieldUsePayload { actorId: string; use: 'block' | 'plant' | 'pickUp'; at?: { gx: number; gy: number } }
 export interface CombatInitiativePayload { entry: TurnOrderEntry }
 export interface CombatTurnOrderPayload { entries: TurnOrderEntry[] }
 export interface MovementUsedPayload  { ft: number }
@@ -416,6 +417,7 @@ export interface VTTEventMap {
   'vtt:combat:disengage': DisengagePayload;
   'vtt:combat:standardAction:used': StandardActionUsedPayload;
   'vtt:combat:unlock:use':          { actorId: string; action: string };
+  'vtt:combat:shield':              ShieldUsePayload;
   'vtt:combat:initiative':      CombatInitiativePayload;
   'vtt:combat:turn:order':      CombatTurnOrderPayload;
   'vtt:combat:player:resources': PlayerResourcesPayload;

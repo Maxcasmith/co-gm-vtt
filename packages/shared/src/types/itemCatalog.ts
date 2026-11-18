@@ -118,8 +118,9 @@ export class Longsword extends Weapon {
   constructor(overrides: Partial<WeaponProps> = {}) { super({ ...Longsword.DEFAULTS, ...overrides }); }
 }
 
+/** The starting kits' shield: a Round Shield (id kept as "shield", as kits and fixtures from before variants hold it). */
 export class Shield extends Armor {
-  static readonly DEFAULTS: ArmorProps = srdArmor("Shield");
+  static readonly DEFAULTS: ArmorProps = { ...srdArmor("Round Shield"), id: "shield" };
   constructor(overrides: Partial<ArmorProps> = {}) { super({ ...Shield.DEFAULTS, ...overrides }); }
 }
 

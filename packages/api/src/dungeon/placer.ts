@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { CreatureSize, Dungeon, DungeonRoom, DungeonEntity, EnemyStatBlock, PendingSpawn, PropSpec, PropZone, RoomProp, TrapEffect } from 'shared';
-import { RUNE_CHEST_CHANCE, SIZE_CELLS, footprint, inRoom, pickRune, runeItem } from 'shared';
+import { RUNE_CHEST_CHANCE, SIZE_CELLS, STRAPPED_CHEST_CHANCE, footprint, inRoom, pickRune, pickStrappedShield, runeItem } from 'shared';
 import type { DungeonManifest, ManifestFact, ManifestTrap } from './manifest.ts';
 
 // Every AI-authored dungeon trap not otherwise given one gets this Thieves' Tools disarm DC — a
@@ -298,8 +298,11 @@ export function placeEntities(rooms: DungeonRoom[], manifest: DungeonManifest, c
         occupied.add(key(cell.x, cell.y));
         // Now and then a rune among it, built by the engine (shared/types/runes.ts) so it's picked up as a real rune.
         const rune = Math.random() < RUNE_CHEST_CHANCE ? runeItem(pickRune(Math.random()), randomUUID()) : undefined;
-        const contents = [...(lootHint.contents?.filter(line => !isTheContainer(lootHint.name, line)) ?? []), ...(rune ? [rune.name] : [])];
-        entities.push({ id: randomUUID(), type: 'loot', x: cell.x, y: cell.y, name: lootHint.name, discovered: false, hideDC: lootHint.hideDC, ...(contents.length ? { contents } : {}), ...(rune ? { prepared: [rune] } : {}) });
+        // Rarer still, a Strapped shield (shared/rules/shields.ts) — only ever found, never sold.
+        const strapped = Math.random() < STRAPPED_CHEST_CHANCE ? pickStrappedShield(Math.random(), randomUUID()) : undefined;
+        const prepared = [...(rune ? [rune] : []), ...(strapped ? [{ ...strapped }] : [])];
+        const contents = [...(lootHint.contents?.filter(line => !isTheContainer(lootHint.name, line)) ?? []), ...prepared.map(p => p.name)];
+        entities.push({ id: randomUUID(), type: 'loot', x: cell.x, y: cell.y, name: lootHint.name, discovered: false, hideDC: lootHint.hideDC, ...(contents.length ? { contents } : {}), ...(prepared.length ? { prepared } : {}) });
       }
     }
 

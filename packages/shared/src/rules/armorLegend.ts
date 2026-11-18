@@ -20,8 +20,8 @@ export const armorLegendTier = (legend: number): number =>
 /** The armor with its meter moved by `delta` (held to max). */
 export const withArmorLegend = <T extends Armor>(a: T, delta: number): T => ({ ...a, legend: clamp(armorLegend(a) + delta) });
 
-/** What `character` wears: the body armor and the shield in the off hand. */
-export function equippedArmor(character: Pick<Character, "inventory" | "equipment">): Armor[] {
-  const worn = [character.equipment?.body, character.equipment?.offHand];
+/** What `character` wears: the body armor and the shield (in the off hand, or strapped to the arm). */
+export function equippedArmor(character: Pick<Partial<Character>, "inventory" | "equipment">): Armor[] {
+  const worn = [character.equipment?.body, character.equipment?.offHand, character.equipment?.shieldArm];
   return (character.inventory ?? []).filter((i): i is Armor => worn.includes(i.id) && isArmor(i));
 }

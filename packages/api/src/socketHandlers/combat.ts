@@ -21,6 +21,7 @@ import { applyCondition, hideSelf } from '../combat/runtime/statusEffects.ts';
 import { moveIllusion } from '../combat/runtime/illusions.ts';
 import { rollSkillCheck, investigateIllusion } from '../combat/runtime/rolls.ts';
 import { checkTrapAt } from '../combat/runtime/traps.ts';
+import { useShield } from '../combat/runtime/shields.ts';
 import { standUp } from '../combat/runtime/prone.ts';
 import { extinguishBurning, hasStandardBurning } from '../combat/runtime/burning.ts';
 import { canMove, applyElevationChange, checkMovementTriggers } from '../combat/runtime/movement.ts';
@@ -258,6 +259,12 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     if (!participant || participant.activeEffects.includes(effect)) return;
     participant.activeEffects.push(effect);
     emitResources(campaignId, participant);
+  });
+
+  socket.on('combat:shield', ({ actorId, use, at }) => {
+    if (actorId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
+    void useShield(campaignId, actorId, use, at).then(reason => { if (reason) socket.emit('combat:attack:blocked', { reason }); });
   });
 
   // A HUD action a spell unlocked (Jump). The hook says what is on offer; "once on each of its turns" is the server's to count,

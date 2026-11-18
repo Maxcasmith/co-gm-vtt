@@ -1,10 +1,11 @@
 import type { Armor, Item } from "shared";
-import { ARMOR_LEGEND, armorLegend, armorLegendTier, rankLabel } from "shared";
+import { ARMOR_LEGEND, armorLegend, armorLegendTier, armorRequirements, rankLabel, shieldSpec } from "shared";
 import ItemIcon from "../ItemIcon.tsx";
 import { ItemPage, ItemPageName } from "./ItemPage.tsx";
 import { LegendMeter, RuneCard, TIER_TITLE } from "./ItemLegend.tsx";
 
 const ARMOR_KIND = { light: "Light armor", medium: "Medium armor", heavy: "Heavy armor", none: "Armor" } as const;
+const SHIELD_TIER = { light: "Light", medium: "Medium", heavy: "Heavy" } as const;
 const DEX_RULE = { light: "Full Dex modifier", medium: "Dex modifier, max +2", heavy: "No Dex modifier", none: "Full Dex modifier" } as const;
 
 /** Body armor's or a shield's own page, swapped in for the sheet (CharacterSheetOverlay) — WeaponDetail's twin: its AC,
@@ -23,7 +24,9 @@ export function ArmorDetail({ armor, inventory, characterId, canEdit, onBack }: 
   const legend = armorLegend(armor);
   const tier = armorLegendTier(legend);
   const rank = rankLabel(armor);
-  const kind = armor.isShield ? "Shield" : ARMOR_KIND[armor.armorType];
+  const spec = armor.isShield ? shieldSpec(armor) : undefined;
+  const kind = spec ? `${SHIELD_TIER[spec.tier]} shield` : ARMOR_KIND[armor.armorType];
+  const { strength, stealthDisadvantage } = armorRequirements(armor);
 
   return (
     <ItemPage
@@ -63,6 +66,24 @@ export function ArmorDetail({ armor, inventory, characterId, canEdit, onBack }: 
             <div className="item-page-stat item-page-stat--lead">
               <dt>Dex</dt>
               <dd>{DEX_RULE[armor.armorType]}</dd>
+            </div>
+          )}
+          {spec && (
+            <div className="item-page-stat">
+              <dt>Abilities</dt>
+              <dd>{[...spec.abilities, ...(armor.strapped && spec.tier !== "heavy" ? ["Free Handed"] : [])].join(", ")}</dd>
+            </div>
+          )}
+          {strength && (
+            <div className="item-page-stat">
+              <dt>Strength</dt>
+              <dd>{strength} (Speed −10 ft below it)</dd>
+            </div>
+          )}
+          {stealthDisadvantage && (
+            <div className="item-page-stat">
+              <dt>Stealth</dt>
+              <dd>Disadvantage</dd>
             </div>
           )}
         </dl>

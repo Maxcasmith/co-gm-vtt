@@ -1,5 +1,6 @@
 import type { Item, Weapon, Armor, Consumable, Ammunition } from "./items.ts";
 import { isWeapon, isArmor, isMonkWeapon } from "./items.ts";
+import { equippedShield, offHandAsWielded } from "../rules/shields.ts";
 import type { ActiveCondition } from "./conditions.ts";
 import type { Manoeuvre } from "./tactics.ts";
 import type { CharacterMark } from "./threads.ts";
@@ -171,6 +172,8 @@ export interface Character {
     boots?: string;
     mainHand?: string;
     offHand?: string;
+    /** A Free Handed (Strapped) shield — worn on the arm, leaving the off hand free (rules/shields.ts). */
+    shieldArm?: string;
   };
   // `| undefined` (not bare `?:`) so functional updaters like `c => ({ ...c, conditions })`
   // can assign a variable that's sometimes undefined under exactOptionalPropertyTypes.
@@ -329,7 +332,7 @@ export function unarmoredMovementFt(character: Partial<Pick<Character, "class" |
   const l = monkLevel(character as Pick<Character, "class" | "level" | "classes">);
   if (l < 2) return 0;
   const inv = character.inventory ?? [];
-  const armored = inv.some(i => isArmor(i) && ((i.id === character.equipment?.body && !i.isShield) || (i.id === character.equipment?.offHand && i.isShield)));
+  const armored = !!equippedShield(character) || inv.some(i => isArmor(i) && i.id === character.equipment?.body && !i.isShield);
   return armored ? 0 : l >= 18 ? 30 : l >= 14 ? 25 : l >= 10 ? 20 : l >= 6 ? 15 : 10;
 }
 
@@ -349,9 +352,7 @@ export function monkMartialArtsActive(
   const bodyArmor = inv.find(
     (i) => i.id === character.equipment?.body && isArmor(i) && !i.isShield,
   );
-  const shield = inv.find(
-    (i) => i.id === character.equipment?.offHand && isArmor(i) && i.isShield,
-  );
+  const shield = equippedShield(character);
   if (bodyArmor || shield) return false;
   const equippedWeapons = [
     character.equipment?.mainHand,
@@ -381,7 +382,7 @@ export function offhandAttackFor(
     offItem &&
     isWeapon(offItem) &&
     (offItem.id !== main?.id || (offItem.quantity >= 2 && !offItem.twoHanded))
-      ? offItem
+      ? offHandAsWielded(character, offItem)
       : undefined;
   const light = (w: Weapon) => w.properties.includes("light");
   // Melee = no ammunition, same as combat.ts isRangedWeapon. hasFeat lives in grapple.ts, which imports this file.

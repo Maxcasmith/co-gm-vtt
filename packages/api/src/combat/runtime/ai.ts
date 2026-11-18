@@ -2,7 +2,7 @@ import type { AttackResult, Character, DamageContext, Weapon } from 'shared';
 import { feetApart, heightApart } from '@/combat/runtime/proximity.ts';
 import { critsFromClose } from '@/combat/conditions/restrictions.ts';
 import { attackRollStages } from './rollPipeline.ts';
-import { COVER_BONUS, attackDamageType, gapFt, calcAC, grappleAttackSources, grapplerOf, featurePick, hasFightingStyle, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
+import { COVER_BONUS, attackDamageType, gapFt, calcAC, grappleAttackSources, grapplerOf, featurePick, hasFightingStyle, hasOriginFeat, isWeapon, equippedShield, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
 import { getCharacter, updateCharacter, listCharacters, getConfig, getHouseRules } from '../../storage.ts';
 import { getFeatureProvider } from '../../providers/index.ts';
 import { generateCombatFlavour, postFlavourInOrder } from '../../session-processor/imagePrompts.ts';
@@ -60,9 +60,7 @@ async function offerProtectionReaction(
     if (Math.max(Math.abs(ppos.gx - targetPos.gx), Math.abs(ppos.gy - targetPos.gy)) > 1 || heightApart(cid, p.id, targetKeyId) > 5) continue; // 5ft, height too
     const char = await getCharacter(cid, p.id);
     if (!char || !hasFightingStyle(char, 'Protection')) continue;
-    const hasShield = [char.equipment?.mainHand, char.equipment?.offHand]
-      .some(id => { const item = char.inventory?.find(i => i.id === id); return item && isArmor(item) && item.isShield; });
-    if (!hasShield) continue;
+    if (!equippedShield(char)) continue;
 
     const picked = await offerReaction(cid, p.id, [{
       spellName: 'Protection', kind: 'protect',

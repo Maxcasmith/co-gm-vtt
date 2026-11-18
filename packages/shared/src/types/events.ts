@@ -466,7 +466,7 @@ export interface ServerToClientEvents {
   "character:pactWeapon:update": (data: { characterId: string; pactWeapon: NonNullable<Character["pactWeapon"]> }) => void;
   "character:equipment:update": (data: {
     characterId: string;
-    slot: "head" | "body" | "gloves" | "boots" | "mainHand" | "offHand";
+    slot: "head" | "body" | "gloves" | "boots" | "mainHand" | "offHand" | "shieldArm";
     itemId: string | null;
   }) => void;
   "character:tactics:update": (data: { characterId: string; tactics: Manoeuvre[]; aiControlled: boolean }) => void;
@@ -665,7 +665,7 @@ export interface ClientToServerEvents {
   }) => void;
   "character:equipment:update": (payload: {
     characterId: string;
-    slot: "head" | "body" | "gloves" | "boots" | "mainHand" | "offHand";
+    slot: "head" | "body" | "gloves" | "boots" | "mainHand" | "offHand" | "shieldArm";
     itemId: string | null;
   }) => void;
   /** targetName: a healing item given to a party member within 5 ft instead of drunk (resolvePlayerItemUse). */
@@ -729,6 +729,8 @@ export interface ClientToServerEvents {
   "combat:standardAction:used": (payload: { actorId: string; key: string; effect?: string }) => void;
   /** Use a HUD action a spell unlocked (Jump): the server checks the hook is active and, for a once-per-turn one, that it has not been used this turn, then grants its movement. */
   "combat:unlock:use": (payload: { actorId: string; action: string }) => void;
+  /** A shield's own action (api combat/runtime/shields.ts): Block, plant it for Cover in the adjacent cell `at`, or pick it up. */
+  "combat:shield": (payload: { actorId: string; use: "block" | "plant" | "pickUp"; at?: { gx: number; gy: number } }) => void;
   /** Asks the party to rest: opens the rest poll, unless one is already open. */
   "rest:open": () => void;
   /** What the socket's character puts in the open rest poll's food pot — replaces their last pick. No picks: just resend the pot. */

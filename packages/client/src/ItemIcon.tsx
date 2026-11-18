@@ -20,9 +20,14 @@ export const ICON_ALIASES: Record<string, string> = {
 };
 
 export function iconSrcFor(name: string, iconPath?: string): string {
-  // Every cored wand ("Mimic Pseudopod Wand", "+1 Dragon Horn Wand") shares the one wand icon.
-  const slug = / wand$/i.test(name) ? 'wand' : iconSlug(ICON_ALIASES[name] ?? name);
-  return iconPath || `${API}/api/icons/${slug}/icon.jpg`;
+  return iconPath || `${API}/api/icons/${iconSlug(ICON_ALIASES[name] ?? name)}/icon.jpg`;
+}
+
+/** The shared icon a wand ("Mimic Pseudopod Wand") or shield ("Strapped Round Shield", "Buckler") shows when it has none of
+ * its own — before the empty frame. */
+export function genericIconFor(name: string): string | undefined {
+  const kind = /\bwand$/i.test(name) ? 'wand' : /\b(shield|buckler)\b/i.test(name) ? 'shield' : undefined;
+  return kind && `${API}/api/icons/${kind}/icon.jpg`;
 }
 
 interface Props {
@@ -41,8 +46,12 @@ export default function ItemIcon({ name, iconPath, className, alt = '', title }:
       title={title}
       className={className}
       onError={e => {
-        e.currentTarget.onerror = null;
-        e.currentTarget.src = emptyFrameIcon;
+        // Its own icon missing: a wand or shield tries the shared one, then the empty frame.
+        const generic = genericIconFor(name);
+        const img = e.currentTarget;
+        if (generic && img.src !== generic) { img.src = generic; return; }
+        img.onerror = null;
+        img.src = emptyFrameIcon;
       }}
     />
   );

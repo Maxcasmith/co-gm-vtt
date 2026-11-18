@@ -1,5 +1,5 @@
 import type { AbilityKey, ActiveCondition, Character, CharacterStats, CombatRollEvent, EffectSpec, HookSpec, RollBreakdown, RollModifier } from 'shared';
-import { BACKGROUND_SKILLS, hasFeature, itemBonusLines, statMod, classLevel, jackOfAllTrades, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines } from 'shared';
+import { BACKGROUND_SKILLS, hasFeature, itemBonusLines, statMod, classLevel, jackOfAllTrades, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines, stealthDisadvantageFrom } from 'shared';
 import { failsSaveOutright, restrictionsOf } from '../conditions/restrictions.ts';
 import { getCharacter } from '../../storage.ts';
 import { fightOf, toFight, getStateEngine, STAT_FULL } from '../../state.ts';
@@ -95,7 +95,9 @@ export function rollCheck(engine: StateEngine, ownerId: string, stats: Character
   ability = primalKnowledgeAbility(engine, ownerId, stats, char, ability, skill);
   // Champion 3 Remarkable Athlete: Advantage on Strength (Athletics) checks.
   const athlete = skill === 'Athletics' && !!char && hasFeature(char, 'Remarkable Athlete') && adv('Remarkable Athlete');
-  const rolled = withModifiers(rollD20([...conditionModeSources(holder, 'check', ability), ...hookCheckModeSources(engine, ownerId, ability), ...extraSources, athlete], char), checkModifiers(engine, ownerId, stats, char, ability, skill));
+  // Armor (or a shield) with Stealth Disadvantage.
+  const noisy = skill === 'Stealth' && char ? stealthDisadvantageFrom(char) : undefined;
+  const rolled = withModifiers(rollD20([...conditionModeSources(holder, 'check', ability), ...hookCheckModeSources(engine, ownerId, ability), ...extraSources, athlete, noisy && dis(noisy.name)], char), checkModifiers(engine, ownerId, stats, char, ability, skill));
   // Rogue 7 Reliable Talent: a d20 of 9 or lower on a check with a proficient skill counts as a 10.
   const d20 = keptDie(rolled);
   return d20 < 10 && !!char && !!skill && proficientIn(char, skill) && hasFeature(char, 'Reliable Talent') ? reconcile(rolled, 10, rolled.total - d20) : rolled;

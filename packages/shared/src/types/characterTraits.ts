@@ -4,6 +4,7 @@ import { type AbilityKey, type Character, characterClasses, hasClassLevel, isPac
 import { deadWandBlocker } from "./wandCores.ts";
 import { wildShapeForm } from "./wildShape.ts";
 import { armorLegend, armorLegendTier } from "../rules/armorLegend.ts";
+import { equippedShield } from "../rules/shields.ts";
 import { hasFeature, hasFightingStyle } from "../rules/features.ts";
 import { itemAcFloor, itemBonusLines, itemDarkvisionFt, itemLightFt, itemResistances } from "../rules/magicItemEffects.ts";
 
@@ -526,17 +527,13 @@ function armorAC(character: Character): ACBreakdown {
   const dex = statMod(character.stats.dex);
   const inv = character.inventory ?? [];
 
-  // Only what's actually equipped counts — body armor slot, shield in the off hand.
+  // Only what's actually equipped counts — body armor slot, shield in the off hand or strapped to the arm.
   const bodyArmorId = character.equipment?.body;
-  const offHandId = character.equipment?.offHand;
   const bodyArmor = inv.find(
     (i): i is Armor =>
       i.id === bodyArmorId && i.type === "armor" && !(i as Armor).isShield,
   ) as Armor | undefined;
-  const shield = inv.find(
-    (i): i is Armor =>
-      i.id === offHandId && i.type === "armor" && (i as Armor).isShield,
-  ) as Armor | undefined;
+  const shield = equippedShield(character);
   // 2024 PHB: a Shield you lack training with gives no AC — still listed, at 0, so the sheet shows why.
   const shieldTrained = effectiveArmorTraining(character).includes("shield");
   // Armor Legend (rules/armorLegend.ts): each piece's tier is +N to AC — a Shield's rides its own part, so an untrained

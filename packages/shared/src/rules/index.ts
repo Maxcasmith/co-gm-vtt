@@ -22,6 +22,8 @@ export { EXHAUSTION_MAX, exhaustionPenalty, speedFt } from "./exhaustion.ts";
 export { FOOD_ITEMS, eatFood, foodItem, foodPointsOf, foodPoints, pickFood } from "./food.ts";
 export { itemRank, rankLabel, stripRankFromNames } from "./itemRank.ts";
 export { ARMOR_LEGEND, armorLegend, armorLegendTier, equippedArmor, withArmorLegend } from "./armorLegend.ts";
+export { SHIELD_BASH_ID, STRAPPABLE_SHIELDS, STRAPPED_CHEST_CHANCE, pickStrappedShield, strappedShield, plantedShieldId, cumbersome, equippedShield, offHandAsWielded, shieldBashFor, shieldHas, shieldSpec } from "./shields.ts";
+export { armorRequirements, armorSpeedPenaltyFt, stealthDisadvantageFrom } from "./armorWear.ts";
 export { WEAPON_LEGEND, refreshWeaponLegend, equippedWeapons, isMageStaff, legendTier, weaponLegend, withLegend } from "./weaponLegend.ts";
 export type { WeaponMastery } from "./weaponMastery.ts";
 export { WEAPON_MASTERIES, WEAPON_MASTERY_CLASSES, WEAPON_MASTERY_KEY, activeMastery, stampWeaponKind, weaponMasteryChoice, weaponMasteryOptions } from "./weaponMastery.ts";

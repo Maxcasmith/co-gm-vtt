@@ -3,14 +3,17 @@
 // shop's wares column (shop/ShopOverlay.tsx); each passes its own card for an entry.
 import { useState, type ReactNode } from 'react';
 import type { Item } from 'shared';
-import { CORED_WANDS } from 'shared';
+import { CORED_WANDS, isArmor } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import ItemIcon from '../ItemIcon.tsx';
 import { CATEGORY_LABELS, CATEGORY_ORDER, categoryOf } from './ShopItemCard.tsx';
 
+const WAND_IDS = new Set(CORED_WANDS.map(w => w.id));
+
 /** Shop folders: clicked into instead of bought; their items show only inside. `category` is the group the folder sits in. */
-export const SHOP_FOLDERS = [
-  { id: 'wands', name: 'Wands', icon: 'Wand', category: 'gear', itemIds: CORED_WANDS.map(w => w.id) },
+export const SHOP_FOLDERS: { id: string; name: string; icon: string; category: string; holds: (item: Item) => boolean }[] = [
+  { id: 'wands', name: 'Wands', icon: 'Wand', category: 'gear', holds: item => WAND_IDS.has(item.id) },
+  { id: 'shields', name: 'Shields', icon: 'Shield', category: 'armor', holds: item => isArmor(item) && item.isShield },
 ];
 
 type Props<T> = {
@@ -37,10 +40,9 @@ export default function ShopBrowser<T>({ entries, itemOf, proficient, render, em
   });
   // Inside a folder: only its items. At the top: everything not in a folder, plus each folder that still has a match.
   const folder = SHOP_FOLDERS.find(f => f.id === folderId);
-  const foldered = new Set(SHOP_FOLDERS.flatMap(f => f.itemIds));
-  const shown = folder ? stock.filter(e => folder.itemIds.includes(itemOf(e).id)) : stock.filter(e => !foldered.has(itemOf(e).id));
+  const shown = folder ? stock.filter(e => folder.holds(itemOf(e))) : stock.filter(e => !SHOP_FOLDERS.some(f => f.holds(itemOf(e))));
   const folders = folder ? [] : SHOP_FOLDERS
-    .map(f => ({ ...f, count: stock.filter(e => f.itemIds.includes(itemOf(e).id)).length }))
+    .map(f => ({ ...f, count: stock.filter(e => f.holds(itemOf(e))).length }))
     .filter(f => f.count > 0);
   const groups = CATEGORY_ORDER
     .map(key => ({

@@ -539,6 +539,7 @@ useEffect(() => {
     const unsubDisengage    = on('vtt:combat:disengage', payload => socket.emit('combat:disengage', payload));
     const unsubStdAction    = on('vtt:combat:standardAction:used', payload => socket.emit('combat:standardAction:used', payload));
     const unsubUnlock       = on('vtt:combat:unlock:use', payload => socket.emit('combat:unlock:use', payload));
+    const unsubShield       = on('vtt:combat:shield', payload => socket.emit('combat:shield', payload));
     const unsubAlertSelect  = on('vtt:combat:alert:select', payload => socket.emit('combat:alert:select', { ...payload, campaignId: character.campaignId }));
     const unsubAlertResolve = on('vtt:combat:alert:resolve', payload => socket.emit('combat:alert:resolve', { ...payload, campaignId: character.campaignId }));
     const unsubHealerKit    = on('vtt:combat:healerKit:use', payload => socket.emit('combat:healerKit:use', payload));
@@ -576,6 +577,7 @@ useEffect(() => {
       unsubDisengage();
       unsubStdAction();
       unsubUnlock();
+      unsubShield();
       unsubAlertSelect();
       unsubAlertResolve();
       unsubHealerKit();

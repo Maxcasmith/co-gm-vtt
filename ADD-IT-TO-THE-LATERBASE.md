@@ -10,6 +10,23 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### Shields: a planted shield stays put when its bearer is moved by force
+
+**What we accepted:** a planted Tower Shield (`useShield`, api `combat/runtime/shields.ts`) is picked up automatically
+when it's unequipped and when the fight ends, but not when its bearer is shoved, pushed or teleported away. The prop
+stays in its cell, still giving cover, and the bearer keeps Speed 0 until they spend a Bonus Action to pick it up.
+
+**Why deferred:** forced movement has several separate paths (grapple drag, Push, spell pushes, Misty Step-style
+teleports), and nobody has reported it. Hooking every one of them costs more than it saves (2026-11-18).
+
+**Trigger to revisit:** a player gets stuck at Speed 0 away from their shield, or the shield's cover is used from a
+spot its owner has left.
+
+**Progress log:**
+- 2026-11-18: built with the shield tiers (Block / Bash / Cover / Free Handed).
+
+---
+
 ### Payments: paused / cancelled subscriptions lose access by an hourly check
 
 **What we accepted:** a paused or cancelled Cloud subscription keeps access until its paid month ends

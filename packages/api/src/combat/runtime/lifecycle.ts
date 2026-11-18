@@ -37,6 +37,7 @@ import { applyEffects, advanceClock } from '../../effects.ts';
 import { endSession } from '../../session.ts';
 import { findOpenAdjacent } from '../ai/executor.ts';
 import { runEnemyAI, runPlayerTactics } from './ai.ts';
+import { pickUpPlantedShield } from './shields.ts';
 import { enforceActionLocks, restrictionsFor, effectiveSpeedFor, revealHidden, clearCondition } from './statusEffects.ts';
 import { endTethersAtTurnEnd } from './tether.ts';
 import { breakConcentration, isConcentratingOn } from './concentration.ts';
@@ -249,6 +250,7 @@ export async function endCombat(cid: string, encounter: Encounter): Promise<void
 
   void evaluateNemesisAfterCombat(cid, encounter);
   for (const p of encounter.players) void revealHidden(cid, p.id); // a Hide doesn't outlast the fight
+  for (const p of encounter.players) if (p.isPlayer) await pickUpPlantedShield(cid, p.id, p.name); // nor a planted shield
 
   // One process: every kill/damage tallied during the fight lands on each character sheet
   // in a single read-modify-write, rather than a write per hit. The client's Scores tab is

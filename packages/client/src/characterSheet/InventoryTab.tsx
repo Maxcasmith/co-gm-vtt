@@ -48,7 +48,8 @@ type EquipSlotName =
   | "gloves"
   | "boots"
   | "mainHand"
-  | "offHand";
+  | "offHand"
+  | "shieldArm";
 type DragItem = {
   id: string;
   /** "item" drags only between containers — no equip slot takes it. */
@@ -64,6 +65,7 @@ function slotAccepts(slotName: EquipSlotName, drag: DragItem | null): boolean {
   if (slotName === "mainHand") return drag.kind === "weapon" || drag.kind === "focus";
   if (slotName === "offHand")
     return drag.kind === "weapon" || drag.kind === "focus" || (drag.kind === "armor" && !!drag.isShield);
+  if (slotName === "shieldArm") return drag.kind === "armor" && !!drag.isShield;
   return drag.kind === "armor" && drag.slot === slotName;
 }
 
@@ -420,6 +422,16 @@ export function InventoryTab({
                 dragItem={dragItem}
                 onDrop={handleEquipDrop}
               />
+              {/* A Strapped (Free Handed) shield — the server straps any such shield here, whichever slot it's dropped on. */}
+              {equippedItem("shieldArm") && (
+                <EquipSlot
+                  name="shieldArm"
+                  label="Shield Arm"
+                  item={equippedItem("shieldArm")}
+                  dragItem={dragItem}
+                  onDrop={handleEquipDrop}
+                />
+              )}
             </div>
           </div>
         </div>

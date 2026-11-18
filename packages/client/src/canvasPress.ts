@@ -276,6 +276,16 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
           };
         }
 
+        // Plant shield (an 'ability' targeting, key 'plantShield'): the clicked square — the server checks it's next to you and free.
+        if (targetingNow.kind === 'ability' && targetingNow.abilityKey === 'plantShield') {
+          const at = { gx: Math.floor(mx / hdCellSz), gy: Math.floor(my / hdCellSz) };
+          e.preventDefault();
+          return () => {
+            dispatch('vtt:combat:shield', { actorId: targetingNow.casterId, use: 'plant', at });
+            dispatch('vtt:targeting:cancel', {});
+          };
+        }
+
         if (playerPos) {
           // Bardic Inspiration is currently the only ability targeting, at 60ft per the 2024 PHB —
           // hardcoded rather than a lookup table until a second ranged ability shows up (reachCells).

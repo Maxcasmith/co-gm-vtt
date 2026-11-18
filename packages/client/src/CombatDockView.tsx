@@ -16,6 +16,7 @@ import { SpellOptions } from './characterSheet/SpellOptions.tsx';
 import { SpellCastModal } from './characterSheet/SpellCastModal.tsx';
 import type { Dispatch, SetStateAction } from 'react';
 import { PIPS, STANDARD_ACTIONS, ACTION_UNLOCKS } from './CombatDock.tsx';
+import { CombatShieldButtons } from './CombatShieldButtons.tsx';
 import type { Item, Armor, Consumable, Ammunition, AbilityDef, ActionResource, ResourceDef, SpellSlotTable } from 'shared';
 import { PickTile } from './characterSheet/DamageTypeTiles.tsx';
 import { ConditionIcon } from './characterSheet/ConditionIcon.tsx';
@@ -292,6 +293,7 @@ return (
           >
             <ItemIcon className="combat-dock-weapon-icon" name="Study" alt="Study" />
           </Button>
+          <CombatShieldButtons character={character} btnClass={btnClass} actionUsable={actionUsable} attackUsable={attackUsable} bonusUsable={bonusUsable} targeting={targeting} onBash={handleWeaponClick} />
           <Button
             variant="ghost"
             data-action-cost="action"

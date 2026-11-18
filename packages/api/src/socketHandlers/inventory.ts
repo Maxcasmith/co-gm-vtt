@@ -1,4 +1,4 @@
-import { COATED_AMMO, ITEM_NAME_MAX, hasFeature, attunementLimit, coatable, coatInInventory, isAmmunition, poisonCoating, flattenInventory, itemIdle, needsAttunement, scrollSpellName, learnBlocker, learnCostGp, learnProject, payCoins, useUpItem, consumableHealDice, isConsumable, isContainer, isWeapon, isArmor, moveInventoryItem, stampWeaponKind } from 'shared';
+import { COATED_AMMO, ITEM_NAME_MAX, hasFeature, attunementLimit, coatable, coatInInventory, isAmmunition, poisonCoating, flattenInventory, itemIdle, needsAttunement, scrollSpellName, learnBlocker, learnCostGp, learnProject, payCoins, useUpItem, consumableHealDice, isConsumable, isContainer, isWeapon, isArmor, moveInventoryItem, stampWeaponKind, equippedShield, shieldHas } from 'shared';
 import type { Character, Consumable, Item, Manoeuvre, RuneRequest } from 'shared';
 import { randomUUID } from 'node:crypto';
 import { getCharacter, getHouseRules, listCharacters, updateCharacter } from '../storage.ts';
@@ -19,6 +19,7 @@ import { resolveSpellCast } from '@/effects.ts';
 import { chargesOf, findMagicItem, rechargeAll, spendCharges, useBlocker } from '@/combat/runtime/magicItems.ts';
 import { drinkPotion, isPotion } from '@/combat/runtime/potions.ts';
 import { heightApart } from '@/combat/runtime/proximity.ts';
+import { pickUpPlantedShield } from '@/combat/runtime/shields.ts';
 
 // Lockpick and Trap Disarm Kit still key off the item name — no structured field for them yet.
 const LOCKPICK_NAME = /lockpick/i;
@@ -137,7 +138,7 @@ export async function coatWith(campaignId: string, { characterId, poisonId, targ
   return undefined;
 }
 
-type EquipSlot = 'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand';
+type EquipSlot = 'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand' | 'shieldArm';
 
 /**
  * Writes a set of slot changes (undefined = emptied) to the stored character and everything that hangs off what is
@@ -146,6 +147,8 @@ type EquipSlot = 'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand';
 export async function commitEquipment(campaignId: string, char: Character, updates: Partial<Record<EquipSlot, string | undefined>>): Promise<void> {
   const finalEquipment = Object.fromEntries(Object.entries({ ...char.equipment, ...updates }).filter(([, v]) => v !== undefined));
   await updateCharacter(campaignId, char.id, c => ({ ...c, equipment: finalEquipment }));
+  // A planted shield taken off (or swapped) comes up with it.
+  if (equippedShield(char)?.id !== equippedShield({ ...char, equipment: finalEquipment })?.id) await pickUpPlantedShield(campaignId, char.id, char.name);
   for (const [s, id] of Object.entries(updates)) {
     io.to(campaignRoom(campaignId)).emit('character:equipment:update', { characterId: char.id, slot: s as EquipSlot, itemId: id ?? null });
   }
@@ -169,14 +172,14 @@ export async function dropHeldItems(campaignId: string, characterId: string): Pr
 export function registerInventoryHandlers(ctx: JoinContext): void {
   const { socket, campaignId } = ctx;
 
-  socket.on('character:equipment:update', ({ characterId, slot, itemId }: { characterId: string; slot: 'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand'; itemId: string | null }) => {
+  socket.on('character:equipment:update', ({ characterId, slot, itemId }: { characterId: string; slot: EquipSlot; itemId: string | null }) => {
     if (characterId !== ctx.charId) return; // only your own character (the socket's bound identity)
     void (async () => {
       const char = await getCharacter(campaignId, characterId);
       if (!char) return;
-      const isHandSlot = slot === 'mainHand' || slot === 'offHand';
+      let isHandSlot = slot === 'mainHand' || slot === 'offHand';
       const otherHand = slot === 'mainHand' ? 'offHand' : 'mainHand';
-      const updates: Partial<Record<'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand', string | undefined>> = {};
+      const updates: Partial<Record<EquipSlot, string | undefined>> = {};
 
       if (itemId !== null) {
         const item = char.inventory?.find(i => i.id === itemId);
@@ -184,8 +187,26 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
         const validForSlot =
           slot === 'mainHand' ? isWeapon(item) || !!item.lightEmissionRangeFt || !!item.spellcastingFocus :
           slot === 'offHand'  ? isWeapon(item) || (isArmor(item) && item.isShield) || !!item.lightEmissionRangeFt || !!item.spellcastingFocus :
+          slot === 'shieldArm' ? isArmor(item) && item.isShield :
           isArmor(item) && item.slot === slot;
         if (!validForSlot) return;
+
+        // One shield at a time (rules/shields.ts): a new one replaces the old. A Free Handed one is strapped to the arm and
+        // leaves the off hand free; any other takes the off hand.
+        if (isArmor(item) && item.isShield) {
+          const strapped = shieldHas(item, 'Free Handed');
+          const old = equippedShield(char);
+          if (old && old.id !== itemId) updates[char.equipment?.shieldArm === old.id ? 'shieldArm' : 'offHand'] = undefined;
+          if (strapped) {
+            updates.shieldArm = itemId;
+            if (char.equipment?.offHand === itemId) updates.offHand = undefined;
+            await commitEquipment(campaignId, char, updates);
+            return;
+          }
+          if (char.equipment?.shieldArm === itemId) updates.shieldArm = undefined;
+          slot = 'offHand';
+          isHandSlot = true;
+        }
 
         // No proficiency gate (2024 PHB): anyone can wield a weapon or wear armor. Untrained, a weapon drops the
         // Proficiency Bonus (combat.ts), armor brings Disadvantage on Str/Dex D20 Tests and no spellcasting

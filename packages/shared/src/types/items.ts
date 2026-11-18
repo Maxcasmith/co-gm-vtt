@@ -198,6 +198,14 @@ export class Armor extends Item {
   legend?: number;
   /** The defensive runes (wards) set in its slots, in order (runes.ts) — never more than its legend tier. */
   runes?: RuneEntry[];
+  /** Shields: its SHIELD_VARIANTS kind ("Tower Shield"), kept when renamed. Unset on a shield = a Round Shield (rules/shields.ts). */
+  variant?: string;
+  /** Shields: a Strapped one (a rare find, never Heavy) is Free Handed — worn on the arm (rules/shields.ts). */
+  strapped?: boolean;
+  /** Strength minimum — below it, Speed −10 ft (2024 PHB). */
+  strength?: number;
+  /** Disadvantage on Dexterity (Stealth) checks while worn. */
+  stealthDisadvantage?: boolean;
 
   constructor(props: Omit<ItemProps, "type"> & {
     armorType: "light" | "medium" | "heavy" | "none";
@@ -206,6 +214,10 @@ export class Armor extends Item {
     slot?: "head" | "body" | "gloves" | "boots";
     legend?: number;
     runes?: RuneEntry[];
+    variant?: string;
+    strapped?: boolean;
+    strength?: number;
+    stealthDisadvantage?: boolean;
   }) {
     super({ ...props, type: "armor" as const });
     this.armorType = props.armorType;
@@ -214,6 +226,10 @@ export class Armor extends Item {
     this.slot = props.slot;
     this.legend = props.legend;
     this.runes = props.runes;
+    this.variant = props.variant;
+    this.strapped = props.strapped;
+    this.strength = props.strength;
+    this.stealthDisadvantage = props.stealthDisadvantage;
   }
 }
 
