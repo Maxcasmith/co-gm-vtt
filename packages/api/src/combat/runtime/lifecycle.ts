@@ -162,7 +162,11 @@ export function emitTurn(cid: string, encounter: Encounter) {
   toFight(encounter).emit('combat:turn', turnPayload(cid, actor));
 
   if (!actor.isPlayer) {
-    setTimeout(() => void runEnemyAI(cid, actor), 800);
+    // A throw here used to leave the fight frozen on this creature with nothing logged: log it, then pass the turn.
+    setTimeout(() => void runEnemyAI(cid, actor).catch(err => {
+      console.error(`[ai] ${actor.name}'s turn threw — passing it`, err);
+      if (!encounter.ended && encounter.currentActor === actor) advanceTurn(cid, encounter);
+    }), 800);
   } else if (actor.isDown()) {
     setTimeout(() => void runDeathSave(cid, actor), 800);
   } else {

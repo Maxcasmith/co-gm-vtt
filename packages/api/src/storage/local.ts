@@ -40,6 +40,18 @@ function sharedOps() {
   };
 }
 
+/** Windows refuses a rename over a file something else has open for a moment (a concurrent read, antivirus, the indexer): EPERM/EBUSY/EACCES. It clears in milliseconds, so retry. */
+async function renameWithRetry(from: string, to: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try { return await rename(from, to); }
+    catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (attempt >= 8 || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) throw err;
+      await new Promise(r => setTimeout(r, 25 * (attempt + 1)));
+    }
+  }
+}
+
 export const localTextStore: TextStore = {
   ...sharedOps(),
   async get(key: string): Promise<string | null> {
@@ -54,7 +66,7 @@ export const localTextStore: TextStore = {
     const tmp = `${full}.${randomUUID()}${TMP_SUFFIX}`;
     try {
       await writeFile(tmp, content, 'utf-8');
-      await rename(tmp, full);
+      await renameWithRetry(tmp, full);
     } catch (err) {
       // The folder (or our tmp file in it) was deleted mid-write — a campaign deleted while a fire-and-forget
       // chat post was in flight, so there's nothing left to write into. The mkdir above means ENOENT can
