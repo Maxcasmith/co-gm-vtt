@@ -87,6 +87,12 @@ function drawPiercing(ctx: CanvasRenderingContext2D, fromX: number, fromY: numbe
   ctx.restore();
 }
 
+/** How far (in cells, toward the target) a melee attacker's token is lunged right now: out 0.3 cells and back over SWING_DUR. */
+export function lungeCells(startTime: number): number {
+  const t = Math.min((Date.now() - startTime) / SWING_DUR, 1);
+  return Math.sin(Math.PI * t) * 0.3;
+}
+
 /** A weapon attack's baseline swing effect between attacker and target, keyed by damage type — fading over SWING_DUR. */
 export function drawSwing(
   ctx: CanvasRenderingContext2D,

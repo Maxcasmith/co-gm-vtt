@@ -11,7 +11,7 @@ import { drawTokenIconStack, markIconFor, type TokenIconKey } from './tokenIcons
 import { drawDoorMarker } from './drawDoor.ts';
 import { drawStairsMarker } from './drawStairs.ts';
 import { drawHazardCell } from './drawHazard.ts';
-import { drawSwing } from './drawSwing.ts';
+import { drawSwing, lungeCells } from './drawSwing.ts';
 import { computeLighting, applyGroundLighting, tokenLightFilter } from './lighting.ts';
 import { buildGroundCache, resolveFloorSlice, type GroundCache } from './groundCache.ts';
 import { containFit, spriteBounds } from './spriteBounds.ts';
@@ -168,13 +168,24 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
   }
   const __meta: Record<string, number | string> = {};
   const {
-    showBattleMap, dungeon, encounter, hoveredTokenKey, tokenPositions, drawPos, player, characterId, movementRemaining,
+    showBattleMap, dungeon, encounter, hoveredTokenKey, tokenPositions, player, characterId, movementRemaining,
     targeting, connected, deadPlayerNames, downPlayerNames, concentrating, marks, raging, invisible, deadCreatureIds,
     companions, visiblePolygon, litCells, lightSources, senses, elevations, visibleCells,
     hoverHitChance, multiTargetCursor, multiTargetsPicked,
     floorVariantRef, dungeonZoomRef, dungeonPanRef, dragRef, reachableRef, combatReachableRef, groundCacheRef, aoeMouseRef,
     tokenImgCache, enemyImgCache, propImgCache, flashEffectsRef, tokenEffectsRef, swingEffectsRef, turnActor,
   } = p;
+  // Where a token is painted: its movement lerp, nudged toward its target while a melee swing of its plays.
+  const drawPos = (id: string, pos: { gx: number; gy: number }) => {
+    const at = p.drawPos(id, pos);
+    const swing = swingEffectsRef.current.find(s => s.melee && s.fromKey === id);
+    const target = swing && tokenPositions[swing.toKey];
+    if (!swing || !target) return at;
+    const to = p.drawPos(swing.toKey, target);
+    const dx = to.gx - at.gx, dy = to.gy - at.gy, dist = Math.hypot(dx, dy) || 1;
+    const k = lungeCells(swing.startTime) / dist;
+    return { gx: at.gx + dx * k, gy: at.gy + dy * k };
+  };
 
   if (showBattleMap) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);

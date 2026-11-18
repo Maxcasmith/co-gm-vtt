@@ -162,7 +162,7 @@ export function useCombatEffects(
     if (from && to) {
       const dt = result.damageType?.toLowerCase();
       const kind: SwingEffect['kind'] = dt === 'slashing' || dt === 'bludgeoning' || dt === 'piercing' ? dt : (result.isMelee ? 'slashing' : 'piercing');
-      swingEffectsRef.current.push({ kind, fromKey: from.tokenKey, toKey: to.tokenKey, startTime: Date.now() });
+      swingEffectsRef.current.push({ kind, fromKey: from.tokenKey, toKey: to.tokenKey, startTime: Date.now(), melee: result.isMelee });
       kickAnimLoop();
     }
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
