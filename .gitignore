@@ -27,3 +27,6 @@ context-modules/
 # Playwright output (payments e2e)
 packages/payments/test-results/
 packages/payments/playwright-report/
+
+# Local Chrome profile from browser testing
+chrome-prof/
