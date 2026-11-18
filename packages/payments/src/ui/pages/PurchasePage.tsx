@@ -33,7 +33,7 @@ export function PurchasePage() {
       </section>
     );
   }
-  if (!me.data) return <SignInPrompt what={`buy ${selected.name}`} />;
+  if (!me.data) return <SignInPrompt what={`buy ${selected.name}`} redirect />;
   if (me.data.products.includes(selected.code)) {
     return (
       <section className="pay--card">

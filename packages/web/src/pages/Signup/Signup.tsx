@@ -10,6 +10,7 @@ import { TermsStep } from './steps/TermsStep';
 import { STEPS, defaultSignupForm, type SignupForm, type StepId } from './journeyForm';
 import { consumeJourneySelection } from './journeySession';
 import { purchaseUrl } from '../../data/products';
+import { consumeReturnTo, goAfterAuth, rememberReturnTo } from '../../api/returnTo';
 import api from '../../api/client';
 import '../../styles/parchment.css';
 import './Signup.css';
@@ -32,10 +33,11 @@ export function Signup() {
 
       // Account made — now pay. Products are granted by the payments site once payment clears.
       if (form.productId) {
+        consumeReturnTo();
         window.location.assign(purchaseUrl(form.productId));
         return;
       }
-      navigate('/profile');
+      goAfterAuth(navigate, '/profile');
     } catch (error) {
       console.error('Signup failed:', error);
       alert('Failed to complete signup');
@@ -78,6 +80,8 @@ function SignupJourney() {
   useEffect(() => {
     if (appliedSelection.current) return;
     appliedSelection.current = true;
+    // Entering the journey fresh (not a refresh part-way through, ?step=…) — take or clear ?returnTo=.
+    if (searchParams.has('returnTo') || !searchParams.has('step')) rememberReturnTo(searchParams);
     const selection = consumeJourneySelection();
     if (selection.productId || selection.googleCode) {
       formContext?.setForm({

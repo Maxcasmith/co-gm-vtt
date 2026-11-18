@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/Button/Button';
 import { ContinueWithGoogleButton } from '../../components/Button/ContinueWithGoogle/ContinueWithGoogle';
 import { Submit } from '../../components/Button/Submit/Submit';
@@ -7,7 +7,8 @@ import { Form } from '../../components/Form/Form';
 import { Input } from '../../components/Input/Input';
 import { ParchmentLayout } from '../../components/ParchmentLayout/ParchmentLayout';
 import { PageHeader } from '../../components/PageHeader/PageHeader';
-import { writeJourneySelection } from '../Signup/journeySession';
+import { consumeJourneySelection, writeJourneySelection } from '../Signup/journeySession';
+import { goAfterAuth, rememberReturnTo, withReturnTo } from '../../api/returnTo';
 import api from '../../api/client';
 import './Login.css';
 
@@ -16,13 +17,18 @@ type LoginField = keyof typeof defaultForm;
 
 export function Login() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [loginError, setLoginError] = useState('');
+
+  // ?returnTo= (e.g. the purchase page that sent a signed-out buyer here) is where we go after logging in.
+  useEffect(() => rememberReturnTo(searchParams), [searchParams]);
 
   async function submit(form: typeof defaultForm) {
     setLoginError('');
     try {
       await api.auth.login(form);
-      navigate('/profile');
+      consumeJourneySelection(); // a product picked for a signup they didn't need
+      goAfterAuth(navigate, '/profile');
     } catch (error) {
       console.error('Login failed:', error);
       setLoginError('Invalid email or password');
@@ -33,7 +39,7 @@ export function Login() {
     <ParchmentLayout
       header={
         <PageHeader
-          actions={<Button onClick={() => navigate('/signup')}>Sign Up</Button>}
+          actions={<Button onClick={() => navigate(withReturnTo('/signup'))}>Sign Up</Button>}
         />
       }
       skeleton={
@@ -74,7 +80,7 @@ export function Login() {
             <ContinueWithGoogleButton
               onAuthenticated={code => {
                 writeJourneySelection({ googleCode: code });
-                navigate('/signup');
+                navigate(withReturnTo('/signup'));
               }}
             />
           </div>

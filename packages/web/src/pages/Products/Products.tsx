@@ -8,20 +8,22 @@ import { useProductPrices } from '../../data/useProductPrices';
 import { PlanPrice } from '../../components/PlanPrice/PlanPrice';
 import { isSignedIn } from '../../api/userSession';
 import { writeJourneySelection } from '../Signup/journeySession';
+import { withReturnTo } from '../../api/returnTo';
 import './Products.css';
 
 export function Products() {
   const navigate = useNavigate();
   const prices = useProductPrices();
 
-  // Logged in: go straight to buying. Otherwise sign up first (signup then hands over to payments).
+  // Logged in: go straight to buying. Otherwise log in (or sign up from there) first, then come back
+  // to the purchase page. The product is pre-picked in case they sign up instead.
   function choosePlan(id: (typeof PRODUCTS)[number]['id']) {
     if (isSignedIn()) {
       window.location.assign(purchaseUrl(id));
       return;
     }
     writeJourneySelection({ productId: id });
-    navigate('/signup');
+    navigate(withReturnTo('/login', purchaseUrl(id)));
   }
 
   return (
