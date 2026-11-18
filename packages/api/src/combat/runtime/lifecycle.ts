@@ -27,6 +27,7 @@ import { trackSightCondition } from './invisibility.ts';
 import { RerollOfferHook } from '../stateEngine/hooks/RerollOfferHook.ts';
 import { DeflectAttacksHook } from '@/combat/stateEngine/monkTechniques.ts';
 import { UncannyDodgeHook } from '@/combat/stateEngine/uncannyDodge.ts';
+import { SuperiorHuntersDefenseHook } from '@/combat/stateEngine/superiorHuntersDefense.ts';
 import { RetaliationOfferHook } from '../stateEngine/hooks/RetaliationOfferHook.ts';
 import { DamageResistanceHook } from '../stateEngine/hooks/DamageResistanceHook.ts';
 import { registerPassiveClassHooks, registerPassiveFightingStyleHooks } from '../stateEngine/passiveClassHooks.ts';
@@ -42,7 +43,7 @@ import { enforceActionLocks, restrictionsFor, effectiveSpeedFor, revealHidden, c
 import { endTethersAtTurnEnd } from './tether.ts';
 import { breakConcentration, isConcentratingOn } from './concentration.ts';
 import { applyDamageToCreature, bumpScore } from './damage.ts';
-import { uncannyMetabolism } from './resources.ts';
+import { initiativeFeatures } from './resources.ts';
 import { registerLegendary } from '../legendary.ts';
 import { markPlayerDead, runDeathSave } from './deathSaves.ts';
 import { recomputeLightSources } from './environment.ts';
@@ -564,6 +565,8 @@ export function registerReactionOffers(cid: string, char: Character): void {
   if (hasFeature(char, 'Deflect Attacks')) engine.register(new DeflectAttacksHook({ id: `reaction-broker:deflect:${char.id}`, ownerId: char.id, source: 'Reaction (deflect)' }));
   // Uncanny Dodge (Rogue 5): halve an attack's damage.
   if (hasFeature(char, 'Uncanny Dodge')) engine.register(new UncannyDodgeHook({ id: `reaction-broker:uncanny:${char.id}`, ownerId: char.id, source: 'Reaction (uncanny dodge)' }));
+  // Superior Hunter's Defense (Hunter 15): Resistance to a damage type for the rest of the turn.
+  if (hasFeature(char, "Superior Hunter's Defense")) engine.register(new SuperiorHuntersDefenseHook({ id: `reaction-broker:hunters-defense:${char.id}`, ownerId: char.id, source: "Reaction (hunter's defense)" }));
   // Retaliation (Berserker 10) rides the same after-damage broker as Hellish Rebuke.
   if (triggers.includes('takingDamage') || hasFeature(char, 'Retaliation')) {
     engine.register(new RetaliationOfferHook({ id: `reaction-broker:retaliate:${char.id}`, ownerId: char.id, source: 'Reaction (retaliate)' }));
@@ -619,7 +622,7 @@ export function buildPlayerParticipant(cid: string, name: string, char: Characte
     // Magic items' condition immunities (rules/magicItemEffects.ts) — attunement can't change mid-fight.
     const immune = itemImmunities(kept) as Condition[];
     if (immune.length) getStateEngine(cid).register(new ConditionImmunityHook({ id: `item-immunity:${char.id}`, ownerId: char.id, source: 'Magic items', kind: 'conditionImmunity', immuneConditions: immune }));
-    void uncannyMetabolism(cid, char, participant); // "when you roll Initiative"
+    void initiativeFeatures(cid, char, participant); // "when you roll Initiative": Uncanny Metabolism, Perfect Focus, Persistent Rage
   }
   return participant;
 }

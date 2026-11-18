@@ -331,3 +331,29 @@ each time). Tests: `api/src/combat/classes/level14.test.ts`.
 - **Improved Blessed Strikes** — the Temporary HP go to the cleric (RAW: them or a creature within 60 feet).
 - **Dragon Wings** — lasts the fight (RAW: an hour).
 - **Intimidating Presence** — "out of sight and 60 feet away, it ends" isn't checked.
+
+## Level 15 (2026-11-18)
+
+Persistent Rage and Perfect Focus (`initiativeFeatures` in `runtime/resources.ts` — every "when you roll Initiative" feature,
+run one after another off the sheet the last one left: Uncanny Metabolism, then Perfect Focus only if it didn't fire, then
+Persistent Rage; `persistentRage` pool), Improved Elemental Fury (Primal Strike 2d8 beside Divine Strike's; Potent
+Spellcasting's +300 ft is `withFeatureRange(char, spell)` in shared `features.ts` — the cast paths, the chat-intent range check
+and the client's `castSpell` read the stretched copy), Superior Critical (already `critThreshold` — tested), Smite of Protection
+(an `AURA_DEFS` halfCover entry with `whileSource`; a `castMarker` until the paladin's next turn is put on at the Divine Smite
+hit in `combatAttack.ts`), Superior Hunter's Defense (`superiorHuntersDefense.ts`, a beforeDamage reaction broker — reaction kind
+`huntersDefense`), Slippery Mind (`proficientSaves(char)` in shared `features.ts` — now the one reader of save proficiency for
+combat saves, the sheet's save lines and `measureHero`; Disciplined Survivor moved into it). Bardic d12, 8th-level slots,
+Mystic Arcanum (8th), the ninth invocation, Evocation Savant and 15 Focus are data (tested). Tests:
+`api/src/combat/classes/level15.test.ts`.
+
+- **Persistent Rage** — taken by itself once half or more of the Rage uses are gone (RAW "you can"; spending the once-a-day
+  refill on one use wastes it). "Lasts 10 minutes" is already true: Rage here lasts the fight. Ending on Unconscious isn't
+  modelled (no Rage ends early yet).
+- **Perfect Focus** — Uncanny Metabolism is taken first whenever a Focus Point is spent (as before); Perfect Focus covers the
+  fights after it's used.
+- **Smite of Protection** — the marker goes on at any Divine Smite hit; the aura entry's `feature` gate makes it do nothing for a
+  paladin without the feature.
+- **Superior Hunter's Defense** — not offered for damage already resisted (Resistance doesn't stack). The type is remembered on
+  the broker for the turn it was taken in (`fight id:round:actor`), so later damage of that type that turn is halved without a
+  second ask. A connected player only, like every reaction prompt.
+- The sheet's save lines now read `proficientSaves` too, so Disciplined Survivor and Slippery Mind show there.

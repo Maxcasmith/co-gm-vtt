@@ -45,6 +45,9 @@ export const AURA_DEFS: AuraDef[] = [
   { name: "Aura of Devotion", feature: "Aura of Devotion", radiusFt: paladinAuraFt, affects: "allies", includesHolder: true, effect: { kind: "conditionImmunity", conditions: ["Charmed"] } },
   // Paladin 10: Immunity to Frightened.
   { name: "Aura of Courage", feature: "Aura of Courage", radiusFt: paladinAuraFt, affects: "allies", includesHolder: true, effect: { kind: "conditionImmunity", conditions: ["Frightened"] } },
+  // Oath of Devotion 15 Smite of Protection: after casting Divine Smite, you and allies in your Aura of Protection have Half
+  // Cover until the start of your next turn (the marker is put on at the smite's hit, combatAttack.ts).
+  { name: "Smite of Protection", feature: "Smite of Protection", whileSource: "Smite of Protection", radiusFt: paladinAuraFt, affects: "allies", includesHolder: true, effect: { kind: "halfCover" } },
   // Circle of the Land 14 Nature's Sanctuary, while it's up (a Magic action and a Wild Shape use, 1 minute): Half Cover and
   // the Nature's Ward Resistance for the druid and allies in it. ponytail: RAW a 15-foot Cube the druid places within 120
   // feet and can move; here it's around the druid, 10 feet.

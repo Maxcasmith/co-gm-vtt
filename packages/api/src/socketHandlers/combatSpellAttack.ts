@@ -1,7 +1,7 @@
 import type { DamageContext, StoredFamiliar, Spell, SpellAttackResult, RollBreakdown, RollModifier, AttackContext, AbilityKey } from 'shared';
 import { feetApart } from '@/combat/runtime/proximity.ts';
 import { critsFromClose } from '@/combat/conditions/restrictions.ts';
-import { hasFeature, focusAttackLines, COVER_BONUS, castingBlocker, withWandDamageType, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
+import { hasFeature, focusAttackLines, COVER_BONUS, castingBlocker, withWandDamageType, withFeatureRange, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
 import { getCharacter, listCharacters, getConfig, getHouseRules } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateCombatFlavour, postFlavourInOrder } from '../session-processor/imagePrompts.ts';
@@ -87,7 +87,7 @@ export async function resolvePlayerSpellAttack(
         return;
       }
       // A Mimic wand's pick (shared wandCores.ts): the spell is cast as a copy whose damage is all the chosen type.
-      spell = withWandDamageType(char, spell, chosenDamageType);
+      spell = withFeatureRange(char, withWandDamageType(char, spell, chosenDamageType));
       if (metamagic?.length) {
         const shaped = metamagicSpell(cid, char, spell, metamagic, chosenDamageType);
         if ('refusal' in shaped) { const sid = playerSocketIds.get(casterId); if (sid) io.to(sid).emit('combat:attack:blocked', { reason: shaped.refusal }); return; }

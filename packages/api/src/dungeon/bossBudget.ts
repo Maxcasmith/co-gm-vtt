@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, DamageContext, PartyMeasure, Spell } from 'shared';
-import { CLASS_SAVING_THROWS, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, attacksPerAction, critThreshold, featurePick, hasFeature, hasFightingStyle, huntersPrey, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
+import { proficientSaves, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, attacksPerAction, critThreshold, featurePick, hasFeature, hasFightingStyle, huntersPrey, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { SPELL_DAMAGE_BONUSES } from '@/combat/stateEngine/hooks/SpellDamageBonusHook.ts';
@@ -117,8 +117,8 @@ export function measureHero(c: Character) {
   const prey = !withWeapon ? 0 : huntersPrey(c, 'Colossus Slayer') ? 4.5 : huntersPrey(c, 'Horde Breaker') ? weapon.oneHit * CLEAVE_CHANCE : 0;
   const strike = monkUnarmed ? unarmed : 0;
   // Divine Strike (Cleric 7) / Primal Strike (Druid 7): 1d8 once a turn on a weapon hit.
-  // Improved Blessed Strikes (Cleric 14): Divine Strike's die becomes 2d8.
-  const blessed = !withWeapon ? 0 : featurePick(c, 'Blessed Strikes', 'Divine Strike') ? (hasFeature(c, 'Improved Blessed Strikes') ? 9 : 4.5) : featurePick(c, 'Elemental Fury', 'Primal Strike') ? 4.5 : 0;
+  // Improved Blessed Strikes (Cleric 14) / Improved Elemental Fury (Druid 15): the die becomes 2d8.
+  const blessed = !withWeapon ? 0 : featurePick(c, 'Blessed Strikes', 'Divine Strike') ? (hasFeature(c, 'Improved Blessed Strikes') ? 9 : 4.5) : featurePick(c, 'Elemental Fury', 'Primal Strike') ? (hasFeature(c, 'Improved Elemental Fury') ? 9 : 4.5) : 0;
   // Brutal Strike (Barbarian 9): 1d10 once a turn on a Reckless Strength hit, for the Advantage given up on it.
   const brutal = withWeapon && best.strong && hasFeature(c, 'Brutal Strike') ? 5.5 : 0;
   // Flurry of Blows: each Focus Point makes that bonus strike two, a fight's 4-6 rounds over (the pool is back each Short Rest).
@@ -132,7 +132,7 @@ export function measureHero(c: Character) {
   // half at once and in the real half slowly; weight by turns since the last change if that lag matters.
   const real = averageDpr(c);
   if (real !== undefined && (c.turnsTaken ?? 0) >= REAL_DPR_TURNS) dpr = (dpr + real / TYPICAL_HIT) / 2;
-  const saves: readonly string[] = CLASS_SAVING_THROWS[classes[0]?.class ?? c.class] ?? [];
+  const saves: readonly string[] = proficientSaves(c);
   const save = (['dex', 'con', 'wis'] as const).reduce((t, k) => t + statMod(c.stats[k]) + (saves.includes(k) ? prof : 0), 0) / 3;
   // Wards worn (WardHook): each cuts its dice off every blow of its type.
   const wards: Record<string, number> = {};

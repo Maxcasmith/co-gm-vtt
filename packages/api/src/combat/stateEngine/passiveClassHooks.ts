@@ -109,8 +109,8 @@ export const PASSIVE_HOOK_DEFS: PassiveHookDef[] = [
   // 2024 PHB Cleric 7 Blessed Strikes — Divine Strike, and Druid 7 Elemental Fury — Primal Strike: once on each of your
   // turns, a weapon hit (a Beast form's attack is the weapon in hand) deals an extra 1d8. ponytail: the type is the pick's
   // first (Radiant; Thunder) and only labels the line — a bonus is resisted by the hit's own type, like every bonus here.
-  // Cleric 14 Improved Blessed Strikes: Divine Strike's die becomes 2d8 (`casterLevel` is the class level).
-  ...([['Blessed Strikes', 'Divine Strike', 'Radiant', 14], ['Elemental Fury', 'Primal Strike', 'Thunder', 99]] as const).map(([feature, option, damageType, twoAt]): PassiveHookDef => ({
+  // Cleric 14 Improved Blessed Strikes / Druid 15 Improved Elemental Fury: the die becomes 2d8 (`casterLevel` is the class level).
+  ...([['Blessed Strikes', 'Divine Strike', 'Radiant', 14], ['Elemental Fury', 'Primal Strike', 'Thunder', 15]] as const).map(([feature, option, damageType, twoAt]): PassiveHookDef => ({
     feature,
     when: c => featurePick(c, feature, option),
     source: option,

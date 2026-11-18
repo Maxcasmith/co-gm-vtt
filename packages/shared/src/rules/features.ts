@@ -1,6 +1,9 @@
-import type { Character, CharacterClassLevel } from "../types/character.ts";
+import type { AbilityKey, Character, CharacterClassLevel } from "../types/character.ts";
+import { CLASS_SAVING_THROWS } from "../types/characterTraits.ts";
 import { characterClasses } from "../types/character.ts";
-import { featuresUpTo } from "./classProgression.ts";
+import type { Spell } from "../types/spells.ts";
+import { spellRangeFeet } from "../types/spells.ts";
+import { featuresUpTo, spellClassFor } from "./classProgression.ts";
 import { FIGHTING_STYLES } from "./srd.ts";
 
 /**
@@ -28,6 +31,28 @@ export function huntersPrey(character: Pick<Character, "class" | "level" | "clas
 /** The character has `feature` and picked `option` under it (Blessed Strikes' Divine Strike, Defensive Tactics' Escape the Horde). */
 export function featurePick(character: Pick<Character, "class" | "level" | "classes" | "featureChoices">, feature: string, option: string): boolean {
   return hasFeature(character, feature) && !!character.featureChoices?.[feature]?.includes(option);
+}
+
+/**
+ * The spell with a feature's range stretch on it — every cast path and the map read the copy. Druid 15 Improved Elemental
+ * Fury with Potent Spellcasting picked: a Druid cantrip reaching 10 feet or more reaches 300 feet farther.
+ */
+export function withFeatureRange<S extends Pick<Spell, "name" | "level" | "range" | "combat">>(
+  character: Pick<Character, "class" | "level" | "classes" | "featureChoices" | "spellSources">, spell: S,
+): S {
+  if (spell.level !== 0 || !spell.combat || !hasFeature(character, "Improved Elemental Fury")
+    || !featurePick(character, "Elemental Fury", "Potent Spellcasting") || spellClassFor(character, spell.name) !== "Druid") return spell;
+  const ft = spellRangeFeet(spell, character.level);
+  if (!(ft >= 10) || !Number.isFinite(ft)) return spell;
+  return { ...spell, combat: { ...spell.combat, rangeFtOverride: ft + 300, rangeFtByLevel: undefined } };
+}
+
+/** The saving throws a character adds Proficiency to: their first class's two, all six with Disciplined Survivor (Monk 14),
+ * Wisdom and Charisma too with Slippery Mind (Rogue 15). Combat saves, the sheet and measureHero all read this. */
+export function proficientSaves(character: Pick<Character, "class" | "level" | "classes">): AbilityKey[] {
+  if (hasFeature(character, "Disciplined Survivor")) return ["str", "dex", "con", "int", "wis", "cha"];
+  const own: AbilityKey[] = [...(CLASS_SAVING_THROWS[character.class] ?? [])];
+  return hasFeature(character, "Slippery Mind") ? [...new Set<AbilityKey>([...own, "wis", "cha"])] : own;
 }
 
 /** Hit Points a feature adds to the maximum (Draconic Resilience: 3 at Sorcerer 3, +1 each Sorcerer level after — the

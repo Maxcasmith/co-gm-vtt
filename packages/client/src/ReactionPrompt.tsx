@@ -25,6 +25,7 @@ const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
   hordeBreaker: 'No extra attack',
   stunningStrike: 'No Stunning Strike',
   uncannyDodge: 'Take it all',
+  huntersDefense: 'Take it all',
   cunningStrike: 'Full Sneak Attack',
   darkLuck: 'Keep the roll',
   countercharm: 'Let it stand',
@@ -255,6 +256,10 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
             ) : option.kind === 'uncannyDodge' ? (
               <p className="reaction-detail">
                 {option.attackerName}&apos;s {option.sourceName} hits you for {option.attackTotal}. Halve the damage?
+              </p>
+            ) : option.kind === 'huntersDefense' ? (
+              <p className="reaction-detail">
+                {option.attackerName}&apos;s {option.sourceName} hits you for {option.attackTotal}. Resist that damage type until the end of the turn?
               </p>
             ) : option.kind === 'hordeBreaker' ? (
               <p className="reaction-detail">

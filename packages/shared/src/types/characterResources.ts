@@ -54,6 +54,15 @@ export const RESOURCE_DEFS: Record<string, ResourceDef> = {
     },
     regain: { short: 1, long: "full" },
   },
+  // 2024 PHB Barbarian 15 Persistent Rage: regain every expended Rage use on rolling Initiative, once per Long Rest.
+  persistentRage: {
+    key: "persistentRage",
+    label: "Persistent Rage",
+    class: "Barbarian",
+    feature: "Persistent Rage",
+    max: () => 1,
+    regain: { long: "full" },
+  },
   intimidatingPresence: {
     key: "intimidatingPresence",
     label: "Intimidating Presence",

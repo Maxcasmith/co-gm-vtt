@@ -582,6 +582,13 @@ export async function resolvePlayerAttack(
           }
           if (pending) {
             if (!bonusSpell) delete bonuses![attackerId];
+            // Smite of Protection (Devotion 15): the aura's Half Cover is up until the start of the paladin's next turn — the
+            // aura itself is gated on the feature (AURA_DEFS), so the marker does nothing for anyone else.
+            if (pending.spellName === 'Divine Smite') {
+              await registerSpellHooks(getStateEngine(cid), [{ type: 'castMarker', duration: { until: 'startOfOwnerTurn' } }], 'Smite of Protection', {
+                ownerId: attackerId, casterId: attackerId, casterLevel: char.level ?? 1, slotLevel: pending.slotLevel, currentRound: encounter.currentRound?.number ?? 1,
+              });
+            }
             toFight(encounter).emit('combat:effect:aura:end', { casterId: attackerId, casterName: attackerName });
             if (pending.impactColor) {
               toFight(encounter).emit('combat:effect:impact', { targetId, targetName: creature.name, color: pending.impactColor, style: pending.impactStyle });

@@ -1,8 +1,8 @@
 // The character sheet's derived numbers — read by the in-game sheet (AbilitiesTab) and the printable PDF
 // (pdf/characterSheetPdf.ts), so the two always agree.
 import type { Character, SenseKind } from "shared";
-import { characterClasses, itemBonusLines, effectiveArmorTraining, effectiveWeaponProfs, ELDRITCH_INVOCATIONS, FEATS, FIGHTING_STYLES, featuresUpTo, fixedTools, jackOfAllTrades, proficiencyBonusForLevel, RESOURCE_DEFS, resourceCurrent, resourceMax, wandCoreSkillLines } from "shared";
-import { BACKGROUND_FEAT, BACKGROUND_SKILLS, CLASS_SAVING_THROWS, ORIGIN_FEAT_DETAILS, SKILLS, SPECIES_FEATURES, STAT_NAMES } from "../character-creation/srd.ts";
+import { characterClasses, itemBonusLines, effectiveArmorTraining, effectiveWeaponProfs, ELDRITCH_INVOCATIONS, FEATS, FIGHTING_STYLES, featuresUpTo, fixedTools, jackOfAllTrades, proficiencyBonusForLevel, proficientSaves, RESOURCE_DEFS, resourceCurrent, resourceMax, wandCoreSkillLines } from "shared";
+import { BACKGROUND_FEAT, BACKGROUND_SKILLS, ORIGIN_FEAT_DETAILS, SKILLS, SPECIES_FEATURES, STAT_NAMES } from "../character-creation/srd.ts";
 import { modNum } from "./helpers.tsx";
 
 export type StatKey = keyof Character["stats"];
@@ -15,12 +15,11 @@ export function profBonus(character: Character): number {
 export interface SaveLine { key: StatKey; name: string; proficient: boolean; bonus: number }
 
 export function saveLines(character: Character): SaveLine[] {
-  const proficientSaves = new Set<string>(CLASS_SAVING_THROWS[character.class] ?? []);
+  const proficient = new Set<string>(proficientSaves(character));
   const prof = profBonus(character);
   return STAT_KEYS.map((key, i) => {
     const name = STAT_NAMES[i]!;
-    const proficient = proficientSaves.has(name);
-    return { key, name, proficient, bonus: modNum(character.stats[key]) + (proficient ? prof : 0) + itemBonusLines(character, "saves").reduce((n, l) => n + l.value, 0) };
+    return { key, name, proficient: proficient.has(key), bonus: modNum(character.stats[key]) + (proficient.has(key) ? prof : 0) + itemBonusLines(character, "saves").reduce((n, l) => n + l.value, 0) };
   });
 }
 

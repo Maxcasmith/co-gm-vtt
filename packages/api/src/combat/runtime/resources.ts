@@ -1,5 +1,5 @@
 import type { Character } from 'shared';
-import { martialArtsDie, monkLevel, resourceMax, spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, ladderChargeFor, ladderOnly, ladderFocusFor, ladderKind, spellComponentBlocker, consumeSpellMaterial, castingBlocker, freeOfMaterial } from 'shared';
+import { hasFeature, martialArtsDie, monkLevel, resourceMax, spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, ladderChargeFor, ladderOnly, ladderFocusFor, ladderKind, spellComponentBlocker, consumeSpellMaterial, castingBlocker, freeOfMaterial } from 'shared';
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { io, campaignRoom, fightOf, playerSocketIds } from '../../state.ts';
 import { rollD20, keptDie, rollDice } from '../dice.ts';
@@ -155,14 +155,44 @@ async function trySpendSpellSlot(cid: string, charId: string, char: Character, s
  * Martial Arts die + Monk level, once per Long Rest. RAW "you can" — taken whenever a Focus Point is spent, since
  * waiting gains nothing; kept when the pool is full.
  */
-export async function uncannyMetabolism(cid: string, char: Character, participant: Participant): Promise<void> {
+async function uncannyMetabolism(cid: string, char: Character, participant: Participant): Promise<boolean> {
   const focusMax = resourceMax(char, 'focusPoints');
-  if (resourceCurrent(char, 'uncannyMetabolism') <= 0 || resourceCurrent(char, 'focusPoints') >= focusMax) return;
+  if (resourceCurrent(char, 'uncannyMetabolism') <= 0 || resourceCurrent(char, 'focusPoints') >= focusMax) return false;
   const spent = trySpendResource(char, 'uncannyMetabolism');
-  if (!spent) return;
-  const resourceUses = { ...spent, focusPoints: focusMax };
-  await updateCharacter(cid, char.id, c => ({ ...c, resourceUses }));
-  io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: char.id, resourceUses });
+  if (!spent) return false;
+  await setResourceUses(cid, char.id, { ...spent, focusPoints: focusMax });
   const heal = rollDice(martialArtsDie(monkLevel(char))) + monkLevel(char);
   applyHealingToPlayer(cid, participant, char.id, heal, 'Uncanny Metabolism', char.id);
+  return true;
+}
+
+async function setResourceUses(cid: string, charId: string, resourceUses: Record<string, number>): Promise<void> {
+  await updateCharacter(cid, charId, c => ({ ...c, resourceUses }));
+  io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: charId, resourceUses });
+}
+
+/** 2024 PHB Monk 15 Perfect Focus: on rolling Initiative without Uncanny Metabolism, Focus back up to 4 if it's 3 or fewer. */
+async function perfectFocus(cid: string, char: Character): Promise<void> {
+  const focus = resourceCurrent(char, 'focusPoints');
+  if (!hasFeature(char, 'Perfect Focus') || focus > 3) return;
+  await setResourceUses(cid, char.id, { ...(char.resourceUses ?? {}), focusPoints: Math.min(4, resourceMax(char, 'focusPoints')) });
+}
+
+/**
+ * 2024 PHB Barbarian 15 Persistent Rage: on rolling Initiative, regain every expended Rage use, once per Long Rest.
+ * RAW "you can" — taken once half or more of the uses are gone (spending the once-a-day refill on one use wastes it).
+ * The other half (Rage lasts 10 minutes without extending it) is already true: Rage here lasts the fight.
+ */
+async function persistentRage(cid: string, char: Character): Promise<void> {
+  const max = resourceMax(char, 'rage');
+  if (resourceCurrent(char, 'rage') > max / 2) return;
+  const spent = trySpendResource(char, 'persistentRage');
+  if (spent) await setResourceUses(cid, char.id, { ...spent, rage: max });
+}
+
+/** Features that fire "when you roll Initiative", one after another — each reads the sheet the last one left. */
+export async function initiativeFeatures(cid: string, char: Character, participant: Participant): Promise<void> {
+  const fresh = async () => (await getCharacter(cid, char.id)) ?? char;
+  if (!await uncannyMetabolism(cid, char, participant)) await perfectFocus(cid, await fresh());
+  await persistentRage(cid, await fresh());
 }

@@ -1,5 +1,5 @@
 import type { AbilityKey, ActiveCondition, Character, CharacterStats, CombatRollEvent, EffectSpec, HookSpec, RollBreakdown, RollModifier } from 'shared';
-import { BACKGROUND_SKILLS, hasFeature, itemBonusLines, statMod, classLevel, jackOfAllTrades, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines, stealthDisadvantageFrom } from 'shared';
+import { BACKGROUND_SKILLS, hasFeature, itemBonusLines, statMod, classLevel, jackOfAllTrades, proficientSaves, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines, stealthDisadvantageFrom } from 'shared';
 import { failsSaveOutright, restrictionsOf } from '../conditions/restrictions.ts';
 import { getCharacter } from '../../storage.ts';
 import { fightOf, toFight, getStateEngine, STAT_FULL } from '../../state.ts';
@@ -27,8 +27,7 @@ function abilityLine(stats: CharacterStats, ability: AbilityKey): RollModifier {
  */
 export function saveModifiers(engine: StateEngine, ownerId: string, stats: CharacterStats, char: Character | undefined, ability: AbilityKey): RollModifier[] {
   const lines = [abilityLine(stats, ability)];
-  // Monk 14 Disciplined Survivor: proficient in every saving throw.
-  if (char && ((CLASS_SAVING_THROWS[char.class] as readonly AbilityKey[] | undefined)?.includes(ability) || hasFeature(char, 'Disciplined Survivor'))) lines.push({ label: 'Proficiency', value: char.proficiencyBonus ?? 2 });
+  if (char && proficientSaves(char).includes(ability)) lines.push({ label: 'Proficiency', value: char.proficiencyBonus ?? 2 });
   const hooks = [...engine.getHooksOwnedBy(ownerId, 'rollModifier'), ...engine.getHooksOwnedBy(ownerId, 'rollModifierSaveOnly')] as RollModifierHook[];
   return [...lines, ...(char ? itemBonusLines(char, 'saves') : []), ...exhaustionLine(char), ...rollAndConsumeRollMods(engine, hooks)];
 }
