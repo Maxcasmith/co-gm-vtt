@@ -19,7 +19,7 @@ export default function TileDetailPanel({ name, blurb, perks, image, figure, exa
       {figure ? <img className="tile-detail-figure" src={figure} alt="" />
         : image && <img className="tile-detail-art" src={image} alt="" />}
       <div className="tile-detail-body">
-        <p className="tile-detail-title">{name}</p>
+        <h3 className="tile-detail-title">{name}</h3>
         {blurb && <p className="tile-detail-blurb">{blurb}</p>}
         {perks.length > 0 && (
           <ul className="tile-detail-perks">
