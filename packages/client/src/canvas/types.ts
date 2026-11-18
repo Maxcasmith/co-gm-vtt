@@ -41,7 +41,7 @@ export interface FlashEffect { tokenKey: string; startTime: number }
  */
 export type TokenSpecialEffect =
   | { kind: 'aura'; tokenKey: string; color: string; style?: 'fire' | undefined; startTime: number }
-  | { kind: 'impact'; tokenKey: string; color: string; style?: 'fire' | undefined; startTime: number };
+  | { kind: 'impact'; tokenKey: string; color: string; style?: 'fire' | 'heal' | undefined; startTime: number };
 
 /** A one-shot two-endpoint effect for a weapon attack's swing — expires after SWING_DUR. Kind is the weapon's damage type, not its range. */
 export interface SwingEffect { kind: 'slashing' | 'bludgeoning' | 'piercing'; fromKey: string; toKey: string; startTime: number; /** A melee attack — the attacker's token lunges at the target and back. */ melee?: boolean }

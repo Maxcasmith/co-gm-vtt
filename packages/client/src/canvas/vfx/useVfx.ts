@@ -3,7 +3,7 @@ import type { HouseRules } from 'shared';
 import type { DiceProvider, VfxProvider, VfxView } from './types.ts';
 
 /** "basic": no element effects — the existing 2D swings/floats/flashes (useCombatEffects) are the whole look. */
-const BASIC_VFX: VfxProvider = { cast() {}, hit() {}, dispose() {} };
+const BASIC_VFX: VfxProvider = { cast() {}, hit() {}, heal() {}, dispose() {} };
 const NO_DICE: DiceProvider = { roll() {}, dispose() {} };
 
 /**

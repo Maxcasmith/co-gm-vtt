@@ -24,6 +24,8 @@ export interface VfxProvider {
   cast(e: VfxCast): void;
   /** The small element flare + flash on a token that just took typed damage. */
   hit(element: VfxElement, at: VfxPoint): void;
+  /** A green rising glow on a token that was just healed (any source: potion, spell, ability). */
+  heal(at: VfxPoint): void;
   dispose(): void;
 }
 

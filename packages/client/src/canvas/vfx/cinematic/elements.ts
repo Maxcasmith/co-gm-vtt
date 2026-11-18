@@ -40,6 +40,23 @@ export interface ElementRecipe {
   bolt?: boolean;
 }
 
+/** Healing — not a damage element, so not in ELEMENTS: green sparks and soft motes rising off the healed token. */
+export const HEAL: ElementRecipe = {
+  flash: 0x7dff9a,
+  main: {
+    tex: 'spark', blend: 'add',
+    color: [[0xeaffef, 0], [0x7dff9a, 0.4], [0x22b04a, 1]],
+    alpha: [[0, 0], [1, 0.15], [0, 1]],
+    life: [0.6, 1], size: [3, 6], grow: 0.8, speed: [0.7, 1.1], count: 40, noise: 6, slow: 0.4,
+  },
+  accent: {
+    tex: 'soft', blend: 'add',
+    color: [[0xc8ffd4, 0], [0x32cd32, 0.5], [0x0d5a22, 1]],
+    alpha: [[0, 0], [0.5, 0.2], [0, 1]],
+    life: [0.5, 0.8], size: [12, 20], grow: 1.4, speed: [0.4, 0.7], count: 14, noise: 4, slow: 0.5,
+  },
+};
+
 // One clearly separated hue per element (see the VFX section of packages/api/storage/spells/CLAUDE-README.md).
 export const ELEMENTS: Record<VfxElement, ElementRecipe> = {
   fire: {

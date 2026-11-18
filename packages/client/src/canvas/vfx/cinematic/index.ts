@@ -8,7 +8,7 @@ import type { VfxElement } from 'shared';
 import { CELL } from '../../constants.ts';
 import { acquireOverlay, fitMapCamera, releaseOverlay, type OverlayLayer } from '../overlay.ts';
 import type { VfxCast, VfxPoint, VfxProvider, VfxView } from '../types.ts';
-import { ELEMENTS, type ParticleSpec } from './elements.ts';
+import { ELEMENTS, HEAL, type ParticleSpec } from './elements.ts';
 import { disposeTextures, texture, type TexKind } from './textures.ts';
 
 /** Projectile speed, map px/s — fast enough to read as a bolt, slow enough to see it travel. */
@@ -539,6 +539,17 @@ class CinematicVfx implements VfxProvider {
 
   hit(element: VfxElement, at: VfxPoint): void {
     this.burst(element, at, CELL * 0.35, 0.2);
+    this.overlay.wake();
+  }
+
+  heal(at: VfxPoint): void {
+    this.sprite('soft', HEAL.flash, at, CELL * 0.4, CELL * 1.2, 0.5, 0.6);
+    this.sprite('ring', HEAL.flash, at, CELL * 0.3, CELL * 1.4, 0.6, 0.5);
+    // A narrow cone aimed up the screen (-y), its base disc spread across the token: motes pour upward off it.
+    const up = { x: at.x, y: at.y - CELL };
+    for (const spec of [HEAL.main, HEAL.accent!]) {
+      this.emit(spec, new ConeEmitter({ radius: CELL * 0.35, angle: 0.25, thickness: 1 }), at, { reach: CELL * 0.9, scale: 1, secs: 0.4, lookAt: up });
+    }
     this.overlay.wake();
   }
 

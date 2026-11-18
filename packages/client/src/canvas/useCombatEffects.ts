@@ -113,6 +113,10 @@ export function useCombatEffects(
     if (!resolved) return;
     const now = Date.now();
     floatEffectsRef.current.push({ id: now, gx: resolved.pos.gx, gy: resolved.pos.gy, text: `+${healAmount}`, isHit: false, isHeal: true, startTime: now });
+    // The heal glow on the token — the effects layer, under the float canvas, so the +N stays on top.
+    tokenEffectsRef.current.push({ kind: 'impact', style: 'heal', tokenKey: resolved.tokenKey, color: '#32cd32', startTime: now });
+    // The cinematic version too (a no-op on "basic") — its overlay also sits under the float canvas.
+    vfxRef.current.heal({ x: (resolved.pos.gx + 0.5) * CELL, y: (resolved.pos.gy + 0.5) * CELL });
     kickAnimLoop();
   }
 

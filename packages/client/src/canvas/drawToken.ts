@@ -297,6 +297,36 @@ function drawFireImpact(ctx: CanvasRenderingContext2D, x: number, y: number, tok
   ctx.restore();
 }
 
+const HEAL_MOTE_COUNT = 7;
+
+/** One-shot heal — a soft green glow swelling out of the token, with small plus-sign motes drifting up and fading. */
+function drawHealImpact(ctx: CanvasRenderingContext2D, x: number, y: number, tokenR: number, color: string, startTime: number) {
+  const t = Math.min((Date.now() - startTime) / IMPACT_DUR, 1);
+  ctx.save();
+  ctx.globalAlpha = Math.sin(t * Math.PI) * 0.7;
+  const glowR = tokenR * (1 + t * 0.5);
+  const grad = ctx.createRadialGradient(x, y, tokenR * 0.3, x, y, glowR);
+  grad.addColorStop(0, 'rgba(255,255,255,0)');
+  grad.addColorStop(0.7, color);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(x, y, glowR, 0, Math.PI * 2); ctx.fill();
+
+  ctx.globalAlpha = 1 - t;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  for (let i = 0; i < HEAL_MOTE_COUNT; i++) {
+    const mx = x + Math.sin(i * 2.4) * tokenR * 0.8;
+    const my = y + tokenR * 0.5 - t * tokenR * (1.3 + (i % 3) * 0.3);
+    const s = tokenR * 0.14;
+    ctx.beginPath();
+    ctx.moveTo(mx - s, my); ctx.lineTo(mx + s, my);
+    ctx.moveTo(mx, my - s); ctx.lineTo(mx, my + s);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /** Dispatches a token's active special effect (armed-buff aura or hit-landed impact burst) to its renderer. No-op if this token has no active effect. */
 export function drawTokenEffect(ctx: CanvasRenderingContext2D, x: number, y: number, tokenR: number, effect: TokenSpecialEffect | undefined) {
   if (!effect) return;
@@ -305,6 +335,7 @@ export function drawTokenEffect(ctx: CanvasRenderingContext2D, x: number, y: num
     else drawAura(ctx, x, y, tokenR, effect.color, effect.startTime);
   } else {
     if (effect.style === 'fire') drawFireImpact(ctx, x, y, tokenR, effect.startTime);
+    else if (effect.style === 'heal') drawHealImpact(ctx, x, y, tokenR, effect.color, effect.startTime);
     else drawImpact(ctx, x, y, tokenR, effect.color, effect.startTime);
   }
 }
