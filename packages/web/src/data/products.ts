@@ -35,7 +35,6 @@ export const PRODUCTS: ProductPlan[] = [
     tagline: 'One-time license · own it forever',
     features: [
       'One-time purchase, yours to keep',
-      'Play fully offline, no account required',
       'Local-first save files, nothing leaves your machine',
       'Free updates for the life of this major version',
     ],
