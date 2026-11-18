@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { CLASS_FEATURES, CLASS_SKILLS, fixedTools } from "shared";
 import { Button } from '../components/Button/Button.tsx';
 import { useCharacter } from './CharacterContext.tsx';
+import { SKILL_HINTS } from './skillHints.ts';
+import HelpBlock, { HelpText } from './HelpBlock.tsx';
 import { SKILLS, TOOLS, BACKGROUND_FEAT, BACKGROUND_SKILLS, BACKGROUND_TOOL_CHOICE, CLASS_TOOL_CHOICE, FEAT_PICKS } from './srd.ts';
 
 export interface SkillSource {
@@ -104,17 +106,17 @@ export default function SkillPicker() {
         <div className="skill-picker-header">
           <span className="settings-section-title">Skill Proficiencies</span>
         </div>
-        <div className="skill-tabs">
+        <div className="sheet-tabs">
           {sources.map(src => {
             const used = usedBySource(c.skillProficiencies, src.label) + usedBySource(c.toolProficiencies, src.label);
             return (
-              <Button key={src.key} variant="ghost" className={`skill-tab ${validKey === src.key ? 'skill-tab--active' : ''}`} onClick={() => setActiveKey(src.key)}>
+              <Button key={src.key} variant="ghost" className={`sheet-tab skill-tab ${validKey === src.key ? 'sheet-tab--active' : ''}`} onClick={() => setActiveKey(src.key)}>
                 {src.label}
                 <span className={`skill-tab-count ${used === src.count ? 'skill-tab-count--full' : ''}`}>{used}/{src.count}</span>
               </Button>
             );
           })}
-          <Button variant="ghost" className={`skill-tab ${validKey === 'expertise' ? 'skill-tab--active' : ''}`} onClick={() => setActiveKey('expertise')}>
+          <Button variant="ghost" className={`sheet-tab skill-tab ${validKey === 'expertise' ? 'sheet-tab--active' : ''}`} onClick={() => setActiveKey('expertise')}>
             Expertise
             <span className={`skill-tab-count ${expertiseSlots.length === EXPERTISE_COUNT ? 'skill-tab-count--full' : ''}`}>
               {expertiseSlots.length}/{EXPERTISE_COUNT}
@@ -129,8 +131,8 @@ export default function SkillPicker() {
             const canToggle = isProficient && (isExpert || slotsLeft > 0);
 
             return (
+              <div key={skill.name} className="skill-row" title={SKILL_HINTS[skill.name]}>
               <Button
-                key={skill.name}
                 variant="ghost"
                 className={['skill-item', isExpert ? 'skill-item--active skill-item--expertise' : '', !isProficient ? 'skill-item--disabled' : '', isProficient && !canToggle ? 'skill-item--full' : ''].filter(Boolean).join(' ')}
                 onClick={() => { if (canToggle) toggleExpertise(skill.name); }}
@@ -141,6 +143,7 @@ export default function SkillPicker() {
                 {isExpert && <span className="skill-source skill-source--expertise">Expertise</span>}
                 {!isProficient && <span className="skill-source skill-source--faded">not proficient</span>}
               </Button>
+              </div>
             );
           })}
         </div>
@@ -184,8 +187,8 @@ export default function SkillPicker() {
       const isDisabled = !!grantedBy || isTakenByOther || (!isMine && !allowed);
 
       return (
+        <div key={name} className="skill-row" title={SKILL_HINTS[name]}>
         <Button
-          key={name}
           variant="ghost"
           className={[
             'skill-item',
@@ -209,17 +212,24 @@ export default function SkillPicker() {
             )
           }
         </Button>
+        </div>
       );
     });
   };
 
   return (
     <div className="skill-picker">
+      <HelpBlock title="Skills & Tools">
+        <HelpText lines={[
+          'Proficiency means you add a bonus to checks that use that skill or tool. Each tab is one source of picks: your class, your background, and any feat. Fill every tab.',
+          'Pick skills that fit who your character is, then fill gaps your party is missing. Perception and Stealth come up often, so they are rarely wasted.',
+        ]} />
+      </HelpBlock>
       <div className="skill-picker-header">
         <span className="settings-section-title">Skill & Tool Proficiencies</span>
       </div>
 
-      <div className="skill-tabs">
+      <div className="sheet-tabs">
         {sources.map(src => {
           const used = usedBySource(c.skillProficiencies, src.label) + usedBySource(c.toolProficiencies, src.label);
           return (
@@ -230,7 +240,7 @@ export default function SkillPicker() {
           );
         })}
         {hasExpertise && (
-          <Button variant="ghost" className={`skill-tab ${validKey === 'expertise' ? 'skill-tab--active' : ''}`} onClick={() => setActiveKey('expertise')}>
+          <Button variant="ghost" className={`sheet-tab skill-tab ${validKey === 'expertise' ? 'sheet-tab--active' : ''}`} onClick={() => setActiveKey('expertise')}>
             Expertise
             <span className={`skill-tab-count ${c.expertiseSkills.length === EXPERTISE_COUNT ? 'skill-tab-count--full' : ''}`}>
               {c.expertiseSkills.length}/{EXPERTISE_COUNT}

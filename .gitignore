@@ -30,3 +30,6 @@ packages/payments/playwright-report/
 
 # Local Chrome profile from browser testing
 chrome-prof/
+
+# Local backups
+ignore-me/

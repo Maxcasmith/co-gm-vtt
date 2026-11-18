@@ -6,6 +6,7 @@ import ItemIcon from '../ItemIcon.tsx';
 import { ItemStats, ShopItemCard } from '../shop/ShopItemCard.tsx';
 import ShopBrowser from '../shop/ShopBrowser.tsx';
 import { useCharacter } from './CharacterContext.tsx';
+import HelpBlock, { HelpText } from './HelpBlock.tsx';
 import { CHARACTER_CREATION_SHOP, buyItem, creationPrice } from './characterCreationShop.ts';
 
 /** An item's full page before buying: opened by clicking a shop card or its Info button. */
@@ -65,6 +66,13 @@ export default function ShopTab() {
   }
 
   return (
+    <>
+    <HelpBlock title="Starting Gear">
+      <HelpText lines={[
+        'Spend your gold on gear. Drag an item into your inventory or press Buy, and press Sell to get your gold back.',
+        'Armor, a weapon you are proficient with, and some basic supplies are a good start. Gold you do not spend is kept.',
+      ]} />
+    </HelpBlock>
     <div className="shop-layout">
       <div
         className={`shop-col shop-dropzone${dragging ? ' shop-dropzone--active' : ''}${dropOver ? ' shop-dropzone--over' : ''}`}
@@ -140,5 +148,6 @@ export default function ShopTab() {
         />
       )}
     </div>
+    </>
   );
 }

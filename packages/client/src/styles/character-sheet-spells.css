@@ -272,37 +272,12 @@
   background: var(--surface);
 }
 
-.skill-tabs {
-  display: flex;
-  gap: 0;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-  overflow-x: auto;
-}
-
-button.skill-tab {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  color: var(--text-muted);
-  font-family: 'Cinzel', serif;
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  padding: 10px 14px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: color 0.2s, border-color 0.2s;
-  margin-bottom: -1px;
-}
-
-.skill-tab:hover { color: var(--text); }
-.skill-tab--active { color: var(--gold); border-bottom-color: var(--gold); }
+/* Tabs reuse the character sheet's .sheet-tabs / .sheet-tab; these only add the pick counter. */
+.skill-picker .sheet-tabs { overflow-x: auto; background: var(--surface); }
+.skill-tab { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 
 .skill-tab-count {
-  font-size: 9px;
+  font-size: 11px;
   color: var(--text-muted);
   background: var(--bg);
   border-radius: 10px;
@@ -339,7 +314,10 @@ button.skill-tab {
   transition: background 0.12s;
 }
 
-.skill-item:last-child { border-bottom: none; }
+.skill-row:last-child .skill-item { border-bottom: none; }
+.skill-row { display: block; }
+.skill-row .skill-item { width: 100%; }
+.skill-item:disabled { pointer-events: none; } /* so the row's tooltip still shows */
 .skill-item:hover:not(:disabled):not(.skill-item--disabled) { background: var(--surface-hover); }
 
 .skill-item--active { background: rgba(212, 175, 55, 0.08); }

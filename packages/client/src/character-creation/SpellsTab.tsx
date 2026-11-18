@@ -3,6 +3,8 @@ import { CLASS_FEATURES, PACT_OF_THE_TOME, offSheetSpells, spellEnabled } from "
 import { useAppMeta } from '../AppMetaContext.tsx';
 import type { Spell } from 'shared';
 import { useCharacter } from './CharacterContext.tsx';
+import HelpBlock, { HelpText } from './HelpBlock.tsx';
+import { CLASS_SPELL_ADVICE, LINEAGE_SPELL_ADVICE, MAGIC_INITIATE_ADVICE } from './classLore.ts';
 import TileGrid from './TileGrid.tsx';
 import { CLASS_SPELL_ALLOWANCE, FEAT_SPELL_GRANTS, BACKGROUND_FEAT, speciesSpellGrant } from './srd.ts';
 
@@ -188,8 +190,14 @@ export default function SpellsTab() {
     );
   }
 
+  // One helper block: the class's own advice wins; Magic Initiate (feat) only speaks for a class that doesn't cast.
+  const advice = isSpellcaster ? CLASS_SPELL_ADVICE[c.characterClass]
+    : featSources.length > 0 ? MAGIC_INITIATE_ADVICE : LINEAGE_SPELL_ADVICE;
+  const adviceTitle = isSpellcaster ? `Choosing Spells as a ${c.characterClass}` : featSources.length > 0 ? 'Choosing Spells with Magic Initiate' : 'Choosing Cantrips';
+
   return (
     <div className="spells-tab">
+      {advice && <HelpBlock title={adviceTitle}><HelpText lines={advice} /></HelpBlock>}
 
       {/* ── Spell tiles: selecting a tile learns it, deselecting forgets it ── */}
         <section className="spells-section">

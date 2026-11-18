@@ -1,5 +1,6 @@
 import { useCharacter } from './CharacterContext.tsx';
 import ChoicePicker from './ChoicePicker.tsx';
+import HelpBlock, { HelpText } from './HelpBlock.tsx';
 import { useAppMeta } from '../AppMetaContext.tsx';
 import { DIVINE_ORDERS, PRIMAL_ORDERS, INVOCATION_SPELLS, CLASS_FEATURES, ELDRITCH_INVOCATIONS, WEAPON_MASTERY_CLASSES, invocationPrerequisiteMet, invocationPrerequisiteText, playable, weaponMasteryOptions } from 'shared';
 
@@ -30,6 +31,12 @@ export default function ClassFeaturesTab() {
 
   return (
     <>
+      <HelpBlock title="Class Features">
+        <HelpText lines={[
+          `These are choices your ${c.characterClass} makes at level 1. Each one shapes how you play, so read the options before you pick.`,
+          'If you are unsure, take the option that works with your weapons or spells, since it will be useful in every fight.',
+        ]} />
+      </HelpBlock>
       {hasFightingStyle && (
         <ChoicePicker
           title="Fighting Style"

@@ -324,21 +324,6 @@ button.attr-method-tab--active {
   line-height: 1.55;
 }
 
-button.btn-roll {
-  background: transparent;
-  border: 1px solid var(--gold);
-  color: var(--gold);
-  font-family: 'Cinzel', serif;
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  padding: 7px 14px;
-  border-radius: 3px;
-  cursor: pointer;
-  transition: opacity 0.2s;
-}
-
-.btn-roll:disabled { opacity: 0.35; cursor: default; }
-
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -618,3 +603,31 @@ button.btn-roll {
 .finished-missing-item:hover, .finished-missing-item:focus-visible { color: var(--text); }
 
 .autobuild-done { border: 1px solid #5a9a5e; background: #5a9a5e1f; color: #8fd093; border-radius: 6px; padding: 12px 16px; margin: 12px 0 0; font-size: 13px; line-height: 1.5; }
+
+/* ── per-page help note ── */
+.cc-help {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--gold);
+  border-radius: 4px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+
+.cc-help-title {
+  font-family: 'Cinzel', serif;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  color: var(--gold);
+  margin: 0 0 6px;
+}
+
+.cc-help-text {
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text);
+  margin: 0 0 6px;
+}
+
+.cc-help-text:last-child { margin-bottom: 0; }

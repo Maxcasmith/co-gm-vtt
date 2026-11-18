@@ -4,6 +4,7 @@ import { Button } from '../components/Button/Button.tsx';
 import { CHARACTER_GENDERS } from 'shared';
 import { useCharacter } from './CharacterContext.tsx';
 import TileGrid from './TileGrid.tsx';
+import HelpBlock, { HelpText } from './HelpBlock.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -111,6 +112,13 @@ export default function InfoTab({ campaignId, showBackstory }: { campaignId: str
 
   return (
     <>
+      <HelpBlock title="Who They Are">
+        <HelpText lines={[
+          showBackstory
+            ? 'Describe how your character looks and where they come from. The storyteller reads your backstory and works it into the campaign, so give them hooks: people, places and goals.'
+            : 'Describe how your character looks. This is what shows on your portrait and token.',
+        ]} />
+      </HelpBlock>
       <div className="select-section">
         <span className="modal-label">Gender</span>
         <TileGrid

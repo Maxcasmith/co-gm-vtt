@@ -184,8 +184,6 @@ export default function AttributesTab({
           <span className="settings-section-title">Ability Scores</span>
           {c.attributeMethod === "roll" && (
             <Button
-              variant="ghost"
-              className="btn-roll"
               onClick={handleRoll}
               disabled={c.rerollUsed}
             >

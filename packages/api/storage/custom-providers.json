@@ -3,7 +3,7 @@
     "id": "f422c4e7-f254-4166-8f34-70be7cb0b619",
     "name": "Chatterbox",
     "type": "audio",
-    "host": "http://192.168.0.118:8000",
+    "host": "http://localhost:8000",
     "endpoint": "/tts",
     "textAttribute": "text",
     "voiceAttribute": "voice",
@@ -19,11 +19,9 @@
     "id": "e7608846-46a3-494d-ae6e-aa6d92797cc0",
     "name": "Local LLMs",
     "type": "text",
-    "baseUrl": "http://192.168.0.118:8008/v1",
+    "baseUrl": "http://localhost:8008/v1",
     "apiKey": "local",
     "models": [
-      "qwen/qwen3.8-37b",
-      "qwen3.8-37b",
       "openai/gpt-oss-20b"
     ],
     "params": [

@@ -1,0 +1,21 @@
+/** One-line "when is this useful" per skill, shown as a tooltip on the Skills tab. */
+export const SKILL_HINTS: Record<string, string> = {
+  Athletics: 'Climbing a cliff, swimming a river, or shoving and grappling an enemy.',
+  Acrobatics: 'Keeping your footing on a narrow ledge, tumbling past a guard, or escaping a grapple.',
+  'Sleight of Hand': 'Picking a pocket, planting an item, or palming a key without being noticed.',
+  Stealth: 'Sneaking past guards, hiding from a monster, or ambushing from the shadows.',
+  Arcana: 'Recognising a spell effect, identifying a magic item, or knowing about planes and creatures of magic.',
+  History: 'Recalling a kingdom\'s past, an old war, or who built the ruin you are standing in.',
+  Investigation: 'Searching a room for clues, finding a hidden door, or working out how a trap works.',
+  Nature: 'Identifying a plant or animal, reading the weather, or knowing what lives in the wilds.',
+  Religion: 'Recognising a holy symbol, knowing a god\'s rites, or spotting the signs of a cult.',
+  'Animal Handling': 'Calming a spooked horse, reading a dog\'s mood, or steering a mount through danger.',
+  Insight: 'Telling when someone is lying, or reading what they really want.',
+  Medicine: 'Stabilising a dying ally, diagnosing an illness, or working out how something died.',
+  Perception: 'Spotting an ambush, hearing a whisper behind a door, or noticing a hidden figure.',
+  Survival: 'Tracking a creature, finding food and water, or leading the party through wilderness.',
+  Deception: 'Lying to a guard, wearing a disguise, or bluffing your way through a tight spot.',
+  Intimidation: 'Scaring a prisoner into talking, or staring down a bully.',
+  Performance: 'Singing in a tavern, acting a part, or distracting a crowd.',
+  Persuasion: 'Negotiating a better price, talking your way past a gate, or winning over a noble.',
+};
