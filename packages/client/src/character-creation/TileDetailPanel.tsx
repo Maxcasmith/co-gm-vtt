@@ -5,8 +5,7 @@ interface Props {
   image?: string;
   /** Cut-out figure (transparent PNG) — shows over a parchment sheet instead of full panel art. */
   figure?: string;
-  /** Well-known examples, "Name - Source", listed under a "Popular <name>s" heading. */
-  popular?: string[];
+  examples?: { title: string; characters: string[] };
 }
 
 const variant = (image?: string, figure?: string) =>
@@ -14,7 +13,7 @@ const variant = (image?: string, figure?: string) =>
     : image ? 'tile-detail-panel tile-detail-panel--art'
     : 'tile-detail-panel';
 
-export default function TileDetailPanel({ name, blurb, perks, image, figure, popular = [] }: Props) {
+export default function TileDetailPanel({ name, blurb, perks, image, figure, examples }: Props) {
   return (
     <div className={variant(image, figure)}>
       {figure ? <img className="tile-detail-figure" src={figure} alt="" />
@@ -27,13 +26,13 @@ export default function TileDetailPanel({ name, blurb, perks, image, figure, pop
             {perks.map(perk => <li key={perk}>{perk}</li>)}
           </ul>
         )}
-        {popular.length > 0 && (
-          <>
-            <p className="tile-detail-popular-title">Popular {name}s</p>
-            <ul className="tile-detail-popular">
-              {popular.map(p => <li key={p}>{p}</li>)}
+        {examples && (
+          <section className="tile-detail-examples">
+            <h3 className="tile-detail-title">{examples.title}</h3>
+            <ul className="tile-detail-perks">
+              {examples.characters.map(character => <li key={character}>{character}</li>)}
             </ul>
-          </>
+          </section>
         )}
       </div>
     </div>

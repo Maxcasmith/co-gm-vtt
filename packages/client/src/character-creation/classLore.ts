@@ -1,20 +1,3 @@
-/** Well-known characters per class, shown as "Popular <Class>s" on the Class tab: "Name - Source". */
-export const POPULAR_CHARACTERS: Record<string, string[]> = {
-  Artificer: ['Tony Stark - Marvel', 'Edward Elric - Fullmetal Alchemist', 'Emmett "Doc" Brown - Back to the Future'],
-  Barbarian: ['Conan - Conan the Barbarian', 'Tormund Giantsbane - Game of Thrones', 'Kratos - God of War'],
-  Bard: ['Jaskier - The Witcher', 'Eddie Munson - Stranger Things', 'Orpheus - Greek Mythology'],
-  Cleric: ['Friar Tuck - Robin Hood', 'Shepherd Book - Firefly', 'Aerith Gainsborough - Final Fantasy VII'],
-  Druid: ['Radagast the Brown - The Hobbit', 'Poison Ivy - Batman', 'San - Princess Mononoke'],
-  Fighter: ['Aragorn - The Lord of the Rings', 'Brienne of Tarth - Game of Thrones', 'Maximus - Gladiator'],
-  Monk: ['Shang-Chi - Marvel', 'Mr. Miyagi - The Karate Kid', 'Po - Kung Fu Panda'],
-  Paladin: ['Uther the Lightbringer - Warcraft', 'Captain America - Marvel', 'Sir Galahad - Arthurian Legend'],
-  Ranger: ['Geralt of Rivia - The Witcher', 'Legolas - The Lord of the Rings', 'Katniss Everdeen - The Hunger Games'],
-  Rogue: ['Arya Stark - Game of Thrones', 'Han Solo - Star Wars', 'Locke Lamora - The Lies of Locke Lamora'],
-  Sorcerer: ['Elsa - Frozen', 'Wanda Maximoff - Marvel', 'Yennefer of Vengerberg - The Witcher'],
-  Warlock: ['John Constantine - Hellblazer', 'Faust - Faust', "Gul'dan - Warcraft"],
-  Wizard: ['Gandalf - The Lord of the Rings', 'Hermione Granger - Harry Potter', 'Raistlin Majere - Dragonlance'],
-};
-
 /** Spell-picking advice per spellcasting class, shown on the Spells tab. */
 export const CLASS_SPELL_ADVICE: Record<string, string[]> = {
   Artificer: [

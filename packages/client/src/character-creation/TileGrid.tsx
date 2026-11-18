@@ -9,6 +9,8 @@ export interface TileGridItem {
   meta?: ReactNode;
   /** Still clickable, just visually de-emphasised (e.g. a spell pool that's already full). */
   dimmed?: boolean;
+  /** Colours the tile's left border — one of the `data-accent` keys in TileGrid.css. */
+  accent?: string;
 }
 
 interface Props {
@@ -29,6 +31,7 @@ export default function TileGrid({ items, selectedId, onSelect, onHover }: Props
           key={item.id}
           variant="ghost"
           className={`tile-grid-item ${selected.includes(item.id) ? 'tile-grid-item--selected' : ''} ${item.dimmed ? 'tile-grid-item--dimmed' : ''}`}
+          data-accent={item.accent}
           onClick={() => onSelect(item.id)}
           onMouseEnter={onHover && (() => onHover(item.id))}
           onFocus={onHover && (() => onHover(item.id))}

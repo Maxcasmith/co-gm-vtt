@@ -1,12 +1,11 @@
 import { useCharacter } from './CharacterContext.tsx';
 import { playable } from "shared";
-import { CLASS_BLURBS, CLASS_PLAIN_PERKS } from './srd.ts';
+import { CLASS_BLURBS, CLASS_PLAIN_PERKS, CLASS_POPULAR_CHARACTERS } from './srd.ts';
 import { useAppMeta } from '../AppMetaContext.tsx';
 import TileGrid from './TileGrid.tsx';
 import TileDetailPanel from './TileDetailPanel.tsx';
 import { pruneSkills } from './SkillPicker.tsx';
 import { pruneSpells } from './SpellsTab.tsx';
-import { POPULAR_CHARACTERS } from './classLore.ts';
 
 // Panel art per class: Classes/Panel_<Class>.png — classes without a file fall back to the text panel.
 const PANELS = import.meta.glob('../assets/Character_Creation/Classes/Panel_*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -45,7 +44,10 @@ export default function ClassTab() {
           figure={figureFor(c.characterClass)}
           blurb={CLASS_BLURBS[c.characterClass]}
           perks={CLASS_PLAIN_PERKS[c.characterClass] ?? []}
-          popular={POPULAR_CHARACTERS[c.characterClass]}
+          examples={CLASS_POPULAR_CHARACTERS[c.characterClass] ? {
+            title: `Popular ${c.characterClass}s`,
+            characters: CLASS_POPULAR_CHARACTERS[c.characterClass]!,
+          } : undefined}
         />
       )}
     </div>

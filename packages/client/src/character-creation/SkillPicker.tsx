@@ -233,7 +233,7 @@ export default function SkillPicker() {
         {sources.map(src => {
           const used = usedBySource(c.skillProficiencies, src.label) + usedBySource(c.toolProficiencies, src.label);
           return (
-            <Button key={src.key} variant="ghost" className={`skill-tab ${validKey === src.key ? 'skill-tab--active' : ''}`} onClick={() => setActiveKey(src.key)}>
+            <Button key={src.key} variant="ghost" className={`sheet-tab skill-tab ${validKey === src.key ? 'sheet-tab--active' : ''}`} onClick={() => setActiveKey(src.key)}>
               {src.label}
               <span className={`skill-tab-count ${used === src.count ? 'skill-tab-count--full' : ''}`}>{used}/{src.count}</span>
             </Button>

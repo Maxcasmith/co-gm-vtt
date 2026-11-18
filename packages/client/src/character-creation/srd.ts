@@ -459,6 +459,23 @@ export const BACKGROUND_ASI: Record<string, StatName[]> = {
 
 // ── Classes ───────────────────────────────────────────────────────────────────
 
+// Fictional inspirations for each class's archetype.
+export const CLASS_POPULAR_CHARACTERS: Record<string, [string, string, string]> = {
+  Artificer: ['Tony Stark (Marvel)', 'Shuri (Black Panther)', 'Viktor (Arcane)'],
+  Barbarian: ['Conan the Barbarian (Conan the Barbarian)', 'The Hulk (Marvel)', 'Kratos (God of War)'],
+  Bard: ['Tyrion Lannister (Game of Thrones)', 'Captain James T. Kirk (Star Trek)', 'Orpheus (Greek mythology)'],
+  Cleric: ['Melisandre (Game of Thrones)', 'Aerith Gainsborough (Final Fantasy VII)', 'Yoda (Star Wars)'],
+  Druid: ['Malfurion Stormrage (Warcraft)', 'Poison Ivy (DC Comics)', 'Radagast (The Hobbit)'],
+  Fighter: ['Legolas (The Lord of the Rings)', 'Robb Stark (Game of Thrones)', 'Mulan (Mulan)'],
+  Monk: ['Aang (Avatar: The Last Airbender)', 'Po (Kung Fu Panda)', 'Daredevil (Marvel)'],
+  Paladin: ['Luke Skywalker (Star Wars)', 'Saber / Artoria Pendragon (Fate/stay night)', 'Jon Snow (Game of Thrones)'],
+  Ranger: ['Geralt of Rivia (The Witcher)', 'Aragorn (The Lord of the Rings)', 'Katniss Everdeen (The Hunger Games)'],
+  Rogue: ['Zorro (The Mask of Zorro)', 'Arya Stark (Game of Thrones)', 'Lara Croft (Tomb Raider)'],
+  Sorcerer: ['Elsa (Frozen)', 'Scarlet Witch (Marvel)', 'Sabrina Spellman (Sabrina the Teenage Witch)'],
+  Warlock: ['Faust (Faust)', 'Ghost Rider (Marvel)', 'John Constantine (Hellblazer)'],
+  Wizard: ['Hermione Granger (Harry Potter)', 'Gandalf (The Lord of the Rings)', 'Doctor Strange (Marvel)'],
+};
+
 export const CLASS_BLURBS: Record<string, string> = {
   Artificer:
     "You're the inventor, the mad scientist, the tinkerer. Nobody can keep you away from your toys — and nobody should, because your toys are awesome. Build to your heart's content, then flatten your enemies with it.",

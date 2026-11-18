@@ -25,6 +25,13 @@
 .tile-grid-item--selected { border-color: var(--gold); background: var(--surface-hover); }
 .tile-grid-item--dimmed { opacity: 0.45; }
 
+/* Spell casting time: same colours as the combat dock's action costs. Listed after :hover so they keep the left edge. */
+.tile-grid-item[data-accent] { border-left-width: 5px; padding-right: 25px; } /* extra right padding keeps the text centred */
+.tile-grid-item[data-accent="action"]      { border-left-color: #22c55e; }
+.tile-grid-item[data-accent="bonusAction"] { border-left-color: #f97316; }
+.tile-grid-item[data-accent="reaction"]    { border-left-color: #ec4899; }
+.tile-grid-item[data-accent="timed"]       { border-left-color: #60a5fa; }
+
 .tile-grid-item-name {
   font-family: 'Cinzel', serif;
   font-size: 13px;
@@ -73,6 +80,10 @@
 
 .tile-detail-perks li::marker {
   color: var(--gold);
+}
+
+.tile-detail-examples {
+  margin-top: 24px;
 }
 
 /* Art variant: image fills the panel, text sits over its empty left side. */
@@ -179,24 +190,3 @@
 .tile-detail-panel--figure .tile-detail-blurb,
 .tile-detail-panel--figure .tile-detail-perks li { color: var(--ink); }
 .tile-detail-panel--figure .tile-detail-perks li::marker { color: var(--maroon); }
-
-.tile-detail-popular-title {
-  font-family: 'Cinzel', serif;
-  font-size: 14px;
-  letter-spacing: 0.04em;
-  color: var(--gold);
-  margin: 18px 0 6px;
-}
-
-.tile-detail-panel--figure .tile-detail-popular-title { color: var(--maroon); }
-
-.tile-detail-popular {
-  margin: 0;
-  padding-left: 20px;
-  list-style: disc;
-}
-
-.tile-detail-popular li { font-size: 15px; line-height: 1.5; color: var(--text); }
-.tile-detail-popular li::marker { color: var(--gold); }
-.tile-detail-panel--figure .tile-detail-popular li { color: var(--ink); }
-.tile-detail-panel--figure .tile-detail-popular li::marker { color: var(--maroon); }

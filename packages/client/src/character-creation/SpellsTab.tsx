@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { CLASS_FEATURES, PACT_OF_THE_TOME, offSheetSpells, spellEnabled } from "shared";
+import { CLASS_FEATURES, PACT_OF_THE_TOME, actionCostFromCastingTime, offSheetSpells, spellEnabled } from "shared";
 import { useAppMeta } from '../AppMetaContext.tsx';
 import type { Spell } from 'shared';
 import { useCharacter } from './CharacterContext.tsx';
@@ -14,6 +14,16 @@ const LEVEL_LABELS: Record<number, string> = {
   0: 'Cantrip', 1: '1st', 2: '2nd', 3: '3rd', 4: '4th',
   5: '5th', 6: '6th', 7: '7th', 8: '8th', 9: '9th',
 };
+
+/** Casting-time kinds, in key order. Anything that isn't an action, bonus action or reaction (1 Min., 1 Hour…) is "timed". */
+const CAST_KINDS = [
+  { key: 'action', label: 'Action' },
+  { key: 'bonusAction', label: 'Bonus' },
+  { key: 'reaction', label: 'Reaction' },
+  { key: 'timed', label: 'Timed' },
+] as const;
+
+const castKind = (spell: Spell): string => actionCostFromCastingTime(spell.castingTime) ?? 'timed';
 
 type SpellSourceInputs = Pick<ReturnType<typeof useCharacter>, 'characterClass' | 'background' | 'species' | 'subspecies' | 'speciesOriginFeat' | 'invocations' | 'learnedSpells'>;
 
@@ -85,7 +95,8 @@ export default function SpellsTab() {
   const [filterLevel, setFilterLevel]   = useState<string>('all');
   const [filterSchool, setFilterSchool] = useState<string>('all');
   const [filterRitual, setFilterRitual] = useState<string>('all');
-  const [search, setSearch]             = useState('');
+  const [filterCasting, setFilterCasting] = useState<string>('all');
+  const [search,setSearch]             = useState('');
   const [selected, setSelected]         = useState<Spell | null>(null);
 
   // Character creation is always level 1 — only cantrips and 1st-level spells are learnable. A
@@ -112,12 +123,13 @@ export default function SpellsTab() {
     if (filterSchool !== 'all') list = list.filter(s => s.school === filterSchool);
     if (filterRitual === 'ritual') list = list.filter(s => s.isRitual);
     if (filterRitual === 'non-ritual') list = list.filter(s => !s.isRitual);
+    if (filterCasting !== 'all') list = list.filter(s => castKind(s) === filterCasting);
     if (search.trim()) {
       const q = search.toLowerCase();
       list = list.filter(s => s.name.toLowerCase().includes(q));
     }
     return list;
-  }, [allSpells, filterLevel, filterSchool, filterRitual, search]);
+  }, [allSpells, filterLevel, filterSchool, filterRitual, filterCasting, search]);
 
   const learnedSet = new Set(Object.keys(c.learnedSpells));
 
@@ -242,6 +254,10 @@ export default function SpellsTab() {
               <option value="ritual">Ritual Only</option>
               <option value="non-ritual">Non-Ritual</option>
             </select>
+            <select className="spells-filter-select" value={filterCasting} onChange={e => setFilterCasting(e.target.value)}>
+              <option value="all">Casting Time: Any</option>
+              {CAST_KINDS.map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
+            </select>
           </div>
 
           {loading && <p className="spells-empty">Loading spells…</p>}
@@ -254,6 +270,7 @@ export default function SpellsTab() {
                   return {
                     id: spell.name,
                     name: spell.name,
+                    accent: castKind(spell),
                     // A full pool doesn't block the click — the details still show on hover.
                     dimmed: !learnedSet.has(spell.name) && limitReached(spell),
                     meta: (
@@ -291,7 +308,7 @@ export default function SpellsTab() {
                 <span className="spells-detail-level">{selected.levelLabel} · {selected.school}{selected.isRitual ? ' (Ritual)' : ''}</span>
               </div>
               <dl className="spells-detail-stats">
-                <dt>Casting Time</dt><dd>{selected.castingTime}</dd>
+                <dt>Casting Time</dt><dd><span className={`cast-pip cast-pip--${castKind(selected)}`} />{selected.castingTime}</dd>
                 <dt>Range</dt><dd>{selected.range}</dd>
                 <dt>Components</dt><dd>{selected.components}</dd>
                 <dt>Duration</dt><dd>{selected.duration}</dd>
