@@ -19,8 +19,7 @@ export function ContinueWithGoogleButton(props: ContinueWithGoogleButtonProps) {
 
   const googleLogin = useGoogleLogin({
     flow: "auth-code",
-    scope:
-      "openid email profile https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/youtube.upload",
+    scope: "openid email profile",
     onSuccess: async (codeResponse) => {
       try {
         if (!codeResponse.code) {
