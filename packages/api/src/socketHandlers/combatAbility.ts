@@ -189,7 +189,8 @@ export async function resolvePlayerAbilityUse(
     // Bardic Inspiration's die grows with Bard level (d8 at 5, d10 at 10, d12 at 15).
     const hooks = abilityKey === 'bardicInspiration' ? ability.hooks.map(h => (h.type === 'rollModifier' ? { ...h, dieSize: bardicDie(classLevel(char, 'Bard')) } : h)) : ability.hooks;
     await registerSpellHooks(getStateEngine(cid), hooks, ability.label, {
-      ownerId: effectId, casterId, casterLevel: char.level ?? 1, slotLevel: 0,
+      // A class ability scales by its class's level (Rage Damage +4 at Barbarian 16, not character level 16).
+      ownerId: effectId, casterId, casterLevel: healLevel, slotLevel: 0,
       currentRound: encounter.currentRound?.number ?? 1, heldWeaponId: ability.imbuesHeldWeapon ? heldMelee?.id : undefined,
       currentWorldTimeSecs: needsWorldTime ? await getWorldTimeSecs(cid) : undefined,
     });

@@ -357,3 +357,13 @@ Mystic Arcanum (8th), the ninth invocation, Evocation Savant and 15 Focus are da
   the broker for the turn it was taken in (`fight id:round:actor`), so later damage of that type that turn is halved without a
   second ask. A connected player only, like every reaction prompt.
 - The sheet's save lines now read `proficientSaves` too, so Disciplined Survivor and Slippery Mind show there.
+
+## Level 16 (2026-11-18)
+
+The Ability Score Improvement for every class (the level-4 machinery; tested at 16 with HP catch-up for fifteen levels), plus
+the columns that step at 16: Rage Damage +4, the Fighter's sixth Weapon Mastery, 16 Sorcery and Focus Points. Tests:
+`api/src/combat/classes/level16.test.ts`.
+
+- Fixed on the way: a class ability's hooks scaled by character level, not the class's (`combatAbility.ts`) — a Barbarian 15 /
+  Fighter 1 got Rage Damage +4. They now read the class level, like the ability's heal already did. `measureHero` was already
+  right (`rageDamage(levelIn('Barbarian'))`).
