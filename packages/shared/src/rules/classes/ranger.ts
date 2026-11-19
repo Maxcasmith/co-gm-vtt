@@ -52,6 +52,21 @@ export const ranger: ClassProgression = {
   },
 };
 
+/** Homebrew Enemy Skill (Hunter 3, opt-in, Homebrew source): Study a foe to learn a move it has used, cast it with Favored
+ * Enemy. Mechanics: rules/enemySkill.ts. Held only while "Enable" is the pick under this key (hasEnemySkill). */
+export const ENEMY_SKILL_KEY = "Enemy Skill";
+export const ENEMY_SKILL_CHOICE = {
+  kind: "option" as const, key: ENEMY_SKILL_KEY, label: "Enemy Skill (Homebrew, optional)", count: 1, source: "homebrew" as const, options: [
+    {
+      name: "Enable",
+      description: "Homebrew. Study an enemy in combat to learn an attack or ability you've seen it use; tougher moves are harder, and you see your odds first. "
+        + "You hold as many learned moves as your Proficiency Bonus, swapping one out when full. Favored Enemy then lets you cast Hunter's Mark or any learned move "
+        + "with your own attack bonus and save DC. Each cast spends a Favored Enemy use. Switch it on or off whenever you gain a Ranger level.",
+    },
+    { name: "Decline", description: "Play the Hunter as written. You can switch Enemy Skill on whenever you gain a Ranger level." },
+  ],
+};
+
 export const hunter: Subclass = {
   name: "Hunter",
   short: "Hunter",
@@ -64,7 +79,7 @@ export const hunter: Subclass = {
         { name: "Hunter's Lore", description: "While a creature is marked by your Hunter's Mark, you know whether it has any Immunities, Resistances, or Vulnerabilities." },
         { name: "Hunter's Prey", description: "Choose Colossus Slayer or Horde Breaker. You can swap your choice whenever you finish a Short or Long Rest." },
       ],
-      choices: [{
+      choices: [ENEMY_SKILL_CHOICE, {
         kind: "option", key: "Hunter's Prey", label: "Hunter's Prey", count: 1, options: [
           { name: "Colossus Slayer", description: "Once per turn when you hit a creature that's missing any Hit Points with a weapon, it takes an extra 1d8 damage." },
           { name: "Horde Breaker", description: "Once on each of your turns when you attack with a weapon, you can make another attack with it against a different creature within 5 feet of the original target." },

@@ -1,5 +1,5 @@
 import type { Directive, EnemyAction } from 'shared';
-import { grapplerOf } from 'shared';
+import { enemyMoveId, grapplerOf } from 'shared';
 import type { Creature } from '../../domain/creature.ts';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
@@ -137,7 +137,9 @@ export function creatureKit(cid: string, actor: Participant, creature: Creature,
               if (!foe || !swing) return;
             }
           }
-          await resolveCreatureAttack(cid, actor, creature, creature.attacks[swing!.index]!, foe!, ctx.positions, ctx.positions[tokenKey(foe!)]);
+          const atk = creature.attacks[swing!.index]!;
+          creature.usedMoves.add(enemyMoveId({ kind: 'attack', ...atk })); // seen — Enemy Skill can Study it
+          await resolveCreatureAttack(cid, actor, creature, atk, foe!, ctx.positions, ctx.positions[tokenKey(foe!)]);
         }
         return;
       }
@@ -145,6 +147,7 @@ export function creatureKit(cid: string, actor: Participant, creature: Creature,
         const picked = pickAction(creature, actor, d, target, ctx);
         if (!picked || !trySpendAction(cid, actor.id, 'action')) return;
         if ('recharge' in picked.action && picked.action.recharge) creature.spentActions.add(picked.action.id);
+        if (picked.action.kind !== 'summon') creature.usedMoves.add(enemyMoveId(picked.action));
         await executeSpecialAction(cid, actor, picked.action, target, ctx.round);
       }
     },

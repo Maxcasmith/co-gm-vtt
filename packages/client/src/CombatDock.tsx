@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import type { AbilityDef, BreathShape, Character, Condition, EnemyStatBlock, Spell, UnarmedMode, Weapon } from 'shared';
-import { abilityAvailable, abilityChoices, spellListAllows, abilityUsesLeft, applyMetamagics, metamagicBlocker, featureSpellFor, ownedFeatureSpells, actionCostFromCastingTime, castableSlotLevels, isWeapon, hasOriginFeat, unarmedStrikeFor, offhandAttackFor, activeMastery, spellSlotTable, spellSlotsLeft, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, speedFt, ladderSpellNames } from 'shared';
+import { FavoredEnemyModal } from './FavoredEnemyModal.tsx';
+import type { AbilityDef, BreathShape, Character, Condition, EnemySkill, EnemyStatBlock, Spell, UnarmedMode, Weapon } from 'shared';
+import { abilityAvailable, abilityChoices, spellListAllows, abilityUsesLeft, applyMetamagics, metamagicBlocker, featureSpellFor, ownedFeatureSpells, actionCostFromCastingTime, castableSlotLevels, isWeapon, hasOriginFeat, unarmedStrikeFor, offhandAttackFor, activeMastery, spellSlotTable, spellSlotsLeft, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, speedFt, ladderSpellNames, enemySkillSpell, hasEnemySkill } from 'shared';
 import { dispatch, on } from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
 import { PipCounter } from './components/PipCounter/PipCounter.tsx';
@@ -72,6 +73,8 @@ function saveResources(id: string, r: Resources) {
 }
 
 export default function CombatDock({ character, combatActive, movementRemaining, playerCurrentHp, grappling = [], activeBuffs = [], elevationFt = 0, connectedAllies = [], allyCharacterIds = {}, hidden = false }: Props) {
+  // Homebrew Enemy Skill's Favored Enemy pick (FavoredEnemyModal) — open or not.
+  const [favoredPicker, setFavoredPicker] = useState(false);
   const [resources, setResources] = useState<Resources>(() =>
     combatActive ? loadResources(character.id) : ALL_AVAILABLE
   );
@@ -488,7 +491,20 @@ export default function CombatDock({ character, combatActive, movementRemaining,
 
   // Out of free Favored Enemy casts, Hunter's Mark still casts with a spell slot (2024 PHB — it's
   // always prepared; combat.ts falls through to trySpendSpellCast). Blocked only with neither.
+  // Homebrew Enemy Skill: with moves learned, Favored Enemy opens a pick — Hunter's Mark or a learned move.
+  function handleFavoredEnemy() {
+    if (hasEnemySkill(character) && character.enemySkills?.length) setFavoredPicker(true);
+    else handleCastHuntersMark();
+  }
+  function handleEnemySkill(skill: EnemySkill) {
+    setFavoredPicker(false);
+    if (actionsDisabled || !resources.action) return;
+    dispatch('vtt:sheet:closed', {});
+    dispatch('vtt:targeting:start', { kind: 'spell', spell: enemySkillSpell(skill), casterId: character.id, actionType: 'action', casterLevel: character.level });
+  }
+
   function handleCastHuntersMark() {
+    setFavoredPicker(false);
     if (!huntersMark || !huntersMarkCost) return;
     if (actionsDisabled || !resources[huntersMarkCost] || huntersMarkUnusable) return;
     dispatch('vtt:sheet:closed', {});
@@ -585,5 +601,8 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const targetingWeapon = targeting?.kind === 'weapon' ? targeting : undefined;
   const hasClassSection = availableAbilities.length > 0 || !!huntersMark || hasBreathWeapon || hasPactOfTheChain || hasPactOfTheBlade;
 
-  return <CombatDockView canUseHealerKit={canUseHealerKit} healerPicker={healerPicker} healerTargets={healerTargets} handleHealerKit={handleHealerKit} character={character} setHealerPicker={setHealerPicker} movementRemaining={movementRemaining} elevationFt={elevationFt} isFlying={isFlying} handleElevationChange={handleElevationChange} resources={resources} targeting={targeting} ownedResources={ownedResources} activeResourceKey={activeResourceKey} slotTable={slotTable} slotsLeft={slotsLeft} castSpendsSlot={castSpendsSlot} activeEffects={activeEffects} cleaveReady={cleaveReady} btnClass={btnClass} targetingWeapon={targetingWeapon} mainSlotWeapon={mainSlotWeapon} handleCleaveClick={handleCleaveClick} actionUsable={actionUsable} attackUsable={attackUsable} handleWeaponClick={handleWeaponClick} offWeapon={offWeapon} offhandIsTwf={offhandIsTwf} nickReady={nickReady} offhandReady={offhandReady} bonusUsable={bonusUsable} handleOffhandClick={handleOffhandClick} monkBonusStrike={monkBonusStrike} handleMonkBonusClick={handleMonkBonusClick} flurryLeft={actionsDisabled ? 0 : flurryLeft} handleFlurryClick={handleFlurryClick} handleStandardAction={handleStandardAction} handleStudy={handleStudy} handleUnarmedMode={handleUnarmedMode} grappling={grappling} isProne={isProne} actionsDisabled={actionsDisabled} standCostFt={standCostFt} handleStandUp={handleStandUp} isBurning={isBurning} handleExtinguish={handleExtinguish} isRestrained={isRestrained} handleEscapeAttempt={handleEscapeAttempt} activeBuffs={activeBuffs} unlockUsed={unlockUsed} handleActionUnlock={handleActionUnlock} healersKit={healersKit} metamagicArmed={metamagicArmed} setMetamagicArmed={setMetamagicArmed} choicesOf={choicesOf} fleetStepReady={fleetStepReady} hasClassSection={hasClassSection} availableAbilities={availableAbilities} chosenItems={chosenItems} setChosenItems={setChosenItems} handleAbilityClick={handleAbilityClick} huntersMark={huntersMark} huntersMarkCost={huntersMarkCost} huntersMarkUnusable={huntersMarkUnusable} targetingHuntersMark={targetingHuntersMark} huntersMarkActive={huntersMarkActive} favoredEnemyLeft={favoredEnemyLeft} handleCastHuntersMark={handleCastHuntersMark} hasBreathWeapon={hasBreathWeapon} breathBlocked={breathBlocked} setBreathModal={setBreathModal} hasPactOfTheBlade={hasPactOfTheBlade} pactBlocked={pactBlocked} setPactModal={setPactModal} hasPactOfTheChain={hasPactOfTheChain} familiarBlocked={familiarBlocked} familiarTargeting={familiarTargeting} hotbarSpells={hotbar} castCtx={castCtx} handleSpellClick={handleSpellClick} isMyTurn={isMyTurn} turnDone={turnDone} spellModal={spellModal} setSpellModal={setSpellModal} confirmSpellModal={confirmSpellModal} breathModal={breathModal} handleBreathShape={handleBreathShape} familiarSpell={familiarSpell} setFamiliarSpell={setFamiliarSpell} pactModal={pactModal} amountModal={amountModal} amountModalAbility={amountModalAbility} setAmountModal={setAmountModal} amountModalPool={amountModalPool} amountModalCureCost={amountModalCureCost} amountModalCanCure={amountModalCanCure} confirmAmountModal={confirmAmountModal} amountModalCanAccept={amountModalCanAccept} />;
+  const picker = favoredPicker && (
+    <FavoredEnemyModal character={character} onMark={handleCastHuntersMark} onSkill={handleEnemySkill} onClose={() => setFavoredPicker(false)} />
+  );
+  return <>{picker}<CombatDockView canUseHealerKit={canUseHealerKit} healerPicker={healerPicker} healerTargets={healerTargets} handleHealerKit={handleHealerKit} character={character} setHealerPicker={setHealerPicker} movementRemaining={movementRemaining} elevationFt={elevationFt} isFlying={isFlying} handleElevationChange={handleElevationChange} resources={resources} targeting={targeting} ownedResources={ownedResources} activeResourceKey={activeResourceKey} slotTable={slotTable} slotsLeft={slotsLeft} castSpendsSlot={castSpendsSlot} activeEffects={activeEffects} cleaveReady={cleaveReady} btnClass={btnClass} targetingWeapon={targetingWeapon} mainSlotWeapon={mainSlotWeapon} handleCleaveClick={handleCleaveClick} actionUsable={actionUsable} attackUsable={attackUsable} handleWeaponClick={handleWeaponClick} offWeapon={offWeapon} offhandIsTwf={offhandIsTwf} nickReady={nickReady} offhandReady={offhandReady} bonusUsable={bonusUsable} handleOffhandClick={handleOffhandClick} monkBonusStrike={monkBonusStrike} handleMonkBonusClick={handleMonkBonusClick} flurryLeft={actionsDisabled ? 0 : flurryLeft} handleFlurryClick={handleFlurryClick} handleStandardAction={handleStandardAction} handleStudy={handleStudy} handleUnarmedMode={handleUnarmedMode} grappling={grappling} isProne={isProne} actionsDisabled={actionsDisabled} standCostFt={standCostFt} handleStandUp={handleStandUp} isBurning={isBurning} handleExtinguish={handleExtinguish} isRestrained={isRestrained} handleEscapeAttempt={handleEscapeAttempt} activeBuffs={activeBuffs} unlockUsed={unlockUsed} handleActionUnlock={handleActionUnlock} healersKit={healersKit} metamagicArmed={metamagicArmed} setMetamagicArmed={setMetamagicArmed} choicesOf={choicesOf} fleetStepReady={fleetStepReady} hasClassSection={hasClassSection} availableAbilities={availableAbilities} chosenItems={chosenItems} setChosenItems={setChosenItems} handleAbilityClick={handleAbilityClick} huntersMark={huntersMark} huntersMarkCost={huntersMarkCost} huntersMarkUnusable={huntersMarkUnusable} targetingHuntersMark={targetingHuntersMark} huntersMarkActive={huntersMarkActive} favoredEnemyLeft={favoredEnemyLeft} handleCastHuntersMark={handleFavoredEnemy} hasBreathWeapon={hasBreathWeapon} breathBlocked={breathBlocked} setBreathModal={setBreathModal} hasPactOfTheBlade={hasPactOfTheBlade} pactBlocked={pactBlocked} setPactModal={setPactModal} hasPactOfTheChain={hasPactOfTheChain} familiarBlocked={familiarBlocked} familiarTargeting={familiarTargeting} hotbarSpells={hotbar} castCtx={castCtx} handleSpellClick={handleSpellClick} isMyTurn={isMyTurn} turnDone={turnDone} spellModal={spellModal} setSpellModal={setSpellModal} confirmSpellModal={confirmSpellModal} breathModal={breathModal} handleBreathShape={handleBreathShape} familiarSpell={familiarSpell} setFamiliarSpell={setFamiliarSpell} pactModal={pactModal} amountModal={amountModal} amountModalAbility={amountModalAbility} setAmountModal={setAmountModal} amountModalPool={amountModalPool} amountModalCureCost={amountModalCureCost} amountModalCanCure={amountModalCanCure} confirmAmountModal={confirmAmountModal} amountModalCanAccept={amountModalCanAccept} /></>;
 }

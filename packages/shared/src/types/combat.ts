@@ -195,6 +195,23 @@ export type EnemyAction =
   | { id: string; kind: "debuff"; name: string; range: number; durationRounds: number; saveAbility?: AbilityKey; saveDC?: number; rollPenaltyDie?: number; acPenalty?: number; recharge?: number }
   | { id: string; kind: "summon"; name: string; templateRole: EnemyRole; count: number; triggerRoundsUnchallenged: number };
 
+/** A move a Hunter's homebrew Enemy Skill can learn (rules/enemySkill.ts): one of a creature's attacks[], or an actions[]
+ * entry other than a summon. */
+export type EnemyMove =
+  | { kind: "attack"; name: string; bonus: number; damage: string; damageType?: string; range?: number }
+  | Exclude<EnemyAction, { kind: "summon" }>;
+
+/** A learned Enemy Skill, kept on the character (`enemySkills`) until replaced. */
+export interface EnemySkill {
+  /** enemyMoveId of the move — one per name per creature kind. */
+  id: string;
+  name: string;
+  /** The creature it was learned from ("Ogre"). */
+  from: string;
+  cr: number;
+  move: EnemyMove;
+}
+
 /** A creature attack's damage type: its own, else read off the attack's name (Slam → Bludgeoning).
  * Without one no resistance ever matches — Rage, a skeleton's, anything.
  * ponytail: keyword guess, undefined for a name it can't place ("Grasp of Rot"); the creature prompts

@@ -44,6 +44,7 @@ import { isTestBattleRun, leaveTestBattle } from './testBattle.ts';
 import DefeatScreen from './DefeatScreen.tsx';
 import CongratsScreen from './CongratsScreen.tsx';
 import ReactionPrompt from './ReactionPrompt.tsx';
+import StudySidebar from './StudySidebar.tsx';
 import AlertSwapSidebar from './AlertSwapSidebar.tsx';
 import WorldMapCanvas from './worldMap/WorldMapCanvas.tsx';
 import VoyageDock from './worldMap/VoyageDock.tsx';
@@ -871,6 +872,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         />
       )}
       <AlertSwapSidebar character={liveCharacter} portraitUrls={portraitUrls} />
+      <StudySidebar character={liveCharacter} />
       <ReactionPrompt
         onRespond={(requestId, spellName) => socketRef.current?.emit('combat:reaction:respond', { requestId, spellName })}
         showDetailsByDefault={houseRules.reactionShowDetailsByDefault}

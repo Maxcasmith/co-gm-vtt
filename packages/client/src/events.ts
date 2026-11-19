@@ -1,4 +1,4 @@
-import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation, ShopView, ShopProposal, HaggleSkill, ShopPick, RestFoodPot, TradeOffer, TradeView } from 'shared';
+import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation, ShopView, ShopProposal, HaggleSkill, ShopPick, RestFoodPot, TradeOffer, TradeView, EnemySkill, StudyOption } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -379,6 +379,13 @@ export interface VTTEventMap {
   'vtt:condition:escape:attempt': ConditionEscapeAttemptPayload;
   'vtt:combat:stand': CombatStandPayload;
   'vtt:combat:illusion:investigate': { targetId: string; investigatorId: string };
+  /** The Study action landed on a token (canvasPress): StudySidebar sends it on as Enemy Skill's list or the illusion check. */
+  'vtt:combat:study': { targetId: string; investigatorId: string; isCreature: boolean };
+  'vtt:combat:study:open': { targetId: string };
+  'vtt:combat:study:learn': { targetId: string; moveId: string };
+  'vtt:combat:study:keep': { replaceId: string | null };
+  'vtt:combat:study:moves': { targetId: string; targetName: string; moves: StudyOption[]; slots: number; known: EnemySkill[] };
+  'vtt:combat:study:full': { skill: EnemySkill; known: EnemySkill[] };
   'vtt:combat:illusion:move': { illusionId: string; gx: number; gy: number };
   'vtt:combat:grapple:release': GrappleReleasePayload;
   'vtt:character:refetch': CharacterRefetchPayload;

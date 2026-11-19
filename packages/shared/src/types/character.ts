@@ -6,6 +6,7 @@ import type { Manoeuvre } from "./tactics.ts";
 import type { CharacterMark } from "./threads.ts";
 import type { ActivePotion } from "./magicItems.ts";
 import type { WildShapeState } from "./wildShape.ts";
+import type { EnemySkill } from "./combat.ts";
 import type { Trade } from "./shopGoods.ts";
 import { RESOURCE_DEFS, magicInitiateKeyForSpell, resourceCurrent } from './characterResources.ts';
 import { DRACONIC_ANCESTRIES, CLASS_SPELLCASTING_ABILITY, CLASS_WEAPON_PROFS, classOrderOf } from './characterTraits.ts';
@@ -151,6 +152,8 @@ export interface Character {
   feats?: string[];
   /** Level-up picks with no mechanical field of their own yet (Metamagic, a second Fighting Style, Hunter's Prey, ...), keyed by the feature's choice key — see classProgression.ts. */
   featureChoices?: Record<string, string[]>;
+  /** Homebrew Hunter Enemy Skill: the creature moves learned by Study, at most enemySkillSlots — see rules/enemySkill.ts. */
+  enemySkills?: EnemySkill[];
   /** Languages picked: Common and two Standard at creation, more from level-ups (Deft Explorer). A class's own
    * (Thieves' Cant, Druidic) is derived, not stored — read the lot through characterLanguages (rules/languages.ts).
    * Unset on a character made before languages existed: Common only, until its player picks the two on the sheet. */

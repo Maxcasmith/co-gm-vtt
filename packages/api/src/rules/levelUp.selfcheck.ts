@@ -225,4 +225,23 @@ const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).
   assert.ok(effectiveArmorTraining(protector).includes("heavy") && effectiveWeaponProfs(protector).includes("martial"));
 }
 
+// Homebrew Enemy Skill: Hunter 3 asks Enable/Decline only while the Homebrew source is on; a later Ranger level offers the swap.
+{
+  const ranger2 = char([{ class: "Ranger", level: 2 }], { stats: { str: 10, dex: 16, con: 12, int: 10, wis: 14, cha: 8 } });
+  const on = ctx(ranger2, "Ranger");
+  const off: LevelUpContext = { ...on, enabledSources: new Set([...ALL_SOURCES].filter(s => s !== "homebrew")) };
+  const withHunter: Picks = { subclass: ["Hunter"] };
+  assert.ok(ids(on, withHunter).includes("option:Enemy Skill"), "Hunter 3 offers Enemy Skill with Homebrew on");
+  assert.ok(!ids(off, withHunter).includes("option:Enemy Skill"), "and never with Homebrew off");
+  const after = applyLevelUp(on, { ...withHunter, "option:Enemy Skill": ["Enable"] });
+  assert.deepStrictEqual(after.featureChoices?.["Enemy Skill"], ["Enable"]);
+
+  const hunter3 = char([{ class: "Ranger", level: 3, subclass: "Hunter" }], { featureChoices: { "Enemy Skill": ["Enable"], "Hunter's Prey": ["Colossus Slayer"] } });
+  const next = ctx(hunter3, "Ranger");
+  assert.ok(ids(next).includes("replace:Enemy Skill"), "a later Ranger level can switch it");
+  const swapped = applyLevelUp(next, { "replace:Enemy Skill": ["Enable"], "replaceWith:Enemy Skill": ["Decline"] });
+  assert.deepStrictEqual(swapped.featureChoices?.["Enemy Skill"], ["Decline"]);
+  assert.ok(!ids({ ...next, enabledSources: off.enabledSources }).includes("replace:Enemy Skill"), "no swap with Homebrew off");
+}
+
 console.log("levelUp.selfcheck: all assertions passed");

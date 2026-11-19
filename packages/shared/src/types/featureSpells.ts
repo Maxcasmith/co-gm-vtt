@@ -2,6 +2,7 @@ import type { AbilityKey } from "./character.ts";
 import { classLevel, draconicDamageType, statMod, type Character } from "./character.ts";
 import type { Spell } from "./spells.ts";
 import { hasFeature } from "../rules/features.ts";
+import { ENEMY_SKILL_SPELL_PREFIX, enemySkillSpell, enemySkillSpellName, hasEnemySkill } from "../rules/enemySkill.ts";
 
 /**
  * A class or species feature that plays out exactly like a spell — a save, damage, a heal, an area — so it rides the
@@ -180,7 +181,18 @@ export const FEATURE_SPELLS: Record<string, FeatureSpell> = {
 };
 
 export function featureSpellFor(name: string): FeatureSpell | undefined {
-  return FEATURE_SPELLS[name];
+  return FEATURE_SPELLS[name] ?? (name.startsWith(ENEMY_SKILL_SPELL_PREFIX) ? enemySkillFeature(name) : undefined);
+}
+
+/** A learned Enemy Skill move (homebrew Hunter) as a feature spell: a Favored Enemy use, cast with Wisdom, built off the
+ * caster's own enemySkills — the server rebuilds it, so a client can't send a move it never learned. */
+function enemySkillFeature(name: string): FeatureSpell {
+  const skillOf = (c: Character) => (hasEnemySkill(c) ? c.enemySkills?.find(s => enemySkillSpellName(s) === name) : undefined);
+  return {
+    name, poolLabel: "Favored Enemy", resourceKey: "favoredEnemy", ability: "wis",
+    owns: c => !!skillOf(c),
+    build: c => { const skill = skillOf(c); return skill && enemySkillSpell(skill); },
+  };
 }
 
 /** The feature spells this character can use, built for them — the HUD's hotbar adds these to its spell zone. */

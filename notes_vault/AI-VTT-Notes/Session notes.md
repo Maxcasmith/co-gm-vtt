@@ -22,12 +22,4 @@ Maybe we could look at elevation in combat arenas too. Maybe there's a second fl
 
 
 --------------
-Pin and read buttons on adventure log should be replaced with icons and tooltips saying what they are and do.
 
-There was DM error: the DM came back with nothing — say that again] on a perception roll
-
-DM mentioned system mage armor after I said I look around, I don't know if it needs to reference system messages?
-
-The game claimed to be a dark cellar but the battle map is well lit. battle maps need to use correct lighting
-
-Duplication on beastiary see giant rat etc

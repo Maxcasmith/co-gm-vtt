@@ -20,6 +20,7 @@ import { registerTradeHandlers } from './trades.ts';
 import { registerGoalHandlers } from './goals.ts';
 import { registerGroupHandlers } from './groups.ts';
 import { registerLevelUpHandlers } from './levelUp.ts';
+import { registerEnemySkillHandlers } from './enemySkill.ts';
 import { registerWorldMapHandlers } from './worldMap.ts';
 import { registerVoyageHandlers } from './voyage.ts';
 import { registerShopHandlers } from './shop.ts';
@@ -60,6 +61,7 @@ export function registerSocketHandlers(): void {
     registerGoalHandlers(ctx);
     registerGroupHandlers(ctx);
     registerLevelUpHandlers(ctx);
+    registerEnemySkillHandlers(ctx);
     registerWorldMapHandlers(ctx);
     registerVoyageHandlers(ctx);
     registerShopHandlers(ctx);

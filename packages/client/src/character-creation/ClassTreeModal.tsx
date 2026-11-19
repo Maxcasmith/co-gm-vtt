@@ -25,7 +25,8 @@ const REST = { short: "Short Rest", long: "Long Rest" } as const;
  * (enabled sources only — homebrew included once its source is on) with the features it adds on the right.
  */
 export default function ClassTreeModal({ cls, onClose }: { cls: string; onClose: () => void }) {
-  const subclasses = subclassesFor(cls, useAppMeta().enabledSources);
+  const { enabledSources } = useAppMeta();
+  const subclasses = subclassesFor(cls, enabledSources);
   const [picked, setPicked] = useState(subclasses[0]?.name);
   const subclass = subclasses.find(s => s.name === picked);
   const prog = CLASS_PROGRESSION[cls];
@@ -180,11 +181,22 @@ ${k.count} so far${k.gained > 0 ? ` (+${k.gained} this level).` : "."}`}>
                       <div className="class-tree-level-head">
                         <span className="class-tree-level-num">{lvl}</span>
                         {level.spells?.length ? <span className="class-tree-stats"><span className="class-tree-stat">Always prepared <strong>{level.spells.join(", ")}</strong></span></span> : null}
+                        {/* The opt-in's slots (Hunter's Enemy Skill): a pool like the class column's, equal to the Proficiency Bonus. */}
+                        {(level.choices ?? []).some(c => c.kind === "option" && c.key === "Enemy Skill" && c.source && enabledSources.has(c.source)) && (
+                          <span className="class-tree-stats"><span className="class-tree-stat">Enemy Skill slots <strong>{proficiencyBonusForLevel(Number(lvl))}</strong></span></span>
+                        )}
                       </div>
                       {level.features.map(f => (
                         <div key={f.name} className="class-tree-feature">
                           <p className="class-tree-feature-name">{f.name}</p>
                           <p className="class-tree-feature-desc">{f.description}</p>
+                        </div>
+                      ))}
+                      {/* An opt-in from a content source that's on (Hunter's homebrew Enemy Skill): the "Enable" option's text. */}
+                      {(level.choices ?? []).flatMap(c => (c.kind === "option" && c.source && enabledSources.has(c.source) ? [c] : [])).map(c => (
+                        <div key={c.key} className="class-tree-feature class-tree-feature--optional">
+                          <p className="class-tree-feature-name">{c.key} <span className="class-tree-optional-tag">Optional · {c.source === "homebrew" ? "Homebrew" : c.source}</span></p>
+                          <p className="class-tree-feature-desc">{c.options[0]?.description}</p>
                         </div>
                       ))}
                     </li>

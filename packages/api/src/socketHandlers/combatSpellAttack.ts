@@ -1,12 +1,12 @@
 import type { DamageContext, StoredFamiliar, Spell, SpellAttackResult, RollBreakdown, RollModifier, AttackContext, AbilityKey } from 'shared';
 import { feetApart } from '@/combat/runtime/proximity.ts';
 import { critsFromClose } from '@/combat/conditions/restrictions.ts';
-import { hasFeature, overwhelmingStrike, focusAttackLines, COVER_BONUS, castingBlocker, withWandDamageType, asCastBy, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
-import { getCharacter, listCharacters, getConfig, getHouseRules } from '../storage.ts';
+import { hasFeature, overwhelmingStrike, focusAttackLines, COVER_BONUS, castingBlocker, withWandDamageType, asCastBy, featureSpellFor, trySpendResource, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
+import { getCharacter, listCharacters, getConfig, getHouseRules, updateCharacter } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateCombatFlavour, postFlavourInOrder } from '../session-processor/imagePrompts.ts';
 import { logError } from '../logger.ts';
-import { io, fightOf, toFight, positionsOf, dungeonOf, playerSocketIds, getStateEngine, STAT_FULL, toDungeonOf } from '../state.ts';
+import { io, campaignRoom, fightOf, toFight, positionsOf, dungeonOf, playerSocketIds, getStateEngine, STAT_FULL, toDungeonOf } from '../state.ts';
 import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts';
 import { attackRollMods } from '../combat/stateEngine/hooks/RollModifierHook.ts';
 import { spellSaveDc } from '../combat/stateEngine/hooks/DcModifierHook.ts';
@@ -86,6 +86,20 @@ export async function resolvePlayerSpellAttack(
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: cantCast });
         return;
       }
+      // A feature that plays as a spell attack (homebrew Enemy Skill's learned attack): rebuilt from the sheet so the client's copy
+      // can't be spoofed, and paid from its pool instead of a slot — checked here, before the action is spent.
+      const feature = featureSpellFor(spell.name);
+      let featureUses: Record<string, number> | undefined;
+      if (feature) {
+        const rebuilt = feature.owns(char) ? feature.build(char, spell) : undefined;
+        featureUses = rebuilt ? trySpendResource(char, feature.resourceKey) : undefined;
+        if (!rebuilt || !featureUses) {
+          const sid = playerSocketIds.get(casterId);
+          if (sid) io.to(sid).emit('combat:attack:blocked', { reason: rebuilt ? `No uses of ${feature.poolLabel} left` : `You don't have ${feature.name}` });
+          return;
+        }
+        spell = rebuilt;
+      }
       // A Mimic wand's pick (shared wandCores.ts): the spell is cast as a copy whose damage is all the chosen type.
       spell = asCastBy(char, withWandDamageType(char, spell, chosenDamageType));
       if (metamagic?.length) {
@@ -127,7 +141,12 @@ export async function resolvePlayerSpellAttack(
       if (castCost && castCost !== 'reaction' && !trySpendAction(cid, casterId, castCost)) return;
       if (castCost === 'action') dimensionalTravel(cid, char); // the Magic action
 
-      const castRefusal = free ? null : await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
+      if (featureUses) {
+        const nextResourceUses = featureUses;
+        await updateCharacter(cid, casterId, fresh => ({ ...fresh, resourceUses: nextResourceUses }));
+        io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: casterId, resourceUses: nextResourceUses });
+      }
+      const castRefusal = free || feature ? null : await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
       if (castRefusal) {
         const sid = playerSocketIds.get(casterId);
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });

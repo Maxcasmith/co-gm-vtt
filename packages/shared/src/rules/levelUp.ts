@@ -10,6 +10,7 @@ import type { SourceId } from "./contentSources.ts";
 import { spellEnabled } from "./contentSources.ts";
 import { LANGUAGES, STANDARD_LANGUAGES, characterLanguages } from "./languages.ts";
 import { CLASS_PROGRESSION, invocationPicks, isSpellcaster, levelGains, maxSpellLevel, spellPicks, subclassesFor } from "./classProgression.ts";
+import { ENEMY_SKILL_CHOICE, ENEMY_SKILL_KEY } from "./classes/ranger.ts";
 import { ASI_FEAT, ENERGY_RESISTANCE, ENERGY_RESISTANCE_TYPES, featAbilityCap, meetsFeatPrerequisite } from "./feats.ts";
 import type { Feat } from "./feats.ts";
 import { BACKGROUND_SKILLS, ELDRITCH_INVOCATIONS, FEAT_PICKS, FIGHTING_STYLES, ORIGIN_FEAT_DETAILS, PACT_OF_THE_TOME, TOOLS, fixedTools, invocationPrerequisiteMet, invocationPrerequisiteText, playable } from "./srd.ts";
@@ -200,6 +201,7 @@ function choiceSections(ctx: LevelUpContext, picks: Picks, choice: LevelChoice, 
       return [{ id: `skill:${level}:${index}`, title: "Skill Proficiency", count: choice.count, options }];
     }
     case "option": {
+      if (choice.source && !ctx.enabledSources.has(choice.source)) return [];
       // A pick already made under this key (an earlier level's Weapon Mastery or Metamagic) isn't offered again.
       const known = ctx.character.featureChoices?.[choice.key] ?? [];
       const options = choice.options.filter(o => !known.includes(o.name));
@@ -234,7 +236,7 @@ function followUps(ctx: LevelUpContext, picks: Picks, parentId: string, options:
 // Beyond the spell swap (Bard/Sorcerer/Warlock, swapOut): the Fighter's Fighting Style feat, one cantrip (Bard, Cleric,
 // Druid, Sorcerer, Warlock — a Wizard's is on a Long Rest, restChoices.ts), one Metamagic option, one invocation.
 // Each is an optional `replace:<what>` (what goes) and, once picked, a required `replaceWith:<what>` (what comes in).
-type Replaceable = "Fighting Style" | "cantrip" | "Metamagic" | "invocation";
+type Replaceable = "Fighting Style" | "cantrip" | "Metamagic" | "invocation" | "Enemy Skill";
 const replaceId = (what: Replaceable) => `replace:${what}`;
 const replaceWithId = (what: Replaceable) => `replaceWith:${what}`;
 const CANTRIP_SWAP_CLASSES = ["Bard", "Cleric", "Druid", "Sorcerer", "Warlock"];
@@ -278,6 +280,12 @@ function replacementSections(ctx: LevelUpContext, picks: Picks): PickSection[] {
     const known = c.featureChoices?.["Metamagic"] ?? [];
     const all = metamagicOptions();
     offer("Metamagic", "a Metamagic Option", all.filter(o => known.includes(o.name)), all.filter(o => !known.includes(o.name) && !picks["option:Metamagic"]?.includes(o.name)));
+  }
+  // Homebrew Enemy Skill (Hunter 3): switched on or off at any later Ranger level, while the Homebrew source is on.
+  const skillPick = c.featureChoices?.[ENEMY_SKILL_KEY]?.[0];
+  if (ctx.className === "Ranger" && skillPick && ctx.enabledSources.has("homebrew")) {
+    const options = ENEMY_SKILL_CHOICE.options;
+    offer("Enemy Skill", "Enemy Skill", options.filter(o => o.name === skillPick), options.filter(o => o.name !== skillPick));
   }
   if (ctx.className === "Warlock") {
     // Not one another invocation you have needs (2024 PHB).
@@ -414,6 +422,8 @@ export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character,
     if (featureChoices["Fighting Style"]?.[0] === out) featureChoices["Fighting Style"] = [into];
     if (fightingStyle === out) fightingStyle = into;
   }
+  const skillSwap = replaced("Enemy Skill");
+  if (skillSwap) featureChoices[ENEMY_SKILL_KEY] = [skillSwap[1]];
   const metaSwap = replaced("Metamagic");
   if (metaSwap) featureChoices["Metamagic"] = (featureChoices["Metamagic"] ?? []).map(n => (n === metaSwap[0] ? metaSwap[1] : n));
 

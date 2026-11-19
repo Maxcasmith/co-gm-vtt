@@ -523,6 +523,14 @@ useEffect(() => {
     const unsubEscape       = on('vtt:condition:escape:attempt', payload => socket.emit('combat:condition:escape', payload));
     const unsubStand        = on('vtt:combat:stand', payload => socket.emit('combat:stand', payload));
     const unsubStudy        = on('vtt:combat:illusion:investigate', payload => socket.emit('combat:illusion:investigate', payload));
+    // Homebrew Enemy Skill (StudySidebar): the list, the learning roll, and the replace-or-cancel answer.
+    const unsubEnemySkill   = [
+      on('vtt:combat:study:open', payload => socket.emit('combat:study:open', payload)),
+      on('vtt:combat:study:learn', payload => socket.emit('combat:study:learn', payload)),
+      on('vtt:combat:study:keep', payload => socket.emit('combat:study:keep', payload)),
+    ];
+    socket.on('combat:study:moves', data => dispatch('vtt:combat:study:moves', data));
+    socket.on('combat:study:full', data => dispatch('vtt:combat:study:full', data));
     const unsubMoveImage    = on('vtt:combat:illusion:move', payload => socket.emit('combat:illusion:move', payload));
     const unsubRelease      = on('vtt:combat:grapple:release', payload => socket.emit('combat:grapple:release', payload));
     const unsubLevelUp      = on('vtt:character:levelUp', payload => socket.emit('character:levelUp', payload));
@@ -567,6 +575,7 @@ useEffect(() => {
       unsubEscape();
       unsubStand();
       unsubStudy();
+      unsubEnemySkill.forEach(u => u());
       unsubMoveImage();
       unsubRelease();
       unsubLevelUp();

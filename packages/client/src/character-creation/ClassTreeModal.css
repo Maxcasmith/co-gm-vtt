@@ -82,6 +82,18 @@
 .class-tree-slots th[scope="row"] { text-align: left; font-family: 'Cinzel', serif; font-size: 11px; font-weight: 400; color: var(--text-muted); }
 .class-tree-slots td { color: var(--text); font-weight: 600; }
 .class-tree-slot-news { margin: 0; font-family: 'Crimson Pro', Georgia, serif; font-size: 15px; color: var(--electrum); }
+.class-tree-feature--optional { padding: 10px 12px; border: 1px dashed color-mix(in srgb, var(--gold) 55%, var(--border)); border-radius: 4px; }
+.class-tree-optional-tag {
+  margin-left: 6px;
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
 .class-tree-sub-marker,
 .class-tree-empty { margin: 0; font-family: 'Crimson Pro', Georgia, serif; font-size: 14px; font-style: italic; color: var(--text-muted); }
 

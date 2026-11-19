@@ -271,7 +271,7 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
           });
           e.preventDefault();
           return () => {
-            if (picked) dispatch('vtt:combat:illusion:investigate', { targetId: picked.id, investigatorId: targetingNow.casterId });
+            if (picked) dispatch('vtt:combat:study', { targetId: picked.id, investigatorId: targetingNow.casterId, isCreature: !connected.includes(picked.id) });
             dispatch('vtt:targeting:cancel', {});
           };
         }
