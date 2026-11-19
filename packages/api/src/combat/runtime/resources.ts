@@ -1,5 +1,5 @@
 import type { Character } from 'shared';
-import { hasFeature, martialArtsDie, monkLevel, resourceMax, spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, ladderChargeFor, ladderOnly, ladderFocusFor, ladderKind, spellComponentBlocker, consumeSpellMaterial, castingBlocker, freeOfMaterial } from 'shared';
+import { hasFeature, spellMastery, martialArtsDie, monkLevel, resourceMax, spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, ladderChargeFor, ladderOnly, ladderFocusFor, ladderKind, spellComponentBlocker, consumeSpellMaterial, castingBlocker, freeOfMaterial } from 'shared';
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { io, campaignRoom, fightOf, playerSocketIds } from '../../state.ts';
 import { rollD20, keptDie, rollDice } from '../dice.ts';
@@ -104,13 +104,15 @@ export function spellCastBlocker(char: Character, slotLevel: number, spellName: 
   const blocker = spell?.level === 1 ? spellComponentBlocker(char, spell) : null;
   if (blocker) return blocker;
   const miKey = freeCastKeyForSpell(char, spellName);
-  if (invocationSpell(char, spellName) || (miKey && trySpendResource(char, miKey)) || spendSpellSlot(char, slotLevel)) return null;
+  if (invocationSpell(char, spellName) || (spellMastery(char, spellName) && slotLevel === spell?.level) || (miKey && trySpendResource(char, miKey)) || spendSpellSlot(char, slotLevel)) return null;
   return 'No spell slots left';
 }
 
 async function trySpendSpellSlot(cid: string, charId: string, char: Character, spellName: string, slotLevel: number): Promise<boolean> {
   // Armor of Shadows / Pact of the Chain: cast at will, no slot (INVOCATION_SPELLS).
   if (invocationSpell(char, spellName)) return true;
+  // Wizard 18 Spell Mastery: at its own level, no slot (a higher slot upcasts it as usual).
+  if (spellMastery(char, spellName) && slotLevel === findSpell(spellName)?.level) return true;
 
   // A held crystal's or rod's once-per-Long-Rest charge pays for its spell at the spell's own level, before Magic Initiate or a
   // slot. A spell the caster has only through the focus has nothing to fall through to.
@@ -190,9 +192,16 @@ async function persistentRage(cid: string, char: Character): Promise<void> {
   if (spent) await setResourceUses(cid, char.id, { ...spent, rage: max });
 }
 
+/** 2024 PHB Bard 18 Superior Inspiration: on rolling Initiative, Bardic Inspiration back up to two uses if fewer. */
+async function superiorInspiration(cid: string, char: Character): Promise<void> {
+  if (!hasFeature(char, 'Superior Inspiration') || resourceCurrent(char, 'bardicInspiration') >= 2) return;
+  await setResourceUses(cid, char.id, { ...(char.resourceUses ?? {}), bardicInspiration: Math.min(2, resourceMax(char, 'bardicInspiration')) });
+}
+
 /** Features that fire "when you roll Initiative", one after another — each reads the sheet the last one left. */
 export async function initiativeFeatures(cid: string, char: Character, participant: Participant): Promise<void> {
   const fresh = async () => (await getCharacter(cid, char.id)) ?? char;
   if (!await uncannyMetabolism(cid, char, participant)) await perfectFocus(cid, await fresh());
   await persistentRage(cid, await fresh());
+  await superiorInspiration(cid, await fresh());
 }

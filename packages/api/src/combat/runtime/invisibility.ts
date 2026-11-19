@@ -34,15 +34,16 @@ export const isInvisible = (cid: string, id: string) => has(cid, id, 'Invisible'
  * Whether `viewerId` can see `subjectId`. A Blinded viewer sees nothing. A creature that is not Invisible is seen by anyone
  * (light and distance are the callers' own rules). An Invisible one is seen when it is outlined (Faerie Fire: "can't benefit
  * from the Invisible condition") or by a viewer with Blindsight or Truesight reaching it (`senses` on a stat block).
- * ponytail: a player character has no see-Invisible sense in the data, only creatures do; a spell that grants one
- * (See Invisibility, level 2) is a hook the viewer side of this would read.
+ * A hero's senses are the ones read off their sheet at fight join (Feral Senses' Blindsight). ponytail: a spell that grants
+ * one (See Invisibility, level 2) is a hook the viewer side of this would read.
  */
 export function canSeeSubject(cid: string, viewerId: string, subjectId: string): boolean {
   if (has(cid, viewerId, 'Blinded')) return false;
   if (!isInvisible(cid, subjectId)) return true;
   const engine = getStateEngine(cid);
   if (engine.getHooksOwnedBy(subjectId, 'grantAdvantage').some(h => h instanceof GrantAdvantageHook && h.outlines && h.activeNow(engine))) return true;
-  const senses = fightOf(cid, viewerId)?.findParticipant(viewerId)?.creature?.senses ?? [];
+  const viewer = fightOf(cid, viewerId)?.findParticipant(viewerId);
+  const senses = viewer?.creature?.senses ?? viewer?.senses ?? [];
   return senses.some(s => (s.kind === 'blindsight' || s.kind === 'truesight') && withinFt(cid, viewerId, subjectId, s.rangeFt));
 }
 

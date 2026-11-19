@@ -1,5 +1,5 @@
 import type { AbilityKey, ActionResource, Character, Spell, StoredFamiliar } from "shared";
-import { withFeatureRange, applyMetamagics, metamagicBlocker, featureSpellFor, orbForSpell, hasClassLevel, ladderSpellNames, ladderChargeFor, ladderOnly, canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
+import { asCastBy, spellMastery, applyMetamagics, metamagicBlocker, featureSpellFor, orbForSpell, hasClassLevel, ladderSpellNames, ladderChargeFor, ladderOnly, canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
 import { dispatch } from "../events.ts";
 
 // Shared by the character sheet's Spells tab and the combat hotbar, so both cast through the
@@ -53,8 +53,8 @@ export function modeOptionsFor(spell: Spell): string[] | undefined {
 export function upcastOptionsFor(character: Character, spell: Spell): number[] {
   if (orbForSpell(character, spell.name) || ladderOnly(character, spell.name) || spell.level <= 0 || invocationSpell(character, spell.name) || isFreeRecast(character, spell)) return [];
   const levels = castableSlotLevels(character, spell.level);
-  // A crystal's or rod's charge casts a spell they also know at its own level (trySpendSpellCast); their slots upcast it.
-  return ladderChargeFor(character, spell.name) ? [...new Set([spell.level, ...levels])] : levels;
+  // A crystal's or rod's charge, or Spell Mastery (Wizard 18), casts it at its own level free (trySpendSpellCast); slots upcast it.
+  return ladderChargeFor(character, spell.name) || spellMastery(character, spell.name) ? [...new Set([spell.level, ...levels])] : levels;
 }
 
 export function hasSpellChoices(character: Character, spell: Spell): boolean {
@@ -144,7 +144,7 @@ function noSlotFor(ctx: CastContext, spell: Spell): boolean {
   // A crystal's or rod's unspent charge pays (trySpendSpellCast); a spell they have only through it has no slot to fall back on.
   if (ladderChargeFor(ctx.character, spell.name)) return false;
   if (ladderOnly(ctx.character, spell.name)) return spell.level >= 1;
-  return spell.level >= 1 && castableSlotLevels(ctx.character, spell.level).length === 0 && !miCharge && !isFreeRecast(ctx.character, spell) && !invocationSpell(ctx.character, spell.name);
+  return spell.level >= 1 && castableSlotLevels(ctx.character, spell.level).length === 0 && !miCharge && !isFreeRecast(ctx.character, spell) && !invocationSpell(ctx.character, spell.name) && !spellMastery(ctx.character, spell.name);
 }
 
 /** Why this cast is refused before it starts: untrained armor or a dead wand (any spell, cantrips too), else V/S/M (Silenced, no
@@ -206,7 +206,7 @@ export function scrollBlocked(ctx: CastContext, spell: Spell): boolean {
 }
 
 export function castSpell(ctx: CastContext, sheetSpell: Spell, choices: SpellChoices) {
-  const unshaped = withFeatureRange(ctx.character, sheetSpell); // Improved Elemental Fury's reach on the map
+  const unshaped = asCastBy(ctx.character, sheetSpell); // Improved Elemental Fury's reach on the map
   // Metamagic armed on the HUD: the map and the cost read the shaped spell; the server reshapes its own copy by name. Never on a scroll.
   const metamagic = ctx.metamagic?.length && !choices.scrollId && !choices.itemCast && ctx.metamagic.every(o => !metamagicBlocker(unshaped, o)) ? ctx.metamagic : undefined;
   const spell = metamagic ? applyMetamagics(unshaped, metamagic) : unshaped;

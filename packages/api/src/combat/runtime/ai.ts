@@ -10,7 +10,7 @@ import { Participant } from '../../domain/encounter.ts';
 import type { Creature } from '../../domain/creature.ts';
 import { io, campaignRoom, fightOf, toFight, positionsOf, getStateEngine } from '../../state.ts';
 import { rollD20, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, fmtMod, resolveHit, rollCritDamage } from '../dice.ts';
-import { conditionModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
+import { conditionModeSources, elusive, targetModeSources } from '../conditions/rollModeFor.ts';
 import { tryEscapeGrapple } from './grapple.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
 import type { AttackerDisadvantageHook } from '../stateEngine/hooks/AttackerDisadvantageHook.ts';
@@ -229,7 +229,8 @@ export async function resolveCreatureAttack(
   // Hunter 7 Defensive Tactics — Multiattack Defense: a creature that hit the ranger this turn attacks them with Disadvantage.
   const hitKey = `${encounter.currentRound?.number ?? 0}:${encounter.currentActor?.id ?? ''}:${actor.id}`;
   const multiattackDefense = !!targetCharForAttack && featurePick(targetCharForAttack, 'Defensive Tactics', 'Multiattack Defense');
-  let breakdown = withModifiers(rollD20([
+  // Rogue 18 Elusive drops every Advantage on it.
+  let breakdown = withModifiers(rollD20(elusive(targetCharForAttack, [
     ...conditionModeSources(creature, 'attack'), ...targetModeSources(targetHolder ?? {}, targetParticipant, positions[tokenKey(actor)] && targetPos ? feetApart(cid, actor.id, targetParticipant.id) ?? gapFt(positions[tokenKey(actor)]!, sizeOf(actor), targetPos, sizeOf(targetParticipant)) : undefined),
     ...grappleAttackSources({ id: actor.id, conditions: creature.conditions }, { id: targetKeyId, conditions: targetHolder?.conditions }),
     wardedAgainst && dis('Protection from Evil and Good'), protectedAgainst && dis('Protection Fighting Style'),
@@ -237,7 +238,7 @@ export async function resolveCreatureAttack(
     // Fog Cloud: it can't see through the cloud any better than a player can.
     obscured && dis('Obscured'),
     multiattackDefense && targetParticipant.hitThisTurnBy.has(hitKey) && dis('Multiattack Defense'),
-  ]), toHitLines);
+  ])), toHitLines);
   const roll = keptDie(breakdown);
 
   // Two-phase resolution: roll, let the afterAttackRoll chain run (which may suspend here for

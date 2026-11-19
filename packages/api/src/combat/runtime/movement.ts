@@ -7,7 +7,7 @@ import { broadcastDungeon } from '../../dungeon/index.ts';
 import { Participant, type Encounter } from '../../domain/encounter.ts';
 import { io, campaignRoom, fightOf, toFightOf, positionsOf, dungeonOf, toDungeonOf, getStateEngine, playerCharIds } from '../../state.ts';
 import { rollD20, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, fmtMod, resolveHit, rollCritDamage, exhaustionLine } from '../dice.ts';
-import { conditionModeSources, recklessModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
+import { conditionModeSources, elusive, recklessModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
 import { sizeOf, tokenKey } from '../ai/planEvaluator.ts';
 import { offerLuckDisadvantage, runEnemyAI } from './ai.ts';
@@ -400,7 +400,7 @@ export async function resolveOpportunityAttack(cid: string, reactor: Participant
   if (encounter.ended) return;
   toHitLines.push(...attackRollMods(getStateEngine(cid), reactor.id), ...bladeWardPenalty(cid, targetKeyId, reactor.id));
   const attackBonus = sumModifiers(toHitLines);
-  let breakdown = withModifiers(rollD20([
+  let breakdown = withModifiers(rollD20(elusive(targetChar, [
     ...conditionModeSources(reactorChar ?? reactor.creature ?? {}, 'attack', attackAbility),
     ...targetModeSources(targetChar ?? target.creature ?? {}, target, reactorTargetDistanceFt),
     luckDisadvantage && dis('Luck Point'),
@@ -408,7 +408,7 @@ export async function resolveOpportunityAttack(cid: string, reactor: Participant
     ...recklessModeSources(reactor, attackAbility),
     !!(reactPos && tgtPos && isLineObscured(cid, tokenKey(reactor), reactPos.gx, reactPos.gy, tgtPos.gx, tgtPos.gy)) && dis('Obscured'),
     !!targetChar && featurePick(targetChar, 'Defensive Tactics', 'Escape the Horde') && dis('Escape the Horde'), // Hunter 7
-  ], reactorChar), toHitLines);
+  ]), reactorChar), toHitLines); // Rogue 18 Elusive drops every Advantage on it
   const roll = keptDie(breakdown);
   const atkCtx = await engine.trigger('afterAttackRoll', await engine.trigger('beforeAttackRoll', {
     attackerId: reactor.id, attackerName: reactor.name,

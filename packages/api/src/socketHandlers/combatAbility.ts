@@ -112,6 +112,7 @@ export async function resolvePlayerAbilityUse(
     const nextResourceUses = ability.amountChoice
       ? (pool > 0 ? trySpendResourceAmount(char, resourceKey, spentAmount) : undefined)
       : ability.paidWhenEmpty && paysWhenEmpty(char, ability) ? trySpendResourceAmount(char, ability.paidWhenEmpty.resource, ability.paidWhenEmpty.amount)
+      : ability.resourceAmount ? trySpendResourceAmount(char, resourceKey, ability.resourceAmount)
       : trySpendResource(char, resourceKey);
     if (!nextResourceUses) {
       const sid = playerSocketIds.get(casterId);

@@ -5,7 +5,7 @@ import { SuperiorHuntersPreyHook } from '@/combat/stateEngine/hooks/SuperiorHunt
 import { HurlThroughHellHook } from '@/combat/stateEngine/hooks/HurlThroughHellHook.ts';
 import { registerMagicItemHooks } from '../stateEngine/hooks/MagicItemHooks.ts';
 import { registerActivePotions } from './potions.ts';
-import { hasFeature, hasOriginFeat, itemInitiativeLines, wandCoreInitiativeLines, trackOf, characterDamageResistances, itemImmunities, speedFt, requiresConcentration } from 'shared';
+import { hasFeature, hasOriginFeat, itemInitiativeLines, wandCoreInitiativeLines, trackOf, characterDamageResistances, characterSenses, itemImmunities, speedFt, requiresConcentration } from 'shared';
 import { endBrokenGrapples } from './grapple.ts';
 import { getCharacter, updateCharacter, readChatLog, saveEncounter, clearEncounter, saveDungeon, listCharacters, loadPartyAllies, readNemeses, getConfig, getHouseRules, getWorldMeta, writeEnding } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
@@ -605,6 +605,7 @@ export function buildPlayerParticipant(cid: string, name: string, char: Characte
   });
   if (char) {
     participant.fleetStep = hasFeature(char, 'Fleet Step');
+    participant.senses = characterSenses(char); // Feral Senses' Blindsight sees the Invisible (invisibility.ts)
     registerReactionOffers(cid, char);
     // Always on, deterministic ids like the brokers above: each reads the wand held at the moment, so a swap mid-fight counts.
     getStateEngine(cid).register(new WandCoreDamageHook({ id: `wand-core:damage:${char.id}`, ownerId: char.id, source: 'Wand core' }));
@@ -622,7 +623,7 @@ export function buildPlayerParticipant(cid: string, name: string, char: Characte
     // Magic items' condition immunities (rules/magicItemEffects.ts) — attunement can't change mid-fight.
     const immune = itemImmunities(kept) as Condition[];
     if (immune.length) getStateEngine(cid).register(new ConditionImmunityHook({ id: `item-immunity:${char.id}`, ownerId: char.id, source: 'Magic items', kind: 'conditionImmunity', immuneConditions: immune }));
-    void initiativeFeatures(cid, char, participant); // "when you roll Initiative": Uncanny Metabolism, Perfect Focus, Persistent Rage
+    void initiativeFeatures(cid, char, participant); // "when you roll Initiative": Uncanny Metabolism, Perfect Focus, Persistent Rage, Superior Inspiration
   }
   return participant;
 }

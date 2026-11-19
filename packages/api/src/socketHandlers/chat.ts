@@ -1,5 +1,5 @@
 import type { AttackResult, Character, CharacterStats } from 'shared';
-import { Weapon as WeaponClass, aiCastRoute, castableSlotLevels, statMod, castsOnSelf, spellRangeFeet, withFeatureRange, spellTargetCount, FAVORED_ENEMY_FEATURE, inRoom, ABILITY_DEFS, abilityChoices } from 'shared';
+import { Weapon as WeaponClass, aiCastRoute, castableSlotLevels, statMod, castsOnSelf, spellRangeFeet, asCastBy, spellTargetCount, FAVORED_ENEMY_FEATURE, inRoom, ABILITY_DEFS, abilityChoices } from 'shared';
 import { listCharacters, getConfig, getCharacter } from '../storage.ts';
 import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from '../providers/index.ts';
 import { buildCombatScene, classifyCombatAction, type CombatCommand } from '@/session-processor/combatClassifier.ts';
@@ -95,7 +95,7 @@ export async function runCombatCommands(
         // A line read as harming a friend is far likelier misread than meant: the HUD still can.
         return stop(`${spell.name} would hurt ${on.name} — cast it from your spell bar if you mean to`);
       } else if (on && (route === 'self' || (route === 'target' && spellTargetCount(spell, slotLevel, char.level ?? 1).max === 1))) {
-        if (route === 'target' && on !== actor && reachFt(on.id) > spellRangeFeet(withFeatureRange(char, spell), char.level)) return stop(`${on.name} is out of range of ${spell.name}`);
+        if (route === 'target' && on !== actor && reachFt(on.id) > spellRangeFeet(asCastBy(char, spell), char.level)) return stop(`${on.name} is out of range of ${spell.name}`);
         await executeDirective(cid, actor, char, { id: 'chat', type: 'directive', kind: 'castSpell', spellName: spell.name }, on, ctx);
       } else {
         promptCast(spell.name);

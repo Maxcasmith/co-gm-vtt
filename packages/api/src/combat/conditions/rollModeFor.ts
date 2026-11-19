@@ -1,12 +1,12 @@
 import type { AbilityKey, Character, Condition as ConditionName, ActiveCondition, RollModeSource } from 'shared';
-import { untrainedArmorWorn } from 'shared';
+import { hasFeature, untrainedArmorWorn } from 'shared';
 import { Condition, type RollType } from './Condition.ts';
 import { Poisoned } from './Poisoned.ts';
 import { Concentrating } from './Concentrating.ts';
 import { Restrained } from './Restrained.ts';
 import { Prone } from './Prone.ts';
 import { Blinded } from './Blinded.ts';
-import { HELPLESS } from './restrictions.ts';
+import { HELPLESS, restrictionsOf } from './restrictions.ts';
 
 // New Condition subclass → register it here. Conditions with no entry are tracked (can be
 // applied/persisted) but have no mechanical effect yet — that's the "structure first" point.
@@ -84,4 +84,12 @@ export function removeCondition(conditions: ActiveCondition[] | undefined, name:
   const list = conditions ?? [];
   if (!list.some(c => c.name === name)) return list;
   return list.filter(c => c.name !== name);
+}
+
+/** Rogue 18 Elusive: no attack roll against this character has Advantage unless they're Incapacitated — every Advantage
+ * source on it is dropped (Disadvantage ones stay). Applied where an attack targets a hero (creature attacks, Opportunity
+ * Attacks). */
+export function elusive<S extends RollModeSource | false | '' | null | undefined>(target: Character | undefined, sources: S[]): S[] {
+  if (!target || !hasFeature(target, 'Elusive') || restrictionsOf(target.conditions).noActions) return sources;
+  return sources.filter(s => !s || s.sign < 0);
 }

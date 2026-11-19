@@ -14,7 +14,7 @@ function mysticArcanum(spellLevel: number, ordinal: string): ProgressionLevel {
 export const warlock: ClassProgression = {
   cantrips: steps([2, 1], [3, 4], [4, 10]),
   prepared: [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15],
-  invocations: [1, 3, 3, 3, 5, 5, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 10, 10, 10, 10],
+  invocations: [1, 3, 3, 3, 5, 5, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10], // 2024 PHB: 9 at 15-17, the tenth at 18
   levels: {
     1: {
       features: [

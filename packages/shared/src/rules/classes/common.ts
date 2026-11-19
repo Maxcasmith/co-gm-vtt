@@ -41,7 +41,9 @@ export type LevelChoice =
       /** "castable" from this level up, not cantrips (Evocation Savant: level 1+). */
       minLevel?: number;
       /** Picks go into the Wizard's spellbook for free, not straight into the prepared spells (Evocation Savant). */
-      toSpellbook?: boolean };
+      toSpellbook?: boolean;
+      /** Only spells with a casting time of an action (Spell Mastery). */
+      actionOnly?: boolean };
 
 export interface ProgressionLevel {
   features: ClassFeature[];

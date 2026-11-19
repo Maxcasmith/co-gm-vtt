@@ -1,5 +1,6 @@
 import type { ActionResource, EffectSpec, HookSpec, Spell } from "./spells.ts";
 import { actionCostFromCastingTime } from "./spells.ts";
+import { DAMAGE_TYPES } from "./combat.ts";
 import { RESOURCE_DEFS, classLevel, hasClassLevel, resourceCurrent, resourceMax, spellSlotsLeft, type AbilityKey, type Character } from "./character.ts";
 import type { Condition } from "./conditions.ts";
 import { FEATURE_SPELLS } from "./featureSpells.ts";
@@ -27,6 +28,8 @@ export interface AbilityDef {
   actionCost: ActionResource | "free";
   /** Key into RESOURCE_DEFS (character.ts) — this ability's limited-use pool, always spent from the caster regardless of `target`. Unset: no pool, usable whenever its action cost and gates allow (Reckless Attack). */
   resourceKey?: string;
+  /** How much of `resourceKey` one use costs (Superior Defense: 3 Focus Points). Unset: 1. */
+  resourceAmount?: number;
   /** Class or subclass feature that grants it — read through hasFeature, so any subclass listing the feature gets the ability. Replaces the `class` + `minLevel` gate when set. */
   feature?: string;
   /** Class level it arrives at (Reckless Attack at Barbarian 2) — unset means level 1. Only read with `class`. */
@@ -122,7 +125,7 @@ export function ownsAbility(character: Pick<Character, "class" | "level" | "clas
 /** Uses left in the ability's pool — Infinity for one with no pool (Reckless Attack). */
 export function abilityUsesLeft(character: Character, ability: AbilityDef): number {
   if (!ability.resourceKey) return Infinity;
-  return resourceCurrent(character, ability.resourceKey) || (paysWhenEmpty(character, ability) ? 1 : 0);
+  return Math.floor(resourceCurrent(character, ability.resourceKey) / (ability.resourceAmount ?? 1)) || (paysWhenEmpty(character, ability) ? 1 : 0);
 }
 
 /** Owned, its pool (if any) exists at this level, and it makes sense right now — what the HUD and the AI offer. */
@@ -468,6 +471,21 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
     target: "self",
     onUse: [],
     hooks: [{ type: "castMarker", duration: { until: "rounds", rounds: 10 } }],
+  },
+  // 2024 PHB Monk 18 Superior Defense: at the start of your turn, 3 Focus Points for Resistance to every damage type but Force,
+  // 1 minute. ponytail: any time on your own turn (RAW: its start), and becoming Incapacitated doesn't end it early.
+  superiorDefense: {
+    key: "superiorDefense",
+    label: "Superior Defense",
+    class: "Monk",
+    feature: "Superior Defense",
+    actionCost: "free",
+    onOwnTurn: true,
+    resourceKey: "focusPoints",
+    resourceAmount: 3,
+    target: "self",
+    onUse: [],
+    hooks: DAMAGE_TYPES.filter(t => t !== "Force").map(damageType => ({ type: "damageResistance" as const, duration: { until: "rounds" as const, rounds: 10 }, resistanceMode: "resistance" as const, damageType })),
   },
   // 2024 PHB Open Hand 17 Quivering Palm, the ending half: forgo one attack of the Attack action (or take an action) — the
   // creature carrying the vibrations makes a Con save or takes 10d12 Force, half on a success (api stateEngine/monkTechniques.ts).

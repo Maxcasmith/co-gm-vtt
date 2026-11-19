@@ -171,13 +171,13 @@ describe('Level 17', () => {
     }
     assert.ok(levelGains('Warlock', 17).choices.some(c => c.kind === 'spell' && c.spellLevel === 9));
     assert.strictEqual(resourceMax(sheetOf('Warlock', 17), 'mysticArcanum9'), 1);
-    assert.ok(levelGains('Sorcerer', 17).choices.some(c => c.key === 'Metamagic' && c.count === 2));
+    assert.ok(levelGains('Sorcerer', 17).choices.some(c => 'key' in c && c.key === 'Metamagic' && 'count' in c && c.count === 2));
     assert.strictEqual(resourceMax(sheetOf('Fighter', 17), 'actionSurge'), 2);
     assert.strictEqual(resourceMax(sheetOf('Fighter', 16), 'actionSurge'), 1);
     assert.strictEqual(resourceMax(sheetOf('Fighter', 17), 'indomitable'), 3);
     assert.strictEqual(resourceMax(sheetOf('Barbarian', 17), 'rage'), 6);
     assert.strictEqual(martialArtsDie(17), '1d12');
-    assert.ok(levelGains('Wizard', 17, 'Evoker').choices.some(c => c.key === 'Evocation Savant'));
+    assert.ok(levelGains('Wizard', 17, 'Evoker').choices.some(c => 'key' in c && c.key === 'Evocation Savant'));
     assert.deepStrictEqual(levelGains('Paladin', 17, 'Oath of Devotion').spells.map(s => s.name), ['Commune', 'Flame Strike']);
   });
 });

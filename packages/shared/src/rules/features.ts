@@ -34,17 +34,22 @@ export function featurePick(character: Pick<Character, "class" | "level" | "clas
 }
 
 /**
- * The spell with a feature's range stretch on it — every cast path and the map read the copy. Druid 15 Improved Elemental
- * Fury with Potent Spellcasting picked: a Druid cantrip reaching 10 feet or more reaches 300 feet farther.
+ * The spell as this caster casts it, reshaped by their features — every cast path, the chat-intent range check and the map
+ * read the copy:
+ * - Druid 15 Improved Elemental Fury (Potent Spellcasting picked): a Druid cantrip reaching 10 feet or more reaches 300 feet
+ *   farther.
+ * - Draconic 18 Dragon Companion: Summon Dragon without Concentration, its duration 1 minute. ponytail: always (RAW: the
+ *   caster's choice each cast — the hour-long Concentration version isn't offered).
  */
-export function withFeatureRange<S extends Pick<Spell, "name" | "level" | "range" | "combat">>(
+export function asCastBy<S extends Pick<Spell, "name" | "level" | "range" | "combat" | "duration">>(
   character: Pick<Character, "class" | "level" | "classes" | "featureChoices" | "spellSources">, spell: S,
 ): S {
-  if (spell.level !== 0 || !spell.combat || !hasFeature(character, "Improved Elemental Fury")
-    || !featurePick(character, "Elemental Fury", "Potent Spellcasting") || spellClassFor(character, spell.name) !== "Druid") return spell;
-  const ft = spellRangeFeet(spell, character.level);
-  if (!(ft >= 10) || !Number.isFinite(ft)) return spell;
-  return { ...spell, combat: { ...spell.combat, rangeFtOverride: ft + 300, rangeFtByLevel: undefined } };
+  const reshaped = spell.name === "Summon Dragon" && hasFeature(character, "Dragon Companion") ? { ...spell, duration: "1 minute" } : spell;
+  if (reshaped.level !== 0 || !reshaped.combat || !hasFeature(character, "Improved Elemental Fury")
+    || !featurePick(character, "Elemental Fury", "Potent Spellcasting") || spellClassFor(character, reshaped.name) !== "Druid") return reshaped;
+  const ft = spellRangeFeet(reshaped, character.level);
+  if (!(ft >= 10) || !Number.isFinite(ft)) return reshaped;
+  return { ...reshaped, combat: { ...reshaped.combat, rangeFtOverride: ft + 300, rangeFtByLevel: undefined } };
 }
 
 /** The saving throws a character adds Proficiency to: their first class's two, all six with Disciplined Survivor (Monk 14),
@@ -53,6 +58,11 @@ export function proficientSaves(character: Pick<Character, "class" | "level" | "
   if (hasFeature(character, "Disciplined Survivor")) return ["str", "dex", "con", "int", "wis", "cha"];
   const own: AbilityKey[] = [...(CLASS_SAVING_THROWS[character.class] ?? [])];
   return hasFeature(character, "Slippery Mind") ? [...new Set<AbilityKey>([...own, "wis", "cha"])] : own;
+}
+
+/** Wizard 18 Spell Mastery: one of its two picks (level 1 and level 2) — cast at its own level without a slot, at will. */
+export function spellMastery(character: Pick<Character, "class" | "level" | "classes" | "featureChoices">, spellName: string): boolean {
+  return hasFeature(character, "Spell Mastery") && ["Spell Mastery (1st)", "Spell Mastery (2nd)"].some(k => character.featureChoices?.[k]?.includes(spellName));
 }
 
 /** Hit Points a feature adds to the maximum (Draconic Resilience: 3 at Sorcerer 3, +1 each Sorcerer level after — the

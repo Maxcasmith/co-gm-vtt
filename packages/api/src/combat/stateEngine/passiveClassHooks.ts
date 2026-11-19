@@ -7,7 +7,7 @@ import { OnHitBonusDamageHook } from './hooks/OnHitBonusDamageHook.ts';
 import { GrantAdvantageHook } from './hooks/GrantAdvantageHook.ts';
 import { AcModifierHook } from './hooks/AcModifierHook.ts';
 import { cunningStrike } from '@/combat/stateEngine/cunningStrike.ts';
-import { HeroicWarriorHook, SelfRestorationHook } from '@/combat/stateEngine/hooks/TurnFeatureHooks.ts';
+import { HeroicRallyHook, HeroicWarriorHook, SelfRestorationHook } from '@/combat/stateEngine/hooks/TurnFeatureHooks.ts';
 
 /**
  * A class feature that's always "on" rather than player-triggered (Sneak Attack, Fighting
@@ -149,6 +149,8 @@ export const PASSIVE_HOOK_DEFS: PassiveHookDef[] = [
   },
   // Champion 10 Heroic Warrior, Monk 10 Self-Restoration: turn-start / turn-end features (TurnFeatureHooks.ts).
   { feature: 'Heroic Warrior', source: 'Heroic Warrior', build: ownerId => new HeroicWarriorHook({ id: `passive:${ownerId}:heroicWarrior`, ownerId, source: 'Heroic Warrior' }) },
+  // Champion 18 Survivor's Heroic Rally (its Defy Death half is in the death save, deathSaves.ts).
+  { feature: 'Survivor', source: 'Heroic Rally', build: ownerId => new HeroicRallyHook({ id: `passive:${ownerId}:heroicRally`, ownerId, source: 'Heroic Rally' }) },
   { feature: 'Self-Restoration', source: 'Self-Restoration', build: ownerId => new SelfRestorationHook({ id: `passive:${ownerId}:selfRestoration`, ownerId, source: 'Self-Restoration' }) },
 ];
 

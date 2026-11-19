@@ -200,7 +200,8 @@ function spellChoiceSection(ctx: LevelUpContext, picks: Picks, choice: Extract<L
   // mark a spell you already have (Spell Mastery, Signature Spells) come from your own spells.
   const options = choice.prepare
     ? spellPool(ctx, picks, { classes: choice.fromClasses ?? [ctx.className], minLevel, maxLevel, school: choice.school })
-    : ctx.allSpells.filter(s => (ctx.character.spells?.includes(s.name) || ctx.character.spellbook?.includes(s.name)) && s.level >= minLevel && s.level <= maxLevel).map(spellOption);
+    : ctx.allSpells.filter(s => (ctx.character.spells?.includes(s.name) || ctx.character.spellbook?.includes(s.name)) && s.level >= minLevel && s.level <= maxLevel
+      && (!choice.actionOnly || /^action$/i.test(s.castingTime))).map(spellOption);
   if (choice.toSpellbook) return { id: `spell:${choice.key}:${level}`, title: choice.label, count: choice.count, options, toSpellbook: true };
   return { id: `spell:${choice.key}`, title: choice.label, count: choice.count, options, ...(choice.prepare ? { spellSource: choice.key } : {}) };
 }

@@ -71,7 +71,13 @@ export function rollSave(engine: StateEngine, ownerId: string, stats: CharacterS
   const eldritchMind = ability === 'con' && againstConditions.includes('Concentrating') && char?.invocations?.includes('Eldritch Mind');
   // Barbarian 2 Danger Sense: Advantage on Dexterity saves unless Incapacitated (Stunned, Paralyzed, ... included).
   const dangerSense = ability === 'dex' && !!char && classLevel(char, 'Barbarian') >= 2 && !restrictionsOf(holder.conditions).noActions;
-  return withModifiers(rollD20([...conditionModeSources(holder, 'save', ability), ...hookSaveModeSources(engine, ownerId, ability), ...extraSources, speciesTrait && { label: speciesTrait, sign: 1 }, eldritchMind && { label: 'Eldritch Mind', sign: 1 }, dangerSense && { label: 'Danger Sense', sign: 1 }], char), [...saveModifiers(engine, ownerId, stats, char, ability), ...extraModifiers]);
+  return indomitableMight(withModifiers(rollD20([...conditionModeSources(holder, 'save', ability), ...hookSaveModeSources(engine, ownerId, ability), ...extraSources, speciesTrait && { label: speciesTrait, sign: 1 }, eldritchMind && { label: 'Eldritch Mind', sign: 1 }, dangerSense && { label: 'Danger Sense', sign: 1 }], char), [...saveModifiers(engine, ownerId, stats, char, ability), ...extraModifiers]), stats, char, ability);
+}
+
+/** Barbarian 18 Indomitable Might: a Strength check or saving throw totalling less than the Strength score uses the score. */
+function indomitableMight(rolled: RollBreakdown, stats: CharacterStats, char: Character | undefined, ability: AbilityKey): RollBreakdown {
+  if (ability !== 'str' || !char || !hasFeature(char, 'Indomitable Might') || rolled.total >= stats.str) return rolled;
+  return { ...rolled, modifiers: [...rolled.modifiers, { label: 'Indomitable Might', value: stats.str - rolled.total }], total: stats.str };
 }
 
 /** Every condition a save-gated effect/hook set would apply — what that save is "against". */
@@ -99,7 +105,7 @@ export function rollCheck(engine: StateEngine, ownerId: string, stats: Character
   const rolled = withModifiers(rollD20([...conditionModeSources(holder, 'check', ability), ...hookCheckModeSources(engine, ownerId, ability), ...extraSources, athlete, noisy && dis(noisy.name)], char), checkModifiers(engine, ownerId, stats, char, ability, skill));
   // Rogue 7 Reliable Talent: a d20 of 9 or lower on a check with a proficient skill counts as a 10.
   const d20 = keptDie(rolled);
-  return d20 < 10 && !!char && !!skill && proficientIn(char, skill) && hasFeature(char, 'Reliable Talent') ? reconcile(rolled, 10, rolled.total - d20) : rolled;
+  return indomitableMight(d20 < 10 && !!char && !!skill && proficientIn(char, skill) && hasFeature(char, 'Reliable Talent') ? reconcile(rolled, 10, rolled.total - d20) : rolled, stats, char, ability);
 }
 
 /**

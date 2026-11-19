@@ -54,6 +54,15 @@ export const RESOURCE_DEFS: Record<string, ResourceDef> = {
     },
     regain: { short: 1, long: "full" },
   },
+  // 2024 PHB Draconic Sorcery 18 Dragon Companion: Summon Dragon once without a slot, back on a Long Rest (freeCastKeyForSpell).
+  dragonCompanion: {
+    key: "dragonCompanion",
+    label: "Dragon Companion",
+    class: "Sorcerer",
+    feature: "Dragon Companion",
+    max: () => 1,
+    regain: { long: "full" },
+  },
   // 2024 PHB Barbarian 15 Persistent Rage: regain every expended Rage use on rolling Initiative, once per Long Rest.
   persistentRage: {
     key: "persistentRage",
@@ -557,6 +566,8 @@ export function freeCastKeyForSpell(
   const pool = source
     ? SOURCE_POOLS[source] ?? Object.values(RESOURCE_DEFS).find((d) => d.class && d.label === source)?.key
     : undefined;
+  // Dragon Companion (Draconic 18): Summon Dragon once a Long Rest without a slot.
+  if (spellName === "Summon Dragon" && resourceCurrent(character, "dragonCompanion") > 0) return "dragonCompanion";
   // Divine Intervention's pick (Cleric 10) is paid from its pool, whatever source the spell has otherwise.
   if (character.divineIntervention === spellName && resourceCurrent(character, "divineIntervention") > 0) return "divineIntervention";
   return pool ?? magicInitiateKeyForSpell(character, spellName);

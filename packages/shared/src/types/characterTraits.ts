@@ -42,8 +42,13 @@ export function getSenses(species: string): Sense[] {
 
 /** Every sense a character has now: their species', and darkvision from a worn item, a potion or a spell's lasting effect
  * (rules/magicItemEffects.ts). Senses of one kind don't add up — the longest range counts (2024 PHB). */
-export function characterSenses(char: Pick<Character, "species" | "inventory" | "equipment" | "attuned" | "activePotions">): Sense[] {
-  const all = [...getSenses(char.species), ...(itemDarkvisionFt(char) ? [{ kind: "darkvision" as const, rangeFt: itemDarkvisionFt(char) }] : [])];
+export function characterSenses(char: Pick<Character, "species" | "inventory" | "equipment" | "attuned" | "activePotions"> & Partial<Pick<Character, "class" | "level" | "classes">>): Sense[] {
+  const all = [
+    ...getSenses(char.species),
+    ...(itemDarkvisionFt(char) ? [{ kind: "darkvision" as const, rangeFt: itemDarkvisionFt(char) }] : []),
+    // Ranger 18 Feral Senses: Blindsight 30 feet.
+    ...(char.class && hasFeature(char as Pick<Character, "class" | "level" | "classes">, "Feral Senses") ? [{ kind: "blindsight" as const, rangeFt: 30 }] : []),
+  ];
   const best = new Map<SenseKind, number>();
   for (const s of all) best.set(s.kind, Math.max(best.get(s.kind) ?? 0, s.rangeFt));
   return [...best].map(([kind, rangeFt]) => ({ kind, rangeFt }));
@@ -358,7 +363,8 @@ export function untrainedArmorCastBlocker(
 export function castingBlocker(
   character: Partial<TrainingSource> & Pick<Partial<Character>, "equipment" | "inventory" | "wildShape">,
 ): string | null {
-  if (character.wildShape) return "You can't cast spells in Wild Shape.";
+  // Druid 18 Beast Spells: a Wild Shape that can still cast (spellComponentBlocker refuses a costly or consumed Material).
+  if (character.wildShape && !(character.class && hasFeature(character as TrainingSource, "Beast Spells"))) return "You can't cast spells in Wild Shape.";
   return untrainedArmorCastBlocker(character) ?? deadWandBlocker({ inventory: character.inventory ?? [], equipment: character.equipment ?? {} });
 }
 

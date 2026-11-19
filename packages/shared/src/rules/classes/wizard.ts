@@ -37,8 +37,8 @@ export const wizard: ClassProgression = {
     18: {
       features: [{ name: "Spell Mastery", description: "Choose a level 1 and a level 2 spell in your spellbook that have a casting time of an action. You always have them prepared and can cast them at their lowest level without a slot." }],
       choices: [
-        { kind: "spell", key: "Spell Mastery (1st)", label: "Spell Mastery — level 1 spell", count: 1, spellLevel: 1 },
-        { kind: "spell", key: "Spell Mastery (2nd)", label: "Spell Mastery — level 2 spell", count: 1, spellLevel: 2 },
+        { kind: "spell", key: "Spell Mastery (1st)", label: "Spell Mastery — level 1 spell", count: 1, spellLevel: 1, actionOnly: true },
+        { kind: "spell", key: "Spell Mastery (2nd)", label: "Spell Mastery — level 2 spell", count: 1, spellLevel: 2, actionOnly: true },
       ],
     },
     19: EPIC_BOON_LEVEL,

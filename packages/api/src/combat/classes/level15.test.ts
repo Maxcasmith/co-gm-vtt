@@ -4,7 +4,7 @@
 import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
 import type { Character } from 'shared';
-import { bardicDie, invocationPicks, levelGains, proficientSaves, resourceCurrent, resourceMax, spellSlotTable, withFeatureRange, spellRangeFeet } from 'shared';
+import { bardicDie, invocationPicks, levelGains, proficientSaves, resourceCurrent, resourceMax, spellSlotTable, asCastBy, spellRangeFeet } from 'shared';
 import { saveModifiers } from '@/combat/runtime/rolls.ts';
 import { getStateEngine } from '@/state.ts';
 import { registerPassiveClassHooks } from '@/combat/stateEngine/passiveClassHooks.ts';
@@ -104,10 +104,10 @@ describe('Level 15', () => {
     const whip = spellOf('Thorn Whip');
     const potent = { featureChoices: { 'Elemental Fury': ['Potent Spellcasting'] } };
     await as('Druid', 15, potent);
-    assert.strictEqual(spellRangeFeet(withFeatureRange(await sheet(), whip)), 330);
-    assert.strictEqual(spellRangeFeet(withFeatureRange(await sheet(), spellOf('Ice Knife'))), spellRangeFeet(spellOf('Ice Knife')), 'a leveled spell');
+    assert.strictEqual(spellRangeFeet(asCastBy(await sheet(), whip)), 330);
+    assert.strictEqual(spellRangeFeet(asCastBy(await sheet(), spellOf('Ice Knife'))), spellRangeFeet(spellOf('Ice Knife')), 'a leveled spell');
     await as('Druid', 15, { featureChoices: { 'Elemental Fury': ['Primal Strike'] } });
-    assert.strictEqual(spellRangeFeet(withFeatureRange(await sheet(), whip)), 30, 'Primal Strike picked');
+    assert.strictEqual(spellRangeFeet(asCastBy(await sheet(), whip)), 30, 'Primal Strike picked');
     for (const [level, reaches] of [[15, true], [14, false]] as const) {
       await as('Druid', level, potent);
       const f = myTurn({ z1: { gx: 13, gy: 5 } });
@@ -219,7 +219,7 @@ describe('Level 15', () => {
     assert.strictEqual(resourceMax(sheetOf('Warlock', 15), 'mysticArcanum8'), 1);
     assert.strictEqual(resourceCurrent(sheetOf('Warlock', 14), 'mysticArcanum8'), 0);
     assert.strictEqual(invocationPicks('Warlock', 14, 15), 1, 'the ninth');
-    assert.ok(levelGains('Wizard', 15, 'Evoker').choices.some(c => c.key === 'Evocation Savant'));
+    assert.ok(levelGains('Wizard', 15, 'Evoker').choices.some(c => 'key' in c && c.key === 'Evocation Savant'));
     assert.strictEqual(resourceMax(sheetOf('Monk', 15), 'focusPoints'), 15);
   });
 });

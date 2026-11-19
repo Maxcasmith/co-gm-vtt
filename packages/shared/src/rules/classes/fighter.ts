@@ -73,6 +73,6 @@ export const champion: Subclass = {
     },
     10: { features: [{ name: "Heroic Warrior", description: "During combat, you can give yourself Heroic Inspiration whenever you start your turn without it." }] },
     15: { features: [{ name: "Superior Critical", description: "Your attack rolls with weapons and Unarmed Strikes score a Critical Hit on a roll of 18–20." }] },
-    18: { features: [{ name: "Survivor", description: "You have Advantage on Death Saving Throws, and at the start of each of your turns you regain 5 + Constitution modifier Hit Points if you're Bloodied (and not at 0)." }] },
+    18: { features: [{ name: "Survivor", description: "You have Advantage on Death Saving Throws, and a roll of 18-20 on one counts as a 20. At the start of each of your turns you regain 5 + Constitution modifier Hit Points if you are Bloodied (and not at 0)." }] },
   },
 };

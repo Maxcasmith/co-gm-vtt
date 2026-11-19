@@ -977,6 +977,9 @@ before `trySpendAction`); or cantrip materials mattering (e.g. Booming Blade's 1
   casts with no V/S/M check. Trigger unchanged: authoring `SPELL_MATERIALS` above level 1.
 - 2026-10-19 — cantrips still skip V/S/M: Luna (sword and shield, no free hand) cast Blade Ward with no check, while
   False Life was refused. Now reachable from typed casts too (the classifier's `cast`). Trigger unchanged.
+- 2026-11-19 — Druid 18 Beast Spells rides the same gate: in Wild Shape only a costly or consumed Material is refused, and
+  only level-1 spells are checked, so a 2nd+ level spell with a costly Material (Stoneskin's diamonds) casts from a beast
+  form. Made worse in a small way; trigger unchanged (authoring `SPELL_MATERIALS` above level 1 fixes this too).
 
 ### Creature catalogue writes are serialized in-process only
 

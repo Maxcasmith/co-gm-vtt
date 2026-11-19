@@ -337,7 +337,7 @@ each time). Tests: `api/src/combat/classes/level14.test.ts`.
 Persistent Rage and Perfect Focus (`initiativeFeatures` in `runtime/resources.ts` — every "when you roll Initiative" feature,
 run one after another off the sheet the last one left: Uncanny Metabolism, then Perfect Focus only if it didn't fire, then
 Persistent Rage; `persistentRage` pool), Improved Elemental Fury (Primal Strike 2d8 beside Divine Strike's; Potent
-Spellcasting's +300 ft is `withFeatureRange(char, spell)` in shared `features.ts` — the cast paths, the chat-intent range check
+Spellcasting's +300 ft is `asCastBy(char, spell)` (named `withFeatureRange` until level 18) in shared `features.ts` — the cast paths, the chat-intent range check
 and the client's `castSpell` read the stretched copy), Superior Critical (already `critThreshold` — tested), Smite of Protection
 (an `AURA_DEFS` halfCover entry with `whileSource`; a `castMarker` until the paladin's next turn is put on at the Divine Smite
 hit in `combatAttack.ts`), Superior Hunter's Defense (`superiorHuntersDefense.ts`, a beforeDamage reaction broker — reaction kind
@@ -390,3 +390,30 @@ Metamagic, 9th-level slots (5th for half casters), Mystic Arcanum (9th), Evocati
 - **Precise Hunter** — not counted in `measureHero` (nothing there models Advantage — Reckless, Vex).
 - **Thief's Reflexes** — the turn-order strip doesn't show the second turn. Not saved with the encounter (a restart mid-round 1
   drops it). A thief who dies on that turn, last in the order, wraps to the top without starting round 2 (`shortcut:` note).
+
+## Level 18 (2026-11-19)
+
+Indomitable Might (`indomitableMight` in `rolls.ts`, on `rollCheck` and `rollSave` — a Strength total below the score becomes
+it), Superior Inspiration (`initiativeFeatures`: Bardic Inspiration up to two), Beast Spells (`castingBlocker` lets a Beast Spells
+druid cast in Wild Shape; `spellComponentBlocker` there skips Somatic and refuses only a costly or consumed Material), Survivor
+(Defy Death in `runDeathSave`: Advantage, an 18-20 counts as a 20; Heroic Rally a turn-start passive — `HeroicRallyHook`),
+Superior Defense (an ability: 3 Focus through the new `AbilityDef.resourceAmount`, Resistance to every type but Force for 10
+rounds), Aura Expansion (already `paladinAuraFt` — tested), Feral Senses (Blindsight 30 in `characterSenses`; a hero's senses
+are now put on `Participant.senses` at fight join, so `canSeeSubject` sees the Invisible with them), Elusive (`elusive()` in
+`rollModeFor.ts` drops every Advantage source on a creature's attack or an Opportunity Attack against the rogue, unless
+Incapacitated), Dragon Companion (`dragonCompanion` pool through `freeCastKeyForSpell`, `freeOfMaterial`, and `asCastBy` —
+renamed from `withFeatureRange` — gives Summon Dragon its 1-minute, no-Concentration duration), Spell Mastery (`spellMastery()`:
+free at the spell's own level in `trySpendSpellSlot`/`spellCastBlocker`; the HUD offers its own level first and doesn't grey it
+out without slots; the level-up pick is action spells only — `LevelChoice.actionOnly`). Channel Divinity 4, Divine Spark 4d8,
+Unarmored Movement +30, 18 Sorcery/Focus Points are data (tested). Tests: `api/src/combat/classes/level18.test.ts`.
+
+- Fixed on the way: the Warlock's tenth Eldritch Invocation came at 17 — it's 18 (2024 PHB: nine at 15-17).
+- Gotcha: api tests and `tsx` scripts import `shared` from `packages/shared/dist` — run `npx tsc` in `packages/shared` after a
+  shared edit (and between mutation checks of shared code), or the tests run the old build.
+- **Superior Defense** — usable any time on the monk's turn (RAW: its start); becoming Incapacitated doesn't end it early.
+- **Beast Spells** — only level-1 spells have Material data (the Laterbase's V/S/M entry), so a costly Material above level 1
+  isn't refused in a beast form either.
+- **Elusive** — creature attacks and Opportunity Attacks; a hostile hero's attack (player vs player) isn't filtered.
+- **Dragon Companion** — Summon Dragon is still a stub (`resolution: none`) until the level-5 spell pass; the free cast, the
+  Material and the Concentration rule are in. The no-Concentration version is always taken (RAW: the caster's pick each cast).
+- **Survivor** — Defy Death's Advantage isn't checked separately by a test (pinned dice roll both d20s the same).

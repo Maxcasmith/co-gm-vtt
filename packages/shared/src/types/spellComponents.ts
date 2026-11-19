@@ -6,6 +6,7 @@
 
 import type { Character } from "./character.ts";
 import type { Spell } from "./spells.ts";
+import { hasFeature } from "../rules/features.ts";
 import { SpellMaterial, flattenInventory, isContainer, type Item } from "./items.ts";
 import { ComponentPouch } from "./itemCatalog.ts";
 
@@ -92,12 +93,13 @@ function satisfies(item: Item, m: SpellMaterial): boolean {
   return item.quantity > 0 && item.name.toLowerCase() === m.name.toLowerCase() && (item.cost ?? m.cost ?? 0) >= (m.cost ?? 0);
 }
 
-type CasterView = Pick<Character, "inventory" | "equipment" | "conditions"> & Partial<Pick<Character, "spellSources">>;
+type CasterView = Pick<Character, "inventory" | "equipment" | "conditions"> & Partial<Pick<Character, "spellSources" | "wildShape">>;
 
 /** Spell sources that cast with no Material component (Druid 2 Wild Companion's Find Familiar). */
 const MATERIAL_FREE_SOURCES = new Set(["Wild Companion"]);
-export function freeOfMaterial(char: Partial<Pick<Character, "spellSources" | "divineIntervention">>, spellName: string): boolean {
-  return MATERIAL_FREE_SOURCES.has(char.spellSources?.[spellName] ?? "") || char.divineIntervention === spellName; // Divine Intervention: no Material components
+export function freeOfMaterial(char: Partial<Pick<Character, "spellSources" | "divineIntervention" | "class" | "level" | "classes">>, spellName: string): boolean {
+  return MATERIAL_FREE_SOURCES.has(char.spellSources?.[spellName] ?? "") || char.divineIntervention === spellName // Divine Intervention: no Material components
+    || (spellName === "Summon Dragon" && !!char.class && hasFeature(char as Pick<Character, "class" | "level" | "classes">, "Dragon Companion")); // Draconic 18
 }
 
 /** Why this caster can't cast the spell right now (V: Silenced, S: no free hand or held focus, M: material/focus missing), or null if they can. */
@@ -105,6 +107,12 @@ export function spellComponentBlocker(char: CasterView, spell: Pick<Spell, "name
   const { v, s, m } = parseComponents(spell.components);
   const mute = char.conditions?.find(c => c.name === "Silenced" || c.name === "Incapacitated"); // 2024 Incapacitated: "you can't speak"
   if (v && mute) return `${spell.name} has a Verbal component — you can't speak while ${mute.name}.`;
+  // In Wild Shape (Druid 18 Beast Spells — castingBlocker refuses anyone else): no hands needed, only a Material with a cost
+  // or one the spell consumes is out of reach.
+  if (char.wildShape) {
+    const costly = m && !freeOfMaterial(char, spell.name) && SPELL_MATERIALS[spell.name];
+    return costly && materialIsHardRequired(costly) ? `${spell.name} needs ${costly.name} — it can't be cast in Wild Shape.` : null;
+  }
 
   if (s) {
     const held = [char.equipment?.mainHand, char.equipment?.offHand];

@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import type { TurnOrderEntry, ActionResource, BossLoot, EnemyStatBlock, RollBreakdown } from 'shared';
+import type { TurnOrderEntry, ActionResource, BossLoot, EnemyStatBlock, RollBreakdown, Sense } from 'shared';
 import { setTempHp } from 'shared';
 import { Creature } from './creature.ts';
 import type { Cinematic } from '../combat/finishHim.ts';
@@ -148,6 +148,8 @@ export class Participant {
   attacksLeft = 0;
   /** Stunning Strike's "once per turn" — any turn: the round and whose turn it was, `${round}:${actorId}`. Never cleared. */
   stunningStrikeTurn: string | undefined = undefined;
+  /** A hero's senses (shared characterSenses — Feral Senses' Blindsight), read off the sheet at fight join; a creature's are on its stat block. */
+  senses: Sense[] = [];
   /** Quivering Palm (Open Hand 17): the creature carrying this monk's vibrations — one at a time. */
   quiveringPalm: string | undefined = undefined;
   /** Hunter 7 Multiattack Defense: `round:whose turn:attacker` for each creature that hit this hero this turn — its other attacks on them this turn have Disadvantage. */

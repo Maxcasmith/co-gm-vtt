@@ -57,7 +57,7 @@ export const monk: ClassProgression = {
     15: { features: [{ name: "Perfect Focus", description: "When you roll Initiative and don't use Uncanny Metabolism, you regain Focus Points until you have 4 if you have 3 or fewer." }] },
     16: ASI_LEVEL,
     17: { features: [] },
-    18: { features: [{ name: "Superior Defense", description: "As a Magic action you can spend 3 Focus Points to gain Resistance to all damage except Force for 1 minute." }] },
+    18: { features: [{ name: "Superior Defense", description: "At the start of your turn you can spend 3 Focus Points to gain Resistance to all damage except Force for 1 minute or until you have the Incapacitated condition." }] },
     19: EPIC_BOON_LEVEL,
     20: { features: [{ name: "Body and Mind", description: "Your Dexterity and Wisdom scores increase by 4, to a maximum of 25." }] },
   },
