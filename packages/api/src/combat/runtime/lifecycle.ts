@@ -5,7 +5,7 @@ import { SuperiorHuntersPreyHook } from '@/combat/stateEngine/hooks/SuperiorHunt
 import { HurlThroughHellHook } from '@/combat/stateEngine/hooks/HurlThroughHellHook.ts';
 import { registerMagicItemHooks } from '../stateEngine/hooks/MagicItemHooks.ts';
 import { registerActivePotions } from './potions.ts';
-import { hasFeature, hasOriginFeat, itemInitiativeLines, wandCoreInitiativeLines, trackOf, characterDamageResistances, characterSenses, itemImmunities, speedFt, requiresConcentration } from 'shared';
+import { hasFeature, hasOriginFeat, itemInitiativeLines, wandCoreInitiativeLines, trackOf, characterDamageResistances, characterSenses, itemImmunities, speedFt, statMod, requiresConcentration } from 'shared';
 import { endBrokenGrapples } from './grapple.ts';
 import { getCharacter, updateCharacter, readChatLog, saveEncounter, clearEncounter, saveDungeon, listCharacters, loadPartyAllies, readNemeses, getConfig, getHouseRules, getWorldMeta, writeEnding } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
@@ -44,6 +44,8 @@ import { endTethersAtTurnEnd } from './tether.ts';
 import { breakConcentration, isConcentratingOn } from './concentration.ts';
 import { applyDamageToCreature, bumpScore } from './damage.ts';
 import { initiativeFeatures } from './resources.ts';
+import { registerNightSpirit } from '@/combat/runtime/nightSpirit.ts';
+import { EnergyRedirectionHook } from '@/combat/stateEngine/hooks/EnergyRedirectionHook.ts';
 import { registerLegendary } from '../legendary.ts';
 import { markPlayerDead, runDeathSave } from './deathSaves.ts';
 import { recomputeLightSources } from './environment.ts';
@@ -606,12 +608,17 @@ export function buildPlayerParticipant(cid: string, name: string, char: Characte
   if (char) {
     participant.fleetStep = hasFeature(char, 'Fleet Step');
     participant.senses = characterSenses(char); // Feral Senses' Blindsight sees the Invisible (invisibility.ts)
+    participant.fortitudeHeal = hasFeature(char, 'Boon of Fortitude') ? Math.max(0, statMod(char.stats.con)) : 0;
+    participant.ignoresPhysicalResistance = hasFeature(char, 'Boon of Irresistible Offense');
+    participant.hasFate = hasFeature(char, 'Boon of Fate');
     registerReactionOffers(cid, char);
     // Always on, deterministic ids like the brokers above: each reads the wand held at the moment, so a swap mid-fight counts.
     getStateEngine(cid).register(new WandCoreDamageHook({ id: `wand-core:damage:${char.id}`, ownerId: char.id, source: 'Wand core' }));
     getStateEngine(cid).register(new WandCoreDrainHook({ id: `wand-core:drain:${char.id}`, ownerId: char.id, source: 'Wand core' }));
     getStateEngine(cid).register(new RuneDamageHook({ id: `runes:${char.id}`, ownerId: char.id, source: 'Runes' }));
     registerSpellDamageBonuses(getStateEngine(cid), char); // Elemental Affinity, Potent Spellcasting
+    if (hasFeature(char, 'Boon of the Night Spirit')) registerNightSpirit(getStateEngine(cid), char.id);
+    if (hasFeature(char, 'Boon of Energy Resistance')) getStateEngine(cid).register(new EnergyRedirectionHook({ id: `energy-redirection:${char.id}`, ownerId: char.id, source: 'Energy Redirection' }));
     if (hasFeature(char, 'Hurl Through Hell')) getStateEngine(cid).register(new HurlThroughHellHook({ id: `hurl-through-hell:${char.id}`, ownerId: char.id, source: 'Hurl Through Hell' }));
     if (hasFeature(char, "Superior Hunter's Prey")) getStateEngine(cid).register(new SuperiorHuntersPreyHook({ id: `superior-prey:${char.id}`, ownerId: char.id, source: "Superior Hunter's Prey" }));
     registerMagicItemHooks(getStateEngine(cid), char.id);

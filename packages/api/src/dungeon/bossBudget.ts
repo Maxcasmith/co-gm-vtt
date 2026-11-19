@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, DamageContext, PartyMeasure, Spell } from 'shared';
-import { proficientSaves, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, attacksPerAction, critThreshold, featurePick, hasFeature, hasFightingStyle, huntersPrey, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
+import { overwhelmingStrike, proficientSaves, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, attacksPerAction, critThreshold, featurePick, hasFeature, hasFightingStyle, huntersPrey, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { SPELL_DAMAGE_BONUSES } from '@/combat/stateEngine/hooks/SpellDamageBonusHook.ts';
@@ -89,7 +89,9 @@ export function measureHero(c: Character) {
     // Extra Attack (Thirsting Blade with the pact weapon): every hit's worth again per attack; Cleave stays once a turn.
     // Radiant Strikes (Paladin 11): 1d8 on every Melee weapon hit.
     const radiant = melee && hasFeature(c, 'Radiant Strikes') ? 4.5 : 0;
-    const oneHit = averageDamage(w.damage) + mod + (w.attackBonus ?? 0) + runes + (dueling ? 2 : 0) + rage + graze + wideCrit + radiant;
+    // Boon of Irresistible Offense — Overwhelming Strike: the raised score on a natural 20 (1 attack in 20), in hit terms.
+    const overwhelming = overwhelmingStrike(c) / 20 / TYPICAL_HIT;
+    const oneHit = averageDamage(w.damage) + mod + (w.attackBonus ?? 0) + runes + (dueling ? 2 : 0) + rage + graze + wideCrit + radiant + overwhelming;
     return {
       avg: oneHit * attacksPerAction(c, w.id) + cleave, oneHit,
       // Sacred Weapon (Devotion): Charisma on a Melee weapon's attack rolls for the fight (a Channel Divinity use).

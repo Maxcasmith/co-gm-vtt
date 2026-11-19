@@ -1,6 +1,6 @@
 import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellSaveOutcome, CreatureType, Character, ActionResource, DungeonEntity, EffectSpec, AbilityKey, SpellCombatMeta, Dungeon } from 'shared';
 import { heightApart } from '@/combat/runtime/proximity.ts';
-import { closedDoorCells, resolveForcedMovement, SIZE_CELLS, gap3dFt, gapFt, type CreatureSize, creatureInArea, inArea, spellRangeFeet, type SpellArea, spellcastingAbilityFor, isWeapon, statMod, resolveSpellDamageDice, characterSenses, illuminationAt, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, speedFt, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, attacksPerAction } from 'shared';
+import { closedDoorCells, resolveForcedMovement, SIZE_CELLS, gap3dFt, gapFt, type CreatureSize, creatureInArea, inArea, spellRangeFeet, type SpellArea, spellcastingAbilityFor, isWeapon, statMod, resolveSpellDamageDice, characterSenses, illuminationAt, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, speedFt, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, attacksPerAction, hasFeature } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, saveDungeon, loadPartyAllies } from '../storage.ts';
 import { type Encounter, type Participant } from '../domain/encounter.ts';
@@ -371,6 +371,20 @@ export function trySpendAction(cid: string, actorId: string, kind: ActionResourc
  * Attack, Thirsting Blade); those cost nothing more — but only with a weapon that has them (Thirsting Blade's are the pact
  * weapon's). Grapple and Shove replace one of these attacks too.
  */
+/**
+ * Epic Boon of Dimensional Travel: right after taking the Attack action or the Magic action (a spell with an action's casting
+ * time), 30 feet of movement that doesn't provoke (Participant.freeMoveFt, like Tactical Shift). ponytail: a move, not a
+ * teleport — it still walks a route (the client sends a destination, the server checks a path); an aimed hero teleport
+ * would need a map pick.
+ */
+export function dimensionalTravel(cid: string, char: Character): void {
+  const p = hasFeature(char, 'Boon of Dimensional Travel') ? fightOf(cid, char.id)?.findParticipant(char.id) : undefined;
+  if (!p) return;
+  p.freeMoveFt += 30;
+  const sid = playerSocketIds.get(char.id);
+  if (sid) io.to(sid).emit('movement:granted', { ft: 30 });
+}
+
 export function trySpendAttack(cid: string, char: Character, weaponId: string): boolean {
   const fight = fightOf(cid, char.id);
   const p = fight?.findParticipant(char.id);
@@ -386,6 +400,7 @@ export function trySpendAttack(cid: string, char: Character, weaponId: string): 
     p.attackActionTaken = true;
     emitResources(cid, p);
   }
+  dimensionalTravel(cid, char); // the Attack action taken
   return true;
 }
 

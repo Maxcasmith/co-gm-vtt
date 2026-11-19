@@ -150,6 +150,20 @@ export class Participant {
   stunningStrikeTurn: string | undefined = undefined;
   /** A hero's senses (shared characterSenses — Feral Senses' Blindsight), read off the sheet at fight join; a creature's are on its stat block. */
   senses: Sense[] = [];
+  /** Boon of Irresistible Offense: this hero's Bludgeoning, Piercing and Slashing damage ignores Resistance (DamageResistanceHook). */
+  ignoresPhysicalResistance = false;
+  /** Boon of Fortitude: the Constitution modifier added to one healing each turn (0 without the boon), set at fight join. */
+  fortitudeHeal = 0;
+  fortitudeUsed = false;
+  /** Boon of the Night Spirit — Merge with Shadows: Invisible by it, and whether an action, Bonus Action or Reaction has been
+   * spent since (it ends at that turn's end — runtime/nightSpirit.ts). */
+  shadowMerged = false;
+  shadowActed = false;
+  /** Boon of Fate: held (set at fight join), and used this fight (it's back when Initiative is rolled — a new participant). */
+  hasFate = false;
+  fateUsed = false;
+  /** Boon of Combat Prowess: a miss turned into a hit since this hero's turn last started. */
+  combatProwessUsed = false;
   /** Quivering Palm (Open Hand 17): the creature carrying this monk's vibrations — one at a time. */
   quiveringPalm: string | undefined = undefined;
   /** Hunter 7 Multiattack Defense: `round:whose turn:attacker` for each creature that hit this hero this turn — its other attacks on them this turn have Disadvantage. */
@@ -261,6 +275,8 @@ export class Participant {
     this.actionSurgeUsed = false;
     this.freeMoveFt = 0;
     this.hordeBreakerUsed = false;
+    this.fortitudeUsed = false;
+    this.combatProwessUsed = false;
     this.fleetStepReady = false;
     this.movedThisTurn = false;
     this.attackRolledThisTurn = false;
@@ -279,6 +295,7 @@ export class Participant {
   /** Spends one of `kind` if available. Returns false (and changes nothing) when the budget is empty. */
   trySpend(kind: ActionResource): boolean {
     if (!this.hasResource(kind)) return false;
+    if (this.shadowMerged) this.shadowActed = true;
     if (kind === 'action') this.actionsRemaining--;
     else if (kind === 'bonusAction') { this.bonusActionsRemaining--; if (this.fleetStep) this.fleetStepReady = true; }
     else this.reactionsRemaining--;

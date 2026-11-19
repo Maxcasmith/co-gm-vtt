@@ -65,15 +65,24 @@ export function spellMastery(character: Pick<Character, "class" | "level" | "cla
   return hasFeature(character, "Spell Mastery") && ["Spell Mastery (1st)", "Spell Mastery (2nd)"].some(k => character.featureChoices?.[k]?.includes(spellName));
 }
 
-/** Hit Points a feature adds to the maximum (Draconic Resilience: 3 at Sorcerer 3, +1 each Sorcerer level after — the
- * Sorcerer level). Level-up adds the change (levelUpHitPoints' `after`); calcMaxHp's sheet-less fallback the whole. */
-export function featureHitPoints(character: Pick<Character, "class" | "level" | "classes">): number {
-  const draconic = featureSource(character, "Draconic Resilience");
-  return draconic ? draconic.level : 0;
+/** Epic Boon of Irresistible Offense — Overwhelming Strike: a natural 20 on an attack roll deals extra damage equal to the
+ * ability score the boon raised. ponytail: the higher of Strength and Dexterity (the boon's two; the pick isn't stored). */
+export function overwhelmingStrike(character: Pick<Character, "class" | "level" | "classes" | "stats"> & Partial<Pick<Character, "feats">>): number {
+  return hasFeature(character, "Boon of Irresistible Offense") ? Math.max(character.stats.str, character.stats.dex) : 0;
 }
 
-export function hasFeature(character: Pick<Character, "class" | "level" | "classes">, name: string): boolean {
-  return !!featureSource(character, name);
+/** Hit Points a feature adds to the maximum (Draconic Resilience: 3 at Sorcerer 3, +1 each Sorcerer level after — the
+ * Sorcerer level). Level-up adds the change (levelUpHitPoints' `after`); calcMaxHp's sheet-less fallback the whole. */
+export function featureHitPoints(character: Pick<Character, "class" | "level" | "classes"> & Partial<Pick<Character, "feats">>): number {
+  const draconic = featureSource(character, "Draconic Resilience");
+  // Epic Boon of Fortitude: +40.
+  return (draconic ? draconic.level : 0) + (character.feats?.includes("Boon of Fortitude") ? 40 : 0);
+}
+
+/** A class or subclass feature the character has — or a feat taken at an Ability Score Improvement / Epic Boon level
+ * (`feats`: Boon of Truesight), so a feat's mechanic plugs into the same feature-keyed points. */
+export function hasFeature(character: Pick<Character, "class" | "level" | "classes"> & Partial<Pick<Character, "feats">>, name: string): boolean {
+  return !!featureSource(character, name) || !!character.feats?.includes(name);
 }
 
 /** Every Fighting Style the character has: the first pick (`fightingStyle`), a later class's (featureChoices "Fighting

@@ -27,6 +27,9 @@ const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
   uncannyDodge: 'Take it all',
   huntersDefense: 'Take it all',
   quiveringPalm: 'Not now',
+  combatProwess: 'Keep the miss',
+  energyRedirection: 'Let it go',
+  fate: 'Let it stand',
   cunningStrike: 'Full Sneak Attack',
   darkLuck: 'Keep the roll',
   countercharm: 'Let it stand',
@@ -264,6 +267,18 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
             ) : option.kind === 'uncannyDodge' ? (
               <p className="reaction-detail">
                 {option.attackerName}&apos;s {option.sourceName} hits you for {option.attackTotal}. Halve the damage?
+              </p>
+            ) : option.kind === 'fate' ? (
+              <p className="reaction-detail">
+                {option.attackerName}&apos;s {option.sourceName} came to {option.attackTotal}. Twist fate by {option.targetName} (Boon of Fate, once a fight)?
+              </p>
+            ) : option.kind === 'energyRedirection' ? (
+              <p className="reaction-detail">
+                Redirect the energy at {option.targetName}? They make a Dexterity save or take {option.sourceName}.
+              </p>
+            ) : option.kind === 'combatProwess' ? (
+              <p className="reaction-detail">
+                Your {option.sourceName} attack against {option.targetName} missed AC {option.currentAc} with {option.attackTotal}. Hit instead (Boon of Combat Prowess)?
               </p>
             ) : option.kind === 'quiveringPalm' ? (
               <p className="reaction-detail">

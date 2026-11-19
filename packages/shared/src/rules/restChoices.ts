@@ -2,6 +2,7 @@
 // a rest of a type; the after-rest overlay shows one section per feature, and applyRestChoices — run by the server on
 // the overlay's answer — checks every pick against the same list. An empty answer (Cancel) keeps everything.
 import type { Character } from "../types/character.ts";
+import { ENERGY_RESISTANCE, ENERGY_RESISTANCE_TYPES } from "./feats.ts";
 import { classLevel, hasClassLevel } from "../types/character.ts";
 import { resourceCurrent, trySpendResource } from "../types/characterResources.ts";
 import type { Spell } from "../types/spells.ts";
@@ -138,6 +139,11 @@ export function restChoiceFeatures(char: Character, restType: RestType, allSpell
   for (const key of ["Hunter's Prey", "Defensive Tactics", "Fiendish Resilience"]) {
     const current = char.featureChoices?.[key];
     if (current?.length) out.push(pick(key, key, "Swap to the other option.", current, optionChoices(char, key), null));
+  }
+  // Epic Boon of Energy Resistance: the two types can change on a Long Rest.
+  const energy = char.featureChoices?.[ENERGY_RESISTANCE];
+  if (restType === "long" && char.feats?.includes(ENERGY_RESISTANCE) && energy?.length) {
+    out.push(pick(ENERGY_RESISTANCE, ENERGY_RESISTANCE, "Change the damage types you resist.", energy, ENERGY_RESISTANCE_TYPES, null));
   }
   if (char.invocations?.includes(PACT_OF_THE_TOME.label)) {
     const label = PACT_OF_THE_TOME.label;

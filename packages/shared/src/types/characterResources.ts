@@ -54,6 +54,21 @@ export const RESOURCE_DEFS: Record<string, ResourceDef> = {
     },
     regain: { short: 1, long: "full" },
   },
+  // 2024 PHB Epic Boon of Recovery: Last Stand (once a Long Rest) and Recover Vitality's ten d10s.
+  lastStand: {
+    key: "lastStand",
+    label: "Last Stand",
+    feature: "Boon of Recovery",
+    max: () => 1,
+    regain: { long: "full" },
+  },
+  recoverVitality: {
+    key: "recoverVitality",
+    label: "Recover Vitality",
+    feature: "Boon of Recovery",
+    max: () => 10,
+    regain: { long: "full" },
+  },
   // 2024 PHB Draconic Sorcery 18 Dragon Companion: Summon Dragon once without a slot, back on a Long Rest (freeCastKeyForSpell).
   dragonCompanion: {
     key: "dragonCompanion",

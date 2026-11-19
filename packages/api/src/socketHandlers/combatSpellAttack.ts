@@ -1,7 +1,7 @@
 import type { DamageContext, StoredFamiliar, Spell, SpellAttackResult, RollBreakdown, RollModifier, AttackContext, AbilityKey } from 'shared';
 import { feetApart } from '@/combat/runtime/proximity.ts';
 import { critsFromClose } from '@/combat/conditions/restrictions.ts';
-import { hasFeature, focusAttackLines, COVER_BONUS, castingBlocker, withWandDamageType, asCastBy, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
+import { hasFeature, overwhelmingStrike, focusAttackLines, COVER_BONUS, castingBlocker, withWandDamageType, asCastBy, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
 import { getCharacter, listCharacters, getConfig, getHouseRules } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateCombatFlavour, postFlavourInOrder } from '../session-processor/imagePrompts.ts';
@@ -26,7 +26,7 @@ import { coverFrom } from '../combat/runtime/cover.ts';
 import { takenCells } from '../combat/runtime/movement.ts';
 import { endTethersOnCasterTargets } from '../combat/runtime/tether.ts';
 import { postChat } from '../partyGroups.ts';
-import { sleep, cellsOfId, resolveSplashAoE, trySpendAction, pickChainTarget, impactVisualFor } from './combatHelpers.ts';
+import { sleep, cellsOfId, resolveSplashAoE, trySpendAction, dimensionalTravel, pickChainTarget, impactVisualFor } from './combatHelpers.ts';
 import { empowerDice, metamagicSpell, spendMetamagic } from '../combat/runtime/metamagic.ts';
 import { attackRollStages } from '../combat/runtime/rollPipeline.ts';
 import { studiedAttacks } from '@/combat/stateEngine/tacticalMaster.ts';
@@ -125,6 +125,7 @@ export async function resolvePlayerSpellAttack(
       }
       const castCost = free ? 'bonusAction' : (spell.combat?.actionCostOverride ?? actionCostFromCastingTime(spell.castingTime));
       if (castCost && castCost !== 'reaction' && !trySpendAction(cid, casterId, castCost)) return;
+      if (castCost === 'action') dimensionalTravel(cid, char); // the Magic action
 
       const castRefusal = free ? null : await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
       if (castRefusal) {
@@ -289,6 +290,8 @@ export async function resolvePlayerSpellAttack(
           }
         }
 
+        // Boon of Irresistible Offense: a natural 20 adds the raised ability score.
+        if (atkCtx.d20 === 20 && rolledDamage) rolledDamage = { ...rolledDamage, total: rolledDamage.total + overwhelmingStrike(char) };
         let damage: number | undefined;
         let damageRoll: number | undefined;
         let resistances: DamageContext['resistances'];

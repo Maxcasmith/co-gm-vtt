@@ -10,7 +10,7 @@ import type { SourceId } from "./contentSources.ts";
 import { spellEnabled } from "./contentSources.ts";
 import { LANGUAGES, STANDARD_LANGUAGES, characterLanguages } from "./languages.ts";
 import { CLASS_PROGRESSION, invocationPicks, isSpellcaster, levelGains, maxSpellLevel, spellPicks, subclassesFor } from "./classProgression.ts";
-import { ASI_FEAT, featAbilityCap, meetsFeatPrerequisite } from "./feats.ts";
+import { ASI_FEAT, ENERGY_RESISTANCE, ENERGY_RESISTANCE_TYPES, featAbilityCap, meetsFeatPrerequisite } from "./feats.ts";
 import type { Feat } from "./feats.ts";
 import { BACKGROUND_SKILLS, ELDRITCH_INVOCATIONS, FEAT_PICKS, FIGHTING_STYLES, ORIGIN_FEAT_DETAILS, PACT_OF_THE_TOME, TOOLS, fixedTools, invocationPrerequisiteMet, invocationPrerequisiteText, playable } from "./srd.ts";
 
@@ -101,6 +101,9 @@ function featOptions(ctx: LevelUpContext, categories: string[]): (Feat | { name:
 }
 
 /** The picks an Origin feat taken at level-up brings: Skilled/Crafter/Musician's proficiencies, Magic Initiate's spells. */
+/** Epic Boon of Skill: proficiency in every skill, and Expertise in one. */
+const BOON_OF_SKILL = "Boon of Skill";
+
 function originFeatSections(ctx: LevelUpContext, picks: Picks, feat: string): PickSection[] {
   const sections: PickSection[] = [];
   const grant = FEAT_SPELL_GRANTS[feat];
@@ -151,6 +154,15 @@ function choiceSections(ctx: LevelUpContext, picks: Picks, choice: LevelChoice, 
       const picked = options.find(f => f.name === picks[FEAT_ID]?.[0]);
       const sections: PickSection[] = [{ id: FEAT_ID, title: choice.categories.includes("epicBoon") ? "Epic Boon" : "Ability Score Improvement or Feat", count: 1, options }];
       if (picked?.category === "origin") sections.push(...originFeatSections(ctx, picks, picked.name));
+      // Epic Boon of Energy Resistance: two damage types to resist (featureChoices; swapped on a Long Rest — restChoices.ts).
+      if (picked?.name === ENERGY_RESISTANCE) {
+        sections.push({ id: `option:${ENERGY_RESISTANCE}`, title: `${ENERGY_RESISTANCE} — Damage Types`, count: 2, options: ENERGY_RESISTANCE_TYPES.map(t => ({ name: t, description: `Resistance to ${t} damage.` })) });
+      }
+      // Epic Boon of Skill: Expertise in one skill (every skill is proficient with it — applyLevelUp).
+      if (picked?.name === BOON_OF_SKILL) {
+        const options = Object.keys(SKILL_ABILITY).filter(s => !ctx.character.expertiseSkills?.includes(s)).map(s => ({ name: s, description: "Double your Proficiency Bonus for this skill." }));
+        sections.push({ id: `expertise:${level}:boon`, title: `${BOON_OF_SKILL} — Expertise`, count: 1, options });
+      }
       if (picked && "abilityIncrease" in picked && picked.abilityIncrease.length) {
         sections.push({
           id: ABILITIES_ID, kind: "abilities", cap: featAbilityCap(picked), title: picked.name === ASI_FEAT ? "Increase Ability Scores (+2 total)" : "Increase an Ability Score (+1)",
@@ -424,7 +436,7 @@ export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character,
     fightingStyle,
     expertiseSkills: [...(c.expertiseSkills ?? []), ...pickedIn("expertise:")],
     ...(pickedIn("language:").length ? { languages: [...new Set([...(c.languages ?? ["Common"]), ...pickedIn("language:")])] } : {}),
-    skillProficiencies: [...c.skillProficiencies, ...pickedIn("skill:"), ...pickedIn(FEAT_PICKS_ID).filter(n => n in SKILL_ABILITY)],
+    skillProficiencies: featName === BOON_OF_SKILL ? Object.keys(SKILL_ABILITY) : [...c.skillProficiencies, ...pickedIn("skill:"), ...pickedIn(FEAT_PICKS_ID).filter(n => n in SKILL_ABILITY)],
     ...(pickedIn(FEAT_PICKS_ID).some(n => !(n in SKILL_ABILITY)) ? { toolProficiencies: [...(c.toolProficiencies ?? []), ...pickedIn(FEAT_PICKS_ID).filter(n => !(n in SKILL_ABILITY))] } : {}),
     invocations: [...keptInvocations, ...newInvocations],
     spells,

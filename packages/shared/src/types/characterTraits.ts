@@ -42,12 +42,14 @@ export function getSenses(species: string): Sense[] {
 
 /** Every sense a character has now: their species', and darkvision from a worn item, a potion or a spell's lasting effect
  * (rules/magicItemEffects.ts). Senses of one kind don't add up — the longest range counts (2024 PHB). */
-export function characterSenses(char: Pick<Character, "species" | "inventory" | "equipment" | "attuned" | "activePotions"> & Partial<Pick<Character, "class" | "level" | "classes">>): Sense[] {
+export function characterSenses(char: Pick<Character, "species" | "inventory" | "equipment" | "attuned" | "activePotions"> & Partial<Pick<Character, "class" | "level" | "classes" | "feats">>): Sense[] {
   const all = [
     ...getSenses(char.species),
     ...(itemDarkvisionFt(char) ? [{ kind: "darkvision" as const, rangeFt: itemDarkvisionFt(char) }] : []),
     // Ranger 18 Feral Senses: Blindsight 30 feet.
     ...(char.class && hasFeature(char as Pick<Character, "class" | "level" | "classes">, "Feral Senses") ? [{ kind: "blindsight" as const, rangeFt: 30 }] : []),
+    // Epic Boon of Truesight: Truesight 60 feet.
+    ...(char.feats?.includes("Boon of Truesight") ? [{ kind: "truesight" as const, rangeFt: 60 }] : []),
   ];
   const best = new Map<SenseKind, number>();
   for (const s of all) best.set(s.kind, Math.max(best.get(s.kind) ?? 0, s.rangeFt));
@@ -145,7 +147,7 @@ export function characterDamageResistances(
   character: Pick<
     Character,
     "species" | "subspecies" | "draconicAncestry" | "damageResistances"
-  > & Partial<Pick<Character, "inventory" | "equipment" | "attuned" | "class" | "level" | "classes" | "featureChoices">>,
+  > & Partial<Pick<Character, "inventory" | "equipment" | "attuned" | "class" | "level" | "classes" | "featureChoices" | "feats">>,
 ): string[] {
   const draconic = draconicDamageType(character);
   // Draconic Sorcery 6 Elemental Affinity: Resistance to the picked type.
@@ -166,6 +168,8 @@ export function characterDamageResistances(
       ...(affinity ? [affinity] : []),
       ...(fiendish ? [fiendish] : []),
       ...(ward ? [ward] : []),
+      // Epic Boon of Energy Resistance: its two picks.
+      ...(character.feats?.includes("Boon of Energy Resistance") ? character.featureChoices?.["Boon of Energy Resistance"] ?? [] : []),
     ]),
   ];
 }

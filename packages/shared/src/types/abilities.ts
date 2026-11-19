@@ -59,6 +59,11 @@ export interface AbilityDef {
   flurry?: true;
   /** Costs one attack of the Attack action (trySpendAttack) — or the action, starting it — instead of `actionCost` (Quivering Palm's end). */
   oneAttack?: true;
+  /** Ends the Grappled condition on the user (Boon of Speed's Escape Artist). */
+  endsGrappled?: true;
+  /** Only in Dim Light or Darkness; the condition it grants ends after the user's next action, Bonus Action or Reaction
+   * (Boon of the Night Spirit's Merge with Shadows — api runtime/nightSpirit.ts). */
+  mergesWithShadows?: true;
   target: "self" | "ally";
   onUse: EffectSpec[];
   /** Self-buff hooks this activation registers (Rage's resistance + melee damage bonus) — reuses registerSpellHooks, the exact path a self-buff spell (Mage Armor, Divine Favor) already goes through. */
@@ -67,6 +72,8 @@ export interface AbilityDef {
   itemChoices?: string[];
   /** Present only for a "spend any amount up to what's left" ability (Lay on Hands) — the socket payload's chosenAmount is clamped to the pool and healed directly, bypassing onUse's dice-scaling path entirely. */
   amountChoice?: true;
+  /** With amountChoice: the amount is a number of dice of this size from the pool, rolled for the heal (Recover Vitality's d10s), not Hit Points. */
+  amountDie?: number;
   /** Present only when this ability also offers a flat-cost alternative to healing (Lay on Hands 2024: spend 5 points to cure Poisoned instead of restoring HP). Requires amountChoice. */
   cureCost?: number;
   /** 'ally'-target abilities that may also target the caster (Lay on Hands can heal yourself). Unset/false abilities (Bardic Inspiration — "another creature" only) can't be self-targeted. */
@@ -487,6 +494,29 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
     onUse: [],
     hooks: DAMAGE_TYPES.filter(t => t !== "Force").map(damageType => ({ type: "damageResistance" as const, duration: { until: "rounds" as const, rounds: 10 }, resistanceMode: "resistance" as const, damageType })),
   },
+  // 2024 PHB Epic Boon of the Night Spirit — Merge with Shadows: in Dim Light or Darkness, a Bonus Action to become Invisible
+  // until right after your next action, Bonus Action or Reaction.
+  mergeWithShadows: {
+    key: "mergeWithShadows",
+    label: "Merge with Shadows",
+    feature: "Boon of the Night Spirit",
+    actionCost: "bonusAction",
+    target: "self",
+    onUse: [],
+    grantsCondition: "Invisible",
+    mergesWithShadows: true,
+  },
+  // 2024 PHB Epic Boon of Speed — Escape Artist: a Bonus Action Disengage that also ends the Grappled condition on you.
+  escapeArtist: {
+    key: "escapeArtist",
+    label: "Escape Artist",
+    feature: "Boon of Speed",
+    actionCost: "bonusAction",
+    target: "self",
+    onUse: [],
+    grantsDisengage: true,
+    endsGrappled: true,
+  },
   // 2024 PHB Open Hand 17 Quivering Palm, the ending half: forgo one attack of the Attack action (or take an action) — the
   // creature carrying the vibrations makes a Con save or takes 10d12 Force, half on a success (api stateEngine/monkTechniques.ts).
   quiveringPalm: {
@@ -548,6 +578,18 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
     amountChoice: true,
     cureCost: 5,
     includeSelf: true,
+  },
+  // 2024 PHB Epic Boon of Recovery — Recover Vitality: a Bonus Action, spend dice from a pool of ten d10s and heal their roll.
+  recoverVitality: {
+    key: "recoverVitality",
+    label: "Recover Vitality",
+    feature: "Boon of Recovery",
+    actionCost: "bonusAction",
+    resourceKey: "recoverVitality",
+    target: "self",
+    onUse: [],
+    amountChoice: true,
+    amountDie: 10,
   },
   // 2024 PHB Aasimar: Magic action, touch a creature, it regains HP equal to Proficiency Bonus d4s.
   // PB tracks character level (2 → 6 at 5/9/13/17), so the cantrip-level tiers encode it directly.

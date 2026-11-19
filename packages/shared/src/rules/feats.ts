@@ -34,6 +34,10 @@ const general = (name: string, description: string, abilityIncrease: AbilityKey[
 const boon = (name: string, description: string, inSrd: boolean, abilityIncrease: AbilityKey[] = ALL, prerequisite?: Feat["prerequisite"]): Feat =>
   ({ name, category: "epicBoon", source: inSource(inSrd), description, abilityIncrease, ...(prerequisite ? { prerequisite } : {}) });
 
+/** Epic Boon of Energy Resistance: the key its two picks are kept under (featureChoices), and the types it may pick. */
+export const ENERGY_RESISTANCE = "Boon of Energy Resistance";
+export const ENERGY_RESISTANCE_TYPES = ["Acid", "Cold", "Fire", "Lightning", "Necrotic", "Poison", "Psychic", "Radiant", "Thunder"];
+
 export const FEATS: Feat[] = [
   { name: ASI_FEAT, category: "general", source: "srd", repeatable: true, abilityIncrease: ALL, description: "Increase one ability score by 2, or two ability scores by 1. This can't increase a score above 20." },
   general("Actor", "Advantage on Deception and Performance checks made to pass yourself off as someone else, and you can mimic sounds and voices you've heard.", ["cha"], { abilities: ["cha"] }),
@@ -88,7 +92,7 @@ export const FEATS: Feat[] = [
   boon("Boon of Recovery", "Once per Long Rest, when you'd drop to 0 Hit Points you drop to half your maximum instead, and you have a pool of ten d10s to heal yourself as a Bonus Action.", false),
   boon("Boon of Skill", "You gain proficiency in all skills, and Expertise in one of them.", false),
   boon("Boon of Speed", "Your Speed increases by 30 feet, and as a Bonus Action you can take the Disengage action, ending the Grappled condition on yourself.", false),
-  boon("Boon of Spell Recall", "Once per Long Rest, you can cast a level 1-4 spell you have prepared without expending a spell slot.", true, MENTAL, { spellcasting: true }),
+  boon("Boon of Spell Recall", "Whenever you cast a spell with a level 1-4 spell slot, roll 1d4: if it matches the slot's level, the slot isn't expended.", true, MENTAL, { spellcasting: true }),
   boon("Boon of the Night Spirit", "While in Dim Light or Darkness you can become Invisible as a Bonus Action, and you have Resistance to all damage except Psychic and Radiant.", true),
   boon("Boon of Truesight", "You have Truesight with a range of 60 feet.", true),
 ];

@@ -39,7 +39,7 @@ import { stabilizeParticipant, stabilizeBlocker, revivifyBlocker, reviveCharacte
 import { legendaryResists } from '../combat/legendary.ts';
 import { postChat } from '../partyGroups.ts';
 import { grantSpellLasting } from '@/combat/runtime/potions.ts';
-import { sleep, cellsOfId, expiryOf, grantItem, grantWeapon, sanitizeFamiliar, companionFor, rememberFamiliar, grantCompanion, effectOriginCell, pendingBonusFor, dashFtFor, trySpendAction, impactVisualFor, placeTrapSpell, placeFollowingObject, placeHazardCells, clearHazardCells, targetsInArea } from './combatHelpers.ts';
+import { sleep, cellsOfId, expiryOf, grantItem, grantWeapon, sanitizeFamiliar, companionFor, rememberFamiliar, grantCompanion, effectOriginCell, pendingBonusFor, dashFtFor, trySpendAction, dimensionalTravel, impactVisualFor, placeTrapSpell, placeFollowingObject, placeHazardCells, clearHazardCells, targetsInArea } from './combatHelpers.ts';
 import { empowerDice, metamagicSpell, spendMetamagic } from '../combat/runtime/metamagic.ts';
 import { runRoll } from '../combat/runtime/rollPipeline.ts';
 import { type SpellCastPayload, canonicalTargetIds } from './combatSpellAttack.ts';
@@ -356,6 +356,7 @@ export async function resolvePlayerSpellCast(
       // same as the client's spellActionCost — Pact of the Chain's "cast it as a Magic action" too.
       const castCost = spell.combat?.actionCostOverride ?? actionCostFromCastingTime(spell.castingTime) ?? 'action';
       if (castCost !== 'reaction' && !trySpendAction(cid, casterId, castCost)) return;
+      if (castCost === 'action') dimensionalTravel(cid, char); // the Magic action
 
       if (featureUses) {
         const nextResourceUses = featureUses;

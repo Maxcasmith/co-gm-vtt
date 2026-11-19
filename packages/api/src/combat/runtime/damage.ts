@@ -157,6 +157,18 @@ export async function applyDamageToPlayer(
       void postChat(cid, { text: `${participant.name} refuses to fall — Relentless Endurance leaves them at 1 HP.`, senderName: 'System', timestamp: Date.now() }, [charId]);
     }
   }
+  // Epic Boon of Recovery — Last Stand: dropping to 0, drop to 1 instead and regain half the Hit Point maximum, once a Long
+  // Rest. After Relentless Endurance (the cheaper save); taken by itself, like it.
+  if (!wasDown && participant.isDown()) {
+    const char = await getCharacter(cid, charId);
+    const nextResourceUses = char && resourceMax(char, 'lastStand') > 0 ? trySpendResource(char, 'lastStand') : undefined;
+    if (nextResourceUses) {
+      participant.currentHp = Math.min(participant.maxHp, 1 + Math.floor(participant.maxHp / 2));
+      await updateCharacter(cid, charId, c => ({ ...c, resourceUses: nextResourceUses }));
+      io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: charId, resourceUses: nextResourceUses });
+      void postChat(cid, { text: `${participant.name} makes a Last Stand — back up at ${participant.currentHp} HP.`, senderName: 'System', timestamp: Date.now() }, [charId]);
+    }
+  }
   // Memorial record: who dropped them and where. Written on every drop to 0 so whichever death finally
   // sticks (failed saves, a wipe) already carries it — markPlayerDead only overrides the killer.
   const death = !wasDown && participant.isDown()
@@ -254,6 +266,8 @@ export function applyHealingToPlayer(cid: string, participant: Participant, char
     return;
   }
   const before = participant.currentHp;
+  // Boon of Fortitude: once each turn (back at the start of yours), a healing gives the Constitution modifier more.
+  if (participant.fortitudeHeal > 0 && !participant.fortitudeUsed && amount > 0) { participant.fortitudeUsed = true; amount += participant.fortitudeHeal; }
   const revived = participant.heal(amount);
   void chargeHealResolve(cid, healerId, charId, participant.currentHp - before).catch(err => logError('resolve:heal', err));
   void updateCharacter(cid, charId, c => ({

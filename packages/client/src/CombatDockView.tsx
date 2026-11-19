@@ -555,8 +555,10 @@ return (
         <div className="modal-form">
           <label className="modal-label">
             <span className="create-label-row">
-              Heal Amount (HP)
-              <InfoTooltip text={`Restore this many hit points to the target from your ${amountModalAbility.label} pool (${amountModalPool} remaining).`} />
+              {amountModalAbility.amountDie ? `Dice to Spend (d${amountModalAbility.amountDie})` : 'Heal Amount (HP)'}
+              <InfoTooltip text={amountModalAbility.amountDie
+                ? `Roll this many d${amountModalAbility.amountDie} from your ${amountModalAbility.label} pool and regain their total (${amountModalPool} left).`
+                : `Restore this many hit points to the target from your ${amountModalAbility.label} pool (${amountModalPool} remaining).`} />
             </span>
             <input
               className="modal-input"

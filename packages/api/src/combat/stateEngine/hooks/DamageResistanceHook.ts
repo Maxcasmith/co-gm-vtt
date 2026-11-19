@@ -24,6 +24,8 @@ import type { StateEngine } from '../StateEngine.ts';
  * later ones in that same turn are not. A "turn" is round + whoever's turn it is, read off the live
  * encounter; with no fight running there are no turns and nothing is capped.
  */
+const PHYSICAL = ['bludgeoning', 'piercing', 'slashing'];
+
 export class DamageResistanceHook extends Hook<'beforeDamage'> {
   readonly stage = 'beforeDamage' as const;
   private readonly damageType: string | undefined;
@@ -60,6 +62,8 @@ export class DamageResistanceHook extends Hook<'beforeDamage'> {
         this.lastTurnKey = turnKey;
       }
     }
+    // Boon of Irresistible Offense: Bludgeoning, Piercing and Slashing from its holder ignore Resistance (not Immunity).
+    if (this.mode === 'resistance' && PHYSICAL.includes(ctx.damageType?.toLowerCase() ?? '') && fightOf(engine.campaignId, ctx.sourceId)?.findParticipant(ctx.sourceId)?.ignoresPhysicalResistance) return;
     const before = ctx.amount;
     if (this.mode === 'immunity') ctx.amount = 0;
     else if (this.mode === 'resistance') ctx.amount = Math.floor(ctx.amount / 2);

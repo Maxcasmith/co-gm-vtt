@@ -417,3 +417,42 @@ Unarmored Movement +30, 18 Sorcery/Focus Points are data (tested). Tests: `api/s
 - **Dragon Companion** — Summon Dragon is still a stub (`resolution: none`) until the level-5 spell pass; the free cast, the
   Material and the Concentration rule are in. The no-Concentration version is always taken (RAW: the caster's pick each cast).
 - **Survivor** — Defy Death's Advantage isn't checked separately by a test (pinned dice roll both d20s the same).
+
+## Level 19 (2026-11-19)
+
+Every class: the Epic Boon. **Feats count as features now** — `hasFeature` also reads `feats`, so a boon plugs into the same
+feature-keyed points (`ABILITY_DEFS.feature`, `RESOURCE_DEFS.feature`, …); `featureSource` still means a class table only.
+Per boon:
+- **Combat Prowess** — `combatProwess` (resources.ts) after Lucky's reroll: a missed weapon attack becomes a hit
+  (`Participant.combatProwessUsed`, cleared by `refillResources` — the start of the hero's turn). Reaction kind `combatProwess`.
+- **Dimensional Travel** — `dimensionalTravel` (combatHelpers.ts): the Attack action (`trySpendAttack`) or an action-cast spell
+  gives 30 ft of non-provoking movement (`freeMoveFt` + `movement:granted`, Tactical Shift's shape).
+- **Energy Resistance** — two types picked on the boon's level-up screen (`option:Boon of Energy Resistance` →
+  `featureChoices`), resisted (`characterDamageResistances`), changed on a Long Rest (`restChoices.ts`); Energy Redirection is
+  `EnergyRedirectionHook` (after-damage, a Reaction: Dex save or 2d12 + Con, reaction kind `energyRedirection`).
+- **Fate** — `FateHook` (system afterRoll): ±2d4 on a save or check within 60 ft — + on an own-side failure, − on another
+  side's success; once a fight (`Participant.fateUsed`). Reaction kind `fate`.
+- **Fortitude** — +40 in `featureHitPoints`; `Participant.fortitudeHeal` adds Con to one healing a turn (`applyHealingToPlayer`).
+- **Irresistible Offense** — `Participant.ignoresPhysicalResistance` (DamageResistanceHook skips B/P/S Resistance from them);
+  `overwhelmingStrike(char)` on a natural 20 (weapon and spell attacks), counted in `measureHero`.
+- **Recovery** — Last Stand in `applyDamageToPlayer` after Relentless Endurance (`lastStand` pool); Recover Vitality an ability
+  spending d10s from `recoverVitality` (`AbilityDef.amountDie`; the amount modal reads "Dice to Spend").
+- **Skill** — `applyLevelUp` gives every skill; an Expertise pick on the same screen.
+- **Speed** — +30 in `speedFt`; Escape Artist (a Bonus Action Disengage, `AbilityDef.endsGrappled`).
+- **Spell Recall** — `trySpendSpellSlot`: a level 1-4 slot cast rolls 1d4, the slot's level keeps it (the feat's text was
+  wrong — fixed to the 2024 rule).
+- **Night Spirit** — `runtime/nightSpirit.ts`: Merge with Shadows (`AbilityDef.mergesWithShadows`, only in Dim Light or
+  Darkness — `inShadow`), Shadowy Form (`ShadowyFormHook`, Resistance to all but Psychic/Radiant in the dark).
+- **Truesight** — 60 ft in `characterSenses` (read by `canSeeSubject` through `Participant.senses`).
+Columns at 19 (second 6th / 5th slots, 19 Focus and Sorcery Points) are data (tested). Tests: `api/src/combat/classes/level19.test.ts`.
+
+- **Spell Recall** isn't offered to a class with no Spellcasting (the feat's prerequisite — tested).
+- **Dimensional Travel** — a move, not a teleport: the client sends a destination and the server checks a path, so it can't
+  cross walls. An aimed hero teleport needs a map pick (none yet).
+- **Combat Prowess** — weapon attacks only (the spell-attack path has no after-miss offer yet); an AI-run hero takes it.
+- **Fate** — saves and checks only: attack rolls don't go through the afterRoll stage. Out of a fight there's no participant
+  to hold the use. A connected holder only.
+- **Energy Redirection** — Total Cover isn't checked (seesWithin's walls and doors are).
+- **Night Spirit** — Merge with Shadows ends at the end of the turn an action, Bonus Action or Reaction was spent in (RAW:
+  right after it), so a Bonus Action attack after the Attack action keeps Invisible too.
+- **Irresistible Offense** — Overwhelming Strike adds the higher of Strength and Dexterity (the score raised isn't stored).

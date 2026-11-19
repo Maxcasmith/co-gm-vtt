@@ -1,5 +1,5 @@
 import type { Ammunition, AmmoHeadKey, Item, DamageContext, Weapon, WeaponMastery, Spell, RollModifier, CreatureType, Character, AbilityKey, UnarmedMode, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, critThreshold, empoweredStrikeType, hasFeature, hasFightingStyle, speedFt, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS, SHIELD_BASH_ID, shieldBashFor, offHandAsWielded, effectiveArmorTraining } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, critThreshold, overwhelmingStrike, empoweredStrikeType, hasFeature, hasFightingStyle, speedFt, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS, SHIELD_BASH_ID, shieldBashFor, offHandAsWielded, effectiveArmorTraining } from 'shared';
 import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
 import { landCoating } from '@/combat/runtime/potions.ts';
 import { resolveAmmoHead } from '@/combat/runtime/ammoHeads.ts';
@@ -21,7 +21,7 @@ import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty, endHostil
 import { findPart, partStruck } from '../combat/bodyParts.ts';
 import { finaleTells } from '../combat/finishHim.ts';
 import { isLineObscured } from '../combat/runtime/hazards.ts';
-import { trySpendSpellCast, offerLuckAttackReroll } from '../combat/runtime/resources.ts';
+import { trySpendSpellCast, offerLuckAttackReroll, combatProwess } from '../combat/runtime/resources.ts';
 import { emitResources } from '../combat/runtime/shared.ts';
 import { applyCondition, breakSanctuaryOn, revealHidden, charmerIds } from '../combat/runtime/statusEffects.ts';
 import { breakConcentration, linkConcentrationCondition, linkConcentrationTarget } from '../combat/runtime/concentration.ts';
@@ -492,6 +492,8 @@ export async function resolvePlayerAttack(
           isCrit = rerolled >= critOn;
         }
       }
+      // Epic Boon of Combat Prowess: a miss can be a hit instead (once until the start of their next turn).
+      if (!hit && !encounter.ended && await combatProwess(cid, attackerId, attackerName, weapon.name, creature.name, atkCtx.total, atkCtx.ac)) hit = atkCtx.hit = true;
       // Paralyzed, Unconscious: a hit from within 5 ft is a Critical Hit.
       if (hit && critsFromClose(creature.conditions, feetApart(cid, attackerId, targetId))) isCrit = true;
       // An untargeted hit still lands somewhere: a random part takes the damage alongside the body, and the prose names it.
@@ -541,6 +543,7 @@ export async function resolvePlayerAttack(
         damageStatBonus = (offhandStatBonus && !cleaveDropsMod && (!imbuedBy || weapon.properties.includes(IMBUED_PLUS_MOD)) ? statBonus : 0) + (weapon.attackBonus || 0);
         damage = damageRoll + damageStatBonus;
         if (brutal) damage += rollDice(`${brutal.length * (isCrit ? 2 : 1)}d10`); // 2d10 with two blows (Barbarian 17); a Critical Hit doubles the dice
+        if (atkCtx.d20 === 20) damage += overwhelmingStrike(char); // Boon of Irresistible Offense
 
         // Divine-Smite-style bonus damage, evaluated against this actual target so appliesIf
         // (vs Fiend/Undead, ...) can gate it. Either bundled directly onto this attack (the

@@ -12,6 +12,8 @@ import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { postChat } from '../partyGroups.ts';
 import { dashFtFor, trySpendAction, trySpendAttack } from './combatHelpers.ts';
 import { quiveringPalmEnd, quiveringPalmTarget } from '@/combat/stateEngine/monkTechniques.ts';
+import { releaseGrapple } from '@/combat/runtime/grapple.ts';
+import { inShadow } from '@/combat/runtime/nightSpirit.ts';
 import { emitResources } from '../combat/runtime/shared.ts';
 import { applyWildShape } from '../combat/runtime/wildShape.ts';
 import { resolvePlayerAttack } from './combatAttack.ts';
@@ -77,6 +79,7 @@ export async function resolvePlayerAbilityUse(
     : ability.spellListChoice && resourceCurrent(char, ability.spellListChoice.pool) <= 0 ? `No uses of ${ability.label} left`
     : ability.spellListChoice && !spellListPick(ability.spellListChoice, chosenItem) ? `Pick a ${ability.spellListChoice.class} spell of level ${ability.spellListChoice.maxLevel} or lower`
     : abilityKey === 'quiveringPalm' && !quiveringPalmTarget(cid, casterParticipant) ? 'No creature carries your Quivering Palm'
+    : ability.mergesWithShadows && !inShadow(cid, casterId) ? `${ability.label} only in Dim Light or Darkness`
     : abilityUsesLeft(char, ability) <= 0 ? `No uses of ${ability.label} left` // before the action: an empty pool costs nothing
     : undefined;
   if (refusal) {
@@ -129,6 +132,8 @@ export async function resolvePlayerAbilityUse(
   }
   if (ability.activeEffect) casterParticipant.activeEffects.push(ability.activeEffect);
   if (ability.grantsCondition) await applyCondition(cid, effectId, ability.grantsCondition, casterId);
+  if (ability.mergesWithShadows) { casterParticipant.shadowMerged = true; casterParticipant.shadowActed = false; }
+  if (ability.endsGrappled) await releaseGrapple(cid, casterId); // Escape Artist
   if (ability.grantsDisengage) {
     casterParticipant.disengaging = true;
     if (!casterParticipant.activeEffects.includes('Disengaging')) casterParticipant.activeEffects.push('Disengaging');
@@ -182,8 +187,11 @@ export async function resolvePlayerAbilityUse(
   if (ability.amountChoice) {
     if (isCure) {
       await clearCondition(cid, effectId, cureCondition!); // isCure checked it's set
-    } else if (effectParticipant.isPlayer) applyHealingToPlayer(cid, effectParticipant, effectId, spentAmount, ability.label, casterId);
-    else if (effectParticipant.creature) applyHealingToCreature(cid, effectId, spentAmount);
+    } else {
+      const healed = ability.amountDie ? rollDice(`${spentAmount}d${ability.amountDie}`) : spentAmount; // Recover Vitality rolls the dice spent
+      if (effectParticipant.isPlayer) applyHealingToPlayer(cid, effectParticipant, effectId, healed, ability.label, casterId);
+      else if (effectParticipant.creature) applyHealingToCreature(cid, effectId, healed);
+    }
   }
 
   // Self-buff or ally-buff hooks (Rage, Bardic Inspiration) — identical path a buff spell

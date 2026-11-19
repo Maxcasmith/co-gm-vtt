@@ -3,6 +3,7 @@ import { hasFeature, spellMastery, martialArtsDie, monkLevel, resourceMax, spend
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { io, campaignRoom, fightOf, playerSocketIds } from '../../state.ts';
 import { rollD20, keptDie, rollDice } from '../dice.ts';
+import { postChat } from '../../partyGroups.ts';
 import { applyHealingToPlayer } from './damage.ts';
 import type { Participant } from '../../domain/encounter.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
@@ -22,6 +23,22 @@ export async function trySpendLuckForAdvantage(cid: string, characterId: string,
   if (!nextResourceUses) return false;
   await updateCharacter(cid, characterId, c => ({ ...c, resourceUses: nextResourceUses }));
   io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId, resourceUses: nextResourceUses });
+  return true;
+}
+
+/**
+ * Epic Boon of Combat Prowess — Peerless Aim: the player's own attack roll missed — hit instead. Once, then not again until
+ * the start of their next turn (Participant.combatProwessUsed, cleared by refillResources). Asked of a connected player;
+ * taken by itself for an AI-run hero (hitting never costs anything but the use).
+ */
+export async function combatProwess(cid: string, attackerId: string, attackerName: string, weaponName: string, targetName: string, attackTotal: number, ac: number): Promise<boolean> {
+  const me = fightOf(cid, attackerId)?.findParticipant(attackerId);
+  const char = await getCharacter(cid, attackerId);
+  if (!me || me.combatProwessUsed || !char || !hasFeature(char, 'Boon of Combat Prowess')) return false;
+  if (playerSocketIds.get(attackerId) && await offerReaction(cid, attackerId, [{
+    spellName: 'Boon of Combat Prowess', kind: 'combatProwess', attackerName, sourceName: weaponName, targetName, attackTotal, currentAc: ac,
+  }]) !== 'Boon of Combat Prowess') return false;
+  me.combatProwessUsed = true;
   return true;
 }
 
@@ -147,6 +164,11 @@ async function trySpendSpellSlot(cid: string, charId: string, char: Character, s
 
   const spent = spendSpellSlot(char, slotLevel);
   if (!spent) return false;
+  // Epic Boon of Spell Recall: casting with a level 1-4 slot rolls 1d4 — the slot's level, and the slot isn't expended.
+  if (slotLevel <= 4 && hasFeature(char, 'Boon of Spell Recall') && rollDice('1d4') === slotLevel) {
+    void postChat(cid, { text: `${char.name}'s Spell Recall keeps the level ${slotLevel} slot.`, senderName: 'System', timestamp: Date.now() }, [charId]);
+    return true;
+  }
   await updateCharacter(cid, charId, c => ({ ...c, ...spent }));
   io.to(campaignRoom(cid)).emit('combat:player:slots', { characterId: charId, ...spent });
   return true;
