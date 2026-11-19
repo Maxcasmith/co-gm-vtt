@@ -1,3 +1,4 @@
+import { Tooltip } from "../components/Tooltip/Tooltip.tsx";
 export const API = `http://${window.location.hostname}:3001`;
 
 export function modNum(score: number) {
@@ -21,6 +22,6 @@ export function ActionCostDot({
         ? "Bonus Action"
         : "Reaction";
   return (
-    <span className={`sheet-cost-dot sheet-cost-dot--${cost}`} title={label} />
+    <Tooltip as="span" text={label} className={`sheet-cost-dot sheet-cost-dot--${cost}`} />
   );
 }

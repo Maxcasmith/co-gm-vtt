@@ -3,6 +3,7 @@ import { Button } from './components/Button/Button.tsx';
 import CreatureDetailModal from './CreatureDetailModal.tsx';
 import type { CreatureDetail as BestiaryCreature } from './CreatureDetailModal.tsx';
 import { CREATURE_SIZES, CREATURE_TYPES, GENRE_SETTINGS, GENRE_TONES } from 'shared';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -134,9 +135,9 @@ export default function BestiaryTab({ password }: BestiaryTabProps) {
                   {group.map(c => (
                     <Button key={c.slug} variant="ghost" className="admin-gallery-card admin-gallery-card-button" onClick={() => selectCreature(c)}>
                       {c.portraitSrc ? (
-                        <img src={`${API}${c.portraitSrc}`} alt={c.name} title={c.name} className="admin-gallery-img" />
+                        <Tooltip text={c.name}><img src={`${API}${c.portraitSrc}`} alt={c.name} className="admin-gallery-img" /></Tooltip>
                       ) : (
-                        <div className="admin-gallery-img admin-gallery-img--placeholder" title={c.name} aria-label={c.name}>{c.name[0]}</div>
+                        <Tooltip as="div" text={c.name} className="admin-gallery-img admin-gallery-img--placeholder" aria-label={c.name}>{c.name[0]}</Tooltip>
                       )}
                       <span className="admin-gallery-label">{c.name} · {c.size} · {c.setting}/{c.tone}</span>
                     </Button>

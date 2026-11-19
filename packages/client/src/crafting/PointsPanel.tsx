@@ -3,6 +3,7 @@
 import type { Character, ItemDesign } from 'shared';
 import { POINT_CAP, RARITIES, RARITY_POINTS, designChecklist, designCraft, readDesign } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 
 const slug = (r: string) => r.toLowerCase().replace(/\s+/g, '-');
 
@@ -26,10 +27,10 @@ export function PointsPanel({ character, design, onPrepare }: { character: Chara
           const lo = i ? RARITY_POINTS[RARITIES[i - 1]!] : 0;
           const span = RARITY_POINTS[r] - lo;
           return (
-            <div key={r} className={`mib-band mib-band--${slug(r)}`} title={`${r}: up to ${RARITY_POINTS[r]} points`}>
+            <Tooltip as="div" text={`${r}: up to ${RARITY_POINTS[r]} points`} key={r} className={`mib-band mib-band--${slug(r)}`}>
               <progress className="mib-band-fill" value={Math.max(0, Math.min(span, points - lo))} max={span} />
               <span className="mib-band-label">{r}</span>
-            </div>
+            </Tooltip>
           );
         })}
       </div>

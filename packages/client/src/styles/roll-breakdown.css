@@ -54,39 +54,17 @@
 }
 
 .roll-tooltip {
-  position: relative;
   cursor: help;
   text-decoration: underline dotted var(--text-muted);
   text-underline-offset: 3px;
 }
 
-.roll-tooltip-panel {
-  position: absolute;
-  left: 0;
-  display: none;
+/* The breakdown's rows inside the shared Tooltip. */
+.roll-tooltip-rows {
+  display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 200px;
-  padding: 8px 10px;
-  font-size: 12px;
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: normal;
-  text-align: left;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  z-index: 30;
-  pointer-events: none;
-}
-
-.roll-tooltip--above .roll-tooltip-panel { bottom: calc(100% + 6px); }
-.roll-tooltip--below .roll-tooltip-panel { top: calc(100% + 6px); }
-
-.roll-tooltip:hover .roll-tooltip-panel,
-.roll-tooltip:focus-visible .roll-tooltip-panel {
-  display: flex;
 }
 
 /* Combat Log cards keep their 40px boxes (same as .combat-log-breakdown-box) for the die and every

@@ -652,7 +652,6 @@ button.spells-learned-name {
   align-self: flex-start;
   margin-top: -1px;
 }
-.spells-dmg-mark.tooltip-trigger, .spells-lock.tooltip-trigger { cursor: pointer; }
 .spells-dmg-mark {
   min-width: 18px;
   padding: 0 4px 6px;
@@ -697,6 +696,5 @@ button.spells-learned-name {
 }
 
 
-/* Tooltips in Spell Details: the sheet's .sheet-ac-tooltip, capped so longer explanations wrap. */
 /* Spell Details tooltips are the portal Tooltip (components/Tooltip); only the dotted underline on the level line is local. */
-.spells-detail-level .spells-tip { border-bottom: 1px dotted var(--muted); }
+.spells-detail-level .spells-tip { cursor: help; border-bottom: 1px dotted var(--muted); }

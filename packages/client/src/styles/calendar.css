@@ -27,11 +27,6 @@
 }
 .calendar-weather-icon { font-size: 22px; color: var(--gold); }
 .calendar-temp { font-size: 22px; color: var(--gold); margin-left: 6px; }
-/* Today's high and low on hover (the shared sheet-ac-tooltip), dropped below — the temperature sits at the panel's top. */
-.calendar-temp.sheet-ac-tooltip { cursor: help; }
-.calendar-temp.sheet-ac-tooltip::after { top: calc(100% + 8px); bottom: auto; left: auto; right: 0; transform: none; font-size: 13px; z-index: 1; }
-.calendar-temp.sheet-ac-tooltip:focus-visible::after { display: block; }
-
 .calendar-body {
   flex: 1;
   min-height: 0;

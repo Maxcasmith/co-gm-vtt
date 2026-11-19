@@ -10,6 +10,7 @@ import { API } from "./helpers.tsx";
 import { castSpell, scrollBlocked } from "./spellCasting.ts";
 import type { CastContext } from "./spellCasting.ts";
 import { MagicItemDetail } from "../crafting/MagicItemDetail.tsx";
+import { Tooltip } from "../components/Tooltip/Tooltip.tsx";
 
 const WEAPON_NAMES =
   /sword|dagger|axe|mace|staff|bow|spear|lance|rapier|club|flail|hammer|trident|whip|blade|wand/i;
@@ -88,9 +89,8 @@ function EquipSlot({
 }) {
   const compatible = slotAccepts(name, dragItem);
   const slot = (
-    <div
+    <Tooltip as="div" text={title}
       className={`sheet-equip-slot${className ? ` ${className}` : ""}${item ? " sheet-equip-slot--filled" : ""}${compatible ? " sheet-equip-slot--target" : ""}`}
-      title={title}
       onDragOver={(e) => {
         if (compatible) e.preventDefault();
       }}
@@ -101,7 +101,7 @@ function EquipSlot({
       {item && (
         <ItemIcon className="sheet-equip-slot-icon" name={item.iconName ?? item.name} iconPath={item.iconPath} />
       )}
-    </div>
+    </Tooltip>
   );
   if (!label) return slot;
   return (
@@ -299,11 +299,11 @@ export function InventoryTab({
         onDragEnd={sessionActive ? () => setDragItem(null) : undefined}
       >
         {equipped && (
-          <span className="sheet-inv-badge" title="Equipped">
+          <Tooltip as="span" text="Equipped" className="sheet-inv-badge">
             <svg viewBox="0 0 16 16">
               <path d="M8 1 L14 3 V8 C14 12 11 14.5 8 15 C5 14.5 2 12 2 8 V3 Z" />
             </svg>
-          </span>
+          </Tooltip>
         )}
         <div className="sheet-inv-card-header">
           <ItemIcon
@@ -577,15 +577,14 @@ export function InventoryTab({
                   const launcher = launcherFor(selected);
                   const why = !castCtx.combatActive ? "Only in a fight" : !launcher ? "Equip a weapon that fires it" : !castCtx.isMyTurn ? "Not your turn" : null;
                   return (
-                    <Button
+                    <Tooltip as={Button} text={why ?? `Fire with your ${launcher?.name}`}
                       variant="ghost"
                       className={`sheet-spell-cast-btn${why ? " sheet-spell-cast-btn--disabled" : ""}`}
                       disabled={!!why}
-                      title={why ?? `Fire with your ${launcher?.name}`}
                       onClick={() => launcher && handleFire(selected, launcher)}
                     >
                       Fire
-                    </Button>
+                    </Tooltip>
                   );
                 })()}
                 {/* A poison can go on a weapon or up to three pieces of ammunition instead (shared rules/poisonCoating.ts). */}

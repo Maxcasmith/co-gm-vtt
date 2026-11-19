@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import AdminPageShell from './AdminPageShell.tsx';
 import { titleCase } from './adminUtils.ts';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -35,7 +36,7 @@ export default function AdminIconsPage({ onHome }: Props) {
       <div className="admin-gallery-grid">
         {ICONS.map(icon => (
           <div key={icon.name} className="admin-gallery-card">
-            <img src={icon.url} alt={icon.name} title={icon.name} className="admin-gallery-img" />
+            <Tooltip text={icon.name}><img src={icon.url} alt={icon.name} className="admin-gallery-img" /></Tooltip>
             <span className="admin-gallery-label">{icon.name}</span>
           </div>
         ))}
@@ -63,7 +64,7 @@ export default function AdminIconsPage({ onHome }: Props) {
       <div className="admin-gallery-grid">
         {Object.entries(iconsManifest.icons).map(([slug, url]) => (
           <div key={slug} className="admin-gallery-card">
-            <img src={`${API}${url}`} alt={titleCase(slug)} title={titleCase(slug)} className="admin-gallery-img" />
+            <Tooltip text={titleCase(slug)}><img src={`${API}${url}`} alt={titleCase(slug)} className="admin-gallery-img" /></Tooltip>
             <span className="admin-gallery-label">{titleCase(slug)}</span>
           </div>
         ))}

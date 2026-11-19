@@ -649,7 +649,7 @@ button.choice-item {
   margin: 0 0 6px;
 }
 
-/* Prepared / Always Prepared badges on spell tiles and the detail header — hover for the name (sheet-ac-tooltip). */
+/* Prepared / Always Prepared badges on spell tiles and the detail header — hover for the name (Tooltip). */
 .sheet-spell-prep {
   color: var(--gold);
   font-size: 13px;
@@ -658,5 +658,3 @@ button.choice-item {
 }
 .sheet-spell-prep--always { color: var(--purple); }
 /* The centred tooltip runs off the panel when the badge sits near an edge: line it up with the badge instead. */
-.sheet-spell-prep--tip-start.sheet-ac-tooltip::after { left: 0; right: auto; transform: none; }
-.sheet-spell-prep--tip-end.sheet-ac-tooltip::after { left: auto; right: 0; transform: none; }

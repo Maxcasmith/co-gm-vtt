@@ -8,6 +8,7 @@ import { toScreen, toWorld, useMapCamera } from './useMapCamera.ts';
 import { useMapPresence } from '../canvas/remoteCursors.ts';
 import { useScreenVfx } from '../canvas/environmentVfx.ts';
 import { TerrainIcon } from './TerrainIcon.tsx';
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 
 interface Props {
   map: PlayerWorldMap;
@@ -258,8 +259,8 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
           )}
         </div>
         {myTrack && (
-          <div className="world-map-march" role="meter" aria-label="March" aria-valuemin={0} aria-valuemax={MAX_MARCH_HOURS} aria-valuenow={used}
-            title={`Hours travelled or searched since the last long rest. Past ${SAFE_MARCH_HOURS}, each hour risks Exhaustion; ${MAX_MARCH_HOURS} is the limit.`}>
+          <Tooltip as="div" text={`Hours travelled or searched since the last long rest. Past ${SAFE_MARCH_HOURS}, each hour risks Exhaustion; ${MAX_MARCH_HOURS} is the limit.`} className="world-map-march" role="meter" aria-label="March" aria-valuemin={0} aria-valuemax={MAX_MARCH_HOURS} aria-valuenow={used}
+>
             <span className="world-map-march-label">
             <span className="world-map-dock-label">March</span>
             <span>{Math.min(used, SAFE_MARCH_HOURS)} / {SAFE_MARCH_HOURS} h{used > SAFE_MARCH_HOURS && <span className="world-map-route-warn"> · forced +{used - SAFE_MARCH_HOURS}</span>}</span>
@@ -269,7 +270,7 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
                 <span key={i} className={`world-map-march-pip${i >= SAFE_MARCH_HOURS ? ' world-map-march-pip--forced' : ''}${i < used ? ' world-map-march-pip--used' : i < used + planned ? ' world-map-march-pip--planned' : ''}`} />
               ))}
             </span>
-          </div>
+          </Tooltip>
         )}
         <div className="world-map-route-footer">
           <div className="world-map-view" role="group" aria-label="Map view">
@@ -280,15 +281,15 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
           </div>
           <div className="world-map-route-actions">
             {onMyHex && (
-              <Button size="sm" disabled={!!blockedReason(searchHours)} title={blockedReason(searchHours)} onClick={() => withMarchCheck(searchHours, onSearch)}>
+              <Tooltip as={Button} text={blockedReason(searchHours)} size="sm" disabled={!!blockedReason(searchHours)} onClick={() => withMarchCheck(searchHours, onSearch)}>
                 Search ({hoursText(searchHours)})
-              </Button>
+              </Tooltip>
             )}
             {route && (
-              <Button size="sm" disabled={!!blockedReason(route.hours)} title={blockedReason(route.hours)}
+              <Tooltip as={Button} text={blockedReason(route.hours)} size="sm" disabled={!!blockedReason(route.hours)}
                 onClick={() => withMarchCheck(route.hours, () => { setPicked(null); onTravel(route.hexes); })}>
                 {marching ? 'Marching…' : remaining?.length ? 'Resume march' : 'March'}
-              </Button>
+              </Tooltip>
             )}
           </div>
         </div>

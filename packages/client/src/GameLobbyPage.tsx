@@ -11,6 +11,7 @@ import { WorldGenFailures } from './components/WorldGenFailures/WorldGenFailures
 import { applyPlanningEvent, EMPTY_PLANNING, type PlanningState } from './components/StreamTabs/planningState.ts';
 import { clearLogin, gamePasswordFor, logIn, readLogin, rememberGamePassword } from './login.ts';
 import './app.css';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 interface Props { campaignId: string }
 
@@ -398,22 +399,20 @@ export default function GameLobbyPage({ campaignId }: Props) {
             {hasFallen && <Button variant="outline" color="secondary" navigate={`/${campaignId}/memorial`}>Memorial</Button>}
             <Button variant="outline" color="secondary" navigate={`/${campaignId}/game-settings`}>Game Settings</Button>
             {finished ? <Button navigate={`/${campaignId}/hall-of-fame`}>Hall of Fame</Button> : (
-              <Button
+              <Tooltip as={Button} text={notPlayable ? 'Not playable yet — still being generated' : undefined}
                 onClick={() => void handleJoin()}
                 disabled={notPlayable || (!savedMember && (!characterId || !password || loading))}
-                title={notPlayable ? 'Not playable yet — still being generated' : undefined}
-              >Join</Button>
+              >Join</Tooltip>
             )}
           </div>
         </div>
       </div>
       {platform === 'web' && (
-        <Button
+        <Tooltip as={Button} text={worldStatus === 'building' || worldStatus === 'pending' ? 'Still being generated — can be deleted once it\'s finished' : undefined}
           variant="outline" color="danger" className="lobby-delete-campaign"
           disabled={worldStatus === 'building' || worldStatus === 'pending'}
-          title={worldStatus === 'building' || worldStatus === 'pending' ? 'Still being generated — can be deleted once it\'s finished' : undefined}
           onClick={() => setDeletingCampaign(true)}
-        >Delete Game</Button>
+        >Delete Game</Tooltip>
       )}
       <DeleteResourcesModal
         open={deletingCampaign}

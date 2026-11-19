@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { RollBreakdown } from 'shared';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 export function fmtBonus(n: number) { return n >= 0 ? `+${n}` : `${n}`; }
 
@@ -65,15 +66,16 @@ export function RollTooltip({ breakdown, placement = 'above', children }: {
   children: ReactNode;
 }) {
   return (
-    <span className={`roll-tooltip roll-tooltip--${placement}`} tabIndex={0}>
-      {children}
-      <span className="roll-tooltip-panel" role="tooltip">
+    <Tooltip className="roll-tooltip" placement={placement} tabIndex={0} content={
+      <span className="roll-tooltip-rows">
         <RollRows breakdown={breakdown} />
         <span className="roll-row roll-row--total">
           <span className="roll-row-label">Total</span>
           <span className="roll-mod">{breakdown.total}</span>
         </span>
       </span>
-    </span>
+    }>
+      {children}
+    </Tooltip>
   );
 }

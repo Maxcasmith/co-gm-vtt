@@ -2,6 +2,7 @@ import { useState, type DragEvent } from 'react';
 import type { GroupColor, PartyGroups } from 'shared';
 import { GROUP_COLORS, PERMANENT_GROUP_TRACKS, trackOf } from 'shared';
 import { Button } from './components/Button/Button.tsx';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 const SELF_DRAG_TYPE = 'application/x-party-group-self';
 
@@ -56,25 +57,24 @@ export default function PartyGroupsModal({ groups, roster, portraitUrls, self, l
             >
               <div className="groups-track-lane">
                 {members.map(name => (
-                  <div
+                  <Tooltip as="div" text={name}
                     key={name}
                     className={`groups-tile${name === self ? ' groups-tile--self' : ''}`}
                     draggable={name === self && !locked}
                     onDragStart={e => e.dataTransfer.setData(SELF_DRAG_TYPE, name)}
-                    title={name}
                   >
                     {portraitUrls[name] && !brokenPortraits.has(name)
                       ? <img src={portraitUrls[name]} alt={name} draggable={false} onError={() => setBrokenPortraits(prev => new Set(prev).add(name))} />
                       : <span className="groups-tile-initial">{name[0]?.toUpperCase()}</span>}
-                  </div>
+                  </Tooltip>
                 ))}
               </div>
               {/* Keyboard-reachable alternative to dragging your own tile here. */}
               {track !== selfTrack && (
-                <Button variant="ghost" size="sm" className="groups-track-join" disabled={!joinable} onClick={() => onMove(track)} aria-label={`Join ${track} group`}
-                  title={elsewhere ? 'That group is somewhere else — you can only join a group where you are' : undefined}>
+                <Tooltip as={Button} text={elsewhere ? 'That group is somewhere else — you can only join a group where you are' : undefined} variant="ghost" size="sm" className="groups-track-join" disabled={!joinable} onClick={() => onMove(track)} aria-label={`Join ${track} group`}
+>
                   {elsewhere ? 'Elsewhere' : 'Join'}
-                </Button>
+                </Tooltip>
               )}
               {deletable && (
                 <Button variant="ghost" size="sm" className="groups-track-delete" disabled={locked || members.length > 0} onClick={() => onRemoveTrack(track)} aria-label={`Delete ${track} group`}>

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import type { TurnOrderEntry, EnemyStatBlock } from 'shared';
 import { on } from './events.ts';
 import { RollTooltip } from './RollBreakdown.tsx';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -86,7 +87,7 @@ export default function TurnOrderBar({ campaignId, encounter, deadCreatureIds, s
               <span className="turn-order-initial">{entry.name[0]?.toUpperCase()}</span>
               {isDead && <span className="turn-order-skull">💀</span>}
               {concentratingOn && (
-                <span className="turn-order-concentration" title={`Concentrating: ${concentratingOn}`}>◈</span>
+                <Tooltip as="span" text={`Concentrating: ${concentratingOn}`} className="turn-order-concentration">◈</Tooltip>
               )}
             </div>
             <span className="turn-order-name">{entry.name.split(' ')[0]}</span>

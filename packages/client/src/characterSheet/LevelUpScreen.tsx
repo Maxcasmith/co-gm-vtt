@@ -6,6 +6,7 @@ import ChoicePicker from "../character-creation/ChoicePicker.tsx";
 import { Button } from "../components/Button/Button.tsx";
 import { API } from "./helpers.tsx";
 import { slotSummary } from "./spellCasting.ts";
+import { Tooltip } from "../components/Tooltip/Tooltip.tsx";
 
 interface Props {
   character: Character;
@@ -268,15 +269,14 @@ export function LevelUpScreen({
           <Button variant="ghost" className="sheet-rest-btn" onClick={onClose}>
             Cancel
           </Button>
-          <Button
+          <Tooltip as={Button} text={complete ? undefined : "Make every choice above first"}
             variant="ghost"
             className={`sheet-levelup-btn${complete ? " sheet-levelup-btn--ready" : ""}`}
             disabled={!complete || submitting}
-            title={complete ? undefined : "Make every choice above first"}
             onClick={() => void confirm()}
           >
             {submitting ? "Levelling up…" : "Confirm"}
-          </Button>
+          </Tooltip>
         </div>
       </div>
     </div>

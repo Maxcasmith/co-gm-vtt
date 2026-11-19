@@ -3,6 +3,7 @@ import { faceLineages, formatDate, isSrdPeople, playable, type NpcFaceGender, ty
 import { Button } from './components/Button/Button.tsx';
 import AdminPageShell from './AdminPageShell.tsx';
 import { useAppMeta } from './AppMetaContext.tsx';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 const GENDERS: NpcFaceGender[] = ['Male', 'Female'];
@@ -89,13 +90,13 @@ export default function AdminFacesPage({ password, onHome }: Props) {
 
   const styleRef = (
     <div className="faces-style-ref">
-      <label className="faces-style-ref" title="Generations copy this image's art style">
+      <Tooltip as="label" text="Generations copy this image's art style" className="faces-style-ref">
         {hasStyleRef
           ? <img src={`${API}/api/npc-faces/style-ref?v=${styleRefVersion}`} alt="Style reference" className="faces-style-ref-img" onError={() => setHasStyleRef(false)} />
           : <span className="faces-style-ref-empty">No style ref</span>}
         <span className="btn btn--outline btn--secondary btn--sm">{hasStyleRef ? 'Replace style ref' : 'Upload style ref'}</span>
         <input type="file" accept="image/*" className="faces-file-input" onChange={uploadStyleRef} />
-      </label>
+      </Tooltip>
       {hasStyleRef && <Button size="sm" variant="outline" color="danger" onClick={eraseStyleRef}>Erase style ref</Button>}
     </div>
   );

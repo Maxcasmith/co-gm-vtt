@@ -5,6 +5,7 @@ import { useCharacter } from './CharacterContext.tsx';
 import { SKILL_HINTS } from './skillHints.ts';
 import HelpBlock, { HelpText } from './HelpBlock.tsx';
 import { SKILLS, TOOLS, BACKGROUND_FEAT, BACKGROUND_SKILLS, BACKGROUND_TOOL_CHOICE, CLASS_TOOL_CHOICE, FEAT_PICKS } from './srd.ts';
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 
 export interface SkillSource {
   key: string;
@@ -131,7 +132,7 @@ export default function SkillPicker() {
             const canToggle = isProficient && (isExpert || slotsLeft > 0);
 
             return (
-              <div key={skill.name} className="skill-row" title={SKILL_HINTS[skill.name]}>
+              <Tooltip as="div" text={SKILL_HINTS[skill.name]} key={skill.name} className="skill-row">
               <Button
                 variant="ghost"
                 className={['skill-item', isExpert ? 'skill-item--active skill-item--expertise' : '', !isProficient ? 'skill-item--disabled' : '', isProficient && !canToggle ? 'skill-item--full' : ''].filter(Boolean).join(' ')}
@@ -143,7 +144,7 @@ export default function SkillPicker() {
                 {isExpert && <span className="skill-source skill-source--expertise">Expertise</span>}
                 {!isProficient && <span className="skill-source skill-source--faded">not proficient</span>}
               </Button>
-              </div>
+              </Tooltip>
             );
           })}
         </div>
@@ -187,7 +188,7 @@ export default function SkillPicker() {
       const isDisabled = !!grantedBy || isTakenByOther || (!isMine && !allowed);
 
       return (
-        <div key={name} className="skill-row" title={SKILL_HINTS[name]}>
+        <Tooltip as="div" text={SKILL_HINTS[name]} key={name} className="skill-row">
         <Button
           variant="ghost"
           className={[
@@ -212,7 +213,7 @@ export default function SkillPicker() {
             )
           }
         </Button>
-        </div>
+        </Tooltip>
       );
     });
   };

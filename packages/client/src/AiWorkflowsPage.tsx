@@ -8,6 +8,7 @@ import { useAppMeta } from './AppMetaContext.tsx';
 import { useModelCatalog, type ModelCatalog } from './useModelCatalog.ts';
 import { previewVoice } from './narration.ts';
 import { genId } from './genId.ts';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 interface Props {
   /** Custom-voice previews send an unsaved host to the API, which only fetches it for the admin. */
@@ -637,15 +638,14 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
                         {EFFORT_LEVELS.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
                       </select>
                     )}
-                    <input
+                    <Tooltip text="Timeout in seconds — empty means no timeout"><input
                       className="modal-input chain-node-timeout"
                       type="number"
                       min={1}
                       placeholder="No timeout"
-                      title="Timeout in seconds — empty means no timeout"
                       value={node.timeoutSeconds ?? ''}
                       onChange={e => updateTimeout(i, e.target.value)}
-                    />
+                    /></Tooltip>
                   </div>
                   <div className="chain-connector" />
                 </div>
@@ -741,7 +741,7 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
                   const owner = ownerOf(f.id);
                   const checked = (selected.features as AiFeature[]).includes(f.id);
                   return (
-                    <label key={f.id} className={`feature-checkbox ${owner ? 'feature-checkbox--claimed' : ''}`} title={f.description}>
+                    <Tooltip as="label" text={f.description} key={f.id} className={`feature-checkbox ${owner ? 'feature-checkbox--claimed' : ''}`}>
                       <input
                         type="checkbox"
                         checked={checked}
@@ -750,7 +750,7 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
                       />
                       <span>{f.label}</span>
                       {owner && <span className="feature-checkbox-owner">claimed by {owner.name}</span>}
-                    </label>
+                    </Tooltip>
                   );
                 })}
               </div>

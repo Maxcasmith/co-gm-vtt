@@ -1,60 +1,145 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ElementType, type HTMLAttributes } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type ElementType, type FocusEvent, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import "./Tooltip.css";
 
-interface Props extends HTMLAttributes<HTMLElement> {
-  /** The explanation; "\n" starts a new line. */
-  text: string;
-  /** The element the trigger renders as (a "button" gets type="button"). */
-  as?: ElementType;
-}
+type OwnProps<T extends ElementType> = {
+  /** Plain explanation; with more than one line, the first is drawn as a title. Empty or undefined shows no tooltip. */
+  text?: string | undefined;
+  /** Rich content instead of text (a roll breakdown). */
+  content?: ReactNode;
+  /** Preferred side; it flips when there's no room. */
+  placement?: "above" | "below";
+  /** The element or component the trigger renders as — "span" by default, "div", "button", Button… */
+  as?: T;
+  className?: string;
+  children?: ReactNode;
+};
+
+export type TooltipProps<T extends ElementType = "span"> = OwnProps<T> & Omit<ComponentPropsWithoutRef<T>, keyof OwnProps<T> | "title">;
 
 const GAP = 8;
 const EDGE = 8;
 
+/** How long the pointer must rest on a trigger before its tooltip shows. */
+const HOLD_MS = 500;
+
+/** Pointer events an inner trigger has already claimed, so the triggers around it stand down. */
+const claimed = new WeakSet<Event>();
+
+/** Only one tooltip shows at a time — a nested trigger (a badge on a card) takes over from its parent. */
+let closeOpen: (() => void) | null = null;
+
 /**
- * Hover tooltip drawn in a portal on document.body at a fixed spot beside its trigger, so no scroll container, overflow
- * clip or sidebar can cut it off. Sits above the trigger (below if there's no room) and stays inside the window.
+ * The app's one tooltip. Drawn in a portal on document.body at a fixed spot beside its trigger, so no scroll container,
+ * overflow clip or sidebar can cut it off. Shows on hover and on keyboard focus; sits above the trigger (below if there's
+ * no room, or `placement="below"`) and stays inside the window.
+ *
+ * Wrap a trigger with no children of its own (an <img>, an <input>) instead of passing it as `as`.
  */
-export function Tooltip({ text, as: Tag = "span", className = "", children, ...rest }: Props) {
+export function Tooltip<T extends ElementType = "span">({ text, content, placement = "above", as, className = "", children, ...rest }: TooltipProps<T>) {
+  const Tag: ElementType = as ?? "span";
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  // Closing fades out first: `shown` drops at once, `anchor` (the mounted pop) clears when the fade ends.
+  const [shown, setShown] = useState(false);
+  const close = () => setShown(false);
   const pop = useRef<HTMLDivElement>(null);
-  // First line is the title when there is more than one; the rest is the explanation.
-  const [title, ...rest_] = text.includes("\n") ? text.split("\n") : [undefined, text];
-  const body = rest_.join("\n").replace(/^\n+/, "");
+  const id = useId();
+  const has = !!(content ?? text);
+  const hold = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(hold.current), []);
 
   useLayoutEffect(() => {
     const el = pop.current;
     if (!anchor || !el) return;
     const { width, height } = el.getBoundingClientRect();
-    const above = anchor.top - height - GAP >= EDGE;
+    const fitsAbove = anchor.top - height - GAP >= EDGE;
+    const fitsBelow = anchor.bottom + height + GAP <= window.innerHeight - EDGE;
+    const above = placement === "above" ? fitsAbove || !fitsBelow : !fitsBelow && fitsAbove;
     el.style.top = `${above ? anchor.top - height - GAP : anchor.bottom + GAP}px`;
     el.style.left = `${Math.max(EDGE, Math.min(anchor.left + anchor.width / 2 - width / 2, window.innerWidth - width - EDGE))}px`;
     el.style.visibility = "visible";
-  }, [anchor]);
+  }, [anchor, placement]);
 
   // The page scrolls under a still pointer; close rather than float away from the trigger.
   useEffect(() => {
     if (!anchor) return;
-    const close = () => setAnchor(null);
+    const mine = closeOpen;
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
-    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+      if (closeOpen === mine) closeOpen = null;
+    };
   }, [anchor]);
 
+  const lines = text?.split("\n") ?? [];
+  const title = !content && lines.length > 1 ? lines[0] : undefined;
+  const body = content ?? (title ? lines.slice(1).join("\n").replace(/^\n+/, "") : text);
+  const props = rest as Record<string, unknown> & {
+    onMouseEnter?: (e: MouseEvent<HTMLElement>) => void; onMouseLeave?: (e: MouseEvent<HTMLElement>) => void;
+    onFocus?: (e: FocusEvent<HTMLElement>) => void; onBlur?: (e: FocusEvent<HTMLElement>) => void;
+    disabled?: boolean; "aria-describedby"?: string;
+  };
+  const open = (el: HTMLElement) => {
+    if (!has) return;
+    closeOpen?.();
+    closeOpen = close;
+    setShown(true);
+    setAnchor(el.getBoundingClientRect());
+  };
+  // Wait for the pointer to stop: every move restarts the clock. An inner trigger claims the event so this one waits it out.
+  const rest_ = (e: MouseEvent<HTMLElement>) => {
+    window.clearTimeout(hold.current);
+    if (!has || claimed.has(e.nativeEvent)) return;
+    claimed.add(e.nativeEvent);
+    const el = e.currentTarget;
+    hold.current = window.setTimeout(() => open(el), HOLD_MS);
+  };
+  const handlers = {
+    onMouseEnter: (e: MouseEvent<HTMLElement>) => { props.onMouseEnter?.(e); rest_(e); },
+    onMouseMove: (e: MouseEvent<HTMLElement>) => { (props.onMouseMove as ((e: MouseEvent<HTMLElement>) => void) | undefined)?.(e); if (!shown) rest_(e); },
+    onMouseLeave: (e: MouseEvent<HTMLElement>) => { props.onMouseLeave?.(e); window.clearTimeout(hold.current); close(); },
+    onFocus: (e: FocusEvent<HTMLElement>) => { props.onFocus?.(e); if (e.currentTarget.matches(":focus-visible") || e.target.matches(":focus-visible")) open(e.currentTarget); },
+    onBlur: (e: FocusEvent<HTMLElement>) => { props.onBlur?.(e); window.clearTimeout(hold.current); close(); },
+  };
+  const describedBy = has ? [props["aria-describedby"], id].filter(Boolean).join(" ") : props["aria-describedby"];
+  const extras = (
+    <>
+      {has && <span id={id} className="tooltip-sr">{content ? undefined : text}</span>}
+      {anchor && createPortal(
+        <div ref={pop} className={`tooltip-pop${shown ? "" : " tooltip-pop--out"}`} role="tooltip"
+          onAnimationEnd={() => { if (!shown) setAnchor(null); }}>
+          {title && <strong className="tooltip-title">{title}</strong>}
+          {body}
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+
+  // A bare wrapper with nothing to say (an optional title left unset) adds no element at all.
+  if (!has && !as && !className && Object.keys(rest).length === 0) return <>{children}</>;
+
+  // A disabled control fires no pointer events, so its tooltip (often the reason it's disabled) hangs off a wrapper.
+  if (props.disabled && has) {
+    return (
+      <span className="tooltip-trigger tooltip-trigger--wrap" {...handlers} aria-describedby={describedBy}>
+        <Tag {...rest} className={className || undefined}>{children}</Tag>
+        {extras}
+      </span>
+    );
+  }
   return (
     <Tag
       {...(Tag === "button" ? { type: "button" } : {})}
       {...rest}
-      className={`tooltip-trigger ${className}`}
-      onMouseEnter={(e: React.MouseEvent<HTMLElement>) => setAnchor(e.currentTarget.getBoundingClientRect())}
-      onMouseLeave={() => setAnchor(null)}
+      {...handlers}
+      aria-describedby={describedBy}
+      className={`${has ? "tooltip-trigger " : ""}${className}`.trim() || undefined}
     >
       {children}
-      {anchor && createPortal(<div ref={pop} className="tooltip-pop" role="tooltip">
-          {title && <strong className="tooltip-title">{title}</strong>}
-          {body}
-        </div>, document.body)}
+      {extras}
     </Tag>
   );
 }

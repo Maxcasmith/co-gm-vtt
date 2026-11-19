@@ -1,11 +1,13 @@
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
+
 interface Props {
   text: string;
 }
 
 export default function InfoTooltip({ text }: Props) {
   return (
-    <span className="create-info-icon sheet-ac-tooltip" data-tooltip={text} aria-label={text}>
+    <Tooltip text={text} className="create-info-icon" tabIndex={0} aria-label="More info">
       i
-    </span>
+    </Tooltip>
   );
 }

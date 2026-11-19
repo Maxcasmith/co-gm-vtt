@@ -8,6 +8,7 @@ import { CHARACTER_CREATION_SHOP } from './character-creation/characterCreationS
 import CreateIconsModal, { type IconCandidate } from './CreateIconsModal.tsx';
 import ItemDetailSidebar, { type DetailSubject } from './ItemDetailSidebar.tsx';
 import ShopBrowser from './shop/ShopBrowser.tsx';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 // Same resolution ItemIcon uses everywhere else, plus the red "still needs an icon" audit
 // highlight this admin view wants — tracked locally since ItemIcon itself is stateless. A freshly
@@ -28,7 +29,7 @@ function IconCell({ name, iconPath, onClick }: { name: string; iconPath?: string
         className="item-cell-icon"
         onError={e => { setBroken(true); e.currentTarget.onerror = null; e.currentTarget.src = emptyFrameIcon; }}
       />
-      <span className="item-cell-name" title={name}>{name}</span>
+      <Tooltip as="span" text={name} className="item-cell-name">{name}</Tooltip>
     </div>
   );
 }

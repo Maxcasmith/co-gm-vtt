@@ -7,6 +7,7 @@ import type { RestResultPayload } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
 import { narrate } from './narration.ts';
 import RestFoodPot from './RestFoodPot.tsx';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -203,7 +204,7 @@ export default function RestModal({ character, inTown }: Props) {
                       <Button variant="ghost" className={`rest-toggle${resting && restType === 'short' ? ' rest-toggle--active' : ''}`} onClick={() => { setRestType('short'); leaveFoodPot(); }} disabled={!resting}>Short</Button>
                       <Button variant="ghost" className={`rest-toggle${resting && restType === 'long' ? ' rest-toggle--active' : ''}`} onClick={() => setRestType('long')} disabled={!resting}>Long</Button>
                       {inTown && (
-                        <Button variant="ghost" className={`rest-toggle${resting && restType === 'day' ? ' rest-toggle--active' : ''}`} onClick={() => { setRestType('day'); leaveFoodPot(); }} disabled={!resting || !!dayBlocked} title={dayBlocked ?? undefined}>Day</Button>
+                        <Tooltip as={Button} text={dayBlocked ?? undefined} variant="ghost" className={`rest-toggle${resting && restType === 'day' ? ' rest-toggle--active' : ''}`} onClick={() => { setRestType('day'); leaveFoodPot(); }} disabled={!resting || !!dayBlocked}>Day</Tooltip>
                       )}
                     </div>
                   </div>

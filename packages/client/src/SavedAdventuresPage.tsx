@@ -9,6 +9,7 @@ import HomePageShell from './HomePageShell.tsx';
 import { useAppMeta } from './AppMetaContext.tsx';
 import './app.css';
 import './styles/create-campaign.css';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -69,7 +70,7 @@ export default function SavedAdventuresPage() {
                   <p className="create-source-list-synopsis">{truncate(a.scenarioSynopsis, 300)}</p>
                 )}
               </div>
-              {platform === 'web' && <Button variant="outline" color="danger" disabled={a.building} title={a.building ? 'Still being generated — can be deleted once it\'s finished' : undefined} onClick={() => setDeleteTarget(a)}>Delete</Button>}
+              {platform === 'web' && <Tooltip as={Button} text={a.building ? 'Still being generated — can be deleted once it\'s finished' : undefined} variant="outline" color="danger" disabled={a.building} onClick={() => setDeleteTarget(a)}>Delete</Tooltip>}
             </li>
           ))}
         </ul>

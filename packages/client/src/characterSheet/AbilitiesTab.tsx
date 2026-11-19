@@ -6,6 +6,7 @@ import { PipCounter } from "../components/PipCounter/PipCounter.tsx";
 import { STAT_NAMES } from "../character-creation/srd.ts";
 import { mod } from "./helpers.tsx";
 import { armorTrainingLabel, weaponTrainingLabel, SENSE_LABEL, STAT_KEYS, passiveScore, saveLines, signed, skillLines, toolList } from "./sheetNumbers.ts";
+import { Tooltip } from "../components/Tooltip/Tooltip.tsx";
 
 export function AbilitiesTab({ character }: { character: Character }) {
   const deathSuccesses = character.deathSaves?.successes ?? 0;
@@ -17,7 +18,7 @@ export function AbilitiesTab({ character }: { character: Character }) {
     <>
       <div className="sheet-stats">
         {STAT_KEYS.map((key, i) => (
-          <div
+          <Tooltip as="div" text={`Roll ${STAT_NAMES[i]} check`}
             key={key}
             className="stat-card stat-card--clickable"
             onClick={() =>
@@ -27,12 +28,11 @@ export function AbilitiesTab({ character }: { character: Character }) {
                 stat: key,
               })
             }
-            title={`Roll ${STAT_NAMES[i]} check`}
           >
             <div className="stat-card-name">{STAT_NAMES[i]}</div>
             <div className="stat-card-score">{character.stats[key]}</div>
             <div className="stat-card-mod">{mod(character.stats[key])}</div>
-          </div>
+          </Tooltip>
         ))}
       </div>
 
@@ -41,7 +41,7 @@ export function AbilitiesTab({ character }: { character: Character }) {
           <p className="sheet-section-title">Saving Throws</p>
           {saveLines(character).map(({ key, name: statName, proficient, bonus }) => {
             return (
-              <div
+              <Tooltip as="div" text={`Roll ${statName} saving throw`}
                 key={key}
                 className="sheet-save-row sheet-save-row--clickable"
                 onClick={() =>
@@ -51,7 +51,6 @@ export function AbilitiesTab({ character }: { character: Character }) {
                     stat: key,
                   })
                 }
-                title={`Roll ${statName} saving throw`}
               >
                 <span
                   className={`sheet-save-dot${proficient ? " sheet-save-dot--filled" : ""}`}
@@ -60,7 +59,7 @@ export function AbilitiesTab({ character }: { character: Character }) {
                 <span className="sheet-save-val">
                   {signed(bonus)}
                 </span>
-              </div>
+              </Tooltip>
             );
           })}
 
@@ -140,7 +139,7 @@ export function AbilitiesTab({ character }: { character: Character }) {
           {skills.map((skill) => {
             const { statKey, proficient, expert, bonus } = skill;
             return (
-              <div
+              <Tooltip as="div" text={`Roll ${skill.name} check${expert ? " (Expertise)" : ""}`}
                 key={skill.name}
                 className="sheet-save-row sheet-save-row--clickable"
                 onClick={() =>
@@ -151,7 +150,6 @@ export function AbilitiesTab({ character }: { character: Character }) {
                     skill: skill.name,
                   })
                 }
-                title={`Roll ${skill.name} check${expert ? " (Expertise)" : ""}`}
               >
                 <span
                   className={`sheet-save-dot${expert ? " sheet-save-dot--expert" : proficient ? " sheet-save-dot--filled" : ""}`}
@@ -163,7 +161,7 @@ export function AbilitiesTab({ character }: { character: Character }) {
                 <span className="sheet-save-val">
                   {signed(bonus)}
                 </span>
-              </div>
+              </Tooltip>
             );
           })}
         </div>

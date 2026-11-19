@@ -4,6 +4,7 @@ import type { Character, FamiliarKind, StoredFamiliar } from "shared";
 import { FAMILIAR_FORMS, FAMILIAR_KINDS, PACT_FAMILIAR_FORMS } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
+import { Tooltip } from "../components/Tooltip/Tooltip.tsx";
 
 /**
  * Find Familiar's pre-cast modal: re-summon (or delete) a stored familiar, or describe a new one — its animal shape
@@ -55,17 +56,16 @@ export function FindFamiliarModal({ character, onSummon, onClose }: {
                     {f.name}
                     {f.form && <span className="spells-tag">{f.form}</span>}
                   </Button>
-                  <Button
+                  <Tooltip as={Button} text={`Delete ${f.name}`}
                     variant="ghost"
                     className="familiar-row-delete"
-                    title={`Delete ${f.name}`}
                     onClick={() => {
                       if (!window.confirm(`Delete "${f.name}" from your stored familiars? This cannot be undone.`)) return;
                       dispatch("vtt:familiar:delete", { characterId: character.id, name: f.name });
                     }}
                   >
                     Delete
-                  </Button>
+                  </Tooltip>
                 </li>
               ))}
             </ul>

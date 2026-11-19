@@ -10,6 +10,7 @@ import { truncate } from './create-campaign/textUtils.ts';
 import HomePageShell from './HomePageShell.tsx';
 import Paginated from './Paginated.tsx';
 import './app.css';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 interface Game {
   id: string;
@@ -164,15 +165,14 @@ export default function HomePage() {
                     <span className="continue-name">{char.name}</span>
                     <span className="continue-campaign">{campaignName}</span>
                   </a>
-                  <Button
+                  <Tooltip as={Button} text={`Remove ${char.name}`}
                     variant="outline"
                     color="secondary"
                     size="sm"
                     className="continue-remove"
                     onClick={() => forgetLogin(char.campaignId)}
                     aria-label={`Remove ${char.name}`}
-                    title={`Remove ${char.name}`}
-                  >×</Button>
+                  >×</Tooltip>
                   </div>
                 );
               })}

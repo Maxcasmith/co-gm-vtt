@@ -1,5 +1,6 @@
 import type { WorldConcept } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 
 interface Props {
   title: string;
@@ -18,9 +19,9 @@ export default function ConceptsStep({ title, concepts, selectedConcept, onSelec
           <h1 className="modal-title">{title}</h1>
           <p className="modal-hint">Select the concept that speaks to you.</p>
         </div>
-        <Button variant="ghost" className="btn-refresh" onClick={onRefresh} disabled={loading} title="Regenerate concepts">
+        <Tooltip as={Button} text="Regenerate concepts" variant="ghost" className="btn-refresh" onClick={onRefresh} disabled={loading}>
           {loading ? '…' : '↻'}
-        </Button>
+        </Tooltip>
       </div>
       <div className="concept-tiles">
         {concepts.map(concept => (

@@ -1,5 +1,6 @@
 import { iconSlug } from 'shared';
 import emptyFrameIcon from './assets/icons/Icon-Frame-Blue.jpg';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -40,10 +41,9 @@ interface Props {
 
 export default function ItemIcon({ name, iconPath, className, alt = '', title }: Props) {
   return (
-    <img
+    <Tooltip text={title}><img
       src={iconSrcFor(name, iconPath)}
       alt={alt}
-      title={title}
       className={className}
       onError={e => {
         // Its own icon missing: a wand or shield tries the shared one, then the empty frame.
@@ -53,6 +53,6 @@ export default function ItemIcon({ name, iconPath, className, alt = '', title }:
         img.onerror = null;
         img.src = emptyFrameIcon;
       }}
-    />
+    /></Tooltip>
   );
 }

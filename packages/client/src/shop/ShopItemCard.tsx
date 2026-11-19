@@ -4,6 +4,7 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import type { Armor, Item, Weapon, WeaponMastery } from 'shared';
 import { WEAPON_MASTERIES, WEAPON_PROPERTIES, isArmor, isWeapon, weaponPropertyLabels } from 'shared';
 import ItemIcon from '../ItemIcon.tsx';
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 
 export const CATEGORY_LABELS: Record<string, string> = {
   weapon: 'Weapons',
@@ -47,11 +48,11 @@ export function ItemStats({ item }: { item: Item }) {
     const martial = item.properties.includes('martial');
     return (
       <div className="shop-item-stats">
-        <span className="shop-stat shop-stat--damage" title={`On a hit: ${item.damage === '1d1' ? '1' : item.damage} ${item.damageType} damage, plus your ${ability.label} modifier`}>{item.damage === '1d1' ? '1' : item.damage} {item.damageType}</span>
-        <span className="shop-stat shop-stat--ability" title={ability.hint}>{ability.label}</span>
-        <span className="shop-stat" title={`You add your Proficiency Bonus to attacks only if you're proficient with ${martial ? 'Martial' : 'Simple'} weapons`}>{martial ? 'Martial' : 'Simple'}</span>
-        {weaponPropertyLabels(item).filter(p => !BADGE_PROPERTIES.includes(p.property)).map(p => <span key={p.property} className="shop-stat shop-stat--tag" title={WEAPON_PROPERTIES[p.property]}>{p.label}</span>)}
-        {item.mastery && <span className="shop-stat shop-stat--tag" title={`${WEAPON_MASTERIES[item.mastery as WeaponMastery] ?? ''} Only if you picked this weapon for Weapon Mastery.`}>Mastery: {item.mastery}</span>}
+        <Tooltip as="span" text={`On a hit: ${item.damage === '1d1' ? '1' : item.damage} ${item.damageType} damage, plus your ${ability.label} modifier`} className="shop-stat shop-stat--damage">{item.damage === '1d1' ? '1' : item.damage} {item.damageType}</Tooltip>
+        <Tooltip as="span" text={ability.hint} className="shop-stat shop-stat--ability">{ability.label}</Tooltip>
+        <Tooltip as="span" text={`You add your Proficiency Bonus to attacks only if you're proficient with ${martial ? 'Martial' : 'Simple'} weapons`} className="shop-stat">{martial ? 'Martial' : 'Simple'}</Tooltip>
+        {weaponPropertyLabels(item).filter(p => !BADGE_PROPERTIES.includes(p.property)).map(p => <Tooltip as="span" text={WEAPON_PROPERTIES[p.property]} key={p.property} className="shop-stat shop-stat--tag">{p.label}</Tooltip>)}
+        {item.mastery && <Tooltip as="span" text={`${WEAPON_MASTERIES[item.mastery as WeaponMastery] ?? ''} Only if you picked this weapon for Weapon Mastery.`} className="shop-stat shop-stat--tag">Mastery: {item.mastery}</Tooltip>}
       </div>
     );
   }
@@ -59,8 +60,8 @@ export function ItemStats({ item }: { item: Item }) {
     const ac = armorClass(item);
     return (
       <div className="shop-item-stats">
-        <span className="shop-stat shop-stat--damage" title={ac.hint}>{ac.label}</span>
-        <span className="shop-stat" title={`Needs ${item.isShield ? 'Shield' : `${item.armorType} armor`} training. ${untrainedArmor(item)}`}>{item.isShield ? 'Shield' : `${item.armorType.charAt(0).toUpperCase()}${item.armorType.slice(1)} armor`}</span>
+        <Tooltip as="span" text={ac.hint} className="shop-stat shop-stat--damage">{ac.label}</Tooltip>
+        <Tooltip as="span" text={`Needs ${item.isShield ? 'Shield' : `${item.armorType} armor`} training. ${untrainedArmor(item)}`} className="shop-stat">{item.isShield ? 'Shield' : `${item.armorType.charAt(0).toUpperCase()}${item.armorType.slice(1)} armor`}</Tooltip>
       </div>
     );
   }
@@ -71,19 +72,19 @@ export function ItemStats({ item }: { item: Item }) {
 export function ShopItemCard({ item, proficient, children, className, ...rest }: { item: Item; proficient: boolean; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
   const showProf = proficient && (isWeapon(item) || isArmor(item));
   return (
-    <div {...rest} className={`shop-item ${className ?? ''}`} title={item.description}>
+    <Tooltip as="div" text={item.description} {...rest} className={`shop-item ${className ?? ''}`}>
       <ItemIcon className="shop-item-icon" name={item.name} iconPath={item.iconPath} />
       <div className="shop-item-info">
         <p className="shop-item-name">
           {item.name}
-          {showProf && <span className="shop-item-badge" title={proficiencyHint(item)}>P</span>}
+          {showProf && <Tooltip as="span" text={proficiencyHint(item)} className="shop-item-badge">P</Tooltip>}
           {isWeapon(item) && weaponPropertyLabels(item).filter(p => BADGE_PROPERTIES.includes(p.property)).map(p => (
-            <span key={p.property} className={`shop-item-badge shop-item-badge--${p.property}`} title={`${p.label.charAt(0).toUpperCase()}${p.label.slice(1)}: ${WEAPON_PROPERTIES[p.property]}`}>{p.label.charAt(0).toUpperCase()}</span>
+            <Tooltip as="span" text={`${p.label.charAt(0).toUpperCase()}${p.label.slice(1)}: ${WEAPON_PROPERTIES[p.property]}`} key={p.property} className={`shop-item-badge shop-item-badge--${p.property}`}>{p.label.charAt(0).toUpperCase()}</Tooltip>
           ))}
         </p>
         <ItemStats item={item} />
       </div>
       <div className="shop-item-right">{children}</div>
-    </div>
+    </Tooltip>
   );
 }

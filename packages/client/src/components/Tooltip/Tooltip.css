@@ -1,4 +1,16 @@
-.tooltip-trigger { cursor: help; }
+/* Read by screen readers (the trigger's aria-describedby), never drawn. */
+.tooltip-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Around a disabled control: the wrapper takes the pointer, since the control itself fires no events. */
+.tooltip-trigger--wrap { display: inline-flex; }
+.tooltip-trigger--wrap > :disabled { pointer-events: none; }
 
 /* Placed by Tooltip.tsx (top / left); hidden until it has measured itself. */
 .tooltip-pop {
@@ -26,6 +38,16 @@
   padding: 9px 12px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7);
   pointer-events: none;
+  animation: tooltip-in 140ms ease-out both;
+}
+.tooltip-pop--out { animation: tooltip-out 120ms ease-in both; }
+
+@keyframes tooltip-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@keyframes tooltip-out { from { opacity: 1; } to { opacity: 0; } }
+
+/* Still ends (so the closed pop unmounts on animationend), just without visible motion. */
+@media (prefers-reduced-motion: reduce) {
+  .tooltip-pop, .tooltip-pop--out { animation-duration: 1ms; }
 }
 
 .tooltip-title {
@@ -38,3 +60,6 @@
   text-transform: uppercase;
   color: var(--gold);
 }
+
+/* Rich content (roll breakdowns) brings its own rows; don't wrap them as prose. */
+.tooltip-pop > :not(.tooltip-title) { white-space: normal; }

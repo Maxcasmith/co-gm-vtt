@@ -1,5 +1,6 @@
 import type { Campaign } from 'shared';
 import './StatusDot.css';
+import { Tooltip } from '../Tooltip/Tooltip.tsx';
 
 const TITLES: Record<NonNullable<Campaign['worldStatus']>, string> = {
   pending: 'Not ready yet — being generated',
@@ -12,5 +13,5 @@ const TITLES: Record<NonNullable<Campaign['worldStatus']>, string> = {
  * campaign's background passes run, green once it's all done. */
 export function StatusDot({ status }: { status: Campaign['worldStatus'] }) {
   if (!status) return null;
-  return <span className="status-dot" data-status={status} role="img" aria-label={TITLES[status]} title={TITLES[status]} />;
+  return <Tooltip as="span" text={TITLES[status]} className="status-dot" data-status={status} role="img" aria-label={TITLES[status]} />;
 }

@@ -10,6 +10,7 @@ import SplitBlock from './SplitBlock.tsx';
 import { RollTooltip } from './RollBreakdown.tsx';
 import { useAutosize } from './useAutosize.ts';
 import { hasVoice, narrate, voiceFor } from './narration.ts';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 const SAVE_STAT: Record<string, string> = {
   strength: 'STR', str: 'STR',
@@ -245,10 +246,9 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
                     {rolling ? 'Rolling…' : `Roll ${req.skill} ${req.type === 'save' ? 'Save' : 'Check'}`}
                   </Button>
                   {luckPoints > 0 && !rolling && (
-                    <Button
+                    <Tooltip as={Button} text="Spend a Luck Point on this roll for Advantage"
                       variant="ghost"
                       className={`journal-luck-toggle${luckArmed ? ' journal-luck-toggle--active' : ''}`}
-                      title="Spend a Luck Point on this roll for Advantage"
                       onClick={() => setLuckKeys(prev => {
                         const next = new Set(prev);
                         if (next.has(key)) next.delete(key); else next.add(key);
@@ -256,7 +256,7 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
                       })}
                     >
                       Luck ({luckPoints})
-                    </Button>
+                    </Tooltip>
                   )}
                 </span>
               );

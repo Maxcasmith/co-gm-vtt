@@ -3,6 +3,7 @@ import type { CalendarStart, Character, GroupColor, PlayerWorldMap, VoyageMode }
 import { VOYAGE_RULES, coinText, continentAt, isPort, foodPoints, landmassOf, trackTown, voyageQuote } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import WorldOverview, { worldImageFor } from './WorldOverview.tsx';
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 
 interface Props {
   /** A map with continents (`world` set). */
@@ -49,7 +50,7 @@ export default function VoyageDock({ map, character, foodPerHead, myTrack, sessi
               <span className="world-map-dock-label">{VOYAGE_RULES[mode].label}</span>
               <span>{plural(q.days, 'day')} · {coinText(q.fareCp)} each · {q.days * foodPerHead} pts of food each</span>
               {carried < q.days * foodPerHead && <span className="world-map-route-warn">You carry {carried} pts — the party shares its food, and every night it runs short costs everyone a level of Exhaustion</span>}
-              <Button size="sm" disabled={!!blocked} title={blocked} onClick={() => { onBook(to, mode); onWorldOpen(false); }}>Book passage</Button>
+              <Tooltip as={Button} text={blocked} size="sm" disabled={!!blocked} onClick={() => { onBook(to, mode); onWorldOpen(false); }}>Book passage</Tooltip>
             </div>
           );
         })}

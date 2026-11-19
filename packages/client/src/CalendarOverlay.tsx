@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { CalendarSegment, CalendarStart, CalendarSystem, Sky, SkyState, TempUnit } from 'shared';
 import { CALENDARS, calendarDate, describeSky, formatCalendarDate, formatClockTime, formatTemp, holidayOn, timeOfDay, weekdayOf, yearSegments } from 'shared';
 import { Button } from './components/Button/Button.tsx';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 interface Props {
   open: boolean;
@@ -78,12 +79,13 @@ export default function CalendarOverlay({ open, onClose, calendar, worldTimeSecs
           <span className="calendar-weather">
             <span className="calendar-weather-icon" aria-hidden>{skyIcon}</span>
             {describeSky(sky, night)}
-            <span
-              className="calendar-temp sheet-ac-tooltip"
+            <Tooltip
+              className="calendar-temp"
+              placement="below"
               tabIndex={0}
-              data-tooltip={`Today's high ${formatTemp(sky.highC, unit)}\nToday's low ${formatTemp(sky.lowC, unit)}`}
+              text={`Today's high ${formatTemp(sky.highC, unit)}\nToday's low ${formatTemp(sky.lowC, unit)}`}
               aria-label={`${formatTemp(sky.tempC, unit)} — today's high ${formatTemp(sky.highC, unit)}, low ${formatTemp(sky.lowC, unit)}`}
-            >{formatTemp(sky.tempC, unit)}</span>
+            >{formatTemp(sky.tempC, unit)}</Tooltip>
           </span>
         </div>
 

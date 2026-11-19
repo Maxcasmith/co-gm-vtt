@@ -10,6 +10,7 @@ import { SpellOptions } from "./SpellOptions.tsx";
 import { FindFamiliarModal } from "./FindFamiliarModal.tsx";
 import { SpellCastModal } from "./SpellCastModal.tsx";
 import { DamageTypeTiles } from "./DamageTypeTiles.tsx";
+import { Tooltip } from "../components/Tooltip/Tooltip.tsx";
 
 const LEVEL_HEADINGS: Record<number, string> = {
   0: "Cantrips",
@@ -151,7 +152,7 @@ export function SpellsTab({
             {spell.isRitual && (
               <span className="sheet-spell-ritual">R</span>
             )}
-            <PrepBadge character={character} spell={spell} lookup={lookup} tip="end" />
+            <PrepBadge character={character} spell={spell} lookup={lookup} />
           </div>
         </div>
         <p className="sheet-inv-desc">
@@ -192,7 +193,7 @@ export function SpellsTab({
                 {selected.levelLabel} · {selected.school}
                 {selected.isRitual ? " · Ritual" : ""}
               </span>
-              <PrepBadge character={character} spell={selected} lookup={lookup} tip="start" />
+              <PrepBadge character={character} spell={selected} lookup={lookup} />
             </div>
             <Button
               variant="ghost"
@@ -249,15 +250,14 @@ export function SpellsTab({
                   Cast
                 </Button>
                 {ritual && (
-                  <Button
+                  <Tooltip as={Button} text="Ritual Casting: no spell slot, but it takes 10 minutes longer"
                     variant="ghost"
                     className={`sheet-spell-cast-btn${ritual.blocked ? " sheet-spell-cast-btn--disabled" : ""}`}
                     disabled={ritual.blocked}
-                    title="Ritual Casting: no spell slot, but it takes 10 minutes longer"
                     onClick={() => handleCast(selected, true)}
                   >
                     Cast as Ritual
-                  </Button>
+                  </Tooltip>
                 )}
                 {ritual?.reason && <p className="sheet-empty-hint">{ritual.reason}</p>}
                 {componentReason && <p className="sheet-empty-hint">{componentReason}</p>}
@@ -330,11 +330,11 @@ export function SpellsTab({
 
 /** "Prepared" or "Always Prepared" on a levelled spell the character can cast — the name shows on hover. Cantrips and unprepared spells get none. */
 /** `tip`: which edge the tooltip lines up with — "start" opens rightward (badge near a left edge), "end" leftward (near a right edge). */
-function PrepBadge({ character, spell, lookup, tip }: { character: Character; spell: Spell; lookup: (n: string) => Spell | undefined; tip: "start" | "end" }) {
+function PrepBadge({ character, spell, lookup }: { character: Character; spell: Spell; lookup: (n: string) => Spell | undefined }) {
   if (spell.level === 0 || !character.spells?.includes(spell.name)) return null;
   const always = isAlwaysPrepared(character, spell.name, lookup);
   const label = always ? "Always Prepared\nNever uses a prepared slot, and can't be swapped out." : "Prepared";
-  return <span className={`sheet-spell-prep sheet-ac-tooltip sheet-spell-prep--tip-${tip}${always ? " sheet-spell-prep--always" : ""}`} data-tooltip={label} aria-label={label}>{always ? "★" : "✓"}</span>;
+  return <Tooltip className={`sheet-spell-prep${always ? " sheet-spell-prep--always" : ""}`} text={label} aria-label={label}>{always ? "★" : "✓"}</Tooltip>;
 }
 
 function SlotPips({ max, left, label }: { max: number; left: number; label?: string }) {

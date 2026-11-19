@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { iconSlug } from 'shared';
 import { Button } from './components/Button/Button.tsx';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 export interface IconCandidate {
   name: string;
@@ -237,7 +238,7 @@ export default function CreateIconsModal({ open, password, candidates, onClose, 
                       <input type="checkbox" checked={keep.has(c.name)} onChange={() => toggleKeep(c.name)} />
                       <span>{c.name}</span>
                     </label>
-                    <img src={`${API}/api/icons/${iconSlug(c.name)}/icon.jpg`} alt={c.name} title={c.name} className="admin-gallery-img" />
+                    <Tooltip text={c.name}><img src={`${API}/api/icons/${iconSlug(c.name)}/icon.jpg`} alt={c.name} className="admin-gallery-img" /></Tooltip>
                   </div>
                 ))}
               </div>

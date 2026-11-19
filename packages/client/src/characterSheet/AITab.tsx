@@ -7,6 +7,7 @@ import { Input } from "../components/Input/Input.tsx";
 import { dispatch } from "../events.ts";
 import { API } from "./helpers.tsx";
 import { genId } from "../genId.ts";
+import { Tooltip } from "../components/Tooltip/Tooltip.tsx";
 
 const TARGET_LABELS: Record<TargetStrategy, string> = {
   self: "Self",
@@ -303,21 +304,20 @@ function GroupBlock({
     <div className="sheet-group-block">
       <div className="sheet-group-header">
         <span className="sheet-group-logic-label">{isFirst ? "When" : "Or When"}</span>
-        <Button
+        <Tooltip as={Button} text="Invert this condition"
           variant="outline" color="secondary" size="md"
           className={`sheet-group-not-btn${group.negate ? " sheet-group-not-btn--active" : ""}`}
           onClick={() => cb.updateGroup(group.id, { negate: !group.negate })}
-          title="Invert this condition"
           aria-pressed={!!group.negate}
         >
           Not
-        </Button>
+        </Tooltip>
         <ConditionEditor condition={group.condition} concentrationSpells={concentrationSpells} onChange={c => cb.updateGroup(group.id, { condition: c })} />
         {!isRoot && (
           <div className="sheet-tactic-controls">
-            <Button variant="outline" color="secondary" size="md" aria-label="Move group up" title="Move group up" onClick={() => cb.move(group.id, -1)} disabled={!canMoveUp}>↑</Button>
-            <Button variant="outline" color="secondary" size="md" aria-label="Move group down" title="Move group down" onClick={() => cb.move(group.id, 1)} disabled={!canMoveDown}>↓</Button>
-            <Button variant="outline" color="danger" size="md" aria-label="Remove group" title="Remove group" onClick={() => cb.remove(group.id)}>✕</Button>
+            <Tooltip as={Button} text="Move group up" variant="outline" color="secondary" size="md" aria-label="Move group up" onClick={() => cb.move(group.id, -1)} disabled={!canMoveUp}>↑</Tooltip>
+            <Tooltip as={Button} text="Move group down" variant="outline" color="secondary" size="md" aria-label="Move group down" onClick={() => cb.move(group.id, 1)} disabled={!canMoveDown}>↓</Tooltip>
+            <Tooltip as={Button} text="Remove group" variant="outline" color="danger" size="md" aria-label="Remove group" onClick={() => cb.remove(group.id)}>✕</Tooltip>
           </div>
         )}
       </div>
@@ -439,9 +439,9 @@ function DirectiveBlock({
         )}
       </div>
       <div className="sheet-tactic-controls">
-        <Button variant="outline" color="secondary" size="md" aria-label="Move directive up" title="Move directive up" onClick={() => cb.move(directive.id, -1)} disabled={!canMoveUp}>↑</Button>
-        <Button variant="outline" color="secondary" size="md" aria-label="Move directive down" title="Move directive down" onClick={() => cb.move(directive.id, 1)} disabled={!canMoveDown}>↓</Button>
-        <Button variant="outline" color="danger" size="md" aria-label="Remove directive" title="Remove directive" onClick={() => cb.remove(directive.id)}>✕</Button>
+        <Tooltip as={Button} text="Move directive up" variant="outline" color="secondary" size="md" aria-label="Move directive up" onClick={() => cb.move(directive.id, -1)} disabled={!canMoveUp}>↑</Tooltip>
+        <Tooltip as={Button} text="Move directive down" variant="outline" color="secondary" size="md" aria-label="Move directive down" onClick={() => cb.move(directive.id, 1)} disabled={!canMoveDown}>↓</Tooltip>
+        <Tooltip as={Button} text="Remove directive" variant="outline" color="danger" size="md" aria-label="Remove directive" onClick={() => cb.remove(directive.id)}>✕</Tooltip>
       </div>
     </div>
   );

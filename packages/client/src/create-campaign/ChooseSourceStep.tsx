@@ -6,6 +6,7 @@ import Badge from './Badge.tsx';
 import InfoTooltip from './InfoTooltip.tsx';
 import TypeBadge from './TypeBadge.tsx';
 import { truncate } from './textUtils.ts';
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 const PAGE_SIZE = 5;
@@ -100,11 +101,10 @@ export default function ChooseSourceStep({ title, selected, onChoose }: Props) {
         {adventures !== null && adventures.length > 0 && (
           <ul className="create-source-list">
             {adventures.slice(adventurePage * PAGE_SIZE, (adventurePage + 1) * PAGE_SIZE).map(a => (
-              <li
+              <Tooltip as="li" text={a.building ? 'Still being generated — playable once it\'s finished' : undefined}
                 key={a.slug}
                 className={`create-source-list-item ${a.building ? 'create-source-list-item--building' : ''} ${selected?.kind === 'adventure' && selected.adventure.slug === a.slug ? 'create-source-list-item--selected' : ''}`}
                 aria-disabled={a.building}
-                title={a.building ? 'Still being generated — playable once it\'s finished' : undefined}
                 onClick={() => { if (!a.building) onChoose({ kind: 'adventure', adventure: a }); }}
               >
                 <div className="create-source-list-content">
@@ -119,7 +119,7 @@ export default function ChooseSourceStep({ title, selected, onChoose }: Props) {
                   )}
                 </div>
                 <span className="create-source-list-arrow">›</span>
-              </li>
+              </Tooltip>
             ))}
           </ul>
         )}

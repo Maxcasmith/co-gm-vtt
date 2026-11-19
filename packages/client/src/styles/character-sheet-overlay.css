@@ -116,31 +116,6 @@
   font-size: 13px;
   color: #6fb8e0;
 }
-.sheet-ac-tooltip { position: relative; cursor: default; }
-.sheet-ac-tooltip::after {
-  content: attr(data-tooltip);
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  display: none;
-  white-space: pre-line;
-  font-family: 'Crimson Pro', Georgia, serif;
-  font-size: 12px;
-  text-transform: none;
-  letter-spacing: normal;
-  text-align: left;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background-clip: padding-box;
-  padding: 8px 10px;
-  min-width: 160px;
-  z-index: 20;
-  pointer-events: none;
-}
-.sheet-ac-tooltip:hover::after { display: block; }
 .sheet-hp-strip-gold { color: var(--gold); }
 .sheet-hp-strip-sep {
   width: 1px;

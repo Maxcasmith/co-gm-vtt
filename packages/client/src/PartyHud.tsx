@@ -1,6 +1,7 @@
 import type { GroupColor, Player } from 'shared';
 import { dispatch } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 interface Props {
   /** Every party member known from the lobby, not just who's currently connected — offline/AI-controlled members still get a card, dimmed. */
@@ -56,7 +57,7 @@ export default function PartyHud({ roster, connected, aiControlled, portraitUrls
                 : null}
               {dead.has(name) && <span className="party-hud-skull" aria-label="Dead">💀</span>}
               {aiControlled[name] && <span className="party-hud-ai-pip" />}
-              {waiting.has(name) && <span className="party-hud-waiting sheet-ac-tooltip" data-tooltip="Choosing after-rest options" aria-label="Choosing after-rest options">⏳</span>}
+              {waiting.has(name) && <Tooltip className="party-hud-waiting" text="Choosing after-rest options" aria-label="Choosing after-rest options">⏳</Tooltip>}
               {!!tempHp && tempHp > 0 && <span className="party-hud-temp-hp">+{tempHp}</span>}
             </div>
             {stats && stats.max > 0 && (
@@ -69,16 +70,15 @@ export default function PartyHud({ roster, connected, aiControlled, portraitUrls
         return name === self && groups ? (
           <div key={name} className="party-hud-self-row">
             {card}
-            <Button
+            <Tooltip as={Button} text={groups.enabled ? 'Party groups' : 'Start the session to split or rejoin the party'}
               variant="outline"
               size="sm"
               className="party-hud-groups-btn"
               data-color={selfTrack}
               disabled={!groups.enabled}
-              title={groups.enabled ? 'Party groups' : 'Start the session to split or rejoin the party'}
               onClick={groups.onOpen}
               aria-label="Party groups"
-            >⑂</Button>
+            >⑂</Tooltip>
           </div>
         ) : card;
       })}

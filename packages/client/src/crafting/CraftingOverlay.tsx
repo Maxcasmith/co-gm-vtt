@@ -13,6 +13,7 @@ import { ProjectList, supplyCoins } from './ProjectList.tsx';
 import { EMPTY_DESIGN, EMPTY_POTION, MagicItemBuilder } from './MagicItemBuilder.tsx';
 import ItemIcon from '../ItemIcon.tsx';
 import { CATEGORY_LABELS, categoryOf } from '../shop/ShopItemCard.tsx';
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 
 type Tab = CraftTab | 'magic' | 'alchemy';
 const TABS: { key: Tab; label: string }[] = [{ key: 'equipment', label: 'Equipment' }, { key: 'consumables', label: 'Consumables' }, { key: 'scrolls', label: 'Scrolls' }, { key: 'magic', label: 'Magic Items' }, { key: 'alchemy', label: 'Alchemy' }];
@@ -91,8 +92,7 @@ export default function CraftingOverlay({ character }: { character: Character })
               {rs.map(r => {
                 const blocked = craftBlocker(character, r);
                 return (
-                  <button key={r.id} type="button" className="shop-item craft-card" disabled={!!blocked}
-                    title={blocked ? `Can't prepare: ${blocked}` : `Prepare ${r.name}`}
+                  <Tooltip as="button" text={blocked ? `Can't prepare: ${blocked}` : `Prepare ${r.name}`} key={r.id} type="button" className="shop-item craft-card" disabled={!!blocked}
                     onClick={() => dispatch('vtt:craft:prepare', { characterId: character.id, recipeId: r.id, ...(r.spell ? { spell: r.spell } : {}) })}>
                     <ItemIcon className="shop-item-icon" name={r.spell ? 'Spell Scroll' : r.name} />
                     <span className="shop-item-info">
@@ -107,7 +107,7 @@ export default function CraftingOverlay({ character }: { character: Character })
                       {blocked && <span className="craft-why">{blocked}</span>}
                     </span>
                     <span className="shop-item-right"><span className="shop-item-cost">{supplyCoins(r.costGp)}</span><span className="craft-cost-note">supplies</span></span>
-                  </button>
+                  </Tooltip>
                 );
               })}
             </section>

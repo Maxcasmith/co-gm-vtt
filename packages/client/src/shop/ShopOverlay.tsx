@@ -16,6 +16,7 @@ import { ShopItemCard } from './ShopItemCard.tsx';
 import ShopBrowser from './ShopBrowser.tsx';
 import { CommissionPanel } from './CommissionPanel.tsx';
 import { ProjectList } from '../crafting/ProjectList.tsx';
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 
 type Picks = Record<string, number>;
 type Tab = 'pack' | 'deal' | 'wares';
@@ -116,9 +117,9 @@ export default function ShopOverlay({ character }: { character: Character }) {
         <Button variant="ghost" size="sm" aria-label={`One more ${item.name}`} disabled={qty >= max} onClick={() => add(set, id, max)}>+</Button>
       </span>
       <span className="shop-ov-deal-price">{coinText(each * qty)}</span>
-      <Button variant="ghost" size="sm" color="danger" className="shop-ov-bin" aria-label={`Take ${item.name} out of the deal`} title="Take out of the deal" onClick={() => drop(set, id)}>
+      <Tooltip as={Button} text="Take out of the deal" variant="ghost" size="sm" color="danger" className="shop-ov-bin" aria-label={`Take ${item.name} out of the deal`} onClick={() => drop(set, id)}>
         <svg className="shop-ov-bin-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
-      </Button>
+      </Tooltip>
     </li>
   );
   const buying = Object.entries(take).map(([id, q]) => { const l = line(id); return dealRow(l?.item, id, q, setTake, l?.qty ?? 0, l?.priceCp ?? 0); }).filter(Boolean);

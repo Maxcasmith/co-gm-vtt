@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { DamageTypeChoice } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { DamageTypeIcon } from "./DamageTypeIcon.tsx";
+import { Tooltip } from "../components/Tooltip/Tooltip.tsx";
 
 /**
  * One pick tile: an icon over its name, in the colour of `name` (the `damage-tile--<name>` class), outlined when picked and
@@ -9,16 +10,15 @@ import { DamageTypeIcon } from "./DamageTypeIcon.tsx";
  */
 export function PickTile({ name, icon, picked, locked, lockedTitle, onPick }: { name: string; icon: ReactNode; picked: boolean; locked: boolean; lockedTitle: string; onPick: () => void }) {
   return (
-    <Button
+    <Tooltip as={Button} text={locked ? lockedTitle : name}
       variant="ghost"
       className={`damage-tile damage-tile--${name.toLowerCase()}${picked ? " damage-tile--picked" : ""}${locked ? " damage-tile--locked" : ""}`}
       disabled={locked}
-      title={locked ? lockedTitle : name}
       onClick={onPick}
     >
       {icon}
       <span className="damage-tile-label">{name}</span>
-    </Button>
+    </Tooltip>
   );
 }
 

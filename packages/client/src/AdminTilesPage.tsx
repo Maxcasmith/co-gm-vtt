@@ -3,6 +3,7 @@ import { Button } from './components/Button/Button.tsx';
 import AdminPageShell from './AdminPageShell.tsx';
 import GenerateTilesetModal from './GenerateTilesetModal.tsx';
 import { titleCase } from './adminUtils.ts';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -87,35 +88,32 @@ export default function AdminTilesPage({ password, onHome }: Props) {
                 <div className="tiles-accordion-body">
                   {source?.[0] && (
                     <div className="tile-source">
-                      <img
+                      <Tooltip text={`Source atlas — ${titleCase(theme)}`}><img
                         src={`${API}${source[0]}`}
                         alt={`Source atlas — ${titleCase(theme)}`}
-                        title={`Source atlas — ${titleCase(theme)}`}
                         className="tile-source-img"
-                      />
+                      /></Tooltip>
                       <span className="admin-gallery-label">Source Atlas (unmodified AI output)</span>
                     </div>
                   )}
                   {sourceExtended?.[0] && (
                     <div className="tile-source">
-                      <img
+                      <Tooltip text={`Source atlas (extended) — ${titleCase(theme)}`}><img
                         src={`${API}${sourceExtended[0]}`}
                         alt={`Source atlas (extended) — ${titleCase(theme)}`}
-                        title={`Source atlas (extended) — ${titleCase(theme)}`}
                         className="tile-source-img"
-                      />
+                      /></Tooltip>
                       <span className="admin-gallery-label">Source Atlas — Extended (unmodified AI output)</span>
                     </div>
                   )}
                   <div className="admin-gallery-grid">
                     {Object.entries(materials).map(([material, urls]) => urls.map(url => (
                       <div key={url} className="admin-gallery-card">
-                        <img
+                        <Tooltip text={`${titleCase(material)} — ${titleCase(theme)}`}><img
                           src={`${API}${url}`}
                           alt={`${titleCase(material)} — ${titleCase(theme)}`}
-                          title={`${titleCase(material)} — ${titleCase(theme)}`}
                           className="admin-gallery-img"
-                        />
+                        /></Tooltip>
                         <span className="admin-gallery-label">{titleCase(material)}</span>
                       </div>
                     )))}

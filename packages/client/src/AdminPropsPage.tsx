@@ -5,6 +5,7 @@ import GeneratePropsSidebar from './GeneratePropsSidebar.tsx';
 import PreviewCellsModal from './PreviewCellsModal.tsx';
 import Paginated, { PageSizeSelect } from './Paginated.tsx';
 import { titleCase } from './adminUtils.ts';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -48,13 +49,12 @@ export default function AdminPropsPage({ password, onHome }: Props) {
           <div className="admin-gallery-grid">
             {propsSources.map(url => (
               <div key={url} className="tile-source">
-                <img
+                <Tooltip text="Click to preview how each cell would be cropped"><img
                   src={`${API}${url}`}
                   alt="Prop source atlas"
-                  title="Click to preview how each cell would be cropped"
                   className="tile-source-img tile-source-clickable"
                   onClick={() => setPreviewFile(url.split('/').pop() ?? null)}
-                />
+                /></Tooltip>
                 <span className="admin-gallery-label">Source Atlas (click to preview cells)</span>
               </div>
             ))}
@@ -69,7 +69,7 @@ export default function AdminPropsPage({ password, onHome }: Props) {
           <div className="admin-gallery-grid">
             {props.map(({ slug, url }) => (
               <div key={slug} className="admin-gallery-card">
-                <img src={`${API}${url}`} alt={titleCase(slug)} title={titleCase(slug)} className="admin-gallery-img" />
+                <Tooltip text={titleCase(slug)}><img src={`${API}${url}`} alt={titleCase(slug)} className="admin-gallery-img" /></Tooltip>
                 <span className="admin-gallery-label">{titleCase(slug)}</span>
               </div>
             ))}

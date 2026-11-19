@@ -3,6 +3,7 @@ import type { SavedAdventureMeta } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import AdminPageShell from './AdminPageShell.tsx';
 import DeleteResourcesModal from './DeleteResourcesModal.tsx';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -45,7 +46,7 @@ export default function AdminSavedAdventuresPage({ password, onHome }: Props) {
                   <span className="admin-campaign-id">{a.slug}</span>
                 </td>
                 <td>
-                  <Button variant="outline" color="danger" disabled={a.building} title={a.building ? 'Still being generated — can be deleted once it\'s finished' : undefined} onClick={() => setDeleteTarget(a)}>Delete</Button>
+                  <Tooltip as={Button} text={a.building ? 'Still being generated — can be deleted once it\'s finished' : undefined} variant="outline" color="danger" disabled={a.building} onClick={() => setDeleteTarget(a)}>Delete</Tooltip>
                 </td>
               </tr>
             ))}

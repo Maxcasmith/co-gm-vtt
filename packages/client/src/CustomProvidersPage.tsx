@@ -3,6 +3,7 @@ import type { AiWorkflow, AppConfig, CustomParam, CustomProvider, WorkflowType }
 import AdminPageShell from './AdminPageShell.tsx';
 import { Button } from './components/Button/Button.tsx';
 import { genId } from './genId.ts';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -170,16 +171,15 @@ export default function CustomProvidersPage({ password, onBack }: Props) {
                       {p.type === 'text' ? 'Text' : 'Audio'} · {options.length} {p.type === 'text' ? 'model' : 'voice'}{options.length === 1 ? '' : 's'}
                     </span>
                   </Button>
-                  <Button
+                  <Tooltip as={Button} text={users.length ? `Used by ${users.join(', ')} — remove it there first` : undefined}
                     variant="outline"
                     color="danger"
                     className="tiles-accordion-delete"
                     disabled={users.length > 0}
-                    title={users.length ? `Used by ${users.join(', ')} — remove it there first` : undefined}
                     onClick={() => setDraft(d => d.filter(x => x.id !== p.id))}
                   >
                     Delete
-                  </Button>
+                  </Tooltip>
                 </div>
                 {isOpen && (
                   <div className="tiles-accordion-body">

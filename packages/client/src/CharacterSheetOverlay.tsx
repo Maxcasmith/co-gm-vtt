@@ -20,6 +20,7 @@ import { ArmorDetail } from "./characterSheet/ArmorDetail.tsx";
 import { WandDetail } from "./characterSheet/WandDetail.tsx";
 import { FocusDetail } from "./characterSheet/FocusDetail.tsx";
 import { CharacterDownloads } from "./characterSheet/CharacterDownloads.tsx";
+import { Tooltip } from "./components/Tooltip/Tooltip.tsx";
 
 type SheetTab = "abilities" | "features" | "inventory" | "spells" | "ai" | "scores" | "info" | "goals" | "download";
 
@@ -277,7 +278,7 @@ export default function CharacterSheetOverlay({
 
   const acBreakdown = calcACBreakdown(character, acEffects);
   const ac = acBreakdown.total;
-  const acTooltip =
+  const acTooltip = "Armor Class\n" +
     acBreakdown.parts
       .map((p) => `${p.label}: ${p.value >= 0 ? "+" : ""}${p.value}`)
       .join("\n") + `\nTotal: ${ac}`;
@@ -308,10 +309,10 @@ export default function CharacterSheetOverlay({
               {classLabel({ ...character, classes: currentClasses })} · {character.species} · {character.background}
             </p>
             {hasHeroicInspiration(character) && (
-              <p className="sheet-inspiration" title="Spend it to reroll a failed d20 test — the new roll stands">
+              <Tooltip as="p" text="Spend it to reroll a failed d20 test — the new roll stands" className="sheet-inspiration">
                 <ItemIcon className="sheet-inspiration-icon" name="Heroic Inspiration" alt="" />
                 Heroic Inspiration
-              </p>
+              </Tooltip>
             )}
           </div>
           <Button
@@ -351,18 +352,12 @@ export default function CharacterSheetOverlay({
             <span className="sheet-hp-strip-temp">+{displayTempHp} temp</span>
           )}
           <span className="sheet-hp-strip-sep" />
-          <span
-            className="sheet-hp-strip-label sheet-ac-tooltip"
-            data-tooltip={acTooltip}
-          >
+          <Tooltip className="sheet-hp-strip-label" text={acTooltip}>
             AC
-          </span>
-          <span
-            className="sheet-hp-strip-value sheet-ac-tooltip"
-            data-tooltip={acTooltip}
-          >
+          </Tooltip>
+          <Tooltip className="sheet-hp-strip-value" text={acTooltip}>
             {ac}
-          </span>
+          </Tooltip>
           <span className="sheet-hp-strip-sep" />
           <span className="sheet-hp-strip-label">INIT</span>
           <span className="sheet-hp-strip-value">
@@ -375,12 +370,12 @@ export default function CharacterSheetOverlay({
           {(character.exhaustion ?? 0) > 0 && (
             <>
               <span className="sheet-hp-strip-sep" />
-              <span
-                className="sheet-hp-strip-label sheet-ac-tooltip"
-                data-tooltip={`${exhaustionPenalty(character.exhaustion)} to every d20 test, ${exhaustionPenalty(character.exhaustion) * 2.5} ft speed. A long rest removes one level; level ${EXHAUSTION_MAX} is death.`}
+              <Tooltip
+                className="sheet-hp-strip-label"
+                text={`Exhaustion\n${exhaustionPenalty(character.exhaustion)} to every d20 test, ${exhaustionPenalty(character.exhaustion) * 2.5} ft speed. A long rest removes one level; level ${EXHAUSTION_MAX} is death.`}
               >
                 EXHAUSTION
-              </span>
+              </Tooltip>
               <span className="sheet-hp-strip-value sheet-hp-strip-value--damaged">{character.exhaustion}</span>
             </>
           )}
@@ -422,15 +417,16 @@ export default function CharacterSheetOverlay({
                   XP
                 </span>
                 {currentLevel < 20 && (
-                  <Button
+                  <Tooltip
+                    as={Button}
+                    text={levelUpHint}
                     variant="ghost"
                     className={`sheet-levelup-btn${canLevel ? " sheet-levelup-btn--ready" : ""}`}
                     disabled={!canLevel}
-                    {...(levelUpHint ? { title: levelUpHint } : {})}
                     onClick={() => setLevelingUp(true)}
                   >
                     LEVEL UP
-                  </Button>
+                  </Tooltip>
                 )}
               </div>
             );

@@ -1,4 +1,5 @@
 import "./PipCounter.css";
+import { Tooltip } from "../Tooltip/Tooltip.tsx";
 
 type PipShape = "circle" | "square";
 
@@ -18,12 +19,11 @@ export function PipCounter({ color, shape, max, current, title, active }: PipCou
   const dots = compressed ? 1 : max >= 6 ? current : max;
 
   return (
-    <div
+    <Tooltip as="div" text={title}
       className="pip-counter"
       data-pip-color={color}
       data-pip-shape={shape}
       data-active={active ? "true" : undefined}
-      title={title}
     >
       {Array.from({ length: dots }, (_, n) => (
         <div
@@ -34,6 +34,6 @@ export function PipCounter({ color, shape, max, current, title, active }: PipCou
         />
       ))}
       {compressed && <span className="pip-counter-count">×{current}</span>}
-    </div>
+    </Tooltip>
   );
 }

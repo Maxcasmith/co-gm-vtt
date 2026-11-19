@@ -21,6 +21,7 @@ import type { Item, Armor, Consumable, Ammunition, AbilityDef, ActionResource, R
 import { PickTile } from './characterSheet/DamageTypeTiles.tsx';
 import { ConditionIcon } from './characterSheet/ConditionIcon.tsx';
 import type { Resources } from './CombatDock.tsx';
+import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, handleHealerKit, character, setHealerPicker, movementRemaining, elevationFt, isFlying, handleElevationChange, resources, targeting, ownedResources, activeResourceKey, slotTable, slotsLeft, castSpendsSlot, activeEffects, cleaveReady, btnClass, targetingWeapon, mainSlotWeapon, handleCleaveClick, actionUsable, attackUsable, handleWeaponClick, offWeapon, offhandIsTwf, nickReady, offhandReady, bonusUsable, handleOffhandClick, monkBonusStrike, handleMonkBonusClick, flurryLeft, handleFlurryClick, handleStandardAction, handleStudy, handleUnarmedMode, grappling, isProne, actionsDisabled, standCostFt, handleStandUp, isBurning, handleExtinguish, isRestrained, handleEscapeAttempt, activeBuffs, unlockUsed, handleActionUnlock, healersKit, metamagicArmed, setMetamagicArmed, choicesOf, fleetStepReady, hasClassSection, availableAbilities, chosenItems, setChosenItems, handleAbilityClick, huntersMark, huntersMarkCost, huntersMarkUnusable, targetingHuntersMark, huntersMarkActive, favoredEnemyLeft, handleCastHuntersMark, hasBreathWeapon, breathBlocked, setBreathModal, hasPactOfTheBlade, pactBlocked, setPactModal, hasPactOfTheChain, familiarBlocked, familiarTargeting, hotbarSpells, castCtx, handleSpellClick, isMyTurn, turnDone, spellModal, setSpellModal, confirmSpellModal, breathModal, handleBreathShape, familiarSpell, setFamiliarSpell, pactModal, amountModal, amountModalAbility, setAmountModal, amountModalPool, amountModalCureCost, amountModalCanCure, confirmAmountModal, amountModalCanAccept }: {
   canUseHealerKit: boolean;
@@ -141,14 +142,14 @@ return (
       )}
 
       <div className="combat-dock-pips">
-        <span className="combat-dock-speed" title="Movement remaining">{movementRemaining}ft</span>
+        <Tooltip as="span" text="Movement remaining" className="combat-dock-speed">{movementRemaining}ft</Tooltip>
         {/* Flying: the height controls show from the ground up, so a flyer can take off. */}
         {(elevationFt > 0 || isFlying) && (
-          <span className="combat-dock-elevation" title="Height off the ground">
+          <Tooltip as="span" text="Height off the ground" className="combat-dock-elevation">
             {isFlying && <Button variant="ghost" onClick={() => handleElevationChange(-10)} disabled={elevationFt <= 0}>-</Button>}
             {elevationFt}ft ↑
             {isFlying && <Button variant="ghost" onClick={() => handleElevationChange(10)}>+</Button>}
-          </span>
+          </Tooltip>
         )}
         {PIPS.map(pip => (
           <PipCounter
@@ -206,171 +207,157 @@ return (
       <div className="combat-hotbar">
         <div className="combat-hotbar-section combat-hotbar-grid">
           {cleaveReady ? (
-            <Button
+            <Tooltip as={Button} text={`Cleave (free) — ${mainSlotWeapon.name}`}
               variant="ghost"
               data-action-cost="free"
               className={btnClass(false, !!targetingWeapon?.cleave)}
-              title={`Cleave (free) — ${mainSlotWeapon.name}`}
               onClick={() => handleCleaveClick(mainSlotWeapon)}
             >
               <ItemIcon className="combat-dock-weapon-icon" name={mainSlotWeapon.iconName ?? mainSlotWeapon.name} iconPath={mainSlotWeapon.iconPath} alt={mainSlotWeapon.name} />
-            </Button>
+            </Tooltip>
           ) : (
-            <Button
+            <Tooltip as={Button} text={mainSlotWeapon.name}
               variant="ghost"
               data-action-cost="action"
               className={btnClass(!attackUsable, targetingWeapon?.actionType === 'action' && !targetingWeapon.cleave && targetingWeapon.weapon.id === mainSlotWeapon.id)}
-              title={mainSlotWeapon.name}
               onClick={() => handleWeaponClick(mainSlotWeapon)}
             >
               <ItemIcon className="combat-dock-weapon-icon" name={mainSlotWeapon.iconName ?? mainSlotWeapon.name} iconPath={mainSlotWeapon.iconPath} alt={mainSlotWeapon.name} />
-            </Button>
+            </Tooltip>
           )}
           {offWeapon && (offhandIsTwf ? (
-            <Button
+            <Tooltip as={Button} text={`${offWeapon.name} (off-hand${nickReady ? ', Nick: free' : ''})`}
               variant="ghost"
               data-action-cost={nickReady ? 'free' : 'bonusAction'}
               className={btnClass(!(offhandReady && (bonusUsable || nickReady)), !!targetingWeapon?.isOffhand)}
-              title={`${offWeapon.name} (off-hand${nickReady ? ', Nick: free' : ''})`}
               onClick={() => handleOffhandClick(offWeapon)}
             >
               <ItemIcon className="combat-dock-weapon-icon" name={offWeapon.iconName ?? offWeapon.name} iconPath={offWeapon.iconPath} alt={offWeapon.name} />
-            </Button>
+            </Tooltip>
           ) : (
-            <Button
+            <Tooltip as={Button} text={offWeapon.name}
               variant="ghost"
               data-action-cost="action"
               className={btnClass(!attackUsable, targetingWeapon?.actionType === 'action' && targetingWeapon.weapon.id === offWeapon.id)}
-              title={offWeapon.name}
               onClick={() => handleWeaponClick(offWeapon)}
             >
               <ItemIcon className="combat-dock-weapon-icon" name={offWeapon.iconName ?? offWeapon.name} iconPath={offWeapon.iconPath} alt={offWeapon.name} />
-            </Button>
+            </Tooltip>
           ))}
           {flurryLeft > 0 && (
-            <Button
+            <Tooltip as={Button} text={`Flurry of Blows: ${flurryLeft} Unarmed Strike${flurryLeft === 1 ? '' : 's'} left`}
               variant="ghost"
               data-action-cost="bonusAction"
               className={btnClass(false, !!targetingWeapon?.flurry)}
-              title={`Flurry of Blows: ${flurryLeft} Unarmed Strike${flurryLeft === 1 ? '' : 's'} left`}
               onClick={handleFlurryClick}
             >
               <ItemIcon className="combat-dock-weapon-icon" name="Flurry of Blows" alt="Flurry of Blows" />
-            </Button>
+            </Tooltip>
           )}
           {monkBonusStrike && (
-            <Button
+            <Tooltip as={Button} text={`${monkBonusStrike.name} (bonus action)`}
               variant="ghost"
               data-action-cost="bonusAction"
               className={btnClass(!bonusUsable, targetingWeapon?.actionType === 'bonusAction' && !targetingWeapon.isOffhand && targetingWeapon.weapon.id === monkBonusStrike.id)}
-              title={`${monkBonusStrike.name} (bonus action)`}
               onClick={() => handleMonkBonusClick(monkBonusStrike)}
             >
               <ItemIcon className="combat-dock-weapon-icon" name={monkBonusStrike.name} iconPath={monkBonusStrike.iconPath} alt={monkBonusStrike.name} />
-            </Button>
+            </Tooltip>
           )}
         </div>
 
         <div className="combat-hotbar-section combat-hotbar-grid">
           {STANDARD_ACTIONS.map(action => (
-            <Button
+            <Tooltip as={Button} text={action.label}
               key={action.key}
               variant="ghost"
               data-action-cost="action"
               className={btnClass(!actionUsable)}
-              title={action.label}
               onClick={() => handleStandardAction(action)}
             >
               <ItemIcon className="combat-dock-weapon-icon" name={action.label} alt={action.label} />
-            </Button>
+            </Tooltip>
           ))}
-          <Button
+          <Tooltip as={Button} text="Study — an Investigation check on a creature within 60 ft, to see through an illusion on it"
             variant="ghost"
             data-action-cost="action"
             className={btnClass(!actionUsable, targeting?.kind === 'ability' && targeting.abilityKey === 'study')}
-            title="Study — an Investigation check on a creature within 60 ft, to see through an illusion on it"
             onClick={handleStudy}
           >
             <ItemIcon className="combat-dock-weapon-icon" name="Study" alt="Study" />
-          </Button>
+          </Tooltip>
           <CombatShieldButtons character={character} btnClass={btnClass} actionUsable={actionUsable} attackUsable={attackUsable} bonusUsable={bonusUsable} targeting={targeting} onBash={handleWeaponClick} />
-          <Button
+          <Tooltip as={Button} text={'Grapple — an Unarmed Strike; the target makes a Strength or Dexterity save or is Grappled' + (hasFreeHand(character) ? '' : ' (needs a free hand)')}
             variant="ghost"
             data-action-cost="action"
             className={btnClass(!attackUsable, targetingWeapon?.unarmedMode === 'grapple')}
-            title={'Grapple — an Unarmed Strike; the target makes a Strength or Dexterity save or is Grappled' + (hasFreeHand(character) ? '' : ' (needs a free hand)')}
             onClick={() => handleUnarmedMode('grapple')}
           >
             <ItemIcon className="combat-dock-weapon-icon" name="Grapple" alt="Grapple" />
-          </Button>
-          <Button
+          </Tooltip>
+          <Tooltip as={Button} text="Shove — an Unarmed Strike; the target makes a Strength or Dexterity save or is pushed 5 feet"
             variant="ghost"
             data-action-cost="action"
             className={btnClass(!attackUsable, targetingWeapon?.unarmedMode === 'shovePush')}
-            title="Shove — an Unarmed Strike; the target makes a Strength or Dexterity save or is pushed 5 feet"
             onClick={() => handleUnarmedMode('shovePush')}
           >
             <ItemIcon className="combat-dock-weapon-icon" name="Shove" alt="Shove" />
-          </Button>
+          </Tooltip>
           {grappling.map(held => (
-            <Button
+            <Tooltip as={Button} text={`Release ${held.name} (free)`}
               key={held.id}
               variant="ghost"
               className={btnClass(false)}
-              title={`Release ${held.name} (free)`}
               onClick={() => dispatch('vtt:combat:grapple:release', { grapplerId: character.id, targetId: held.id })}
             >
               <ItemIcon className="combat-dock-weapon-icon" name="Release" alt={`Release ${held.name}`} />
-            </Button>
+            </Tooltip>
           ))}
           {isProne && (
-            <Button variant="ghost" className={btnClass(actionsDisabled || movementRemaining < standCostFt)} title={`Stand up — costs ${standCostFt} ft of movement`} onClick={handleStandUp}>
+            <Tooltip as={Button} text={`Stand up — costs ${standCostFt} ft of movement`} variant="ghost" className={btnClass(actionsDisabled || movementRemaining < standCostFt)} onClick={handleStandUp}>
               <ItemIcon className="combat-dock-weapon-icon" name="Stand Up" alt="Stand up" />
-            </Button>
+            </Tooltip>
           )}
           {isBurning && (
-            <Button variant="ghost" data-action-cost="action" className={btnClass(!actionUsable)} title="Extinguish — drop Prone and roll on the ground" onClick={handleExtinguish}>
+            <Tooltip as={Button} text="Extinguish — drop Prone and roll on the ground" variant="ghost" data-action-cost="action" className={btnClass(!actionUsable)} onClick={handleExtinguish}>
               <ItemIcon className="combat-dock-weapon-icon" name="Extinguish" alt="Extinguish" />
-            </Button>
+            </Tooltip>
           )}
           {isRestrained && (
-            <Button variant="ghost" data-action-cost="action" className={btnClass(!actionUsable)} title="Escape" onClick={handleEscapeAttempt}>
+            <Tooltip as={Button} text="Escape" variant="ghost" data-action-cost="action" className={btnClass(!actionUsable)} onClick={handleEscapeAttempt}>
               <ItemIcon className="combat-dock-weapon-icon" name="Escape" alt="Escape" />
-            </Button>
+            </Tooltip>
           )}
           {activeBuffs.filter((kind): kind is keyof typeof ACTION_UNLOCKS => kind in ACTION_UNLOCKS).map(kind => {
             const unlock = ACTION_UNLOCKS[kind];
             const disabled = actionsDisabled || unlockUsed(kind) || (unlock.cost === 'bonusAction' ? !resources.bonusAction : movementRemaining < 10);
             return (
-              <Button
+              <Tooltip as={Button} text={unlock.label}
                 key={kind}
                 variant="ghost"
                 data-action-cost={unlock.cost === 'bonusAction' ? 'bonusAction' : undefined}
                 className={btnClass(disabled)}
-                title={unlock.label}
                 onClick={() => handleActionUnlock(kind)}
               >
                 <ItemIcon className="combat-dock-weapon-icon" name={unlock.label} alt={unlock.label} />
-              </Button>
+              </Tooltip>
             );
           })}
           {canUseHealerKit && (
-            <Button
+            <Tooltip as={Button} text={`Healer's Kit (${healersKit?.quantity}) — expend a use to tend a creature within 5ft`}
               variant="ghost"
               data-action-cost="action"
               className={btnClass(false, healerPicker)}
-              title={`Healer's Kit (${healersKit?.quantity}) — expend a use to tend a creature within 5ft`}
               onClick={() => setHealerPicker(prev => !prev)}
             >
               <ItemIcon className="combat-dock-weapon-icon" name="Healer's Kit" alt="Healer's Kit" />
-            </Button>
+            </Tooltip>
           )}
           {/* Sorcery Incarnate (Sorcerer 7): a second option while Innate Sorcery is active — the server checks that it is. */}
           {knownMetamagic(character).length > 0 && (hasFeature(character, 'Sorcery Incarnate') ? [0, 1] : [0]).map(slot => (slot === 0 || metamagicArmed[0]) && (
-            <select
+            <Tooltip text={slot === 0 ? 'Metamagic for your next spell' : 'A second Metamagic (Sorcery Incarnate, while Innate Sorcery is active)'}><select
               key={slot}
               className="combat-dock-ability-select"
-              title={slot === 0 ? 'Metamagic for your next spell' : 'A second Metamagic (Sorcery Incarnate, while Innate Sorcery is active)'}
               value={metamagicArmed[slot] ?? ''}
               // the second select only renders once a first option is armed, so metamagicArmed[0] is set there
               onChange={e => setMetamagicArmed(slot === 0 ? (e.target.value ? [e.target.value] : []) : [metamagicArmed[0]!, ...(e.target.value ? [e.target.value] : [])])}
@@ -379,7 +366,7 @@ return (
               {knownMetamagic(character).filter(o => slot === 0 || o !== metamagicArmed[0]).map(o => (
                 <option key={o} value={o} disabled={resourceCurrent(character, 'sorceryPoints') < (METAMAGIC_COST[o] ?? 0)}>{o} ({METAMAGIC_COST[o]} SP)</option>
               ))}
-            </select>
+            </select></Tooltip>
           ))}
         </div>
 
@@ -398,75 +385,70 @@ return (
                     {choices.map(name => <option key={name} value={name}>{name}</option>)}
                   </select>
                 )}
-                <Button
+                <Tooltip as={Button} text={ability.label}
                   variant="ghost"
                   data-action-cost={ability.actionCost}
                   className={`combat-dock-ability-btn${(actionsDisabled || (ability.oneAttack ? !attackUsable : ability.actionCost !== 'free' && !resources[ability.actionCost] && !(ability.fleetStep && fleetStepReady)) || abilityUsesLeft(character, ability) <= 0 || (!!ability.activeEffect && activeEffects.includes(ability.activeEffect))) ? ' combat-dock-ability-btn--spent' : ''}${targeting?.kind === 'ability' && targeting.abilityKey === key ? ' combat-dock-ability-btn--active' : ''}`}
-                  title={ability.label}
                   onClick={() => handleAbilityClick(key, ability)}
                 >
                   <ItemIcon className="combat-dock-weapon-icon" name={ability.label} alt={ability.label} />
-                </Button>
+                </Tooltip>
                 {ability.resourceKey && <span className="combat-dock-ability-uses">{resourceCurrent(character, ability.resourceKey)}/{resourceMax(character, ability.resourceKey)}</span>}
               </div>
               );
             })}
             {huntersMark && (
               <div className="combat-dock-ability-group">
-                <Button
-                  variant="ghost"
-                  data-action-cost={huntersMarkCost}
-                  className={`combat-dock-ability-btn${(actionsDisabled || !resources[huntersMarkCost!] || huntersMarkUnusable) ? ' combat-dock-ability-btn--spent' : ''}${targetingHuntersMark ? ' combat-dock-ability-btn--active' : ''}`}
-                  title={huntersMarkActive ? "Move Hunter's Mark (free)"
+                <Tooltip as={Button} text={huntersMarkActive ? "Move Hunter's Mark (free)"
                     : favoredEnemyLeft ? "Hunter's Mark (Favored Enemy — no spell slot)"
                     : huntersMarkUnusable ? "Hunter's Mark — no Favored Enemy uses or spell slots left"
                     : "Hunter's Mark (no Favored Enemy uses left — spends a spell slot)"}
+                  variant="ghost"
+                  data-action-cost={huntersMarkCost}
+                  className={`combat-dock-ability-btn${(actionsDisabled || !resources[huntersMarkCost!] || huntersMarkUnusable) ? ' combat-dock-ability-btn--spent' : ''}${targetingHuntersMark ? ' combat-dock-ability-btn--active' : ''}`}
                   disabled={huntersMarkUnusable}
                   onClick={handleCastHuntersMark}
                 >
                   <ItemIcon className="combat-dock-weapon-icon" name="Hunter's Mark" alt="Hunter's Mark" />
-                </Button>
+                </Tooltip>
                 <span className="combat-dock-ability-uses">{resourceCurrent(character, 'favoredEnemy')}/{resourceMax(character, 'favoredEnemy')}</span>
               </div>
             )}
             {hasBreathWeapon && (
               <div className="combat-dock-ability-group">
-                <Button
+                <Tooltip as={Button} text="Breath Weapon"
                   variant="ghost"
                   data-action-cost="action"
                   className={`combat-dock-ability-btn${breathBlocked ? ' combat-dock-ability-btn--spent' : ''}${targeting?.kind === 'spell' && targeting.spell.name === 'Breath Weapon' ? ' combat-dock-ability-btn--active' : ''}`}
-                  title="Breath Weapon"
                   onClick={() => !breathBlocked && setBreathModal(true)}
                 >
                   <ItemIcon className="combat-dock-weapon-icon" name="Breath Weapon" alt="Breath Weapon" />
-                </Button>
+                </Tooltip>
                 <span className="combat-dock-ability-uses">{resourceCurrent(character, 'breathWeapon')}/{resourceMax(character, 'breathWeapon')}</span>
               </div>
             )}
             {hasPactOfTheBlade && (
               <div className="combat-dock-ability-group">
-                <Button
+                <Tooltip as={Button} text="Pact Weapon (Pact of the Blade)"
                   variant="ghost"
                   data-action-cost="bonusAction"
                   className={`combat-dock-ability-btn${pactBlocked ? ' combat-dock-ability-btn--spent' : ''}`}
-                  title="Pact Weapon (Pact of the Blade)"
                   onClick={() => !pactBlocked && setPactModal(true)}
                 >
                   <ItemIcon className="combat-dock-weapon-icon" name="Pact Weapon" alt="Pact Weapon" />
-                </Button>
+                </Tooltip>
               </div>
             )}
             {hasPactOfTheChain && (
               <div className="combat-dock-ability-group">
-                <Button
+                <Tooltip as={Button} text="Familiar Attack (Pact of the Chain)"
                   variant="ghost"
                   data-action-cost="action"
                   className={`combat-dock-ability-btn${familiarBlocked ? ' combat-dock-ability-btn--spent' : ''}${familiarTargeting ? ' combat-dock-ability-btn--active' : ''}`}
-                  title="Familiar Attack (Pact of the Chain)"
                   onClick={() => !familiarBlocked && startFamiliarAttack(character)}
                 >
                   <ItemIcon className="combat-dock-weapon-icon" name="Familiar Attack" alt="Familiar Attack" />
-                </Button>
+                </Tooltip>
               </div>
             )}
           </div>
@@ -475,16 +457,15 @@ return (
         {hotbarSpells.length > 0 && (
           <div className="combat-hotbar-section combat-hotbar-grid combat-hotbar-spells">
             {hotbarSpells.map(spell => (
-              <Button
+              <Tooltip as={Button} text={[`${spell.name} (${spell.levelLabel})`, componentBlockReason(castCtx, spell)].filter(Boolean).join(' — ')}
                 key={spell.name}
                 variant="ghost"
                 data-action-cost={spellActionCost(spell)}
                 className={btnClass(castBlocked(castCtx, spell), targeting?.kind === 'spell' && targeting.spell.name === spell.name)}
-                title={[`${spell.name} (${spell.levelLabel})`, componentBlockReason(castCtx, spell)].filter(Boolean).join(' — ')}
                 onClick={() => handleSpellClick(spell)}
               >
                 <ItemIcon className="combat-dock-weapon-icon" name={spell.name} alt={spell.name} />
-              </Button>
+              </Tooltip>
             ))}
           </div>
         )}
