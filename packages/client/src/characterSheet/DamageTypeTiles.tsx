@@ -6,18 +6,19 @@ import { Tooltip } from "../components/Tooltip/Tooltip.tsx";
 
 /**
  * One pick tile: an icon over its name, in the colour of `name` (the `damage-tile--<name>` class), outlined when picked and
- * greyed out when locked. Every tile picker uses it — the damage-type pick below, Self-Restoration's conditions (ReactionPrompt).
+ * greyed out when locked. Every tile picker uses it — the damage-type pick below, Self-Restoration's conditions (ReactionPrompt),
+ * a spell's cast-time entry picks (Guidance's skill, Command's word — SpellOptions).
  */
-export function PickTile({ name, icon, picked, locked, lockedTitle, onPick }: { name: string; icon: ReactNode; picked: boolean; locked: boolean; lockedTitle: string; onPick: () => void }) {
+export function PickTile({ name, label = name, icon, picked, locked = false, lockedTitle = "", onPick }: { name: string; /** Shown text when it differs from name (an ability's full name). */ label?: string; icon?: ReactNode; picked: boolean; locked?: boolean; lockedTitle?: string; onPick: () => void }) {
   return (
-    <Tooltip as={Button} text={locked ? lockedTitle : name}
+    <Tooltip as={Button} text={locked ? lockedTitle : label}
       variant="ghost"
       className={`damage-tile damage-tile--${name.toLowerCase()}${picked ? " damage-tile--picked" : ""}${locked ? " damage-tile--locked" : ""}`}
       disabled={locked}
       onClick={onPick}
     >
       {icon}
-      <span className="damage-tile-label">{name}</span>
+      <span className="damage-tile-label">{label}</span>
     </Tooltip>
   );
 }

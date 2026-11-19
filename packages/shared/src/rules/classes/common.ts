@@ -12,6 +12,8 @@ export interface ChoiceOption extends ClassFeature {
   then?: LevelChoice;
   /** Listed but not pickable yet (an invocation's unmet prerequisite). */
   disabledReason?: string;
+  /** Heading it's listed under (a feat's category) — the level-up picker shows one collapsible group per heading. */
+  group?: string;
 }
 
 export type FeatCategory = "origin" | "general" | "fightingStyle" | "epicBoon";

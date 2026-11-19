@@ -1,4 +1,5 @@
 import type { DungeonEntity, EnemyStatBlock, RollBreakdown } from 'shared';
+import { daylightAt } from 'shared';
 import { randomUUID } from 'crypto';
 import { saveDungeon, saveEncounter, getConfig, listCharacters, readNemeses, readManifest, getWorldMeta, saveLocationArena } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -100,6 +101,8 @@ export async function generateAndBroadcastEnemies(campaignId: string, encounter:
     encounter.expectedParticipantCount += uniqueStatBlocks.length;
     await saveEncounter(campaignId, encounter);
     if (arena.arena) {
+      // Open and windowed arenas follow the sky like a dungeon's rooms (applyArenaTerrain set the exposure).
+      arena.daylight = daylightAt(manifest?.worldTimeSecs ?? 43200);
       await saveDungeon(campaignId, arena);
       if (!reused && arena.arenaLocation && arena.tilesetSlug) await saveLocationArena(campaignId, arena.arenaLocation, arena);
       broadcastDungeon(campaignId, arena);

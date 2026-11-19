@@ -129,7 +129,9 @@ export function buildChatMessages(log: ChatPayload[], limit: number = HISTORY.ex
     const content = role === 'assistant' ? msg.text
       : msg.mapNote ? `[Map]: ${msg.text}`
       : msg.inventoryNote ? `[Inventory]: ${msg.text}`
-      : msg.senderName === 'System' ? `[Roll Result]: ${msg.text}`
+      // A roll carries its breakdown (a few recruit rolls only their "X rolls Skill: N" text); any other System line is a
+      // notice the players already saw (a cast, lost concentration) — labelled a roll, the DM narrated it back as news.
+      : msg.senderName === 'System' ? (msg.breakdown || / rolls [^:]+: \d+/.test(msg.text) ? `[Roll Result]: ${msg.text}` : `[Game]: ${msg.text}`)
       : msg.senderName === 'Combat' ? `[Combat log]: ${msg.text}`
       : wrapPlayerText(msg.senderName, msg.text);
     // Merge consecutive same-role messages (can happen if multiple players speak before DM responds)

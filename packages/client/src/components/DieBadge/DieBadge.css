@@ -1,0 +1,36 @@
+.die-badge {
+  position: relative;
+  width: 3rem;
+  height: 3rem;
+  flex-shrink: 0;
+  color: #6f9bff;
+}
+
+.die-badge-icon {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.die-badge-facet {
+  fill: rgba(255, 255, 255, 0.16);
+  stroke-width: 2;
+}
+
+.die-badge-value {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+/* A d4's widest part is low — sit the value there. */
+.die-badge[data-sides="4"] .die-badge-value { padding-top: 30%; font-size: 1rem; }

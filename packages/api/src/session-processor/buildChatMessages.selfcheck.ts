@@ -38,4 +38,7 @@ if (moved.at(-1)?.content !== '[Map]: The party travelled 3 leagues west.') thro
 // A landed pickup reads as [Inventory], not as a roll result — the DM's proof it already granted it.
 const took = buildChatMessages([at('Vance', 'I take the coins'), { ...at('System', 'Vance gains 3 silver.'), inventoryNote: true }]);
 if (!took.at(-1)?.content.endsWith('[Inventory]: Vance gains 3 silver.')) throw new Error(`inventory line mislabelled: ${JSON.stringify(took.at(-1))}`);
+// A notice with no roll in it (a cast) is [Game], not a roll result for the DM to narrate.
+const cast = buildChatMessages([at('System', 'Rort casts Mage Armor.'), at('Rort', 'I look around')]);
+if (!cast[0]!.content.startsWith('[Game]: Rort casts Mage Armor.')) throw new Error(`notice mislabelled: ${cast[0]!.content}`);
 console.log('buildChatMessages selfcheck OK');

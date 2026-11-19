@@ -1,0 +1,313 @@
+/* Level-up journey (characterSheet/LevelUpScreen.tsx): rail, overview/Confirm cards, ASI rows. Split from character-sheet-overlay.css. */
+.level-up-panel { display: flex; flex-direction: column; max-width: none; }
+
+.level-up-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.level-up-section {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 14px 18px;
+}
+
+.level-up-section-title {
+  font-family: 'Cinzel', serif;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+  margin: 0 0 6px;
+}
+
+
+.level-up-abilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.level-up-ability {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.level-up-ability-name {
+  font-family: 'Cinzel', serif;
+  font-size: 12px;
+  color: var(--gold);
+  width: 32px;
+}
+
+.level-up-ability-score {
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 15px;
+  min-width: 52px;
+}
+
+
+
+.level-up-hp-total {
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 14px;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+/* Back/Cancel and Next/Skip/Confirm keep one width, so swapping the label doesn't nudge the footer. */
+.level-up-actions .sheet-rest-btn,
+.level-up-actions .sheet-levelup-btn { min-width: 110px; justify-content: center; }
+
+.level-up-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+}
+
+/* Level-up journey rail: numbered waypoints joined by a line; done ones gold, the current one filled. */
+/* Fixed-width steps; between each pair a bar that flexes to share the spare room, so the circles sit evenly apart. Each
+ * bar reaches under its neighbours' circles (half a step each way) so the track runs centre to centre with no gaps. */
+.level-up-rail {
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 16px 24px 12px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+.level-up-rail-step { flex: 0 0 110px; min-width: 0; position: relative; z-index: 1; }
+.level-up-rail-bar { flex: 1 1 0; min-width: 0; position: relative; }
+/* A locked step's tooltip wraps its button in an inline span (Tooltip.tsx, disabled controls) — stretch it like the button,
+ * or the step shrinks to its title and the rail jumps when the next page locks/unlocks. */
+.level-up-rail-step > .tooltip-trigger--wrap { display: flex; width: 100%; }
+.level-up-rail-bar::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  left: -55px;
+  right: -55px;
+  height: 4px;
+  background: color-mix(in srgb, var(--border) 45%, var(--bg)); /* the unfilled track, darker than the borders */
+  transition: background 0.25s;
+}
+.level-up-rail-bar--filled::before { background: var(--gold); }
+.level-up-step { position: relative; z-index: 1; }
+.level-up-step {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0 4px;
+}
+.level-up-step:disabled { cursor: default; }
+.level-up-step:disabled .level-up-step-title { opacity: 0.45; }
+.level-up-step:disabled .level-up-step-num { color: color-mix(in srgb, var(--text-muted) 50%, var(--bg)); } /* solid, so the bar stays hidden behind it */
+.level-up-step-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Cinzel', serif;
+  font-size: 13px;
+  color: var(--text-muted);
+  background: var(--bg);
+  transition: background 0.15s, border-color 0.15s;
+}
+.level-up-step-title {
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.level-up-step--done .level-up-step-num { border-color: var(--gold); color: var(--gold); }
+.level-up-step--current .level-up-step-num { border-color: var(--gold); background: var(--gold); color: var(--bg); }
+.level-up-step--current .level-up-step-title { color: var(--gold); }
+.level-up-step:not(:disabled):hover .level-up-step-num { border-color: var(--gold); }
+
+/* Overview: what the picked class makes the character, under the class tiles. */
+/* The overview/Confirm card look: the same frame as the tiles (TileGrid.css .tile-grid-item). Sections holding cards drop their own frame (--plain). */
+.level-up-card {
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+}
+.level-up-section--plain { border: none; padding: 0; }
+.level-up-section--plain > .level-up-section-title { margin-bottom: 10px; }
+.level-up-section--plain > .tile-grid + .level-up-result { margin-top: 16px; }
+.level-up-tree-btn { margin-top: 12px; align-self: flex-start; }
+.level-up-result { display: flex; align-items: center; gap: 16px; }
+.level-up-result-icon { width: 44px; height: 44px; flex-shrink: 0; }
+.level-up-result-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.level-up-result-label {
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.level-up-result-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-family: 'Cinzel', serif;
+  font-size: 20px;
+  letter-spacing: 0.03em;
+  color: var(--gold);
+}
+.level-up-result-tag {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.level-up-result-from { font-family: 'Crimson Pro', Georgia, serif; font-size: 14px; color: var(--text-muted); }
+.level-up-result-from strong { color: var(--gold); font-weight: 600; }
+
+/* Hit Points: the gain big on the left, its parts as chips. */
+.level-up-hp-die { width: 3.4rem; height: 3.4rem; }
+.level-up-hp-big {
+  font-family: 'Cinzel', serif;
+  font-size: 30px;
+  color: var(--gold);
+  min-width: 64px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.level-up-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.level-up-chip {
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 1px 7px;
+}
+
+/* New features: one card each, in columns when there's room. */
+.level-up-features { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 12px; }
+.level-up-feature-card { display: flex; flex-direction: column; gap: 8px; }
+.level-up-feature-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-family: 'Cinzel', serif;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+  color: var(--gold);
+}
+.level-up-feature-desc { font-family: 'Crimson Pro', Georgia, serif; font-size: 15px; line-height: 1.55; color: var(--text); margin: 0; }
+
+/* Label → value rows: Improving, and the Confirm page's choices. */
+.level-up-stat-list { display: flex; flex-direction: column; padding-top: 4px; padding-bottom: 4px; }
+.level-up-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.level-up-stat-row:last-child { border-bottom: none; }
+.level-up-stat-label { font-family: 'Cinzel', serif; font-size: 13px; letter-spacing: 0.05em; color: var(--text-muted); }
+.level-up-stat-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 16px;
+  color: var(--text);
+  text-align: right;
+}
+.level-up-stat-value strong { color: var(--gold); font-weight: 600; }
+.level-up-stat-muted { color: var(--text-muted); }
+.level-up-stat-row--todo .level-up-stat-label { color: var(--danger); }
+
+/* Ability score increase: every score as a row, steppers on the ones the feat raises. */
+.level-up-asi-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.level-up-asi-left {
+  font-family: 'Cinzel', serif;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.level-up-asi-left--done { color: var(--text-muted); border-color: var(--border); }
+.level-up-asi-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.level-up-asi-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(130px, auto) minmax(0, 2fr) minmax(150px, auto);
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  transition: background 0.12s;
+}
+.level-up-asi-row:last-child { border-bottom: none; }
+.level-up-asi-row--raised { background: rgba(212, 175, 55, 0.08); }
+.level-up-asi-row--off { opacity: 0.45; }
+.level-up-asi-name { font-family: 'Cinzel', serif; font-size: 14px; letter-spacing: 0.03em; color: var(--text); display: flex; align-items: baseline; gap: 8px; }
+.level-up-asi-abbr { font-size: 11px; color: var(--text-muted); letter-spacing: 0.08em; }
+.level-up-asi-score { font-family: 'Crimson Pro', Georgia, serif; font-size: 20px; color: var(--text); display: flex; align-items: baseline; gap: 4px; }
+.level-up-asi-score strong { color: var(--gold); font-weight: 600; }
+.level-up-asi-mod { font-size: 13px; color: var(--text-muted); margin-right: 4px; }
+.level-up-asi-arrow { color: var(--text-muted); font-size: 15px; margin: 0 4px; }
+.level-up-asi-note { font-family: 'Crimson Pro', Georgia, serif; font-size: 13px; font-style: italic; color: var(--text-muted); justify-self: end; }
+.level-up-asi-pips { display: flex; flex-wrap: wrap; gap: 4px; }
+.level-up-asi-pip {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid #60a5fa88;
+  transition: background 0.15s, border-color 0.15s;
+}
+.level-up-asi-pip--on { background: #60a5fa; border-color: #60a5fa; }
+.level-up-asi-pip--new { background: var(--gold); border-color: var(--gold); }
+.level-up-asi-stepper { display: flex; align-items: center; gap: 10px; justify-self: end; }
+.level-up-asi-bump { font-family: 'Cinzel', serif; font-size: 14px; color: var(--gold); min-width: 22px; text-align: center; }
+.level-up-asi-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--gold);
+  background: transparent;
+  color: var(--gold);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s, color 0.12s;
+}
+.level-up-asi-btn:not(:disabled):hover { background: var(--gold); color: var(--bg); }
+.level-up-asi-btn:disabled { border-color: var(--border); color: var(--text-muted); opacity: 0.5; cursor: default; }

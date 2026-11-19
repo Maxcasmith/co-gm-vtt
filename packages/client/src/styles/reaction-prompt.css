@@ -167,39 +167,6 @@
 }
 
 /* The roll an offer answers — its total, and the d20 it came from, so a 20 never reads as a low roll. */
-.reaction-roll {
-  position: relative;
-  width: 3rem;
-  height: 3rem;
-  margin: 0.15rem 0 0.25rem;
-  color: #6f9bff;
-}
-
+.reaction-roll { margin: 0.15rem 0 0.25rem; } /* the die itself: components/DieBadge */
 .reaction-roll--crit { color: var(--gold); }
 .reaction-roll--fumble { color: var(--danger-fill); }
-
-.reaction-roll-icon {
-  width: 100%;
-  height: 100%;
-  fill: currentColor;
-  stroke: rgba(255, 255, 255, 0.55);
-  stroke-width: 3;
-  stroke-linejoin: round;
-}
-
-.reaction-roll-facet {
-  fill: rgba(255, 255, 255, 0.16);
-  stroke-width: 2;
-}
-
-.reaction-roll-total {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: #fff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
-}

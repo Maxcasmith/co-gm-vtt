@@ -104,6 +104,18 @@ async function main() {
   assert.equal(twin.newTemplates.length, 1);
   assert.equal(twin.blocks.get('t2')!.templateKey, 'Undead/Large/undead-troll');
 
+  // A "new" template that is a slot template plus a qualifier is that template — no duplicate portrait.
+  const flavoured = applyResolution([concept()], bucket, genre, [{ id: 'c0', template: null, statBlock: block(), newTemplate: { name: 'Rotting Zombie' } }]);
+  assert.equal(flavoured.newTemplates.length, 0, 'a qualified copy records nothing');
+  assert.equal(flavoured.blocks.get('c0')!.templateKey, 'Undead/Medium/zombie');
+  // "Swarm of Xs" is the x-swarm template, with or without a qualifier in front.
+  const swarms: CreatureTypeMap = { Undead: { Medium: { 'insect-swarm': tpl({ name: 'Insect Swarm' }) } } };
+  for (const name of ['Swarm of Insects', 'Biting Swarm of Insects', 'Stinging Insect Swarm']) {
+    const run = applyResolution([concept()], swarms, genre, [{ id: 'c0', template: null, statBlock: block(), newTemplate: { name } }]);
+    assert.equal(run.blocks.get('c0')!.templateKey, 'Undead/Medium/insect-swarm', name);
+    assert.equal(run.newTemplates.length, 0, name);
+  }
+
   // --- Fallbacks are always complete.
   assert.deepEqual(missingStatFields(fallbackBlock(concept(), bucket, genre)), []);
   assert.deepEqual(missingStatFields(fallbackBlock(troll, bucket, genre)), [], 'empty slot still gets playable stats');

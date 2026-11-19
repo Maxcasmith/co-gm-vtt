@@ -8,7 +8,7 @@ type OwnProps<T extends ElementType> = {
   /** Rich content instead of text (a roll breakdown). */
   content?: ReactNode;
   /** Preferred side; it flips when there's no room. */
-  placement?: "above" | "below";
+  placement?: "above" | "below"; // keyboard focus only — hover places it at the pointer
   /** The element or component the trigger renders as — "span" by default, "div", "button", Button… */
   as?: T;
   className?: string;
@@ -19,6 +19,10 @@ export type TooltipProps<T extends ElementType = "span"> = OwnProps<T> & Omit<Co
 
 const GAP = 8;
 const EDGE = 8;
+/** Opened by the pointer, the pop sits this far up and right of it (below-right when there's no room above). */
+const POINTER_OFFSET = 12;
+/** Clearance for the cursor's own height when the pop has to go below the pointer. */
+const CURSOR_HEIGHT = 16;
 
 /** How long the pointer must rest on a trigger before its tooltip shows. */
 const HOLD_MS = 500;
@@ -31,8 +35,8 @@ let closeOpen: (() => void) | null = null;
 
 /**
  * The app's one tooltip. Drawn in a portal on document.body at a fixed spot beside its trigger, so no scroll container,
- * overflow clip or sidebar can cut it off. Shows on hover and on keyboard focus; sits above the trigger (below if there's
- * no room, or `placement="below"`) and stays inside the window.
+ * overflow clip or sidebar can cut it off. On hover it opens just up and right of where the pointer rests; on keyboard
+ * focus it sits above the trigger (below if there's no room, or `placement="below"`). Either way it stays inside the window.
  *
  * Wrap a trigger with no children of its own (an <img>, an <input>) instead of passing it as `as`.
  */
@@ -46,12 +50,23 @@ export function Tooltip<T extends ElementType = "span">({ text, content, placeme
   const id = useId();
   const has = !!(content ?? text);
   const hold = useRef<number | undefined>(undefined);
+  // Hover opens at the pointer; keyboard focus (no pointer) centres on the trigger instead.
+  const atPointer = useRef(false);
   useEffect(() => () => window.clearTimeout(hold.current), []);
 
   useLayoutEffect(() => {
     const el = pop.current;
     if (!anchor || !el) return;
     const { width, height } = el.getBoundingClientRect();
+    if (atPointer.current) {
+      const { x, y } = anchor;
+      const above = y - POINTER_OFFSET - height >= EDGE;
+      el.style.top = `${above ? y - POINTER_OFFSET - height : Math.min(y + CURSOR_HEIGHT + POINTER_OFFSET / 2, window.innerHeight - height - EDGE)}px`;
+      const right = x + POINTER_OFFSET;
+      el.style.left = `${Math.max(EDGE, right + width <= window.innerWidth - EDGE ? right : x - POINTER_OFFSET - width)}px`;
+      el.style.visibility = "visible";
+      return;
+    }
     const fitsAbove = anchor.top - height - GAP >= EDGE;
     const fitsBelow = anchor.bottom + height + GAP <= window.innerHeight - EDGE;
     const above = placement === "above" ? fitsAbove || !fitsBelow : !fitsBelow && fitsAbove;
@@ -81,12 +96,13 @@ export function Tooltip<T extends ElementType = "span">({ text, content, placeme
     onFocus?: (e: FocusEvent<HTMLElement>) => void; onBlur?: (e: FocusEvent<HTMLElement>) => void;
     disabled?: boolean; "aria-describedby"?: string;
   };
-  const open = (el: HTMLElement) => {
+  const open = (el: HTMLElement, point?: { x: number; y: number }) => {
     if (!has) return;
     closeOpen?.();
     closeOpen = close;
     setShown(true);
-    setAnchor(el.getBoundingClientRect());
+    atPointer.current = !!point;
+    setAnchor(point ? new DOMRect(point.x, point.y, 0, 0) : el.getBoundingClientRect());
   };
   // Wait for the pointer to stop: every move restarts the clock. An inner trigger claims the event so this one waits it out.
   const rest_ = (e: MouseEvent<HTMLElement>) => {
@@ -94,7 +110,8 @@ export function Tooltip<T extends ElementType = "span">({ text, content, placeme
     if (!has || claimed.has(e.nativeEvent)) return;
     claimed.add(e.nativeEvent);
     const el = e.currentTarget;
-    hold.current = window.setTimeout(() => open(el), HOLD_MS);
+    const point = { x: e.clientX, y: e.clientY }; // where the pointer came to rest
+    hold.current = window.setTimeout(() => open(el, point), HOLD_MS);
   };
   const handlers = {
     onMouseEnter: (e: MouseEvent<HTMLElement>) => { props.onMouseEnter?.(e); rest_(e); },

@@ -5,7 +5,7 @@ import { Button } from './components/Button/Button.tsx';
 import { PickTile } from './characterSheet/DamageTypeTiles.tsx';
 import { ConditionIcon } from './characterSheet/ConditionIcon.tsx';
 import './styles/reaction-prompt.css';
-import { Tooltip } from './components/Tooltip/Tooltip.tsx';
+import { DieBadge } from './components/DieBadge/DieBadge.tsx';
 
 /** The decline button, by what the offer answers. 'luck'/'protect' come before the d20 is rolled, so the attack may still miss. */
 const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
@@ -158,15 +158,9 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
           >
             <h3 className="reaction-option-title">{option.spellName}{option.slotLevel ? ` (level ${option.slotLevel} slot)` : ''}{option.kind === 'reroll' || option.kind === 'hordeBreaker' || option.kind === 'superiorPrey' ? ` — ${option.targetName}` : ''}</h3>
             {option.roll && (
-              <Tooltip as="div" text={`d20: ${option.roll.d20}`}
+              <DieBadge value={option.roll.total} tooltip={`d20: ${option.roll.d20}`}
                 className={`reaction-roll${option.roll.d20 === 20 ? ' reaction-roll--crit' : option.roll.d20 === 1 ? ' reaction-roll--fumble' : ''}`}
-              >
-                <svg className="reaction-roll-icon" viewBox="0 0 100 100" aria-hidden="true">
-                  <polygon points="50,3 93,27 93,73 50,97 7,73 7,27" />
-                  <polygon className="reaction-roll-facet" points="50,3 93,73 7,73" />
-                </svg>
-                <span className="reaction-roll-total">{option.roll.total}</span>
-              </Tooltip>
+              />
             )}
             {option.kind === 'defend' ? (
               <>

@@ -228,6 +228,7 @@ export default function CharacterSheetOverlay({
         currentMaxHp={currentMaxHp}
         conMod={conMod}
         levelUpHpMode={houseRules.levelUpHp}
+        freeMulticlass={houseRules.freeMulticlass}
         onConfirm={handleLevelUp}
         onClose={() => setLevelingUp(false)}
       />
@@ -476,6 +477,7 @@ export default function CharacterSheetOverlay({
               actionAvailable={actionAvailable}
               bonusActionAvailable={bonusActionAvailable}
               reactionAvailable={reactionAvailable}
+              sessionActive={sessionActive}
             />
           )}
         </div>

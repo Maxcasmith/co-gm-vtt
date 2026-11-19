@@ -1,0 +1,5 @@
+.class-icon { display: block; color: var(--gold); }
+.class-icon .ci-fill { fill: currentColor; fill-opacity: 0.16; }
+.class-icon .ci-tone { fill: currentColor; fill-opacity: 0.42; }
+.class-icon .ci-solid { fill: currentColor; }
+.class-icon .ci-hole { fill: var(--bg); }

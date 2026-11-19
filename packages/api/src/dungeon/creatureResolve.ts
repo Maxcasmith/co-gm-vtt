@@ -81,6 +81,15 @@ export interface Resolution {
   failed: Map<string, string[]>;
 }
 
+/** "swarm-of-rats" read as "rat-swarm", so either wording names the same template. shortcut: English plurals by
+ * ending only (-ies, -es after s/x/ch/sh, -s), fine for creature names; upgrade if an odd plural slips through. */
+function swarmOrder(slug: string): string {
+  const m = /^(.*-)?swarm-of-(.+)$/.exec(slug);
+  if (!m) return slug;
+  const one = m[2]!.replace(/ies$/, 'y').replace(/(s|x|ch|sh)es$/, '$1').replace(/([^s])s$/, '$1');
+  return `${m[1] ?? ''}${one}-swarm`;
+}
+
 /**
  * Pure: turns the model's answer into instance blocks. Exported for creatureCatalogue.selfcheck.ts —
  * this is where a reuse silently becomes a duplicate portrait (or an incomplete block leaks into
@@ -112,7 +121,10 @@ export function applyResolution(concepts: CreatureConcept[], bucket: CreatureTyp
     }
 
     const templateName = answer.newTemplate?.name?.trim() || concept.name;
-    const slug = slugifyTheme(templateName);
+    const named = slugifyTheme(templateName), canon = swarmOrder(named);
+    // A flavoured copy of a template already in the slot ("Brown X" when x is there, "Swarm of Xs" for x-swarm) is that
+    // template, not a new one.
+    const slug = slot[named] ? named : Object.keys(slot).filter(s => canon === swarmOrder(s) || canon.endsWith(`-${swarmOrder(s)}`)).sort((a, b) => b.length - a.length)[0] ?? named;
     const key = templateKey(concept.creatureType, concept.size, slug);
     const templateAppearance = answer.newTemplate?.appearance?.trim() || concept.appearance;
     const block = instance(concept, numbers(answer.statBlock) as Omit<EnemyStatBlock, 'id' | 'name'>);

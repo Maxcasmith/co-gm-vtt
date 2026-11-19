@@ -1,5 +1,5 @@
-import { calcAC, capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, PICKABLE_ROLES, MATERIAL_CATEGORIES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme } from 'shared';
-import type { ChatPayload, CreatureConcept, Character, EnemyStatBlock, EnemyRole, NemesisRecord, DungeonMaterialSpec, MaterialCategory, CampaignGenre } from 'shared';
+import { calcAC, capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, PICKABLE_ROLES, MATERIAL_CATEGORIES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme } from 'shared';
+import type { ChatPayload, CreatureConcept, Character, EnemyStatBlock, EnemyRole, NemesisRecord, DungeonMaterialSpec, MaterialCategory, CampaignGenre, RoomExposure } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from '../dungeon/genreTiles.ts';
 import { logError } from '../logger.ts';
@@ -53,6 +53,10 @@ export interface ArenaTerrain {
   /** What physically stands at the spot — the arena's room description, which is what the dungeon
    * prop pass (generatePropDressing) furnishes from. */
   description?: string;
+  /** How much sky the spot gets — open and windowed arenas follow the clock's daylight (shared lights.ts illuminationAt). */
+  exposure?: RoomExposure;
+  /** 0-1 light of the spot without daylight (the dungeon manifest's `illumination` scale). Omitted = fully lit. */
+  illumination?: number;
 }
 
 export async function generateEncounterEnemies(
@@ -100,7 +104,9 @@ export async function generateEncounterEnemies(
     "material": "string — short lowercase key (1-2 words, e.g. wood, cracked-asphalt, wet-stone) naming the floor/ground underfoot at this exact spot.",
     "materialDescription": "string — vivid visual description of that ground's appearance (colour, wear, pattern) for an image generator.",
     "materialCategory": "one of: ${MATERIAL_CATEGORIES.join('|')} — the coarse real-world material family that ground belongs to.",
-    "materialReuse": "boolean — omit this. A \"material\" key copied from the already-available list below reuses its art automatically; set false only to force different art under a key on that list."
+    "materialReuse": "boolean — omit this. A \"material\" key copied from the already-available list below reuses its art automatically; set false only to force different art under a key on that list.",
+    "exposure": "open|windowed|enclosed — how much sky this spot gets. open: under the open sky. windowed: indoors with windows or gaps to outside. enclosed: no daylight at all (underground, sealed, deep inside). The game lights open and windowed spots from the clock itself.",
+    "illumination": "number 0-1 — the light here WITHOUT daylight, from what the transcript says lights it. 1.0 = lamps or torches everywhere, 0.7 = well lit with some unlit spots, 0.4 = one flickering light, 0.2 = moonlight or a faint glow, 0.0 = pitch black. Match what was narrated — a place described as dark is dark."
   }
 }
 ${nemesisBlock}${combatantBlock}${genreBlock}
@@ -152,5 +158,10 @@ function normalizeArenaTerrain(raw: unknown): ArenaTerrain | undefined {
   const description = typeof t.materialDescription === 'string' && t.materialDescription.trim() ? t.materialDescription.trim() : key;
   const category = MATERIAL_CATEGORIES.includes(t.materialCategory as MaterialCategory) ? (t.materialCategory as MaterialCategory) : 'stone';
   const place = typeof t.description === 'string' && t.description.trim() ? t.description.trim() : '';
-  return { theme, material: { key, description, category, ...(t.materialReuse === false ? { reuse: false } : {}) }, ...(place ? { description: place } : {}) };
+  const exposure = ROOM_EXPOSURES.includes(t.exposure as RoomExposure) ? (t.exposure as RoomExposure) : undefined;
+  const illumination = typeof t.illumination === 'number' && Number.isFinite(t.illumination) ? Math.min(1, Math.max(0, t.illumination)) : undefined;
+  return {
+    theme, material: { key, description, category, ...(t.materialReuse === false ? { reuse: false } : {}) },
+    ...(place ? { description: place } : {}), ...(exposure ? { exposure } : {}), ...(illumination !== undefined ? { illumination } : {}),
+  };
 }

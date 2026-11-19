@@ -205,6 +205,21 @@
   background: var(--border);
 }
 
+.journal-icon-btn {
+  padding: 4px 6px;
+  line-height: 0;
+}
+
+.journal-icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .journal-pin-btn {
   margin-left: auto;
   opacity: 0;

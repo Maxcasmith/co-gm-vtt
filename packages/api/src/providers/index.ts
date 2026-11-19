@@ -110,6 +110,10 @@ function meter(adapter: StoryProviderAdapter, provider: string, model: string): 
 
 const MAX_ATTEMPTS = 3;
 
+/** A chat call that came back with no text — a reasoning model can spend its whole output thinking. The chain moves
+ * on to its next model rather than retrying this one (veyr-c2 2026-11-19: two empty narrator replies, never the fallback). */
+class EmptyReplyError extends Error { constructor() { super('empty reply'); } }
+
 export async function retry<T>(fn: () => Promise<T>, context: string): Promise<T> {
   let lastErr: unknown;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -120,6 +124,7 @@ export async function retry<T>(fn: () => Promise<T>, context: string): Promise<T
       logError(`${context}:attempt${attempt}`, err);
       // A 429 the model's queue already waited out, or a spent quota: no quick retry clears it — next model.
       if (err instanceof ProviderHttpError && err.status === 429) break;
+      if (err instanceof EmptyReplyError) break;
       if (attempt < MAX_ATTEMPTS) await new Promise(r => setTimeout(r, 500 * attempt));
     }
   }
@@ -159,7 +164,9 @@ export function buildChainAdapter(chain: ModelTier[], config: Pick<AppConfig, 'a
   return {
     complete: p => withFallback('complete', a => a.complete(p)),
     stream: (p, cb) => withFallback('stream', a => a.stream(p, cb)),
-    chat: (sys, msgs, json) => withFallback('chat', a => a.chat(sys, msgs, json)),
+    // Every model empty: '' — callers already handle an empty reply (narrate asks again, then says so).
+    chat: (sys, msgs, json) => withFallback('chat', async a => { const r = await a.chat(sys, msgs, json); if (!r.trim()) throw new EmptyReplyError(); return r; })
+      .catch(err => { if (err instanceof EmptyReplyError) return ''; throw err; }),
     validateKey: async () => {
       const node = chain[0];
       const first = node && resolveTier(node, config.customProviders);

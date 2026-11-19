@@ -4,7 +4,7 @@ import type { Spell } from "../types/spells.ts";
 import { offSheetSpells } from "./preparation.ts";
 import type { HouseRules } from "../types/world.ts";
 import { hpBonusPerLevel, statMod } from "../types/character.ts";
-import type { ChoiceOption, LevelChoice } from "./classProgression.ts";
+import type { ChoiceOption, FeatCategory, LevelChoice } from "./classProgression.ts";
 import { featureHitPoints, fightingStyles } from "./features.ts";
 import type { SourceId } from "./contentSources.ts";
 import { spellEnabled } from "./contentSources.ts";
@@ -35,6 +35,10 @@ export interface PickSection {
   spellSource?: string;
   /** Spells picked here go into the spellbook instead (Evocation Savant). */
   toSpellbook?: boolean;
+  /** The section whose pick unlocked this one (a feat's ability increase, a replacement) — shown on the same level-up page. */
+  parent?: string;
+  /** With `parent`: shown on a page of its own right after the parent's (a feat's ability increase and picks). */
+  ownPage?: boolean;
 }
 
 export interface LevelUpContext {
@@ -104,6 +108,8 @@ function featOptions(ctx: LevelUpContext, categories: string[]): (Feat | { name:
 /** Epic Boon of Skill: proficiency in every skill, and Expertise in one. */
 const BOON_OF_SKILL = "Boon of Skill";
 
+const FEAT_GROUP: Record<FeatCategory, string> = { general: "General Feats", origin: "Origin Feats", fightingStyle: "Fighting Style Feats", epicBoon: "Epic Boons" };
+
 function originFeatSections(ctx: LevelUpContext, picks: Picks, feat: string): PickSection[] {
   const sections: PickSection[] = [];
   const grant = FEAT_SPELL_GRANTS[feat];
@@ -121,7 +127,7 @@ function originFeatSections(ctx: LevelUpContext, picks: Picks, feat: string): Pi
     const tools = featPicks.tools ? TOOLS.map(t => t.name).filter(n => !ownTools.has(n) && (!featPicks.tools!.length || featPicks.tools!.includes(n))) : [];
     sections.push({
       id: FEAT_PICKS_ID, title: `${feat} — Proficiencies`, count: featPicks.count,
-      options: [...skills.map(n => ({ name: n, description: `Skill proficiency (${SKILL_ABILITY[n]!.toUpperCase()}).` })), ...tools.map(n => ({ name: n, description: "Tool proficiency." }))],
+      options: [...skills.map(n => ({ name: n, description: `Skill proficiency (${SKILL_ABILITY[n]!.toUpperCase()}).`, group: "Skills" })), ...tools.map(n => ({ name: n, description: "Tool proficiency.", group: "Tools" }))],
     });
   }
   return sections;
@@ -150,7 +156,7 @@ function choiceSections(ctx: LevelUpContext, picks: Picks, choice: LevelChoice, 
       return [{ id: "subclass", title: `${ctx.className} Subclass`, count: 1, options }];
     }
     case "feat": {
-      const options = featOptions(ctx, choice.categories);
+      const options = featOptions(ctx, choice.categories).map(f => ({ ...f, group: FEAT_GROUP[f.category] }));
       const picked = options.find(f => f.name === picks[FEAT_ID]?.[0]);
       const sections: PickSection[] = [{ id: FEAT_ID, title: choice.categories.includes("epicBoon") ? "Epic Boon" : "Ability Score Improvement or Feat", count: 1, options }];
       if (picked?.category === "origin") sections.push(...originFeatSections(ctx, picks, picked.name));
@@ -170,7 +176,7 @@ function choiceSections(ctx: LevelUpContext, picks: Picks, choice: LevelChoice, 
           options: picked.abilityIncrease.map(a => ({ name: a, description: ABILITY_NAMES[a] })),
         });
       }
-      return sections;
+      return sections.map((s, i) => (i === 0 ? s : { ...s, parent: FEAT_ID, ownPage: true }));
     }
     case "fightingStyle": {
       const known = fightingStyles(ctx.character);
@@ -221,7 +227,7 @@ function spellChoiceSection(ctx: LevelUpContext, picks: Picks, choice: Extract<L
 /** Sections unlocked by the option picked in `parentId` (Blessed Warrior's two Cleric cantrips). */
 function followUps(ctx: LevelUpContext, picks: Picks, parentId: string, options: ChoiceOption[]): PickSection[] {
   const unlocked = options.flatMap(o => (o.then && picks[parentId]?.includes(o.name) ? [o.then] : []));
-  return unlocked.flatMap((then, i) => choiceSections(ctx, picks, then, 100 + i));
+  return unlocked.flatMap((then, i) => choiceSections(ctx, picks, then, 100 + i)).map(s => ({ parent: parentId, ...s }));
 }
 
 // ── Replacements on gaining a level (2024 PHB "Whenever you gain a [class] level, you can replace one …") ──
@@ -254,7 +260,7 @@ function replacementSections(ctx: LevelUpContext, picks: Picks): PickSection[] {
   const offer = (what: Replaceable, title: string, current: ChoiceOption[], incoming: ChoiceOption[]) => {
     if (!current.length) return;
     out.push({ id: replaceId(what), title: `Replace ${title} (optional)`, count: 1, optional: true, options: current });
-    if (picks[replaceId(what)]?.length) out.push({ id: replaceWithId(what), title: `${title} — Replacement`, count: 1, options: incoming });
+    if (picks[replaceId(what)]?.length) out.push({ id: replaceWithId(what), title: `${title} — Replacement`, count: 1, options: incoming, parent: replaceId(what) });
   };
   const describe = (names: string[], text: (n: string) => string) => names.map(n => ({ name: n, description: text(n) }));
   if (ctx.className === "Fighter") {
@@ -301,8 +307,8 @@ export function levelUpSections(ctx: LevelUpContext, picks: Picks): PickSection[
     sections.push({ id: "invocations", title: "Eldritch Invocations", count: invocationsNew, options });
     if (picks["invocations"]?.includes(PACT_OF_THE_TOME.label)) {
       sections.push(
-        { id: "tome:cantrips", title: "Book of Shadows — Cantrips", count: PACT_OF_THE_TOME.cantrips, spellSource: PACT_OF_THE_TOME.label, options: spellPool(ctx, picks, { classes: [], minLevel: 0, maxLevel: 0 }) },
-        { id: "tome:spells", title: "Book of Shadows — Level 1 Rituals", count: PACT_OF_THE_TOME.spells, spellSource: PACT_OF_THE_TOME.label, options: spellPool(ctx, picks, { classes: [], minLevel: 1, maxLevel: 1, ritualOnly: true }) },
+        { id: "tome:cantrips", title: "Book of Shadows — Cantrips", count: PACT_OF_THE_TOME.cantrips, parent: "invocations", spellSource: PACT_OF_THE_TOME.label, options: spellPool(ctx, picks, { classes: [], minLevel: 0, maxLevel: 0 }) },
+        { id: "tome:spells", title: "Book of Shadows — Level 1 Rituals", count: PACT_OF_THE_TOME.spells, parent: "invocations", spellSource: PACT_OF_THE_TOME.label, options: spellPool(ctx, picks, { classes: [], minLevel: 1, maxLevel: 1, ritualOnly: true }) },
       );
     }
   }
@@ -323,7 +329,8 @@ export function levelUpSections(ctx: LevelUpContext, picks: Picks): PickSection[
     if (spellCount > 0) {
       const top = maxSpellLevel(ctx.className, level);
       const title = CLASS_PROGRESSION[ctx.className]?.spellbook ? "Add to Your Spellbook" : "New Prepared Spells";
-      sections.push({ id: "spells", title, count: spellCount, spellSource: ctx.className, options: spellPool(ctx, picks, { classes: lists, minLevel: 1, maxLevel: top }) });
+      // With new cantrips too, both are picked in one spell browser on the same page.
+      sections.push({ id: "spells", title, count: spellCount, spellSource: ctx.className, ...(counts.cantrips > 0 ? { parent: "cantrips" } : {}), options: spellPool(ctx, picks, { classes: lists, minLevel: 1, maxLevel: top }) });
     }
     // Wizard: the spellbook grows by its own count; the grid grows by the Prepared column, filled from the book.
     const prep = CLASS_PROGRESSION[ctx.className];

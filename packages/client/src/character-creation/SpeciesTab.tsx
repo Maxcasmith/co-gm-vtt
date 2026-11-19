@@ -10,6 +10,7 @@ import { pruneSkills } from "./SkillPicker.tsx";
 import { pruneSpells } from "./SpellsTab.tsx";
 import { useAppMeta } from "../AppMetaContext.tsx";
 import TileGrid from "./TileGrid.tsx";
+import { SpeciesIcon } from "../components/SpeciesIcon/SpeciesIcon.tsx";
 import TileDetailPanel from "./TileDetailPanel.tsx";
 
 export default function SpeciesTab() {
@@ -58,7 +59,7 @@ export default function SpeciesTab() {
     <div className="select-section">
       <span className="modal-label">Species</span>
       <TileGrid
-        items={species.map((s) => ({ id: s, name: s }))}
+        items={species.map((s) => ({ id: s, name: s, icon: <SpeciesIcon species={s} /> }))}
         selectedId={c.species}
         onSelect={(id) => {
           setLineage(id, "", "");

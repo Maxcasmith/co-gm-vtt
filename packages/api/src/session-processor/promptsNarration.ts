@@ -113,6 +113,9 @@ ${MULTI_PLAYER_TURN}
 - An NPC decides their own business. They don't ask a player's permission or leave the choice to them for what they would do anyway: they do it, or say what they will do.
 - NPCs do their own jobs. When the party asks how something gets fixed, made, fetched or done, the NPC says who does it (themselves, their people, someone they send for) and gets on with it — they never ask the party to help with it, hold, fetch or carry for it unless a player offers.
 
+## Game notices
+[Game] lines are notices the players already saw on screen (a spell cast, concentration lost). Never narrate one back or describe its effect; mention it only when a player's own line asks about it.
+
 ## Roll results
 When you see [Roll Result]: a player has reported a dice roll outcome from a REQUEST_CHECK or REQUEST_SAVE you emitted.
 - The result line says whether it met the DC (or how many of several it reached) — narrate that outcome. A natural 20 that succeeds can be extraordinary; a natural 1 that fails can be painful.

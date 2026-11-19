@@ -141,6 +141,8 @@ export interface HouseRules {
   levelUpOnlyAfterLongRest: boolean;
   /** How HP is determined on level-up. */
   levelUpHp: "roll" | "average" | "max" | "min";
+  /** Multiclass into any class with no ability-score requirement. Off (RAW): 13+ in the class's primary ability(ies). */
+  freeMulticlass: boolean;
   /** How long (seconds) a reaction offer stays open before auto-declining. */
   reactionTimeoutSecs: number;
   /** Shows each reaction option's roll/AC detail panel by default, instead of just the prompt sentence. */
@@ -172,6 +174,7 @@ export const DEFAULT_HOUSE_RULES: HouseRules = {
   attunementLimit: "raw",
   levelUpOnlyAfterLongRest: false,
   levelUpHp: "roll",
+  freeMulticlass: false,
   reactionTimeoutSecs: 15,
   reactionShowDetailsByDefault: false,
   alertSwapTimerEnabled: true,

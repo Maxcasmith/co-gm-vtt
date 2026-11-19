@@ -13,6 +13,8 @@ export interface TileGridItem {
   accent?: string;
   /** Pinned to the tile's top-right corner — a lock, a count. */
   badge?: ReactNode;
+  /** Shown above the name (a class icon). */
+  icon?: ReactNode;
 }
 
 interface Props {
@@ -45,6 +47,7 @@ export default function TileGrid({ items, selectedId, onSelect, onHover, onDoubl
           onFocus={onHover && (() => onHover(item.id))}
         >
           {on && <span className="tile-grid-item-check" aria-hidden="true">✓</span>}
+          {item.icon && <span className="tile-grid-item-icon" aria-hidden="true">{item.icon}</span>}
           <span className="tile-grid-item-name">{item.name}</span>
           {item.meta}
           {item.badge && <span className="tile-grid-item-badge">{item.badge}</span>}

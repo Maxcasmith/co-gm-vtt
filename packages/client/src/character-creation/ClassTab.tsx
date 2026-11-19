@@ -1,9 +1,13 @@
+import { useState } from 'react';
 import { useCharacter } from './CharacterContext.tsx';
 import { playable } from "shared";
 import { CLASS_BLURBS, CLASS_PLAIN_PERKS, CLASS_POPULAR_CHARACTERS } from './srd.ts';
 import { useAppMeta } from '../AppMetaContext.tsx';
 import TileGrid from './TileGrid.tsx';
+import { ClassIcon } from '../components/ClassIcon/ClassIcon.tsx';
 import TileDetailPanel from './TileDetailPanel.tsx';
+import ClassTreeModal from './ClassTreeModal.tsx';
+import { Button } from '../components/Button/Button.tsx';
 import { pruneSkills } from './SkillPicker.tsx';
 import { pruneSpells } from './SpellsTab.tsx';
 
@@ -17,11 +21,12 @@ const figureFor = (cls: string) => FIGURES[`../assets/Character_Creation/Classes
 export default function ClassTab() {
   const c = useCharacter();
   const { classes } = playable(useAppMeta().enabledSources);
+  const [treeOpen, setTreeOpen] = useState(false);
   return (
     <div className="select-section">
       <span className="modal-label">Class</span>
       <TileGrid
-        items={classes.map(cl => ({ id: cl, name: cl }))}
+        items={classes.map(cl => ({ id: cl, name: cl, icon: <ClassIcon cls={cl} /> }))}
         selectedId={c.characterClass}
         onSelect={id => {
           // Drops the old class's skill picks (and Expertise) but keeps species/background ones.
@@ -48,8 +53,10 @@ export default function ClassTab() {
             title: `Popular ${c.characterClass}s`,
             characters: CLASS_POPULAR_CHARACTERS[c.characterClass]!,
           } : undefined}
+          action={<Button onClick={() => setTreeOpen(true)}>View levels 1–20 &amp; subclasses</Button>}
         />
       )}
+      {treeOpen && c.characterClass && <ClassTreeModal cls={c.characterClass} onClose={() => setTreeOpen(false)} />}
     </div>
   );
 }

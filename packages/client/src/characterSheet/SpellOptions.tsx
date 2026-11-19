@@ -1,11 +1,11 @@
 import { ABILITY_NAMES, damageTypeChoice } from "shared";
-import { DamageTypeTiles } from "./DamageTypeTiles.tsx";
+import { DamageTypeTiles, PickTile } from "./DamageTypeTiles.tsx";
 import type { Character, Spell } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { commandOptionsFor, skillOptionsFor, abilityOptionsFor, modeOptionsFor, ordinalLevel, upcastOptionsFor } from "./spellCasting.ts";
 import type { SpellChoices } from "./spellCasting.ts";
 
-// Per-cast pickers (slot level, damage type — DamageTypeTiles, Command's word, skill, ability) — shared by the sheet's spell detail
+// Per-cast pickers (slot level, damage type — DamageTypeTiles, Command's word, skill, ability — PickTile tiles) — shared by the sheet's spell detail
 // and the combat hotbar's pre-cast modal. Only the choices the spell's rules give are offered (Command is one of its five words).
 export function SpellOptions({
   character,
@@ -13,6 +13,8 @@ export function SpellOptions({
   choices,
   onChange,
   damageTypes: showDamageTypes = true,
+  entries: showEntries = true,
+  slotLevels: showSlotLevels = true,
 }: {
   character: Character;
   spell: Spell;
@@ -20,13 +22,17 @@ export function SpellOptions({
   onChange: (next: SpellChoices) => void;
   /** The sheet asks for the damage type in a modal on Cast instead (SpellsTab). */
   damageTypes?: boolean;
+  /** Entry picks (Guidance's skill, Command's word, a mode, an ability) — the sheet asks these in the Cast modal too. */
+  entries?: boolean;
+  /** Slot-level buttons — the sheet keeps these inline, so its Cast modal leaves them out. */
+  slotLevels?: boolean;
 }) {
   const damageChoice = showDamageTypes ? damageTypeChoice(character, spell) : undefined;
   const commands = commandOptionsFor(spell);
   const skills = skillOptionsFor(spell);
   const abilities = abilityOptionsFor(spell);
   const modes = modeOptionsFor(spell);
-  const slotLevels = upcastOptionsFor(character, spell);
+  const slotLevels = showSlotLevels ? upcastOptionsFor(character, spell) : [];
   return (
     <>
       {slotLevels.length > 1 && (
@@ -46,62 +52,34 @@ export function SpellOptions({
       {damageChoice && (
         <DamageTypeTiles choice={damageChoice} value={choices.damageType} onChange={(damageType) => onChange({ ...choices, damageType })} />
       )}
-      {commands && (
-        <div className="sheet-spell-damage-types">
-          {commands.map((word) => (
-            <Button
-              key={word}
-              variant="ghost"
-              className={`sheet-damage-type-btn${choices.command === word ? " sheet-damage-type-btn--active" : ""}`}
-              onClick={() => onChange({ ...choices, command: word })}
-            >
-              {word}
-            </Button>
-          ))}
-        </div>
+      {showEntries && commands && <EntryTiles label="Command" options={commands} value={choices.command} onPick={(command) => onChange({ ...choices, command })} />}
+      {showEntries && modes && <EntryTiles label="Mode" options={modes} value={choices.mode} onPick={(mode) => onChange({ ...choices, mode })} />}
+      {showEntries && abilities && (
+        <EntryTiles label="Ability" options={abilities} value={choices.ability} labelOf={(a) => ABILITY_NAMES[a]}
+          onPick={(ability) => onChange({ ...choices, ability })} />
       )}
-      {modes && (
-        <div className="sheet-spell-damage-types">
-          {modes.map((m) => (
-            <Button
-              key={m}
-              variant="ghost"
-              className={`sheet-damage-type-btn${choices.mode === m ? " sheet-damage-type-btn--active" : ""}`}
-              onClick={() => onChange({ ...choices, mode: m })}
-            >
-              {m}
-            </Button>
-          ))}
-        </div>
-      )}
-      {abilities && (
-        <div className="sheet-spell-damage-types">
-          {abilities.map((a) => (
-            <Button
-              key={a}
-              variant="ghost"
-              className={`sheet-damage-type-btn${choices.ability === a ? " sheet-damage-type-btn--active" : ""}`}
-              onClick={() => onChange({ ...choices, ability: a })}
-            >
-              {ABILITY_NAMES[a]}
-            </Button>
-          ))}
-        </div>
-      )}
-      {skills && (
-        <div className="sheet-spell-damage-types">
-          {skills.map((s) => (
-            <Button
-              key={s}
-              variant="ghost"
-              className={`sheet-damage-type-btn${choices.skill === s ? " sheet-damage-type-btn--active" : ""}`}
-              onClick={() => onChange({ ...choices, skill: s })}
-            >
-              {s}
-            </Button>
-          ))}
-        </div>
-      )}
+      {showEntries && skills && <EntryTiles label="Skill" options={skills} value={choices.skill} onPick={(skill) => onChange({ ...choices, skill })} />}
     </>
+  );
+}
+
+/** The spell asks for an entry at cast time (Guidance's skill, Command's word, a mode, an ability). */
+export function hasEntryPick(spell: Spell): boolean {
+  return !!(commandOptionsFor(spell) || skillOptionsFor(spell) || abilityOptionsFor(spell) || modeOptionsFor(spell));
+}
+
+/** One entry pick as a grid of tiles, like the damage-type pick: the chosen one outlined. */
+function EntryTiles<T extends string>({ label, options, value, labelOf, onPick }: {
+  label: string; options: readonly T[]; value: T | undefined; labelOf?: (o: T) => string; onPick: (o: T) => void;
+}) {
+  return (
+    <div className="damage-tiles">
+      <span className="spell-entry-label">{label}</span>
+      <div className="damage-tiles-grid">
+        {options.map((o) => (
+          <PickTile key={o} name={o} label={labelOf?.(o) ?? o} picked={value === o} onPick={() => onPick(o)} />
+        ))}
+      </div>
+    </div>
   );
 }

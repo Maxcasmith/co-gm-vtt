@@ -205,18 +205,21 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
           <span className="journal-msg-time">
             {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </span>
-          <Button
+          <Tooltip
+            as={Button}
+            text={pinnedKeys.has(`${msg.timestamp}:${i}`) ? 'Pinned\nAdded to the notes.' : 'Pin\nCopy this message into the notes.'}
             variant="ghost"
-            className="journal-roll-btn journal-pin-btn"
+            className="journal-roll-btn journal-icon-btn journal-pin-btn"
+            aria-label={pinnedKeys.has(`${msg.timestamp}:${i}`) ? 'Pinned' : 'Pin message'}
             onClick={() => pinMessage(`${msg.timestamp}:${i}`, msg)}
             disabled={pinnedKeys.has(`${msg.timestamp}:${i}`)}
           >
-            {pinnedKeys.has(`${msg.timestamp}:${i}`) ? 'Pinned' : 'Pin'}
-          </Button>
+            <svg className="journal-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8" /></svg>
+          </Tooltip>
           {readVoice && (
-            <Button variant="ghost" className="journal-roll-btn journal-read-btn" onClick={() => narrate(msg.text, readVoice)}>
-              Read
-            </Button>
+            <Tooltip as={Button} text={"Read aloud\nHear this message in its speaker's voice."} variant="ghost" className="journal-roll-btn journal-icon-btn journal-read-btn" aria-label="Read aloud" onClick={() => narrate(msg.text, readVoice)}>
+              <svg className="journal-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /></svg>
+            </Tooltip>
           )}
         </div>
         <div className="journal-msg-text">

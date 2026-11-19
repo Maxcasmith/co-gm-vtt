@@ -27,12 +27,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Character creation notes.md",
+                "file": "Session notes.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "Character creation notes"
+              "title": "Session notes"
             }
           }
         ],
@@ -221,7 +221,7 @@
   },
   "active": "40d595346e74e851",
   "lastOpenFiles": [
-    "Session notes.md",
-    "Character creation notes.md"
+    "Character creation notes.md",
+    "Session notes.md"
   ]
 }

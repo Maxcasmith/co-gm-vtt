@@ -49,7 +49,7 @@ export function registerLevelUpHandlers(ctx: JoinContext): void {
       const enabledSources = enabledSourceSet((await getConfig()).enabledSources);
       if (!classes.some(c => c.class === className)) {
         if (!playable(enabledSources).classes.includes(className)) return refuse(`${className} isn't available`);
-        if (!meetsMulticlassPrereq(className, char.stats)) return refuse(`You don't meet the ${className} multiclass requirement`);
+        if (!houseRules.freeMulticlass && !meetsMulticlassPrereq(className, char.stats)) return refuse(`You don't meet the ${className} multiclass requirement`);
       }
 
       const levelCtx = { character: char, classes, className, allSpells: ALL_SPELLS, enabledSources };

@@ -4,13 +4,15 @@ import { focusAttackLines, orbLegend, orbSpellNames, orbForSpell, crystalDcPenal
 import { Button } from "../components/Button/Button.tsx";
 import { API, ActionCostDot } from "./helpers.tsx";
 import { BACKGROUND_FEAT } from "../character-creation/srd.ts";
-import { castBlocked, castSpell, isPrepared, componentBlockReason, defaultSpellChoices, isBundledSmite, ritualBlock, spellActionCost } from "./spellCasting.ts";
+import { castBlocked, castSpell, isPrepared, componentBlockReason, defaultSpellChoices, ritualBlock, spellActionCost } from "./spellCasting.ts";
 import type { CastContext, SpellChoices } from "./spellCasting.ts";
-import { SpellOptions } from "./SpellOptions.tsx";
+import { SpellOptions, hasEntryPick } from "./SpellOptions.tsx";
 import { FindFamiliarModal } from "./FindFamiliarModal.tsx";
 import { SpellCastModal } from "./SpellCastModal.tsx";
-import { DamageTypeTiles } from "./DamageTypeTiles.tsx";
 import { Tooltip } from "../components/Tooltip/Tooltip.tsx";
+import { SpellDamage, SpellLevelLine, SpellStats } from "../character-creation/SpellDetailParts.tsx";
+
+const NO_SESSION_TIP = "Spells can only be cast while a session is running.";
 
 const LEVEL_HEADINGS: Record<number, string> = {
   0: "Cantrips",
@@ -32,8 +34,11 @@ export function SpellsTab({
   actionAvailable,
   bonusActionAvailable,
   reactionAvailable,
+  sessionActive,
 }: {
   character: Character;
+  /** No casting outside a running session (same as the inventory's Use / Read). */
+  sessionActive: boolean;
   combatActive: boolean;
   isMyTurn: boolean;
   actionAvailable: boolean;
@@ -53,8 +58,8 @@ export function SpellsTab({
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Spell | null>(null);
   const [choices, setChoices] = useState<SpellChoices>({});
-  /** The spell whose damage type is being picked in the cast modal (handleCast). */
-  const [damagePick, setDamagePick] = useState<Spell | null>(null);
+  /** The spell whose damage type or entry (Guidance's skill) is being picked in the cast modal (handleCast). */
+  const [castPick, setCastPick] = useState<{ spell: Spell; ritual: boolean } | null>(null);
   // Find Familiar asks for a name/description (FindFamiliarModal) before it casts.
   const [familiarSpell, setFamiliarSpell] = useState<Spell | null>(null);
   const [familiarRitual, setFamiliarRitual] = useState(false);
@@ -85,12 +90,13 @@ export function SpellsTab({
     resources: { action: Number(actionAvailable), bonusAction: Number(bonusActionAvailable), reaction: Number(reactionAvailable) },
   };
   const slotTable = spellSlotTable(character);
+  const highestSlot = Math.max(slotTable.slots.findLastIndex((n) => n > 0) + 1, slotTable.pact?.level ?? 0);
   const slotsLeft = spellSlotsLeft(character);
 
   function handleCast(spell: Spell, ritual = false) {
-    // A damage-type pick (Chromatic Orb, a Mimic wand) is asked in the cast modal, not inline.
-    if (!ritual && damageTypeChoice(character, spell)) {
-      setDamagePick(spell);
+    // A damage-type pick (Chromatic Orb, a Mimic wand) or an entry pick (Guidance's skill) is asked in the cast modal, not inline.
+    if ((!ritual && damageTypeChoice(character, spell)) || hasEntryPick(spell)) {
+      setCastPick({ spell, ritual });
       return;
     }
     if (spell.name === "Find Familiar") {
@@ -186,100 +192,95 @@ export function SpellsTab({
 
       {selected && (
         <div className="sheet-spell-detail">
-          <div className="sheet-spell-detail-header">
-            <div>
-              <span className="sheet-spell-detail-name">{selected.name}</span>
-              <span className="sheet-spell-detail-sub">
-                {selected.levelLabel} · {selected.school}
-                {selected.isRitual ? " · Ritual" : ""}
-              </span>
-              <PrepBadge character={character} spell={selected} lookup={lookup} />
+          <div className="spells-detail">
+            <div className="spells-detail-header">
+              <div className="spells-detail-title">
+                <span className="spells-detail-name">
+                  {selected.name} <PrepBadge character={character} spell={selected} lookup={lookup} />
+                </span>
+                <SpellLevelLine spell={selected} />
+              </div>
+              <Button
+                variant="ghost"
+                className="sheet-spell-detail-close"
+                onClick={() => setSelected(null)}
+              >
+                ×
+              </Button>
             </div>
-            <Button
-              variant="ghost"
-              className="sheet-spell-detail-close"
-              onClick={() => setSelected(null)}
-            >
-              ×
-            </Button>
+            <div className="spells-detail-col">
+              <SpellStats spell={selected} />
+              {/* A cantrip reads at the character's level, no bookmarks; a leveled spell's bookmarks stop at the highest slot they have. */}
+              <SpellDamage key={selected.name} spell={selected}
+                {...(selected.level === 0 ? { startLevel: character.level ?? 1, fixed: true } : { maxLevel: highestSlot })} />
+              <SpellOptions
+                character={character}
+                spell={selected}
+                choices={choices}
+                onChange={setChoices}
+                damageTypes={false}
+                entries={false}
+              />
+            </div>
+            <div className="spells-detail-col">
+              <p className="spells-detail-text">{selected.text}</p>
+              {selected.atHigherLevels && (
+                <p className="spells-detail-higher">
+                  <em>At Higher Levels.</em> {selected.atHigherLevels}
+                </p>
+              )}
+            </div>
           </div>
-          <dl className="sheet-spell-detail-stats">
-            <dt>Casting Time</dt>
-            <dd>{selected.castingTime}</dd>
-            <dt>Range</dt>
-            <dd>{selected.range}</dd>
-            <dt>Components</dt>
-            <dd>{selected.components}</dd>
-            <dt>Duration</dt>
-            <dd>{selected.duration}</dd>
-          </dl>
-          <p className="sheet-spell-detail-text">{selected.text}</p>
-          {selected.atHigherLevels && (
-            <p className="sheet-spell-detail-higher">
-              <em>At Higher Levels.</em> {selected.atHigherLevels}
-            </p>
-          )}
-          <SpellOptions
-            character={character}
-            spell={selected}
-            choices={choices}
-            onChange={setChoices}
-            damageTypes={false}
-          />
+          {/* Cast buttons sit under both columns, sized like the inventory's Details / Use row. */}
           {(() => {
-            const cost = spellActionCost(selected);
-            const disabled = castBlocked(castCtx, selected);
+            const disabled = !sessionActive || castBlocked(castCtx, selected);
             const componentReason = componentBlockReason(castCtx, selected);
             const ritual = ritualBlock(castCtx, selected);
+            const ritualOff = !sessionActive || !!ritual?.blocked;
             return (
               <>
-                <Button
-                  variant="ghost"
-                  className={`sheet-spell-cast-btn${disabled ? " sheet-spell-cast-btn--disabled" : ""}`}
-                  disabled={disabled}
-                  onClick={() => handleCast(selected)}
-                >
-                  {isBundledSmite(selected) ? (
-                    <>
-                      <ActionCostDot cost="action" />
-                      <ActionCostDot cost="bonusAction" />
-                    </>
-                  ) : (
-                    <ActionCostDot cost={cost} />
-                  )}
-                  Cast
-                </Button>
-                {ritual && (
-                  <Tooltip as={Button} text="Ritual Casting: no spell slot, but it takes 10 minutes longer"
+                <div className="sheet-inv-detail-actions">
+                  <Tooltip as={Button} text={sessionActive ? undefined : NO_SESSION_TIP}
                     variant="ghost"
-                    className={`sheet-spell-cast-btn${ritual.blocked ? " sheet-spell-cast-btn--disabled" : ""}`}
-                    disabled={ritual.blocked}
-                    onClick={() => handleCast(selected, true)}
+                    className={`sheet-spell-cast-btn${disabled ? " sheet-spell-cast-btn--disabled" : ""}`}
+                    disabled={disabled}
+                    onClick={() => handleCast(selected)}
                   >
-                    Cast as Ritual
+                    Cast
                   </Tooltip>
-                )}
+                  {ritual && (
+                    <Tooltip as={Button} text={sessionActive ? "Ritual Casting: no spell slot, but it takes 10 minutes longer" : NO_SESSION_TIP}
+                      variant="ghost"
+                      className={`sheet-spell-cast-btn${ritualOff ? " sheet-spell-cast-btn--disabled" : ""}`}
+                      disabled={ritualOff}
+                      onClick={() => handleCast(selected, true)}
+                    >
+                      Cast as Ritual
+                    </Tooltip>
+                  )}
+                  <Button variant="ghost" className="sheet-spell-cast-btn sheet-spell-close-btn" onClick={() => setSelected(null)}>
+                    Close
+                  </Button>
+                </div>
                 {ritual?.reason && <p className="sheet-empty-hint">{ritual.reason}</p>}
                 {componentReason && <p className="sheet-empty-hint">{componentReason}</p>}
                 {!isPrepared(character, selected.name) && <p className="sheet-empty-hint">Not prepared. You can change your prepared spells when you finish a Long Rest.</p>}
               </>
             );
           })()}
-          {damagePick && (() => {
-            const damageChoice = damageTypeChoice(character, damagePick);
-            return damageChoice && (
-              <SpellCastModal
-                title={damagePick.name}
-                onCancel={() => setDamagePick(null)}
-                onConfirm={() => {
-                  setDamagePick(null);
-                  castSpell(castCtx, damagePick, choices);
-                }}
-              >
-                <DamageTypeTiles choice={damageChoice} value={choices.damageType} onChange={(damageType) => setChoices({ ...choices, damageType })} />
-              </SpellCastModal>
-            );
-          })()}
+          {castPick && (
+            <SpellCastModal
+              title={castPick.spell.name}
+              onCancel={() => setCastPick(null)}
+              onConfirm={() => {
+                setCastPick(null);
+                castSpell(castCtx, castPick.spell, { ...choices, ritual: castPick.ritual });
+              }}
+            >
+              <SpellOptions character={character} spell={castPick.spell} choices={choices} onChange={setChoices}
+                slotLevels={false} damageTypes={!castPick.ritual} />
+            </SpellCastModal>
+          )}
           {familiarSpell && (
             <FindFamiliarModal
               character={character}

@@ -351,7 +351,12 @@ export function toClientDungeon(dungeon: Dungeon): Dungeon {
 export async function applyArenaTerrain(arena: Dungeon, terrain: ArenaTerrain, config: AppConfig, genre?: CampaignGenre): Promise<void> {
   arena.theme = terrain.theme;
   // One bare room, but written as a loop so it stays correct if arenas ever get more than one.
-  for (const room of arena.rooms) room.material = terrain.material.key;
+  for (const room of arena.rooms) {
+    room.material = terrain.material.key;
+    // 'enclosed' is the omitted default (shared lights.ts illuminationAt).
+    if (terrain.exposure && terrain.exposure !== 'enclosed') room.exposure = terrain.exposure;
+  }
+  if (terrain.illumination !== undefined) arena.illumination = arena.baseIllumination = terrain.illumination;
   const { tilesetSlug, materialSources } = await ensureTilesetSupport(terrain.theme, [terrain.material], config, genre);
   arena.tilesetSlug = tilesetSlug;
   if (materialSources) arena.materialSources = materialSources;

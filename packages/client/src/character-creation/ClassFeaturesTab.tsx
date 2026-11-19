@@ -51,6 +51,7 @@ export default function ClassFeaturesTab() {
           options={weaponMasteryOptions(c.characterClass)}
           selected={c.weaponMasteries}
           max={masteries}
+          grid
           onToggle={name => {
             if (c.weaponMasteries.includes(name)) c.set('weaponMasteries', c.weaponMasteries.filter(n => n !== name));
             else if (c.weaponMasteries.length < masteries) c.set('weaponMasteries', [...c.weaponMasteries, name]);

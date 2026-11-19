@@ -181,6 +181,24 @@ export default function GameSettingsPage({ campaignId }: Props) {
             </div>
             <div className="settings-toggle-row">
               <div className="settings-toggle-text">
+                <span className="settings-toggle-label">Unrestricted Multiclassing</span>
+                <span className="settings-toggle-desc">
+                  {rules.freeMulticlass
+                    ? 'A character can multiclass into any class, with no ability score requirement.'
+                    : "Off — multiclassing needs 13 or more in the new class's primary ability, as normal."}
+                </span>
+              </div>
+              <Button
+                variant="ghost"
+                className={`settings-toggle ${rules.freeMulticlass ? 'settings-toggle--on' : ''}`}
+                onClick={() => setRules(r => ({ ...r, freeMulticlass: !r.freeMulticlass }))}
+                aria-pressed={rules.freeMulticlass}
+              >
+                <span className="settings-toggle-thumb" />
+              </Button>
+            </div>
+            <div className="settings-toggle-row">
+              <div className="settings-toggle-text">
                 <span className="settings-toggle-label">Level Up HP</span>
                 <span className="settings-toggle-desc">
                   How hit points are determined when a character levels up.
