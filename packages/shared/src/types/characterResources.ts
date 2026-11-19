@@ -54,6 +54,24 @@ export const RESOURCE_DEFS: Record<string, ResourceDef> = {
     },
     regain: { short: 1, long: "full" },
   },
+  // 2024 PHB Druid 20 Archdruid — Nature Magician: Wild Shape uses into one spell slot, once per Long Rest.
+  natureMagician: {
+    key: "natureMagician",
+    label: "Nature Magician",
+    class: "Druid",
+    feature: "Archdruid",
+    max: () => 1,
+    regain: { long: "full" },
+  },
+  // 2024 PHB Wizard 20 Signature Spells: each of the two picks once at level 3 without a slot, back on a Short or Long Rest
+  // (featureChoices "Signature Spells", in pick order — freeCastKeyForSpell).
+  ...Object.fromEntries([1, 2].map(n => [`signatureSpell${n}`, {
+    key: `signatureSpell${n}`,
+    label: `Signature Spell ${n}`,
+    feature: "Signature Spells",
+    max: () => 1,
+    regain: { short: "full" as const, long: "full" as const },
+  }])),
   // 2024 PHB Epic Boon of Recovery: Last Stand (once a Long Rest) and Recover Vitality's ten d10s.
   lastStand: {
     key: "lastStand",
@@ -581,6 +599,9 @@ export function freeCastKeyForSpell(
   const pool = source
     ? SOURCE_POOLS[source] ?? Object.values(RESOURCE_DEFS).find((d) => d.class && d.label === source)?.key
     : undefined;
+  // Signature Spells (Wizard 20): each pick its own once-a-rest pool.
+  const signature = character.featureChoices?.["Signature Spells"]?.indexOf(spellName) ?? -1;
+  if (signature >= 0 && resourceCurrent(character, `signatureSpell${signature + 1}`) > 0) return `signatureSpell${signature + 1}`;
   // Dragon Companion (Draconic 18): Summon Dragon once a Long Rest without a slot.
   if (spellName === "Summon Dragon" && resourceCurrent(character, "dragonCompanion") > 0) return "dragonCompanion";
   // Divine Intervention's pick (Cleric 10) is paid from its pool, whatever source the spell has otherwise.
@@ -638,6 +659,9 @@ export function trySpendResourceAmount(
   return { ...(character.resourceUses ?? {}), [key]: current - amount };
 }
 
+/** Cleric 20 Greater Divine Intervention: Long Rests left before Divine Intervention comes back after a Wish (2d4 when cast). Not a pool. */
+export const GREATER_DI_LOCKOUT = "divineInterventionLockout";
+
 /** Applies every RESOURCE_DEFS regain rule for one rest type, returning the character's next resourceUses map. */
 /** Barbarian 11 Relentless Rage: how many times it's been used since the last rest (its DC is 10 + 5 each). Not a pool. */
 export const RELENTLESS_RAGE_USES = "relentlessRageUses";
@@ -649,7 +673,11 @@ export function applyResourceRestRegain(
   const next: Record<string, number> = { ...(character.resourceUses ?? {}) };
   delete next[RELENTLESS_RAGE_USES]; // a count, not a pool: any rest resets Relentless Rage's DC
   if (restType === "long") delete next.overchannelUses; // Evoker 14 Overchannel's count: a Long Rest only
+  // Greater Divine Intervention's Wish: each Long Rest counts one off; until the last, Divine Intervention stays spent.
+  const lockout = restType === "long" ? (next[GREATER_DI_LOCKOUT] ?? 0) - 1 : (next[GREATER_DI_LOCKOUT] ?? 0);
+  if (lockout > 0) next[GREATER_DI_LOCKOUT] = lockout; else delete next[GREATER_DI_LOCKOUT];
   for (const def of Object.values(RESOURCE_DEFS)) {
+    if (def.key === "divineIntervention" && lockout > 0) continue;
     if (!ownsResource(character, def)) continue;
     const rule = def.regain[restType];
     const regain = typeof rule === "function" ? rule(character) : rule;

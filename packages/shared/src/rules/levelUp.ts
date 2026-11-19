@@ -349,6 +349,10 @@ export function levelUpComplete(sections: PickSection[], picks: Picks): boolean 
 }
 
 /** Ability scores after the picked increases, each capped by the feat's limit (ASI 20, Epic Boon 30). */
+/** Level-20 capstones that raise two scores by 4, to a maximum of 25 (Barbarian Primal Champion, Monk Body and Mind) — keyed
+ * by feature, so a homebrew capstone listing one gets it. Applied by applyLevelUp when the level that grants it is taken. */
+const CAPSTONE_STATS: Record<string, AbilityKey[]> = { "Primal Champion": ["str", "con"], "Body and Mind": ["dex", "wis"] };
+
 function statsAfter(stats: CharacterStats, increases: string[], cap: number): CharacterStats {
   const next = { ...stats };
   for (const a of increases as AbilityKey[]) next[a] = Math.min(cap, next[a] + 1);
@@ -373,7 +377,9 @@ export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character,
   // Feat + ability increases.
   const feat = playable(ctx.enabledSources).feats.find(f => f.name === picks[FEAT_ID]?.[0]);
   const featName = picks[FEAT_ID]?.[0];
-  const stats = statsAfter(c.stats, picks[ABILITIES_ID] ?? [], feat ? featAbilityCap(feat) : 20);
+  const capstones = levelGains(ctx.className, level, subclass, c.featureChoices).features.flatMap(f => CAPSTONE_STATS[f.name] ?? []);
+  const raised = statsAfter(c.stats, picks[ABILITIES_ID] ?? [], feat ? featAbilityCap(feat) : 20);
+  const stats = capstones.reduce((s, a) => ({ ...s, [a]: Math.min(25, s[a] + 4) }), raised);
   const feats = featName ? [...(c.feats ?? []), featName] : c.feats;
 
   // Fighting styles: the first one fills the mechanical `fightingStyle`; later ones are recorded by feature key.

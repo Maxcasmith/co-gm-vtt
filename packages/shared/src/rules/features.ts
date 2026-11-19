@@ -40,11 +40,19 @@ export function featurePick(character: Pick<Character, "class" | "level" | "clas
  *   farther.
  * - Draconic 18 Dragon Companion: Summon Dragon without Concentration, its duration 1 minute. ponytail: always (RAW: the
  *   caster's choice each cast — the hour-long Concentration version isn't offered).
+ * - Ranger 20 Foe Slayer: Hunter's Mark's damage die is a d10.
+ * - Bard 20 Words of Creation: Power Word Heal and Power Word Kill take a second creature within 10 feet of the first.
  */
 export function asCastBy<S extends Pick<Spell, "name" | "level" | "range" | "combat" | "duration">>(
   character: Pick<Character, "class" | "level" | "classes" | "featureChoices" | "spellSources">, spell: S,
 ): S {
-  const reshaped = spell.name === "Summon Dragon" && hasFeature(character, "Dragon Companion") ? { ...spell, duration: "1 minute" } : spell;
+  const dragon = spell.name === "Summon Dragon" && hasFeature(character, "Dragon Companion") ? { ...spell, duration: "1 minute" } : spell;
+  const marked = dragon.name === "Hunter's Mark" && dragon.combat?.hooks && hasFeature(character, "Foe Slayer")
+    ? { ...dragon, combat: { ...dragon.combat, hooks: dragon.combat.hooks.map(h => (h.type === "onHitBonusDamage" && h.scaling ? { ...h, scaling: { ...h.scaling, base: "1d10" } } : h)) } }
+    : dragon;
+  const reshaped = (marked.name === "Power Word Heal" || marked.name === "Power Word Kill") && marked.combat && hasFeature(character, "Words of Creation")
+    ? { ...marked, combat: { ...marked.combat, targetsMax: 2, targetsWithinFt: 10 } }
+    : marked;
   if (reshaped.level !== 0 || !reshaped.combat || !hasFeature(character, "Improved Elemental Fury")
     || !featurePick(character, "Elemental Fury", "Potent Spellcasting") || spellClassFor(character, reshaped.name) !== "Druid") return reshaped;
   const ft = spellRangeFeet(reshaped, character.level);

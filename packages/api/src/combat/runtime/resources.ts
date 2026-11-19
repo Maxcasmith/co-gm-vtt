@@ -1,5 +1,5 @@
 import type { Character } from 'shared';
-import { hasFeature, spellMastery, martialArtsDie, monkLevel, resourceMax, spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, ladderChargeFor, ladderOnly, ladderFocusFor, ladderKind, spellComponentBlocker, consumeSpellMaterial, castingBlocker, freeOfMaterial } from 'shared';
+import { GREATER_DI_LOCKOUT, hasFeature, spellMastery, martialArtsDie, monkLevel, resourceMax, spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, ladderChargeFor, ladderOnly, ladderFocusFor, ladderKind, spellComponentBlocker, consumeSpellMaterial, castingBlocker, freeOfMaterial } from 'shared';
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { io, campaignRoom, fightOf, playerSocketIds } from '../../state.ts';
 import { rollD20, keptDie, rollDice } from '../dice.ts';
@@ -39,6 +39,19 @@ export async function combatProwess(cid: string, attackerId: string, attackerNam
     spellName: 'Boon of Combat Prowess', kind: 'combatProwess', attackerName, sourceName: weaponName, targetName, attackTotal, currentAc: ac,
   }]) !== 'Boon of Combat Prowess') return false;
   me.combatProwessUsed = true;
+  return true;
+}
+
+/** Rogue 20 Stroke of Luck on an attack roll: the player's own attack missed — the d20 becomes a 20 (a Critical Hit). Once
+ * per Short or Long Rest; a connected player is asked. Returns whether it was taken. */
+export async function strokeOfLuckAttack(cid: string, attackerId: string, attackerName: string, weaponName: string, targetName: string, attackTotal: number, ac: number): Promise<boolean> {
+  const char = await getCharacter(cid, attackerId);
+  if (!char || !hasFeature(char, 'Stroke of Luck') || resourceCurrent(char, 'strokeOfLuck') <= 0 || !playerSocketIds.get(attackerId)) return false;
+  if (await offerReaction(cid, attackerId, [{ spellName: 'Stroke of Luck', kind: 'strokeOfLuck', attackerName, sourceName: weaponName, targetName, attackTotal, currentAc: ac }]) !== 'Stroke of Luck') return false;
+  const fresh = await getCharacter(cid, attackerId);
+  const resourceUses = fresh && trySpendResource(fresh, 'strokeOfLuck');
+  if (!resourceUses) return false;
+  await setResourceUses(cid, attackerId, resourceUses);
   return true;
 }
 
@@ -154,9 +167,12 @@ async function trySpendSpellSlot(cid: string, charId: string, char: Character, s
   // non-caster — or an Arcanum above every slot the Warlock has — has nothing to fall through to,
   // so spendSpellSlot below blocks it.
   const miKey = freeCastKeyForSpell(char, spellName);
-  const nextResourceUses = miKey ? trySpendResource(char, miKey) : undefined;
+  // Signature Spells cast free at level 3 only — an upcast spends its slot and keeps the free cast.
+  const freeHere = miKey && !(miKey.startsWith('signatureSpell') && slotLevel !== findSpell(spellName)?.level);
+  const nextResourceUses = freeHere ? trySpendResource(char, miKey) : undefined;
   if (nextResourceUses) {
-    // Divine Intervention's pick is spent with its use.
+    // Divine Intervention's pick is spent with its use; a Wish through it (Greater Divine Intervention) locks it for 2d4 Long Rests.
+    if (miKey === 'divineIntervention' && spellName === 'Wish') nextResourceUses[GREATER_DI_LOCKOUT] = rollDice('2d4');
     await updateCharacter(cid, charId, c => ({ ...c, resourceUses: nextResourceUses, ...(miKey === 'divineIntervention' ? { divineIntervention: undefined } : {}) }));
     io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: charId, resourceUses: nextResourceUses });
     return true;
@@ -226,4 +242,12 @@ export async function initiativeFeatures(cid: string, char: Character, participa
   if (!await uncannyMetabolism(cid, char, participant)) await perfectFocus(cid, await fresh());
   await persistentRage(cid, await fresh());
   await superiorInspiration(cid, await fresh());
+  await evergreenWildShape(cid, await fresh());
+}
+
+/** 2024 PHB Druid 20 Archdruid — Evergreen Wild Shape: on rolling Initiative, one expended Wild Shape use comes back. */
+async function evergreenWildShape(cid: string, char: Character): Promise<void> {
+  const left = resourceCurrent(char, 'wildShape');
+  if (!hasFeature(char, 'Archdruid') || left >= resourceMax(char, 'wildShape')) return;
+  await setResourceUses(cid, char.id, { ...(char.resourceUses ?? {}), wildShape: left + 1 });
 }

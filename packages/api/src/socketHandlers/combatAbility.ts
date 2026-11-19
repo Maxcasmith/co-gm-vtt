@@ -69,6 +69,7 @@ export async function resolvePlayerAbilityUse(
     : ability.firstAttackOnly && casterParticipant.attackRolledThisTurn ? `${ability.label} is decided on your first attack roll of the turn`
     : ability.leavesWildShape && !char.wildShape ? 'You are not in Wild Shape'
     : ability.formChoice && !form ? 'Pick a Beast form you know'
+    : ability.wildShapeToSlot && !(chosenItem && choices?.includes(chosenItem)) ? 'Pick a slot level your Wild Shape uses cover'
     : ability.fontOfMagic && !(chosenItem && choices?.includes(chosenItem)) ? (ability.fontOfMagic === 'toPoints' ? 'Pick a spell slot you have left' : 'Pick a slot level you have the Sorcery Points for')
     : ability.slotForUse && !(chosenItem && choices?.includes(chosenItem)) ? (slotForUseBlocker(char, ability.slotForUse) ?? 'Pick a spell slot you have left')
     : ability.useForSlot && resourceCurrent(char, ability.useForSlot) <= 0 ? `No ${RESOURCE_DEFS[ability.useForSlot]?.label ?? ability.useForSlot} uses left`
@@ -77,7 +78,7 @@ export async function resolvePlayerAbilityUse(
     : ability.imbuesHeldWeapon && !heldMelee ? `${ability.label} needs a Melee weapon in your hand`
     : ability.imbuesHeldWeapon && !casterParticipant.attackActionTaken && casterParticipant.actionsRemaining <= 0 ? `${ability.label} comes with the Attack action`
     : ability.spellListChoice && resourceCurrent(char, ability.spellListChoice.pool) <= 0 ? `No uses of ${ability.label} left`
-    : ability.spellListChoice && !spellListPick(ability.spellListChoice, chosenItem) ? `Pick a ${ability.spellListChoice.class} spell of level ${ability.spellListChoice.maxLevel} or lower`
+    : ability.spellListChoice && !spellListPick(ability.spellListChoice, chosenItem, char) ? `Pick a ${ability.spellListChoice.class} spell of level ${ability.spellListChoice.maxLevel} or lower`
     : abilityKey === 'quiveringPalm' && !quiveringPalmTarget(cid, casterParticipant) ? 'No creature carries your Quivering Palm'
     : ability.mergesWithShadows && !inShadow(cid, casterId) ? `${ability.label} only in Dim Light or Darkness`
     : abilityUsesLeft(char, ability) <= 0 ? `No uses of ${ability.label} left` // before the action: an empty pool costs nothing
@@ -141,6 +142,7 @@ export async function resolvePlayerAbilityUse(
   if (ability.flurry) casterParticipant.flurryLeft = hasFeature(char, 'Heightened Focus') ? 3 : 2; // Monk 10: three strikes
   if (ability.hides) await hideSelf(cid, casterId);
   if (ability.fontOfMagic) await fontOfMagic(cid, char, ability.fontOfMagic, fontOfMagicLevel(chosenItem)!);
+  if (ability.wildShapeToSlot) await natureMagician(cid, casterId, fontOfMagicLevel(chosenItem)!);
   if (ability.slotForUse) await slotForUse(cid, char.id, ability.slotForUse.resource, fontOfMagicLevel(chosenItem)!);
   if (ability.useForSlot) await useForSlot(cid, char.id, ability.useForSlot);
   if (form || ability.leavesWildShape) await applyWildShape(cid, casterId, form ?? null);
@@ -292,8 +294,23 @@ async function fontOfMagic(cid: string, char: Character, dir: 'toPoints' | 'toSl
   io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: char.id, resourceUses });
 }
 
+/** Archdruid's Nature Magician: half the slot's level in Wild Shape uses spent, and one slot of that level more. Its own use is
+ * spent by the caller (resourceKey), so the sheet is read fresh here. */
+async function natureMagician(cid: string, charId: string, level: number): Promise<void> {
+  const char = await getCharacter(cid, charId);
+  const uses = level / 2;
+  if (!char || resourceCurrent(char, 'wildShape') < uses) return;
+  const resourceUses = trySpendResourceAmount(char, 'wildShape', uses)!;
+  const used = Array.from({ length: 9 }, (_, i) => char.spellSlotsUsed?.[i] ?? 0);
+  used[level - 1]! -= 1; // a slot more than the table's, like Font of Magic's
+  const slots = { spellSlotsUsed: used, pactSlotsUsed: char.pactSlotsUsed ?? 0 };
+  await updateCharacter(cid, charId, c => ({ ...c, ...slots, resourceUses }));
+  io.to(campaignRoom(cid)).emit('combat:player:slots', { characterId: charId, ...slots });
+  io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: charId, resourceUses });
+}
+
 /** `chosen` names a spell the list allows (Divine Intervention's pick). */
-function spellListPick(choice: NonNullable<AbilityDef['spellListChoice']>, chosen: string | undefined): boolean {
+function spellListPick(choice: NonNullable<AbilityDef['spellListChoice']>, chosen: string | undefined, char: Character): boolean {
   const spell = chosen ? findSpell(chosen) : undefined;
-  return !!spell && spellListAllows(choice, spell);
+  return !!spell && spellListAllows(choice, spell, char);
 }

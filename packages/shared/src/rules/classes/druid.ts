@@ -67,7 +67,7 @@ export const druid: ClassProgression = {
     17: { features: [] },
     18: { features: [{ name: "Beast Spells", description: "While in Wild Shape, you can cast spells that don't have a Material component with a cost or that's consumed." }] },
     19: EPIC_BOON_LEVEL,
-    20: { features: [{ name: "Archdruid", description: "When you roll Initiative with no Wild Shape uses left, regain one. You can convert Wild Shape uses into spell slots (2 spell levels each), and you age only one year for every ten." }] },
+    20: { features: [{ name: "Archdruid", description: "Whenever you roll Initiative you regain one expended Wild Shape use. Once per Long Rest you can turn Wild Shape uses into one spell slot (2 spell levels per use), and you age only one year for every ten." }] },
   },
 };
 

@@ -83,21 +83,27 @@ export const applyMetamagics = (spell: Spell, options: readonly string[]): Spell
  * Why the character can't use these options on this spell right now, or undefined. One option, or two different ones
  * with Sorcery Incarnate (Sorcerer 7) while Innate Sorcery is active (`innateActive`); the points cover them all.
  */
-export function metamagicPlanBlocker(character: Character, spell: Spell, options: readonly string[], innateActive: boolean): string | undefined {
+export function metamagicPlanBlocker(character: Character, spell: Spell, options: readonly string[], innateActive: boolean, freeOne = false): string | undefined {
   if (options.length > 2 || (options.length === 2 && !(hasFeature(character, "Sorcery Incarnate") && innateActive))) return "Only one Metamagic option per spell";
   if (new Set(options).size !== options.length) return "Pick two different Metamagic options";
   for (const o of options) {
-    const refusal = metamagicCastBlocker(character, spell, o);
+    const refusal = metamagicCastBlocker(character, spell, o, freeOne);
     if (refusal) return refusal;
   }
-  const cost = options.reduce((sum, o) => sum + (METAMAGIC_COST[o] ?? 0), 0);
+  const cost = metamagicCost(options, freeOne);
   return resourceCurrent(character, "sorceryPoints") < cost ? `Those options need ${cost} Sorcery Points` : undefined;
 }
 
+/** The Sorcery Points these options cost; `freeOne` (Sorcerer 20 Arcane Apotheosis) takes the dearest off the bill. */
+export function metamagicCost(options: readonly string[], freeOne = false): number {
+  const costs = options.map(o => METAMAGIC_COST[o] ?? 0);
+  return costs.reduce((a, b) => a + b, 0) - (freeOne && costs.length ? Math.max(...costs) : 0);
+}
+
 /** Why the character can't use `option` on this spell right now (not known, no points, doesn't fit), or undefined. */
-export function metamagicCastBlocker(character: Character, spell: Spell, option: string): string | undefined {
+export function metamagicCastBlocker(character: Character, spell: Spell, option: string, free = false): string | undefined {
   if (!knownMetamagic(character).includes(option)) return `You don't know ${option}`;
   const cost = METAMAGIC_COST[option]!;
-  if (resourceCurrent(character, "sorceryPoints") < cost) return `${option} needs ${cost} Sorcery Point${cost === 1 ? "" : "s"}`;
+  if (!free && resourceCurrent(character, "sorceryPoints") < cost) return `${option} needs ${cost} Sorcery Point${cost === 1 ? "" : "s"}`;
   return metamagicBlocker(spell, option);
 }

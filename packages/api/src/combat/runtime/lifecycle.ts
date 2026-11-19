@@ -46,6 +46,7 @@ import { applyDamageToCreature, bumpScore } from './damage.ts';
 import { initiativeFeatures } from './resources.ts';
 import { registerNightSpirit } from '@/combat/runtime/nightSpirit.ts';
 import { EnergyRedirectionHook } from '@/combat/stateEngine/hooks/EnergyRedirectionHook.ts';
+import { HolyNimbusHook } from '@/combat/stateEngine/hooks/HolyNimbusHook.ts';
 import { registerLegendary } from '../legendary.ts';
 import { markPlayerDead, runDeathSave } from './deathSaves.ts';
 import { recomputeLightSources } from './environment.ts';
@@ -618,6 +619,7 @@ export function buildPlayerParticipant(cid: string, name: string, char: Characte
     getStateEngine(cid).register(new RuneDamageHook({ id: `runes:${char.id}`, ownerId: char.id, source: 'Runes' }));
     registerSpellDamageBonuses(getStateEngine(cid), char); // Elemental Affinity, Potent Spellcasting
     if (hasFeature(char, 'Boon of the Night Spirit')) registerNightSpirit(getStateEngine(cid), char.id);
+    if (hasFeature(char, 'Holy Nimbus')) getStateEngine(cid).register(new HolyNimbusHook({ id: `holy-nimbus:${char.id}`, ownerId: char.id, source: 'Holy Nimbus (aura)' }));
     if (hasFeature(char, 'Boon of Energy Resistance')) getStateEngine(cid).register(new EnergyRedirectionHook({ id: `energy-redirection:${char.id}`, ownerId: char.id, source: 'Energy Redirection' }));
     if (hasFeature(char, 'Hurl Through Hell')) getStateEngine(cid).register(new HurlThroughHellHook({ id: `hurl-through-hell:${char.id}`, ownerId: char.id, source: 'Hurl Through Hell' }));
     if (hasFeature(char, "Superior Hunter's Prey")) getStateEngine(cid).register(new SuperiorHuntersPreyHook({ id: `superior-prey:${char.id}`, ownerId: char.id, source: "Superior Hunter's Prey" }));

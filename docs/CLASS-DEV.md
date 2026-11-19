@@ -456,3 +456,36 @@ Columns at 19 (second 6th / 5th slots, 19 Focus and Sorcery Points) are data (te
 - **Night Spirit** — Merge with Shadows ends at the end of the turn an action, Bonus Action or Reaction was spent in (RAW:
   right after it), so a Bonus Action attack after the Attack action keeps Invisible too.
 - **Irresistible Offense** — Overwhelming Strike adds the higher of Strength and Dexterity (the score raised isn't stored).
+
+## Level 20 (2026-11-19)
+
+The capstones:
+- **Primal Champion / Body and Mind** — `CAPSTONE_STATS` in `levelUp.ts` (keyed by feature): +4 to two scores, cap 25, when the
+  level is taken; HP catches up through `levelUpHitPoints`' `after`, and `measureHero` reads the higher scores.
+- **Words of Creation** — `asCastBy`: Power Word Heal / Kill take two targets within 10 ft (`targetsMax`, `targetsWithinFt`).
+- **Greater Divine Intervention** — `spellListChoice.extra` adds Wish to the pick (`spellListAllows(choice, spell, char)`, HUD and
+  server); casting it through Divine Intervention rolls `GREATER_DI_LOCKOUT` (2d4) — each Long Rest counts one off and the pool
+  stays spent until the last (`applyResourceRestRegain`).
+- **Archdruid** — Evergreen Wild Shape in `initiativeFeatures` (one expended use back on every Initiative — the 2024 text; the
+  data said "with none left", fixed); Nature Magician an ability (`AbilityDef.wildShapeToSlot`, picks `Level 2/4/6/8`, once a
+  Long Rest — `natureMagician` pool): two Wild Shape uses a slot level pair, one slot more than the table (Font of Magic's way).
+- **Three Extra Attacks** — already `attacksPerAction` (tested).
+- **Holy Nimbus** — an ability (Bonus Action, a castMarker for 100 rounds) + `HolyNimbusHook` (an enemy starting its turn in the
+  aura takes Cha + PB Radiant), `holyNimbusSlot` buys the use back with a level 5+ slot (`slotForUse.minLevel`); counted in
+  `measureHero`.
+- **Foe Slayer** — `asCastBy`: Hunter's Mark's die a d10; Superior Hunter's Prey's leap too.
+- **Stroke of Luck** — `StrokeOfLuckHook` (afterRoll: a failed check or save's d20 becomes 20) and `strokeOfLuckAttack` (a missed
+  attack becomes a natural 20, a Critical Hit). Reaction kind `strokeOfLuck`.
+- **Arcane Apotheosis** — `metamagicCost(options, freeOne)`: with Innate Sorcery up, one Metamagic option a turn costs nothing
+  (`Participant.apotheosisTurn`); `metamagicPlanBlocker`'s new `freeOne` waives its points check.
+- **Eldritch Master** — Magical Cunning brings back every Pact slot.
+- **Signature Spells** — `signatureSpell1/2` pools (Short/Long Rest), paid through `freeCastKeyForSpell` by pick order; the server
+  takes the free cast only at level 3 (`trySpendSpellSlot`), so an upcast spends its slot. Tests: `api/src/combat/classes/level20.test.ts`.
+
+- **Holy Nimbus** — Holy Ward (Advantage on saves a Fiend or Undead forces) and the sunlight aren't modelled: a save doesn't know
+  its source, and lights are the dungeon's.
+- **Arcane Apotheosis** — the HUD still checks Sorcery Points before arming an option (a sorcerer with too few can't arm the free one there).
+- **Signature Spells** — the HUD's slot pick defaults to the lowest slot; with none left at 3rd, the client sends the spell's level.
+- **Words of Creation / Greater Divine Intervention** — Power Word Heal, Power Word Kill and Wish are stubs until the level-9
+  spell pass. Gotcha: Wish's stub (no resolution, an onHit damage line) reads as a smite armed for the next hit when aimed at
+  oneself (`armsOnNextHit`) — the spell pass should give it a real shape.

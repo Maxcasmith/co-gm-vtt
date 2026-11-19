@@ -269,7 +269,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   /** An ability's picks: a spell list from the catalogue (Divine Intervention), else the shared abilityChoices. */
   const choicesOf = (ability: AbilityDef): string[] => {
     const list = ability.spellListChoice;
-    return list ? spellCatalog.filter(s => spellListAllows(list, s)).map(s => s.name) : abilityChoices(character, ability) ?? [];
+    return list ? spellCatalog.filter(s => spellListAllows(list, s, character)).map(s => s.name) : abilityChoices(character, ability) ?? [];
   };
   // Features that play out as spells (Divine Spark, Turn Undead) sit in the spell zone after the prepared spells.
   const hotbar = [...hotbarSpells, ...ownedFeatureSpells(character)];

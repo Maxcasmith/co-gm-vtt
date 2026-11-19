@@ -21,7 +21,7 @@ import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty, endHostil
 import { findPart, partStruck } from '../combat/bodyParts.ts';
 import { finaleTells } from '../combat/finishHim.ts';
 import { isLineObscured } from '../combat/runtime/hazards.ts';
-import { trySpendSpellCast, offerLuckAttackReroll, combatProwess } from '../combat/runtime/resources.ts';
+import { trySpendSpellCast, offerLuckAttackReroll, combatProwess, strokeOfLuckAttack } from '../combat/runtime/resources.ts';
 import { emitResources } from '../combat/runtime/shared.ts';
 import { applyCondition, breakSanctuaryOn, revealHidden, charmerIds } from '../combat/runtime/statusEffects.ts';
 import { breakConcentration, linkConcentrationCondition, linkConcentrationTarget } from '../combat/runtime/concentration.ts';
@@ -491,6 +491,14 @@ export async function resolvePlayerAttack(
           hit = atkCtx.hit = resolveHit(rerolled, atkCtx.attackBonus, atkCtx.ac, critOn);
           isCrit = rerolled >= critOn;
         }
+      }
+      // Rogue 20 Stroke of Luck: the miss's d20 becomes a 20 — a Critical Hit.
+      if (!hit && !encounter.ended && await strokeOfLuckAttack(cid, attackerId, attackerName, weapon.name, creature.name, atkCtx.total, atkCtx.ac)) {
+        roll = atkCtx.d20 = 20;
+        breakdown = reconcile(breakdown, 20, atkCtx.attackBonus);
+        total = atkCtx.total = 20 + atkCtx.attackBonus;
+        hit = atkCtx.hit = true;
+        isCrit = true;
       }
       // Epic Boon of Combat Prowess: a miss can be a hit instead (once until the start of their next turn).
       if (!hit && !encounter.ended && await combatProwess(cid, attackerId, attackerName, weapon.name, creature.name, atkCtx.total, atkCtx.ac)) hit = atkCtx.hit = true;

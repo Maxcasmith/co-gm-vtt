@@ -2,7 +2,7 @@ import type { Character, RollContext } from 'shared';
 import { bardicDie, classLevel, hasFeature, resourceCurrent, trySpendResource, trySpendResourceAmount, highestDcCleared } from 'shared';
 import { Hook } from '@/combat/stateEngine/Hook.ts';
 import type { StateEngine } from '@/combat/stateEngine/StateEngine.ts';
-import { engineSetups, io, campaignRoom } from '@/state.ts';
+import { engineSetups, io, campaignRoom, playerSocketIds } from '@/state.ts';
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { offerReaction } from '@/combat/stateEngine/reactionPrompt.ts';
 import { rollDice } from '@/combat/dice.ts';
@@ -82,7 +82,31 @@ export class PeerlessSkillHook extends Hook<'afterRoll'> {
   }
 }
 
+/**
+ * Rogue 20 Stroke of Luck (2024 PHB): a failed D20 Test — a check or save here (attack rolls: combatAttack's after-miss
+ * offer, `strokeOfLuckAttack`) — becomes a 20 on the die. Once per Short or Long Rest; a connected player is asked.
+ */
+export class StrokeOfLuckHook extends Hook<'afterRoll'> {
+  readonly stage = 'afterRoll' as const;
+
+  matches(ctx: RollContext): boolean {
+    return ctx.dcs.length > 0 && ctx.total < ctx.dcs.at(-1)! && ctx.d20 < 20 && !!playerSocketIds.get(ctx.rollerId);
+  }
+
+  async apply(ctx: RollContext, engine: StateEngine): Promise<void> {
+    const cid = engine.campaignId;
+    const char = await getCharacter(cid, ctx.rollerId);
+    if (!char || !hasFeature(char, 'Stroke of Luck') || resourceCurrent(char, 'strokeOfLuck') <= 0) return;
+    const picked = await offerReaction(cid, ctx.rollerId, [{
+      spellName: 'Stroke of Luck', kind: 'strokeOfLuck', attackerName: ctx.rollerName, sourceName: ctx.label, attackTotal: ctx.total, roll: { d20: ctx.d20, total: ctx.total },
+    }]);
+    if (picked !== 'Stroke of Luck' || !await payFor(cid, ctx.rollerId, 'strokeOfLuck', 1)) return;
+    ctx.d20 = 20;
+  }
+}
+
 engineSetups.push(engine => {
+  engine.register(new StrokeOfLuckHook({ id: 'stroke-of-luck', ownerId: 'system', source: 'Stroke of Luck' }));
   engine.register(new IndomitableHook({ id: 'indomitable', ownerId: 'system', source: 'Indomitable' }));
   engine.register(new PeerlessSkillHook({ id: 'peerless-skill', ownerId: 'system', source: 'Peerless Skill' }));
 });

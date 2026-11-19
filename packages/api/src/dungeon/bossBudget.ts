@@ -57,7 +57,7 @@ function bestCantrip(c: Character): { avg: number; type: string; ability: number
 /**
  * One hero as the boss budget reads them — only what combat runs today: their best weapon (its listed die, Strength or
  * Dexterity, its magic, its runes, Dueling, Rage, a mastered Graze or Cleave), or their best damage cantrip at their level, plus
- * Sneak Attack, Frenzy, Improved Critical, Sacred Weapon's to-hit, Hunter's Prey, Potent Cantrip, Elemental Affinity, Potent Spellcasting, Divine Strike, Primal Strike, Brutal Strike, Radiant Strikes, a monk's bonus strike, Flurry of Blows and Quivering Palm, Extra Attack, Action Surge, and Quickened Spell's second cantrip; a held wand's core shifts the cantrip's to-hit (and the Dragon Horn's damage). Not anything combat doesn't do yet — a boss priced for damage the party can't deal
+ * Sneak Attack, Frenzy, Improved Critical, Sacred Weapon's to-hit, Hunter's Prey, Potent Cantrip, Elemental Affinity, Potent Spellcasting, Divine Strike, Primal Strike, Brutal Strike, Radiant Strikes, a monk's bonus strike, Flurry of Blows, Quivering Palm and Holy Nimbus, Extra Attack, Action Surge, and Quickened Spell's second cantrip; a held wand's core shifts the cantrip's to-hit (and the Dragon Horn's damage). Not anything combat doesn't do yet — a boss priced for damage the party can't deal
  * isn't fair. (CLAUDE.md: when combat gains a feature, count it here.)
  */
 export function measureHero(c: Character) {
@@ -132,7 +132,10 @@ export function measureHero(c: Character) {
   // Quivering Palm (Open Hand 17): 10d12 Force once a fight, a Con save for half (about three-quarters of it on average) —
   // in "if every attack hit" terms, over a fight's five rounds.
   const quivering = hasFeature(c, 'Quivering Palm') ? 10 * 6.5 * 0.75 / TYPICAL_HIT / 5 : 0;
-  let dpr = best.avg + sneak + frenzy + prey + blessed + brutal + strike + flurry + surge + quickened + quivering;
+  // Holy Nimbus (Devotion 20): Cha + Proficiency Bonus Radiant to an enemy starting its turn in the aura — the fight long, no
+  // roll, so in hit terms; one enemy counted.
+  const nimbus = hasFeature(c, 'Holy Nimbus') ? Math.max(0, statMod(c.stats.cha) + prof) / TYPICAL_HIT : 0;
+  let dpr = best.avg + sneak + frenzy + prey + blessed + brutal + strike + flurry + surge + quickened + quivering + nimbus;
   // ponytail: a 50/50 blend once their real average has REAL_DPR_TURNS turns behind it — a level-up shows in the sheet
   // half at once and in the real half slowly; weight by turns since the last change if that lag matters.
   const real = averageDpr(c);

@@ -1,6 +1,6 @@
 import type { Condition, Weapon, Spell, UnarmedMode } from 'shared';
 import { heightApart } from '@/combat/runtime/proximity.ts';
-import { hitDiceLeft, hitDicePool, isWeapon, findPath, hasOriginFeat, hasLineOfSight, closedDoorCells, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grapplerOf, speedFt, spellTargetCount, ABILITY_DEFS, ownsAbility, knownWildShapeForms, trySpendResource, spellSlotTable, resourceMax, creationLanguages } from 'shared';
+import { hasFeature, hitDiceLeft, hitDicePool, isWeapon, findPath, hasOriginFeat, hasLineOfSight, closedDoorCells, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grapplerOf, speedFt, spellTargetCount, ABILITY_DEFS, ownsAbility, knownWildShapeForms, trySpendResource, spellSlotTable, resourceMax, creationLanguages } from 'shared';
 import { applyWildShape } from '../combat/runtime/wildShape.ts';
 import { advanceClock } from '../effects.ts';
 import { randomUUID } from 'crypto';
@@ -529,7 +529,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   });
 
   // Warlock 2 Magical Cunning: a 1-minute rite out of a fight — back come expended Pact Magic slots, up to half the
-  // maximum (round up), once per Long Rest. The minute goes on the world clock.
+  // maximum (round up; all of them with Eldritch Master, Warlock 20), once per Long Rest. The minute goes on the world clock.
   socket.on('character:magicalCunning', ({ characterId }) => {
     if (characterId !== charId || !inSession(ctx)) return;
     const refuse = (reason: string) => socket.emit('combat:attack:blocked', { reason });
@@ -542,7 +542,8 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       if (used <= 0) return refuse('No Pact Magic slots to regain');
       const uses = trySpendResource(char, 'magicalCunning');
       if (!uses) return refuse('Magical Cunning is spent until your next Long Rest');
-      const pactSlotsUsed = Math.max(0, used - Math.ceil(pact.count / 2));
+      // Warlock 20 Eldritch Master: every expended Pact Magic slot comes back.
+      const pactSlotsUsed = hasFeature(char, 'Eldritch Master') ? 0 : Math.max(0, used - Math.ceil(pact.count / 2));
       await updateCharacter(campaignId, characterId, c => ({ ...c, pactSlotsUsed, resourceUses: uses }));
       io.to(campaignRoom(campaignId)).emit('combat:player:slots', { characterId, spellSlotsUsed: char.spellSlotsUsed ?? [], pactSlotsUsed });
       io.to(campaignRoom(campaignId)).emit('combat:player:featureResources', { characterId, resourceUses: uses });

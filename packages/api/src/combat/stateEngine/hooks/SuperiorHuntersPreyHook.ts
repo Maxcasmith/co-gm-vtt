@@ -1,4 +1,5 @@
 import type { DamageContext } from 'shared';
+import { hasFeature } from 'shared';
 import { Hook } from '@/combat/stateEngine/Hook.ts';
 import type { StateEngine } from '@/combat/stateEngine/StateEngine.ts';
 import { fightOf, playerSocketIds } from '@/state.ts';
@@ -41,7 +42,7 @@ export class SuperiorHuntersPreyHook extends Hook<'afterDamage'> {
     const other = near.find(e => e.id === pick);
     if (!other || me.superiorPreyTurn === turn) return;
     me.superiorPreyTurn = turn;
-    const dmg = await engine.trigger('beforeDamage', { sourceId: this.ownerId, targetId: other.id, targetName: other.name, amount: rollDice('1d6'), damageType: 'Force', sourceName: MARK });
+    const dmg = await engine.trigger('beforeDamage', { sourceId: this.ownerId, targetId: other.id, targetName: other.name, amount: rollDice(hasFeature(char, 'Foe Slayer') ? '1d10' : '1d6'), damageType: 'Force', sourceName: MARK }); // Ranger 20 Foe Slayer: a d10
     const dealt = Math.max(0, dmg.amount);
     await applyDamageToCreature(cid, other.id, dealt, { sourceId: this.ownerId, damageType: 'Force' });
     void postChat(cid, { text: `${char.name}'s ${MARK} leaps to ${other.name} for ${dealt} Force damage.`, senderName: 'System', timestamp: Date.now() }, [this.ownerId]);

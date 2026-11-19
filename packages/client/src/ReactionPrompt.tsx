@@ -30,6 +30,7 @@ const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
   combatProwess: 'Keep the miss',
   energyRedirection: 'Let it go',
   fate: 'Let it stand',
+  strokeOfLuck: 'Keep the roll',
   cunningStrike: 'Full Sneak Attack',
   darkLuck: 'Keep the roll',
   countercharm: 'Let it stand',
@@ -267,6 +268,10 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
             ) : option.kind === 'uncannyDodge' ? (
               <p className="reaction-detail">
                 {option.attackerName}&apos;s {option.sourceName} hits you for {option.attackTotal}. Halve the damage?
+              </p>
+            ) : option.kind === 'strokeOfLuck' ? (
+              <p className="reaction-detail">
+                Your {option.sourceName}{option.targetName ? ` against ${option.targetName}` : ''} failed with {option.attackTotal}. Turn the d20 into a 20 (Stroke of Luck, once a rest)?
               </p>
             ) : option.kind === 'fate' ? (
               <p className="reaction-detail">

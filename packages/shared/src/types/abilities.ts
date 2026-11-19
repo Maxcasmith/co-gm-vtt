@@ -50,7 +50,7 @@ export interface AbilityDef {
   fontOfMagic?: "toPoints" | "toSlot";
   /** A spell slot (the pick, any level) for one use of `resource` back (Font of Inspiration, Wild Resurgence). `whenEmpty`:
    * only with none of it left. Refused with the pool full — the slot would buy nothing. */
-  slotForUse?: { resource: string; whenEmpty?: true };
+  slotForUse?: { resource: string; whenEmpty?: true; /** The lowest slot level that buys it (Holy Nimbus: 5). */ minLevel?: number };
   /** One use of this pool spent for an expended level 1 spell slot back (Wild Resurgence); `resourceKey` is its once per Long Rest. */
   useForSlot?: string;
   /** Takes the Hide action too (Cunning Action) — the same Stealth check against DC 15 the standard Hide makes. */
@@ -59,6 +59,8 @@ export interface AbilityDef {
   flurry?: true;
   /** Costs one attack of the Attack action (trySpendAttack) — or the action, starting it — instead of `actionCost` (Quivering Palm's end). */
   oneAttack?: true;
+  /** Archdruid's Nature Magician: Wild Shape uses into one spell slot, 2 levels a use — the pick is the slot level (abilityChoices). */
+  wildShapeToSlot?: true;
   /** Ends the Grappled condition on the user (Boon of Speed's Escape Artist). */
   endsGrappled?: true;
   /** Only in Dim Light or Darkness; the condition it grants ends after the user's next action, Bonus Action or Reaction
@@ -98,7 +100,7 @@ export interface AbilityDef {
   fleetStep?: true;
   /** Pick a spell of `class`'s list, level 1 to `maxLevel`, to cast once from its pool (Divine Intervention) — the HUD lists them
    * from the spell catalogue; the payload's chosenItem names it. The pick is free; the cast spends the pool (freeCastKeyForSpell). */
-  spellListChoice?: { class: string; maxLevel: number; pool: string };
+  spellListChoice?: { class: string; maxLevel: number; pool: string; /** One more spell a feature adds to the list (Greater Divine Intervention: Wish). */ extra?: { feature: string; spell: string } };
   /** With `resourceKey` empty, `feature` lets it be paid with `amount` of `resource` instead (Sorcery Incarnate: Innate Sorcery for 2 Sorcery Points). */
   paidWhenEmpty?: { feature: string; resource: string; amount: number };
 }
@@ -112,7 +114,8 @@ export function curableConditions(character: Character): Condition[] {
 }
 
 /** A spell `spellListChoice` allows (Divine Intervention: a Cleric spell, levels 1 to 5, not a Reaction). */
-export function spellListAllows(choice: NonNullable<AbilityDef["spellListChoice"]>, spell: Pick<Spell, "classes" | "level" | "castingTime">): boolean {
+export function spellListAllows(choice: NonNullable<AbilityDef["spellListChoice"]>, spell: Pick<Spell, "name" | "classes" | "level" | "castingTime">, character?: Character): boolean {
+  if (choice.extra && spell.name === choice.extra.spell && character && hasFeature(character, choice.extra.feature)) return true;
   return spell.classes.includes(choice.class) && spell.level >= 1 && spell.level <= choice.maxLevel && actionCostFromCastingTime(spell.castingTime) !== "reaction";
 }
 
@@ -145,7 +148,8 @@ export function abilityAvailable(character: Character, ability: AbilityDef): boo
 /** The names a "pick one" ability offers: Tinker's Magic's fixed list, Wild Shape's known forms, Font of Magic's slot levels. */
 export function abilityChoices(character: Character, ability: AbilityDef): string[] | undefined {
   if (ability.fontOfMagic) return fontOfMagicChoices(character, ability.fontOfMagic);
-  if (ability.slotForUse) return slotForUseBlocker(character, ability.slotForUse) ? [] : slotLevelsLeft(character);
+  if (ability.wildShapeToSlot) return Array.from({ length: Math.min(4, resourceCurrent(character, "wildShape")) }, (_, i) => `Level ${2 * (i + 1)}`);
+  if (ability.slotForUse) return slotForUseBlocker(character, ability.slotForUse) ? [] : slotLevelsLeft(character, ability.slotForUse.minLevel);
   return ability.itemChoices ?? (ability.formChoice ? knownWildShapeForms(character).map(f => f.name) : undefined);
 }
 
@@ -160,15 +164,15 @@ export function fontOfMagicChoices(character: Character, dir: "toPoints" | "toSl
   return SLOT_CREATION_COST.flatMap((cost, i) => (cost <= points ? [`Level ${i + 1}`] : []));
 }
 
-const slotLevelsLeft = (character: Character): string[] => spellSlotsLeft(character).slots.flatMap((n, i) => (n > 0 ? [`Level ${i + 1}`] : []));
+const slotLevelsLeft = (character: Character, minLevel = 1): string[] => spellSlotsLeft(character).slots.flatMap((n, i) => (n > 0 && i + 1 >= minLevel ? [`Level ${i + 1}`] : []));
 
 /** Why a slot can't buy a use of the pool back right now (AbilityDef.slotForUse), or undefined. */
-export function slotForUseBlocker(character: Character, { resource, whenEmpty }: NonNullable<AbilityDef["slotForUse"]>): string | undefined {
+export function slotForUseBlocker(character: Character, { resource, whenEmpty, minLevel }: NonNullable<AbilityDef["slotForUse"]>): string | undefined {
   const current = resourceCurrent(character, resource);
   const label = RESOURCE_DEFS[resource]?.label ?? resource;
   if (whenEmpty && current > 0) return `Only once you have no ${label} uses left`;
   if (current >= resourceMax(character, resource)) return `${label} is already full`;
-  return slotLevelsLeft(character).length ? undefined : "No spell slot left to expend";
+  return slotLevelsLeft(character, minLevel).length ? undefined : minLevel ? `No level ${minLevel}+ spell slot left to expend` : "No spell slot left to expend";
 }
 
 /** The slot level in a Font of Magic pick ("Level 2" → 2). */
@@ -494,6 +498,38 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
     onUse: [],
     hooks: DAMAGE_TYPES.filter(t => t !== "Force").map(damageType => ({ type: "damageResistance" as const, duration: { until: "rounds" as const, rounds: 10 }, resistanceMode: "resistance" as const, damageType })),
   },
+  // 2024 PHB Oath of Devotion 20 Holy Nimbus: a Bonus Action, 10 minutes — enemies starting their turn in the Aura of
+  // Protection take Radiant damage equal to Charisma modifier + Proficiency Bonus (api stateEngine/hooks/HolyNimbusHook.ts).
+  // Once a Long Rest, or a level 5 slot buys the use back. ponytail: its Holy Ward (Advantage on saves a Fiend or Undead
+  // forces) and its sunlight aren't modelled — a save doesn't know its source, and lights are the dungeon's.
+  holyNimbus: {
+    key: "holyNimbus",
+    label: "Holy Nimbus",
+    class: "Paladin",
+    feature: "Holy Nimbus",
+    actionCost: "bonusAction",
+    resourceKey: "holyNimbus",
+    target: "self",
+    onUse: [],
+    hooks: [{ type: "castMarker", duration: { until: "rounds", rounds: 100 } }],
+  },
+  holyNimbusSlot: {
+    key: "holyNimbusSlot", label: "Holy Nimbus: Level 5 Slot", class: "Paladin", feature: "Holy Nimbus",
+    actionCost: "free", target: "self", onUse: [], slotForUse: { resource: "holyNimbus", whenEmpty: true, minLevel: 5 },
+  },
+  // 2024 PHB Druid 20 Archdruid — Nature Magician: no action, once per Long Rest — Wild Shape uses into one spell slot of twice
+  // as many levels (api socketHandlers/combatAbility.ts natureMagician).
+  natureMagician: {
+    key: "natureMagician",
+    label: "Nature Magician",
+    class: "Druid",
+    feature: "Archdruid",
+    actionCost: "free",
+    resourceKey: "natureMagician",
+    target: "self",
+    onUse: [],
+    wildShapeToSlot: true,
+  },
   // 2024 PHB Epic Boon of the Night Spirit — Merge with Shadows: in Dim Light or Darkness, a Bonus Action to become Invisible
   // until right after your next action, Bonus Action or Reaction.
   mergeWithShadows: {
@@ -565,7 +601,8 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
     actionCost: "free",
     target: "self",
     onUse: [],
-    spellListChoice: { class: "Cleric", maxLevel: 5, pool: "divineIntervention" },
+    // Cleric 20 Greater Divine Intervention: Wish too — then 2d4 Long Rests before Divine Intervention again (GREATER_DI_LOCKOUT).
+    spellListChoice: { class: "Cleric", maxLevel: 5, pool: "divineIntervention", extra: { feature: "Greater Divine Intervention", spell: "Wish" } },
   },
   layOnHands: {
     key: "layOnHands",

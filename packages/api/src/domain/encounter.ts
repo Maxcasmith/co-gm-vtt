@@ -159,6 +159,8 @@ export class Participant {
    * spent since (it ends at that turn's end — runtime/nightSpirit.ts). */
   shadowMerged = false;
   shadowActed = false;
+  /** Arcane Apotheosis (Sorcerer 20): the turn its free Metamagic option was used in (fight:round:actor). */
+  apotheosisTurn: string | undefined = undefined;
   /** Boon of Fate: held (set at fight join), and used this fight (it's back when Initiative is rolled — a new participant). */
   hasFate = false;
   fateUsed = false;
