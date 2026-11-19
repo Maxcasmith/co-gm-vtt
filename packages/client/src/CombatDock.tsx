@@ -186,7 +186,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
 
   useEffect(() => on('vtt:combat:ability:use', ({ abilityKey }) => {
     const cost = ABILITY_DEFS[abilityKey]?.actionCost ?? 'action';
-    if (cost !== 'free') spendResource(cost);
+    if (cost !== 'free' && !ABILITY_DEFS[abilityKey]?.oneAttack) spendResource(cost); // one attack: the server's resources say what's left
     setTargeting(null);
   }), [character.id]);
 
@@ -366,7 +366,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   }
 
   function handleAbilityClick(key: string, ability: (typeof ABILITY_DEFS)[string]) {
-    if (actionsDisabled || (ability.actionCost !== 'free' && !resources[ability.actionCost])) return;
+    if (actionsDisabled || (ability.oneAttack ? !attackUsable : ability.actionCost !== 'free' && !resources[ability.actionCost])) return;
     const pool = abilityUsesLeft(character, ability);
     if (pool <= 0 || (ability.activeEffect && activeEffects.includes(ability.activeEffect))) return;
     if (ability.amountChoice) {

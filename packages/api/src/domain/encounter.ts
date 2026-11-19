@@ -148,6 +148,8 @@ export class Participant {
   attacksLeft = 0;
   /** Stunning Strike's "once per turn" — any turn: the round and whose turn it was, `${round}:${actorId}`. Never cleared. */
   stunningStrikeTurn: string | undefined = undefined;
+  /** Quivering Palm (Open Hand 17): the creature carrying this monk's vibrations — one at a time. */
+  quiveringPalm: string | undefined = undefined;
   /** Hunter 7 Multiattack Defense: `round:whose turn:attacker` for each creature that hit this hero this turn — its other attacks on them this turn have Disadvantage. */
   hitThisTurnBy = new Set<string>();
   /** Barbarian 9 Brutal Strike: `round:id` of the turn it was used — once a turn. */
@@ -349,6 +351,10 @@ export class Encounter {
 
   // ponytail: internal index tracked here so callers only call advanceTurn()
   private _turnIndex = 0;
+  /** Thief's Reflexes (Thief 17): who still has a second turn to take in round 1, at their Initiative − 10. */
+  reflexes: string[] = [];
+  /** That second turn while it's being taken — the order's index stays where it was. */
+  private _extraActor: Participant | undefined = undefined;
   // Tracks how many participants are expected before combat can begin (players + enemies roll async)
   expectedParticipantCount = 0;
 
@@ -516,6 +522,7 @@ export class Encounter {
   }
 
   get currentActor(): Participant | undefined {
+    if (this._extraActor) return this._extraActor;
     if (!this.turnOrder.length) return undefined;
     return this.turnOrder[this._turnIndex % this.turnOrder.length];
   }
@@ -534,6 +541,12 @@ export class Encounter {
   advanceTurn(): { roundStarted: boolean } {
     if (!this.turnOrder.length) return { roundStarted: false };
     this.currentTurn?.complete();
+    const extra = this._extraActor ? undefined : this.reflexTurnDue();
+    this._extraActor = extra;
+    if (extra) {
+      this.currentRound?.addTurn(extra);
+      return { roundStarted: false };
+    }
     this._turnIndex = (this._turnIndex + 1) % this.turnOrder.length;
 
     // Start a new round when we've lapped the order
@@ -543,6 +556,17 @@ export class Encounter {
     const actor = this.currentActor;
     if (actor) this.currentRound?.addTurn(actor);
     return { roundStarted };
+  }
+
+  /** A Thief's Reflexes second turn that comes before the next one in the order: its Initiative − 10 is above the next
+   * participant's, or the round is about to end — so always within round 1 (only round-1 joiners are listed). Taken off the
+   * list as it's handed out. */
+  private reflexTurnDue(): Participant | undefined {
+    const next = this._turnIndex + 1 < this.turnOrder.length ? this.turnOrder[this._turnIndex + 1]!.initiative : -Infinity;
+    const due = this.reflexes.map(id => this.turnOrder.find(p => p.id === id)).filter((p): p is Participant => !!p && !p.isDead())
+      .sort((a, b) => b.initiative - a.initiative).find(p => p.initiative - 10 > next);
+    if (due) this.reflexes = this.reflexes.filter(id => id !== due.id);
+    return due;
   }
 
   beginCombat(): void {
@@ -556,12 +580,18 @@ export class Encounter {
   removeFromTurnOrder(id: string): void {
     const deadIdx = this.turnOrder.findIndex(p => p.id === id);
     if (deadIdx === -1) return;
+    this.reflexes = this.reflexes.filter(r => r !== id);
+    // Gone mid-way through a second turn: the index still points at whoever acted before it, so step past them below.
+    const inExtraTurn = this._extraActor?.id === id;
+    if (inExtraTurn) this._extraActor = undefined;
     if (deadIdx < this._turnIndex) {
       this._turnIndex = Math.max(0, this._turnIndex - 1);
     }
     this.turnOrder.splice(deadIdx, 1);
     if (this.turnOrder.length > 0) {
-      this._turnIndex = this._turnIndex % this.turnOrder.length;
+      // shortcut: a second turn ending the round this way wraps to index 0 without starting round 2 — rare (dying on your
+      // own Thief's Reflexes turn, last in the order); start the round here if it ever matters.
+      this._turnIndex = (this._turnIndex + (inExtraTurn ? 1 : 0)) % this.turnOrder.length;
     }
   }
 

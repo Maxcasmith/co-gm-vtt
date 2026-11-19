@@ -26,6 +26,7 @@ const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
   stunningStrike: 'No Stunning Strike',
   uncannyDodge: 'Take it all',
   huntersDefense: 'Take it all',
+  quiveringPalm: 'Not now',
   cunningStrike: 'Full Sneak Attack',
   darkLuck: 'Keep the roll',
   countercharm: 'Let it stand',
@@ -40,6 +41,13 @@ const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
 };
 
 /** What each Cunning Strike effect does, for its offer's line (server: combat/stateEngine/cunningStrike.ts). */
+/** What each Brutal Strike blow does on the hit (Barbarian 9 / 13; two at once from 17). */
+const BRUTAL_BLOW_EFFECT: Record<string, string> = {
+  'Forceful Blow': 'it is pushed 15 feet away',
+  'Hamstring Blow': 'its Speed drops by 15 feet until your next turn',
+  'Staggering Blow': "it has Disadvantage on its next save and can't make Opportunity Attacks until your next turn",
+  'Sundering Blow': 'the next attack against it by someone else gets +5',
+};
 const CUNNING_STRIKE_EFFECT: Record<string, string> = {
   Poison: 'a Constitution save or Poisoned for a minute',
   Trip: 'a Dexterity save or Prone',
@@ -231,7 +239,7 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
               </p>
             ) : option.kind === 'brutalStrike' ? (
               <p className="reaction-detail">
-                Brutal Strike on {option.targetName}: give up Advantage on this attack; if it hits, +1d10 and {option.spellName === 'Forceful Blow' ? 'it is pushed 15 feet away' : 'its Speed drops by 15 feet until your next turn'}?
+                Brutal Strike on {option.targetName}: give up Advantage on this attack; if it hits, +{option.sourceName} and {option.spellName.split(' + ').map(b => BRUTAL_BLOW_EFFECT[b] ?? b).join(', and ')}?
               </p>
             ) : option.kind === 'tacticalMaster' ? (
               <p className="reaction-detail">
@@ -256,6 +264,10 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
             ) : option.kind === 'uncannyDodge' ? (
               <p className="reaction-detail">
                 {option.attackerName}&apos;s {option.sourceName} hits you for {option.attackTotal}. Halve the damage?
+              </p>
+            ) : option.kind === 'quiveringPalm' ? (
+              <p className="reaction-detail">
+                Your Unarmed Strike hits {option.targetName}. Spend {option.sourceName} to set Quivering Palm&apos;s vibrations in it?
               </p>
             ) : option.kind === 'huntersDefense' ? (
               <p className="reaction-detail">

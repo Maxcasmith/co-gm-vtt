@@ -616,7 +616,8 @@ export async function resolvePlayerSpellCast(
             toFight(encounter).emit('combat:effect:impact', { targetId, targetName: participant.name, color: visual.color, style: visual.style });
           }
 
-          const rolled = rollApplicableHeal(combat?.onHit, char.level ?? 1, slotLevel, healAbilityMod);
+          // Life 17 Supreme Healing: a spell's healing dice at their highest.
+          const rolled = rollApplicableHeal(combat?.onHit, char.level ?? 1, slotLevel, healAbilityMod, hasFeature(char, 'Supreme Healing'));
           const share = poolShares?.get(targetId);
           const rolledHeal = rolled ? { total: rolled.total + discipleOfLife(char, slotLevel) } : share ? { total: share } : undefined;
           if (rolledHeal) {

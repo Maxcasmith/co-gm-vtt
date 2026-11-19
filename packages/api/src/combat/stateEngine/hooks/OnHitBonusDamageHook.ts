@@ -16,7 +16,7 @@ import { rollCritDamage, rollDice } from '@/combat/dice.ts';
  */
 export class OnHitBonusDamageHook extends Hook<'beforeDamage'> {
   readonly stage = 'beforeDamage' as const;
-  private readonly markedTargetId: string | undefined;
+  readonly markedTargetId: string | undefined;
   private readonly scaling: Scaling | undefined;
   private readonly damageType: string | undefined;
   private readonly casterLevel: number;

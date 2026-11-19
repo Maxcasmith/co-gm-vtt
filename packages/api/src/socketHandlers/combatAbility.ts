@@ -10,7 +10,8 @@ import { applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer } fro
 import { applyCondition, clearCondition, hideSelf, mindlessRageStart } from '../combat/runtime/statusEffects.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { postChat } from '../partyGroups.ts';
-import { dashFtFor, trySpendAction } from './combatHelpers.ts';
+import { dashFtFor, trySpendAction, trySpendAttack } from './combatHelpers.ts';
+import { quiveringPalmEnd, quiveringPalmTarget } from '@/combat/stateEngine/monkTechniques.ts';
 import { emitResources } from '../combat/runtime/shared.ts';
 import { applyWildShape } from '../combat/runtime/wildShape.ts';
 import { resolvePlayerAttack } from './combatAttack.ts';
@@ -75,6 +76,7 @@ export async function resolvePlayerAbilityUse(
     : ability.imbuesHeldWeapon && !casterParticipant.attackActionTaken && casterParticipant.actionsRemaining <= 0 ? `${ability.label} comes with the Attack action`
     : ability.spellListChoice && resourceCurrent(char, ability.spellListChoice.pool) <= 0 ? `No uses of ${ability.label} left`
     : ability.spellListChoice && !spellListPick(ability.spellListChoice, chosenItem) ? `Pick a ${ability.spellListChoice.class} spell of level ${ability.spellListChoice.maxLevel} or lower`
+    : abilityKey === 'quiveringPalm' && !quiveringPalmTarget(cid, casterParticipant) ? 'No creature carries your Quivering Palm'
     : abilityUsesLeft(char, ability) <= 0 ? `No uses of ${ability.label} left` // before the action: an empty pool costs nothing
     : undefined;
   if (refusal) {
@@ -84,7 +86,8 @@ export async function resolvePlayerAbilityUse(
   }
   // Fleet Step (Open Hand 11): Step of the Wind right after another Bonus Action costs none. It never arms itself.
   const fleet = ability.fleetStep && casterParticipant.fleetStepReady;
-  if (ability.actionCost !== 'free' && !fleet && !trySpendAction(cid, casterId, ability.actionCost)) return;
+  if (ability.oneAttack ? !trySpendAttack(cid, char, 'unarmed-strike') : ability.actionCost !== 'free' && !fleet && !trySpendAction(cid, casterId, ability.actionCost)) return;
+  if (abilityKey === 'quiveringPalm') { await quiveringPalmEnd(cid, char, casterParticipant); return; }
   if (ability.fleetStep) { casterParticipant.fleetStepReady = false; emitResources(cid, casterParticipant); }
 
   // Divine Intervention: the pick goes on the sheet; the hotbar casts it, paid from the pool (freeCastKeyForSpell).

@@ -4,6 +4,7 @@ import { fightOf } from '@/state.ts';
 import { RECKLESS } from '@/combat/conditions/rollModeFor.ts';
 import type { StateEngine } from './StateEngine.ts';
 import { OnHitBonusDamageHook } from './hooks/OnHitBonusDamageHook.ts';
+import { GrantAdvantageHook } from './hooks/GrantAdvantageHook.ts';
 import { AcModifierHook } from './hooks/AcModifierHook.ts';
 import { cunningStrike } from '@/combat/stateEngine/cunningStrike.ts';
 import { HeroicWarriorHook, SelfRestorationHook } from '@/combat/stateEngine/hooks/TurnFeatureHooks.ts';
@@ -128,6 +129,13 @@ export const PASSIVE_HOOK_DEFS: PassiveHookDef[] = [
       scaling: { mode: 'cantrip', base: '1d8', tiers: [{ atLevel: twoAt, value: '2d8' }] },
     }),
   })),
+  // 2024 PHB Ranger 17 Precise Hunter: Advantage on attack rolls against the creature your Hunter's Mark is on — every attack
+  // path reads it through hookAttackModeSources.
+  {
+    feature: 'Precise Hunter',
+    source: 'Precise Hunter',
+    build: ownerId => new GrantAdvantageHook({ id: `passive:${ownerId}:preciseHunter`, ownerId, source: 'Precise Hunter', kind: 'grantAdvantageSelf', self: true, huntersMarkOnly: true }),
+  },
   // 2024 PHB Paladin 11 Radiant Strikes: every hit with a Melee weapon or an Unarmed Strike deals an extra 1d8 Radiant.
   {
     feature: 'Radiant Strikes',

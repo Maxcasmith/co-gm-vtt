@@ -401,7 +401,7 @@ return (
                 <Button
                   variant="ghost"
                   data-action-cost={ability.actionCost}
-                  className={`combat-dock-ability-btn${(actionsDisabled || (ability.actionCost !== 'free' && !resources[ability.actionCost] && !(ability.fleetStep && fleetStepReady)) || abilityUsesLeft(character, ability) <= 0 || (!!ability.activeEffect && activeEffects.includes(ability.activeEffect))) ? ' combat-dock-ability-btn--spent' : ''}${targeting?.kind === 'ability' && targeting.abilityKey === key ? ' combat-dock-ability-btn--active' : ''}`}
+                  className={`combat-dock-ability-btn${(actionsDisabled || (ability.oneAttack ? !attackUsable : ability.actionCost !== 'free' && !resources[ability.actionCost] && !(ability.fleetStep && fleetStepReady)) || abilityUsesLeft(character, ability) <= 0 || (!!ability.activeEffect && activeEffects.includes(ability.activeEffect))) ? ' combat-dock-ability-btn--spent' : ''}${targeting?.kind === 'ability' && targeting.abilityKey === key ? ' combat-dock-ability-btn--active' : ''}`}
                   title={ability.label}
                   onClick={() => handleAbilityClick(key, ability)}
                 >

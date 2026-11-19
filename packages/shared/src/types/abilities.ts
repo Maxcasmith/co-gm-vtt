@@ -54,6 +54,8 @@ export interface AbilityDef {
   hides?: true;
   /** Flurry of Blows: two Unarmed Strikes follow, needing no Bonus Action of their own (Participant.flurryLeft). */
   flurry?: true;
+  /** Costs one attack of the Attack action (trySpendAttack) — or the action, starting it — instead of `actionCost` (Quivering Palm's end). */
+  oneAttack?: true;
   target: "self" | "ally";
   onUse: EffectSpec[];
   /** Self-buff hooks this activation registers (Rage's resistance + melee damage bonus) — reuses registerSpellHooks, the exact path a self-buff spell (Mage Armor, Divine Favor) already goes through. */
@@ -466,6 +468,19 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
     target: "self",
     onUse: [],
     hooks: [{ type: "castMarker", duration: { until: "rounds", rounds: 10 } }],
+  },
+  // 2024 PHB Open Hand 17 Quivering Palm, the ending half: forgo one attack of the Attack action (or take an action) — the
+  // creature carrying the vibrations makes a Con save or takes 10d12 Force, half on a success (api stateEngine/monkTechniques.ts).
+  quiveringPalm: {
+    key: "quiveringPalm",
+    label: "End Quivering Palm",
+    class: "Monk",
+    feature: "Quivering Palm",
+    actionCost: "action",
+    oneAttack: true,
+    onOwnTurn: true,
+    target: "self",
+    onUse: [],
   },
   // 2024 PHB Evoker 14 Overchannel: armed for the next level 1-5 Wizard damage spell this turn (api combat/runtime/overchannel.ts).
   overchannel: {

@@ -627,6 +627,11 @@ export function buildPlayerParticipant(cid: string, name: string, char: Characte
   return participant;
 }
 
+/** Thief's Reflexes (Thief 17): a second turn in the first round, at Initiative − 10 (Encounter.advanceTurn). */
+function thiefsReflexes(encounter: Encounter, char: Character | undefined, participant: Participant): void {
+  if (char && hasFeature(char, "Thief's Reflexes") && (encounter.currentRound?.number ?? 1) === 1) encounter.reflexes.push(participant.id);
+}
+
 /** Rolls initiative for `names` and queues them into `encounter` — at combat start, or mid-fight
  * when the chain rule pulls someone in. Skips anyone already in a fight (two moves racing to pull
  * in the same player, or someone who got pulled into another fight first). Returns who was added. */
@@ -635,8 +640,10 @@ export function addPlayersToFight(cid: string, encounter: Encounter, chars: Char
   // Not already in this fight, and not claimed by a different one (this fight's own pending claims are fine).
   // `chars` is the living party (listCharacters' default), so a dead character never joins a fight.
   const entries = [...new Set(names)].filter(name => chars.some(c => c.name === name) && !encounter.findParticipant(name) && (fightOf(cid, name) ?? encounter) === encounter).map(name => {
-    const participant = buildPlayerParticipant(cid, name, chars.find(c => c.name === name), encounter.surprised);
+    const char = chars.find(c => c.name === name);
+    const participant = buildPlayerParticipant(cid, name, char, encounter.surprised);
     team.addParticipant(participant);
+    thiefsReflexes(encounter, char, participant);
     return participant;
   });
   encounter.expectedParticipantCount += entries.length;
@@ -702,6 +709,7 @@ export async function rollPlayerInitiatives(cid: string, encounter: Encounter, c
     toDungeonOf(cid, char.name).emit('token:moved', { tokenId: char.name, gx: pos.gx, gy: pos.gy });
     const participant = buildPlayerParticipant(cid, char.name, char, encounter.surprised);
     team.addParticipant(participant);
+    thiefsReflexes(encounter, char, participant);
     aiEntries.push(participant);
   }
   if (aiEntries.length) {

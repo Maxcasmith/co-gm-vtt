@@ -35,7 +35,7 @@ import { postChat } from '../partyGroups.ts';
 import { attackRollStages } from '../combat/runtime/rollPipeline.ts';
 import { feetApart, heightApart, withinFt } from '../combat/runtime/proximity.ts';
 import { critsFromClose } from '../combat/conditions/restrictions.ts';
-import { openHandTechnique, stunningStrike } from '@/combat/stateEngine/monkTechniques.ts';
+import { openHandTechnique, quiveringPalmSet, stunningStrike } from '@/combat/stateEngine/monkTechniques.ts';
 import { hordeBreaker as offerHordeBreaker } from '@/combat/runtime/huntersPrey.ts';
 import { sacredDamageType, sacredWeaponLine } from '@/combat/stateEngine/hooks/SacredWeaponHook.ts';
 import { brutalBlowLands, brutalStrikeAsk } from '@/combat/stateEngine/brutalStrike.ts';
@@ -540,7 +540,7 @@ export async function resolvePlayerAttack(
         const cleaveDropsMod = cleave && statBonus > 0;
         damageStatBonus = (offhandStatBonus && !cleaveDropsMod && (!imbuedBy || weapon.properties.includes(IMBUED_PLUS_MOD)) ? statBonus : 0) + (weapon.attackBonus || 0);
         damage = damageRoll + damageStatBonus;
-        if (brutal) damage += rollDice(isCrit ? '2d10' : '1d10'); // a Critical Hit rolls the extra die twice too
+        if (brutal) damage += rollDice(`${brutal.length * (isCrit ? 2 : 1)}d10`); // 2d10 with two blows (Barbarian 17); a Critical Hit doubles the dice
 
         // Divine-Smite-style bonus damage, evaluated against this actual target so appliesIf
         // (vs Fiend/Undead, ...) can gate it. Either bundled directly onto this attack (the
@@ -775,6 +775,8 @@ export async function resolvePlayerAttack(
         if (flurry && !creature.isDead()) await openHandTechnique(cid, char, attackerName, targetId);
         // Stunning Strike (Monk 5): a Monk weapon or Unarmed Strike hit, a Focus Point, once per turn.
         if (!creature.isDead()) await stunningStrike(cid, char, attackerName, targetId, weapon);
+        // Quivering Palm (Open Hand 17): an Unarmed Strike hit sets the vibrations for 4 Focus Points.
+        if (!creature.isDead()) await quiveringPalmSet(cid, char, attackerName, targetId, weapon);
         // Remarkable Athlete (Champion 3): right after a Critical Hit, move up to half your Speed without provoking — extra
         // movement, on her own turn (ponytail: a crit on someone else's turn has no turn to move in yet).
         if (isCrit && attackerParticipant && encounter.currentActor?.id === attackerId && hasFeature(char, 'Remarkable Athlete')) {
@@ -790,7 +792,7 @@ export async function resolvePlayerAttack(
         }
         // Grappler's Punch and Grab: an Unarmed Strike hit with the Attack action can also Grapple.
         if (weapon.id === 'unarmed-strike' && actionType !== 'bonusAction') await tryPunchAndGrab(cid, char, attackerParticipant, targetId);
-        if (brutal && !creature.isDead()) await brutalBlowLands(cid, char, targetId, brutal, ft => pushAway(cid, attackerName, targetId, ft), encounter.currentRound?.number ?? 1);
+        if (brutal && !creature.isDead()) for (const blow of brutal) await brutalBlowLands(cid, char, targetId, blow, ft => pushAway(cid, attackerName, targetId, ft), encounter.currentRound?.number ?? 1);
         // Tactical Master (Fighter 9): the hit's Mastery may be Push, Sap or Slow instead.
         const hitMastery = mastery && !autoCleave ? await tacticalMaster(cid, char, mastery, creature.name) : mastery;
         if (hitMastery) cleaveTo = await masteryOnHit(cid, { char, attackerId, attackerName, targetId, creature, weapon, mastery: hitMastery, statBonus, charProf, damage, isMelee, cleave, autoCleave });

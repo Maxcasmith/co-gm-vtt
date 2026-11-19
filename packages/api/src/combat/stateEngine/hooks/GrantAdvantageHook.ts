@@ -3,6 +3,7 @@ import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
 import { io, playerSocketIds } from '../../../state.ts';
 import { canSee, withinFt } from '../../runtime/proximity.ts';
+import { OnHitBonusDamageHook } from './OnHitBonusDamageHook.ts';
 
 /**
  * Marks its owner as granting advantage — normally to attacks made AGAINST them (Faerie Fire's
@@ -37,9 +38,12 @@ export class GrantAdvantageHook extends Hook<'beforeAttackRoll'> {
   private readonly casterId: string | undefined;
   /** Faerie Fire: the owner can't benefit from Invisible while this holds (see runtime/invisibility.ts). */
   readonly outlines: boolean;
+  /** Precise Hunter: the Advantage is only against the creature the owner's Hunter's Mark is on. */
+  private readonly huntersMarkOnly: boolean;
 
-  constructor(props: HookProps & { consumeOnUse?: boolean | undefined; self?: boolean | undefined; speedBonusOnUseFt?: number | undefined; weaponOnly?: boolean | undefined; exceptTargetId?: string | undefined; onlyTargetId?: string | undefined; anyD20Test?: boolean | undefined; nearCasterFt?: number | undefined; casterId?: string | undefined; outlines?: boolean | undefined }) {
+  constructor(props: HookProps & { consumeOnUse?: boolean | undefined; self?: boolean | undefined; speedBonusOnUseFt?: number | undefined; weaponOnly?: boolean | undefined; exceptTargetId?: string | undefined; onlyTargetId?: string | undefined; anyD20Test?: boolean | undefined; nearCasterFt?: number | undefined; casterId?: string | undefined; outlines?: boolean | undefined; huntersMarkOnly?: boolean | undefined }) {
     super(props);
+    this.huntersMarkOnly = props.huntersMarkOnly ?? false;
     this.nearCasterFt = props.nearCasterFt;
     this.outlines = props.outlines ?? false;
     this.casterId = props.casterId;
@@ -56,6 +60,7 @@ export class GrantAdvantageHook extends Hook<'beforeAttackRoll'> {
   appliesAgainst(targetId: string, engine: StateEngine): boolean {
     if (this.exceptTargetId === targetId) return false;
     if (this.onlyTargetId !== undefined && this.onlyTargetId !== targetId) return false;
+    if (this.huntersMarkOnly && !engine.getHooksOwnedBy(this.ownerId, 'onHitBonusDamage').some(h => h instanceof OnHitBonusDamageHook && h.source === "Hunter's Mark" && h.markedTargetId === targetId && h.activeNow(engine))) return false;
     if (this.nearCasterFt === undefined || !this.casterId) return true;
     const cid = engine.campaignId;
     return withinFt(cid, this.casterId, targetId, this.nearCasterFt) && canSee(cid, this.ownerId, this.casterId);

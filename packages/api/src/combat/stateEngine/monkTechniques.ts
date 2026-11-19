@@ -1,5 +1,5 @@
 import type { Character, DamageContext, ReactionOfferOption, Weapon } from 'shared';
-import { hasFeature, isMonkWeapon, martialArtsDie, monkLevel, resourceCurrent, statMod, trySpendResource } from 'shared';
+import { hasFeature, isMonkWeapon, martialArtsDie, monkLevel, resourceCurrent, statMod, trySpendResource, trySpendResourceAmount } from 'shared';
 import { Hook, type HookProps } from '@/combat/stateEngine/Hook.ts';
 import type { StateEngine } from '@/combat/stateEngine/StateEngine.ts';
 import { offerReaction } from '@/combat/stateEngine/reactionPrompt.ts';
@@ -13,6 +13,8 @@ import { applyCondition } from '@/combat/runtime/statusEffects.ts';
 import { feetApart } from '@/combat/runtime/proximity.ts';
 import { rollDice } from '@/combat/dice.ts';
 import { pushFrom } from '@/socketHandlers/combatHelpers.ts';
+import { damageAfterSave } from '@/combat/runtime/evasion.ts';
+import type { Participant } from '@/domain/encounter.ts';
 import { postChat } from '@/partyGroups.ts';
 
 const DEFLECT = 'Deflect Attacks';
@@ -169,4 +171,53 @@ export async function stunningStrike(cid: string, char: Character, attackerName:
   const text = saved ? `${target.name} shrugs off ${attackerName}'s Stunning Strike: its Speed is halved and the next attack against it has Advantage.`
     : `${attackerName}'s Stunning Strike leaves ${target.name} Stunned until ${attackerName}'s next turn.`;
   void postChat(cid, { text, senderName: 'System', timestamp: Date.now() }, [char.id]);
+}
+
+const QUIVERING = 'Quivering Palm';
+const QUIVERING_COST = 4;
+
+/**
+ * Open Hand 17, Quivering Palm (2024 PHB), the setting half: an Unarmed Strike hit, 4 Focus Points, and the target carries
+ * the monk's vibrations — one creature at a time (a new one replaces the old). A connected player is asked; an AI-run monk
+ * doesn't set them. ponytail: they last the fight (RAW: days equal to the Monk level).
+ */
+export async function quiveringPalmSet(cid: string, char: Character, attackerName: string, targetId: string, weapon: Weapon): Promise<void> {
+  const fight = fightOf(cid, char.id);
+  const target = fight?.findParticipant(targetId);
+  const me = fight?.findParticipant(char.id);
+  if (!me || !target || target.isDead() || weapon.id !== 'unarmed-strike' || !hasFeature(char, QUIVERING) || me.quiveringPalm === targetId) return;
+  if (resourceCurrent(char, 'focusPoints') < QUIVERING_COST || !playerSocketIds.get(char.id)) return;
+  const option: ReactionOfferOption = { spellName: QUIVERING, key: QUIVERING, kind: 'quiveringPalm', attackerName, sourceName: `${QUIVERING_COST} Focus Points`, targetName: target.name };
+  if (await offerReaction(cid, char.id, [option]) !== QUIVERING || target.isDead()) return;
+  const resourceUses = trySpendResourceAmount(char, 'focusPoints', QUIVERING_COST);
+  if (!resourceUses) return;
+  await updateCharacter(cid, char.id, c => ({ ...c, resourceUses }));
+  io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: char.id, resourceUses });
+  me.quiveringPalm = targetId;
+  void postChat(cid, { text: `${attackerName} sets lethal vibrations in ${target.name}.`, senderName: 'System', timestamp: Date.now() }, [char.id]);
+}
+
+/** Who carries this monk's Quivering Palm, still standing in the fight — undefined when there's nothing to end. */
+export function quiveringPalmTarget(cid: string, me: Participant): Participant | undefined {
+  const target = me.quiveringPalm ? fightOf(cid, me.id)?.findParticipant(me.quiveringPalm) : undefined;
+  return target && !target.isDead() && !target.vanished ? target : undefined;
+}
+
+/** The ending half (its cost — one attack of the Attack action, or the action — is the caller's): a Constitution save
+ * against the monk's DC, 10d12 Force, half on a success. */
+export async function quiveringPalmEnd(cid: string, char: Character, me: Participant): Promise<void> {
+  const target = quiveringPalmTarget(cid, me);
+  me.quiveringPalm = undefined;
+  if (!target) return;
+  const dc = monkDc(char);
+  const { saved, breakdown } = await rollSavingThrow(cid, target.id, 'con', dc);
+  emitCombatRoll(cid, target.id, { actorName: target.name, label: `CON save vs ${QUIVERING}`, dc, success: saved, breakdown });
+  const amount = await damageAfterSave(cid, target.id, 'con', rollDice('10d12'), saved, true);
+  const engine = getStateEngine(cid);
+  const dmg = await engine.trigger('beforeDamage', { sourceId: char.id, targetId: target.id, targetName: target.name, amount, damageType: 'Force', sourceName: QUIVERING });
+  const dealt = Math.max(0, dmg.amount);
+  if (target.isPlayer) await applyDamageToPlayer(cid, target, dealt, { charId: target.id, sourceId: char.id, damageType: 'Force' });
+  else await applyDamageToCreature(cid, target.id, dealt, { sourceId: char.id, damageType: 'Force' });
+  await engine.trigger('afterDamage', dmg);
+  void postChat(cid, { text: `${char.name} ends the Quivering Palm: ${target.name} takes ${dealt} Force damage${saved ? ' (saved for half)' : ''}.`, senderName: 'System', timestamp: Date.now() }, [char.id]);
 }

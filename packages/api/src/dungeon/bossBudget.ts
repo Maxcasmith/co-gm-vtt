@@ -57,7 +57,7 @@ function bestCantrip(c: Character): { avg: number; type: string; ability: number
 /**
  * One hero as the boss budget reads them — only what combat runs today: their best weapon (its listed die, Strength or
  * Dexterity, its magic, its runes, Dueling, Rage, a mastered Graze or Cleave), or their best damage cantrip at their level, plus
- * Sneak Attack, Frenzy, Improved Critical, Sacred Weapon's to-hit, Hunter's Prey, Potent Cantrip, Elemental Affinity, Potent Spellcasting, Divine Strike, Primal Strike, Brutal Strike, Radiant Strikes, a monk's bonus strike and Flurry of Blows, Extra Attack, Action Surge, and Quickened Spell's second cantrip; a held wand's core shifts the cantrip's to-hit (and the Dragon Horn's damage). Not anything combat doesn't do yet — a boss priced for damage the party can't deal
+ * Sneak Attack, Frenzy, Improved Critical, Sacred Weapon's to-hit, Hunter's Prey, Potent Cantrip, Elemental Affinity, Potent Spellcasting, Divine Strike, Primal Strike, Brutal Strike, Radiant Strikes, a monk's bonus strike, Flurry of Blows and Quivering Palm, Extra Attack, Action Surge, and Quickened Spell's second cantrip; a held wand's core shifts the cantrip's to-hit (and the Dragon Horn's damage). Not anything combat doesn't do yet — a boss priced for damage the party can't deal
  * isn't fair. (CLAUDE.md: when combat gains a feature, count it here.)
  */
 export function measureHero(c: Character) {
@@ -120,14 +120,17 @@ export function measureHero(c: Character) {
   // Improved Blessed Strikes (Cleric 14) / Improved Elemental Fury (Druid 15): the die becomes 2d8.
   const blessed = !withWeapon ? 0 : featurePick(c, 'Blessed Strikes', 'Divine Strike') ? (hasFeature(c, 'Improved Blessed Strikes') ? 9 : 4.5) : featurePick(c, 'Elemental Fury', 'Primal Strike') ? (hasFeature(c, 'Improved Elemental Fury') ? 9 : 4.5) : 0;
   // Brutal Strike (Barbarian 9): 1d10 once a turn on a Reckless Strength hit, for the Advantage given up on it.
-  const brutal = withWeapon && best.strong && hasFeature(c, 'Brutal Strike') ? 5.5 : 0;
+  const brutal = withWeapon && best.strong && hasFeature(c, 'Brutal Strike') ? (levelIn('Barbarian') >= 17 ? 11 : 5.5) : 0; // 2d10 at 17
   // Flurry of Blows: each Focus Point makes that bonus strike two, a fight's 4-6 rounds over (the pool is back each Short Rest).
   const flurry = strike * Math.min(resourceMax(c, 'focusPoints'), 5) / 5;
   // Action Surge: one more action's swing per use, spread over a fight's 4-6 rounds (its pool is back each Short Rest).
   const surge = resourceMax(c, 'actionSurge') * best.avg / 5;
   // Quickened Spell: a second cantrip as the Bonus Action for every 2 Sorcery Points, a fight's 4-6 rounds over.
   const quickened = cantrip && knownMetamagic(c).includes('Quickened Spell') ? cantrip.avg * Math.floor(resourceMax(c, 'sorceryPoints') / 2) / 5 : 0;
-  let dpr = best.avg + sneak + frenzy + prey + blessed + brutal + strike + flurry + surge + quickened;
+  // Quivering Palm (Open Hand 17): 10d12 Force once a fight, a Con save for half (about three-quarters of it on average) —
+  // in "if every attack hit" terms, over a fight's five rounds.
+  const quivering = hasFeature(c, 'Quivering Palm') ? 10 * 6.5 * 0.75 / TYPICAL_HIT / 5 : 0;
+  let dpr = best.avg + sneak + frenzy + prey + blessed + brutal + strike + flurry + surge + quickened + quivering;
   // ponytail: a 50/50 blend once their real average has REAL_DPR_TURNS turns behind it — a level-up shows in the sheet
   // half at once and in the real half slowly; weight by turns since the last change if that lag matters.
   const real = averageDpr(c);

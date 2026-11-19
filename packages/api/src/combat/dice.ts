@@ -207,6 +207,8 @@ export function rollApplicableHeal(
   casterLevel: number,
   slotLevel: number,
   abilityMod: number,
+  /** Every die at its highest instead of rolled (Life 17 Supreme Healing). */
+  maxDice = false,
 ): { total: number; formula: string } | undefined {
   const applicable = (effects ?? []).filter(e => e.type === 'heal');
   if (!applicable.length) return undefined;
@@ -215,7 +217,7 @@ export function rollApplicableHeal(
   for (const e of applicable) {
     const dice = resolveSpellDamageDice(e.scaling, casterLevel, slotLevel) ?? e.scaling?.base;
     if (!dice) continue;
-    total += rollDice(dice);
+    total += maxDice ? maxRoll(dice) : rollDice(dice);
     formulas.push(dice);
   }
   if (!formulas.length) return undefined;

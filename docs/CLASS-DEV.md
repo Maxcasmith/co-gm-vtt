@@ -367,3 +367,26 @@ the columns that step at 16: Rage Damage +4, the Fighter's sixth Weapon Mastery,
 - Fixed on the way: a class ability's hooks scaled by character level, not the class's (`combatAbility.ts`) — a Barbarian 15 /
   Fighter 1 got Rage Damage +4. They now read the class level, like the ability's heal already did. `measureHero` was already
   right (`rageDamage(levelIn('Barbarian'))`).
+
+## Level 17 (2026-11-19)
+
+Improved Brutal Strike at 17 (`brutalStrike.ts`: from Barbarian 17 the offer is every pair of two different blows, 2d10 — the
+ask returns the blows picked; `measureHero` 11), Supreme Healing (`rollApplicableHeal`'s `maxDice`, on a spell's heal),
+Quivering Palm (`monkTechniques.ts`: set on an Unarmed Strike hit for 4 Focus — reaction kind `quiveringPalm`, kept on
+`Participant.quiveringPalm`; ended by the `quiveringPalm` ability, which costs one attack of the Attack action through the new
+`AbilityDef.oneAttack` — the HUD gates it on `attackUsable`; `measureHero` counts it once a fight), Precise Hunter (a passive
+self `GrantAdvantageHook` with `huntersMarkOnly`, read by every attack path through `hookAttackModeSources`), Thief's Reflexes
+(`Encounter.reflexes` + `advanceTurn`: the second round-1 turn is handed out when the order passes the thief's Initiative − 10,
+through `currentActor`, without moving the order's index). Rage 6, Action Surge ×2, Indomitable ×3, Martial Arts d12, two
+Metamagic, 9th-level slots (5th for half casters), Mystic Arcanum (9th), Evocation Savant and the Devotion spells are data
+(tested). Tests: `api/src/combat/classes/level17.test.ts`.
+
+- Fixed on the way: Brutal Strike's prompt always said "+1d10" and described Staggering and Sundering Blow as Hamstring Blow —
+  it now reads the dice from the offer and each blow's effect from `BRUTAL_BLOW_EFFECT` (ReactionPrompt.tsx).
+- **Improved Brutal Strike** — one blow alone isn't offered at 17 (a second costs nothing). AI-run barbarians still don't use it.
+- **Supreme Healing** — spell heals in a fight (the one heal roll); Channel Divinity heals here are fixed amounts (Preserve Life).
+- **Quivering Palm** — a connected player sets it (an AI-run monk doesn't); the vibrations last the fight (RAW: days). The End
+  button is always on the HUD for a Monk 17 Open Hand; the server refuses it with nothing to end.
+- **Precise Hunter** — not counted in `measureHero` (nothing there models Advantage — Reckless, Vex).
+- **Thief's Reflexes** — the turn-order strip doesn't show the second turn. Not saved with the encounter (a restart mid-round 1
+  drops it). A thief who dies on that turn, last in the order, wraps to the top without starting round 2 (`shortcut:` note).

@@ -1,5 +1,5 @@
 import type { Character } from 'shared';
-import { hasFeature } from 'shared';
+import { classLevel, hasFeature } from 'shared';
 import type { Encounter, Participant } from '@/domain/encounter.ts';
 import { RECKLESS } from '@/combat/conditions/rollModeFor.ts';
 import { offerReaction } from '@/combat/stateEngine/reactionPrompt.ts';
@@ -17,17 +17,21 @@ const IMPROVED: BrutalBlow[] = ['Staggering Blow', 'Sundering Blow'];
  * your turn; if it hits, +1d10 damage and Forceful Blow (pushed 15 feet straight away) or Hamstring Blow (Speed −15 until
  * the start of your next turn). Asked before the roll, once a turn; the caller drops the roll's Advantage. A connected
  * player only — an AI-run barbarian keeps the Advantage. ponytail: Forceful Blow's "you can move half your Speed toward it"
- * isn't granted.
+ * isn't granted. Barbarian 17 Improved Brutal Strike: 2d10, and two different blows at once — offered as pairs only (a second
+ * effect costs nothing, so one alone is never the better pick). Returns the blows picked (one, or two at 17).
  */
-export async function brutalStrikeAsk(cid: string, encounter: Encounter, char: Character, attacker: Participant | undefined, ability: string, targetName: string): Promise<BrutalBlow | undefined> {
+export async function brutalStrikeAsk(cid: string, encounter: Encounter, char: Character, attacker: Participant | undefined, ability: string, targetName: string): Promise<BrutalBlow[] | undefined> {
   const turn = `${encounter.currentRound?.number ?? 0}:${char.id}`;
   if (!attacker || ability !== 'str' || !hasFeature(char, 'Brutal Strike') || !attacker.activeEffects.includes(RECKLESS)) return undefined;
   if (encounter.currentActor?.id !== attacker.id || attacker.brutalStrikeTurn === turn) return undefined;
   const blows = BLOWS.filter(b => !IMPROVED.includes(b) || hasFeature(char, 'Improved Brutal Strike'));
-  const picked = await offerReaction(cid, char.id, blows.map(blow => ({ spellName: blow, kind: 'brutalStrike' as const, attackerName: char.name, targetName, sourceName: '1d10' })));
-  const blow = blows.find(b => b === picked);
-  if (blow) attacker.brutalStrikeTurn = turn;
-  return blow;
+  const two = classLevel(char, 'Barbarian') >= 17;
+  const picks = two ? blows.flatMap((a, i) => blows.slice(i + 1).map(b => [a, b])) : blows.map(b => [b]);
+  const label = (p: BrutalBlow[]) => p.join(' + ');
+  const picked = await offerReaction(cid, char.id, picks.map(p => ({ spellName: label(p), kind: 'brutalStrike' as const, attackerName: char.name, targetName, sourceName: two ? '2d10' : '1d10' })));
+  const chosen = picks.find(p => label(p) === picked);
+  if (chosen) attacker.brutalStrikeTurn = turn;
+  return chosen;
 }
 
 /** The blow's effect on a hit (the 1d10 is the caller's, in the damage roll). */
