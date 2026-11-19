@@ -476,54 +476,207 @@ button.spells-learned-name {
 .spells-tag--ritual { color: var(--purple); border-color: #9c7ae044; background: #9c7ae011; }
 
 /* Spell detail panel */
-.spells-detail-section { border-top: 1px solid var(--border); padding-top: 16px; }
+.spells-detail-section { border-top: 1px solid var(--border); padding-top: 16px; container-type: inline-size; }
 
+/* Two even columns: numbers and game info left, description and source right; stacked when narrow. */
 .spells-detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); /* exactly half each */
+  align-items: start;
+  gap: 14px 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 16px 18px;
+}
+
+/* Stack only when the section itself is too narrow for two readable columns. */
+@container (max-width: 560px) { .spells-detail { grid-template-columns: minmax(0, 1fr); } }
+
+.spells-detail-col {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
+  min-width: 0;
 }
 
 .spells-detail-header {
+  grid-column: 1 / -1; /* the title runs the full width above both columns */
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
 }
+
+.spells-detail-title { display: flex; flex-direction: column; gap: 3px; }
+
+/* Lock button: pins the shown spell so hovering other tiles doesn't swap it. */
+.spells-lock-group { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.spells-lock-hint { font-size: 10px; font-style: italic; color: var(--muted); }
+
+.spells-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.spells-lock:hover { color: var(--text); border-color: var(--gold); }
+.spells-lock--on { color: var(--gold); border-color: var(--gold); }
+.spells-lock-icon { width: 14px; height: 14px; }
 
 .spells-detail-name {
   font-family: 'Cinzel', serif;
-  font-size: 15px;
-  color: var(--text);
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  color: var(--gold);
 }
 
 .spells-detail-level {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
+  font-style: italic;
 }
 
+/* Four stat cells, two by two. */
 .spells-detail-stats {
   display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 12px;
-  row-gap: 3px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
   margin: 0;
 }
 
+.spells-detail-stats > div {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 6px 10px;
+}
+
 .spells-detail-stats dt {
-  font-size: 11px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--muted);
   font-weight: 600;
-  white-space: nowrap;
+  margin-bottom: 2px;
 }
 
 .spells-detail-stats dd {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text);
   margin: 0;
 }
 
-.spells-detail-text {
+/* Damage rolls: type icons (coloured by the damage-tile--<type> var), dice, type, min–max. */
+.spells-dmg {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px 12px;
+}
+
+.spells-dmg-row {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.spells-dmg-icons { display: inline-flex; gap: 2px; }
+
+.spells-dmg-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--dmg-color, var(--text));
+}
+
+.spells-dmg-icon--healing { color: #5fbf7a; stroke-width: 4.2; } /* a bold + */
+.spells-dmg-icon--temphp  { color: #7fb2e5; fill: currentColor; } /* a solid shield */
+
+.spells-dmg-dice {
+  font-size: 18px;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.spells-dmg-mod { font-size: 12px; font-weight: 400; color: var(--muted); }
+.spells-dmg-type { font-size: 12px; color: var(--muted); }
+.spells-dmg-note { font-style: italic; }
+
+.spells-dmg-range {
+  white-space: nowrap;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.spells-dmg-avg { margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--border); color: var(--muted); }
+
+/* Title on the left, level bookmarks hanging from the top edge on the right. */
+.spells-dmg { padding-top: 8px; }
+.spells-dmg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: -8px 0 2px;
+  min-height: 24px;
+}
+.spells-dmg-title {
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding-top: 6px;
+}
+.spells-dmg-marks {
+  display: flex;
+  gap: 3px;
+  align-self: flex-start;
+  margin-top: -1px;
+}
+.spells-dmg-mark.tooltip-trigger, .spells-lock.tooltip-trigger { cursor: pointer; }
+.spells-dmg-mark {
+  min-width: 18px;
+  padding: 0 4px 6px;
+  font-size: 10px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  background: var(--surface);
+  border: none;
+  cursor: pointer;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 4px), 0 100%);
+}
+.spells-dmg-mark:hover { color: var(--text); }
+.spells-dmg-mark--on { background: var(--gold); color: var(--bg); font-weight: 700; }
+
+.spells-dmg-total {
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+  margin-top: 2px;
+}
+.spells-dmg-total .spells-dmg-type { grid-column: 1 / 4; text-align: right; font-weight: 600; }
+
+.spells-detail-text {
+  font-size: 13px;
   color: var(--text);
   line-height: 1.6;
   margin: 0;
@@ -543,3 +696,7 @@ button.spells-learned-name {
   margin: 0;
 }
 
+
+/* Tooltips in Spell Details: the sheet's .sheet-ac-tooltip, capped so longer explanations wrap. */
+/* Spell Details tooltips are the portal Tooltip (components/Tooltip); only the dotted underline on the level line is local. */
+.spells-detail-level .spells-tip { border-bottom: 1px dotted var(--muted); }

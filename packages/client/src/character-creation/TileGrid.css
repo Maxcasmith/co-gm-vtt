@@ -25,12 +25,22 @@
 .tile-grid-item--selected { border-color: var(--gold); background: var(--surface-hover); }
 .tile-grid-item--dimmed { opacity: 0.45; }
 
-/* Spell casting time: same colours as the combat dock's action costs. Listed after :hover so they keep the left edge. */
-.tile-grid-item[data-accent] { border-left-width: 5px; padding-right: 25px; } /* extra right padding keeps the text centred */
-.tile-grid-item[data-accent="action"]      { border-left-color: #22c55e; }
-.tile-grid-item[data-accent="bonusAction"] { border-left-color: #f97316; }
-.tile-grid-item[data-accent="reaction"]    { border-left-color: #ec4899; }
-.tile-grid-item[data-accent="timed"]       { border-left-color: #60a5fa; }
+/* Spell casting time: same colours as the combat dock's action costs. Listed after :hover so they keep the left edge.
+ * Muted at rest so the key doesn't outshout the gold selection; full colour on hover/selected. */
+.tile-grid-item[data-accent] {
+  border-left: 3px solid color-mix(in srgb, var(--cast-color) 45%, var(--border));
+  padding-right: 22px; /* extra right padding keeps the text centred */
+}
+.tile-grid-item[data-accent]:hover,
+.tile-grid-item--selected[data-accent] { border-left-color: var(--cast-color); }
+.tile-grid-item[data-accent="action"]      { --cast-color: #22c55e; }
+.tile-grid-item[data-accent="bonusAction"] { --cast-color: #f97316; }
+.tile-grid-item[data-accent="reaction"]    { --cast-color: #ec4899; }
+.tile-grid-item[data-accent="timed"]       { --cast-color: #60a5fa; }
+
+.tile-grid-item { position: relative; }
+.tile-grid-item-badge { position: absolute; top: 6px; right: 7px; display: inline-flex; color: var(--gold); }
+.tile-grid-item-badge svg { width: 14px; height: 14px; }
 
 .tile-grid-item-name {
   font-family: 'Cinzel', serif;

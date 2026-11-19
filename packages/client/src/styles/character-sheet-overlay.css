@@ -19,6 +19,9 @@
   display: flex;
   flex-direction: column;
   z-index: 800;
+  /* Own compositor layer: without it Chromium can paint the blurred backdrop darker on tabs whose content doesn't
+   * scroll (Goals, Combat AI, Scores, Download) until a hover forces a repaint. */
+  transform: translateZ(0);
 }
 
 .sheet-scrim--centered {

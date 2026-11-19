@@ -16,6 +16,9 @@ const PATHS: Record<string, ReactNode> = {
   bludgeoning: <><path d="M5 9h9v5H5z" /><path d="M14 11.5h2l4 8" /></>,
   piercing: <><path d="M4 20 18 6" /><path d="M13 5h6v6" /></>,
   slashing: <path d="M5 17 15 5M9 19 19 7M7 12l5-6" />,
+  // Not damage types: the spell picker's healing and temporary-Hit-Point rows borrow the same icon set.
+  healing: <path d="M12 5v14M5 12h14" />,
+  temphp: <path d="M12 3l7 3v5.5c0 4.2-3 7.4-7 9.5-4-2.1-7-5.3-7-9.5V6z" />,
 };
 
 export function DamageTypeIcon({ type, className }: { type: string; className?: string }) {

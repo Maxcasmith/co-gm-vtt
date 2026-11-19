@@ -6,6 +6,10 @@ import { useCharacter } from './CharacterContext.tsx';
 import HelpBlock, { HelpText } from './HelpBlock.tsx';
 import { CLASS_SPELL_ADVICE, LINEAGE_SPELL_ADVICE, MAGIC_INITIATE_ADVICE } from './classLore.ts';
 import TileGrid from './TileGrid.tsx';
+import { baseLevel, spellDamageLines, spellDamageTiers } from './spellDamage.ts';
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
+import { AVG_TIP, RANGE_PILL_TIP, RITUAL_TIP, VALUE_TIPS, VALUE_TITLES, castTimeTip, componentsTip, durationTip, levelTip, rangeTip, schoolTip } from './spellGlossary.ts';
+import { DamageTypeIcon } from '../characterSheet/DamageTypeIcon.tsx';
 import { CLASS_SPELL_ALLOWANCE, FEAT_SPELL_GRANTS, BACKGROUND_FEAT, speciesSpellGrant } from './srd.ts';
 
 const API = `http://${window.location.hostname}:3001`;
@@ -98,6 +102,8 @@ export default function SpellsTab() {
   const [filterCasting, setFilterCasting] = useState<string>('all');
   const [search,setSearch]             = useState('');
   const [selected, setSelected]         = useState<Spell | null>(null);
+  // Locked: hovering other spells leaves the details alone. Double-click a tile (or the lock button) to pin / release.
+  const [locked, setLocked]             = useState(false);
 
   // Character creation is always level 1 — only cantrips and 1st-level spells are learnable. A
   // lineage's fixed cantrips can sit on any class list, so fetch by level and keep whatever some
@@ -271,6 +277,7 @@ export default function SpellsTab() {
                     id: spell.name,
                     name: spell.name,
                     accent: castKind(spell),
+                    ...(locked && selected?.name === spell.name ? { badge: <LockIcon locked /> } : {}),
                     // A full pool doesn't block the click — the details still show on hover.
                     dimmed: !learnedSet.has(spell.name) && limitReached(spell),
                     meta: (
@@ -288,7 +295,13 @@ export default function SpellsTab() {
                   const spell = filtered.find(s => s.name === name);
                   if (spell) toggleLearn(spell);
                 }}
-                onHover={name => setSelected(filtered.find(s => s.name === name) ?? null)}
+                onHover={name => { if (!locked) setSelected(filtered.find(s => s.name === name) ?? null); }}
+                onDoubleClick={name => {
+                  // On the pinned spell it releases; on any other it moves the pin there.
+                  const spell = filtered.find(s => s.name === name) ?? null;
+                  setLocked(!(locked && selected?.name === name));
+                  setSelected(spell);
+                }}
               />
             </div>
           )}
@@ -304,24 +317,109 @@ export default function SpellsTab() {
           ) : (
             <div className="spells-detail">
               <div className="spells-detail-header">
-                <span className="spells-detail-name">{selected.name}</span>
-                <span className="spells-detail-level">{selected.levelLabel} · {selected.school}{selected.isRitual ? ' (Ritual)' : ''}</span>
+                <div className="spells-detail-title">
+                  <span className="spells-detail-name">{selected.name}</span>
+                  <span className="spells-detail-level">
+                    <Tooltip text={levelTip(selected)} className="spells-tip">{selected.levelLabel}</Tooltip>
+                    {' · '}<Tooltip text={schoolTip(selected.school)} className="spells-tip">{selected.school}</Tooltip>
+                    {selected.isRitual && <>{' · '}<Tooltip text={RITUAL_TIP} className="spells-tip">Ritual</Tooltip></>}
+                  </span>
+                </div>
+                <div className="spells-lock-group">
+                  <span className="spells-lock-hint">Double click to {locked ? 'Unlock' : 'Lock'}</span>
+                  <Tooltip as="button" className={`spells-lock${locked ? ' spells-lock--on' : ''}`} aria-pressed={locked}
+                    text={locked ? 'Unlock\nDetails follow the pointer again.' : 'Lock\nKeep these details while you hover other spells.'}
+                    onClick={() => setLocked(l => !l)}>
+                    <LockIcon locked={locked} />
+                    {locked ? 'Locked' : 'Lock'}
+                  </Tooltip>
+                </div>
               </div>
-              <dl className="spells-detail-stats">
-                <dt>Casting Time</dt><dd><span className={`cast-pip cast-pip--${castKind(selected)}`} />{selected.castingTime}</dd>
-                <dt>Range</dt><dd>{selected.range}</dd>
-                <dt>Components</dt><dd>{selected.components}</dd>
-                <dt>Duration</dt><dd>{selected.duration}</dd>
-              </dl>
-              <p className="spells-detail-text">{selected.text}</p>
-              {selected.atHigherLevels && (
-                <p className="spells-detail-higher"><em>At Higher Levels.</em> {selected.atHigherLevels}</p>
-              )}
-              <p className="spells-detail-source">Source: {selected.source}</p>
+              <div className="spells-detail-col">
+                <dl className="spells-detail-stats">
+                  <Tooltip as="div" text={castTimeTip(selected.castingTime)}><dt>Casting Time</dt><dd><span className={`cast-pip cast-pip--${castKind(selected)}`} />{selected.castingTime}</dd></Tooltip>
+                  <Tooltip as="div" text={rangeTip(selected.range)}><dt>Range</dt><dd>{selected.range}</dd></Tooltip>
+                  <Tooltip as="div" text={componentsTip(selected.components)}><dt>Components</dt><dd>{selected.components}</dd></Tooltip>
+                  <Tooltip as="div" text={durationTip(selected.duration)}><dt>Duration</dt><dd>{selected.duration}</dd></Tooltip>
+                </dl>
+                <SpellDamage key={selected.name} spell={selected} />
+              </div>
+              <div className="spells-detail-col">
+                <p className="spells-detail-text">{selected.text}</p>
+                {selected.atHigherLevels && (
+                  <p className="spells-detail-higher"><em>At Higher Levels.</em> {selected.atHigherLevels}</p>
+                )}
+                <p className="spells-detail-source">Source: {selected.source}</p>
+              </div>
             </div>
           )}
         </section>
 
+    </div>
+  );
+}
+
+/** Healing and temporary Hit Points have no damage type — their own icon key and label. */
+const KIND_ICON = { heal: 'healing', tempHp: 'temphp' } as const;
+const KIND_LABEL = { heal: 'Healing', tempHp: 'Temp HP' } as const;
+
+function LockIcon({ locked }: { locked: boolean }) {
+  return (
+    <svg className="spells-lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="5" y="11" width="14" height="9" rx="2" fill={locked ? 'currentColor' : 'none'} />
+      <path d={locked ? 'M8 11V8a4 4 0 0 1 8 0v3' : 'M8 11V8a4 4 0 0 1 7.5-2'} />
+    </svg>
+  );
+}
+
+const fmtAvg = (n: number) => String(Math.round(n * 10) / 10);
+
+/** The spell's damage rolls: coloured type icons, the dice, and the lowest–highest and average each can deal. Bookmarks switch the level it's read at. */
+function SpellDamage({ spell }: { spell: Spell }) {
+  const [level, setLevel] = useState(baseLevel(spell));
+  const tiers = useMemo(() => spellDamageTiers(spell), [spell]);
+  const lines = spellDamageLines(spell, level);
+  if (lines.length === 0) return null;
+  const counted = lines.filter(l => !l.extra && l.kind === 'damage'); // healing and Temp HP don't add to a damage total
+  const marks = [baseLevel(spell), ...tiers];
+  const what = spell.level === 0 ? 'Character level' : 'Cast with a slot of level';
+  return (
+    <div className="spells-dmg">
+      <div className="spells-dmg-head">
+        <span className="spells-dmg-title">
+          {(['damage', 'heal', 'tempHp'] as const).filter(k => lines.some(l => l.kind === k)).map((k, i) => (
+            <span key={k}>{i > 0 && ' · '}<Tooltip text={VALUE_TIPS[k]}>{VALUE_TITLES[k]}</Tooltip></span>
+          ))}
+        </span>
+        {marks.length > 1 && (
+          <div className="spells-dmg-marks" role="group" aria-label={what}>
+            {marks.map(l => (
+              <Tooltip key={l} as="button" text={`${what} ${l}`} aria-pressed={l === level}
+                className={`spells-dmg-mark${l === level ? ' spells-dmg-mark--on' : ''}`} onClick={() => setLevel(l)}>{l}</Tooltip>
+            ))}
+          </div>
+        )}
+      </div>
+      {lines.map((l, i) => (
+        <div key={i} className="spells-dmg-row">
+          <Tooltip text={l.kind === 'damage' ? l.types.join(' / ') : KIND_LABEL[l.kind]} className="spells-dmg-icons">
+            {l.kind === 'damage'
+              ? l.types.map(t => <DamageTypeIcon key={t} type={t} className={`spells-dmg-icon damage-tile--${t.toLowerCase()}`} />)
+              : <DamageTypeIcon type={KIND_ICON[l.kind]} className={`spells-dmg-icon spells-dmg-icon--${KIND_ICON[l.kind]}`} />}
+          </Tooltip>
+          <span className="spells-dmg-dice">{l.dice}{l.plusMod && <span className="spells-dmg-mod">{l.dice ? ' + mod' : 'spell mod'}</span>}</span>
+          <span className="spells-dmg-type">{l.kind !== 'damage' ? KIND_LABEL[l.kind] : l.types.length > 2 ? 'your choice of type' : l.types.join(' / ')}{l.note && <span className="spells-dmg-note"> · {l.note}</span>}</span>
+          {l.max > 0 ? <Tooltip text={`${RANGE_PILL_TIP}
+${AVG_TIP}`} className="spells-dmg-range">{l.min}–{l.max}<span className="spells-dmg-avg">avg {fmtAvg(l.avg)}</span></Tooltip> : <span />}
+        </div>
+      ))}
+      {counted.length > 1 && (
+        <div className="spells-dmg-row spells-dmg-total">
+          <span className="spells-dmg-type">Total</span>
+          <Tooltip text={`${RANGE_PILL_TIP}
+${AVG_TIP}`} className="spells-dmg-range">{counted.reduce((n, l) => n + l.min, 0)}–{counted.reduce((n, l) => n + l.max, 0)}<span className="spells-dmg-avg">avg {fmtAvg(counted.reduce((n, l) => n + l.avg, 0))}</span></Tooltip>
+        </div>
+      )}
     </div>
   );
 }

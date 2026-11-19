@@ -11,6 +11,8 @@ export interface TileGridItem {
   dimmed?: boolean;
   /** Colours the tile's left border — one of the `data-accent` keys in TileGrid.css. */
   accent?: string;
+  /** Pinned to the tile's top-right corner — a lock, a count. */
+  badge?: ReactNode;
 }
 
 interface Props {
@@ -20,9 +22,11 @@ interface Props {
   onSelect: (id: string) => void;
   /** Pointer or keyboard focus landing on a tile — e.g. to preview its details before picking. */
   onHover?: (id: string) => void;
+  /** Double click on a tile — e.g. to pin its details. The two clicks still reach onSelect first. */
+  onDoubleClick?: (id: string) => void;
 }
 
-export default function TileGrid({ items, selectedId, onSelect, onHover }: Props) {
+export default function TileGrid({ items, selectedId, onSelect, onHover, onDoubleClick }: Props) {
   const selected = Array.isArray(selectedId) ? selectedId : [selectedId];
   return (
     <div className="tile-grid">
@@ -33,11 +37,13 @@ export default function TileGrid({ items, selectedId, onSelect, onHover }: Props
           className={`tile-grid-item ${selected.includes(item.id) ? 'tile-grid-item--selected' : ''} ${item.dimmed ? 'tile-grid-item--dimmed' : ''}`}
           data-accent={item.accent}
           onClick={() => onSelect(item.id)}
+          onDoubleClick={onDoubleClick && (() => onDoubleClick(item.id))}
           onMouseEnter={onHover && (() => onHover(item.id))}
           onFocus={onHover && (() => onHover(item.id))}
         >
           <span className="tile-grid-item-name">{item.name}</span>
           {item.meta}
+          {item.badge && <span className="tile-grid-item-badge">{item.badge}</span>}
         </Button>
       ))}
     </div>
