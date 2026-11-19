@@ -30,22 +30,27 @@ export default function TileGrid({ items, selectedId, onSelect, onHover, onDoubl
   const selected = Array.isArray(selectedId) ? selectedId : [selectedId];
   return (
     <div className="tile-grid">
-      {items.map(item => (
+      {items.map(item => {
+        const on = selected.includes(item.id);
+        return (
         <Button
           key={item.id}
           variant="ghost"
-          className={`tile-grid-item ${selected.includes(item.id) ? 'tile-grid-item--selected' : ''} ${item.dimmed ? 'tile-grid-item--dimmed' : ''}`}
+          aria-pressed={on}
+          className={`tile-grid-item ${on ? 'tile-grid-item--selected' : ''} ${item.dimmed ? 'tile-grid-item--dimmed' : ''}`}
           data-accent={item.accent}
           onClick={() => onSelect(item.id)}
           onDoubleClick={onDoubleClick && (() => onDoubleClick(item.id))}
           onMouseEnter={onHover && (() => onHover(item.id))}
           onFocus={onHover && (() => onHover(item.id))}
         >
+          {on && <span className="tile-grid-item-check" aria-hidden="true">✓</span>}
           <span className="tile-grid-item-name">{item.name}</span>
           {item.meta}
           {item.badge && <span className="tile-grid-item-badge">{item.badge}</span>}
         </Button>
-      ))}
+        );
+      })}
     </div>
   );
 }

@@ -1,1 +1,0 @@
-Spell selection needs clear feedback on selected spells, selected currently matches highlighted which can feel like nothing is happening when clicking on a spell
