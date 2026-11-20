@@ -38,3 +38,8 @@ I asked where Dry Street was and it populated a house
 I gave up and said "I go to Emmet Pikes house on Dry Street" and it didn't move me or populate a house
 
 We need to map out and visibly show streets in settlements so A) NPC's have info to work with and B) We do too. I like the guard saying it's third house on the street but I suspect the game just made that up with no context and if a rumor did appear it would be anywhere on the map. We need to sync it all up. If a guard says "Third house on Dry street" that's what it needs to be. We could add a state for direction requests which takes in the towns map and layout?
+
+-------------------
+No need to add the street name on the end of the house name, the name is enough. See "Hesper Vane's house, Ash Fox Yard"
+
+Combat will sometimes reset our action on the client side when we have used it to kill a creature

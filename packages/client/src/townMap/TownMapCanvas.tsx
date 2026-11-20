@@ -280,6 +280,9 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (pickedPlace && pickedPlace !== selected) onSelect(pickedPlace); }, [pickedPlace]);
 
+  // Zooming out with the wheel moves no pointer, so put out a lit roof or street here.
+  useEffect(() => { if (camRef.current.zoom < STREETS_Z) { setRoof(-1); setOverWay(-1); setCursor(c => (c === 'pointer' ? null : c)); } }, [tick]);
+
   // Draw on the next frame whenever anything drawn changes — never in a loop.
   useEffect(() => {
     cancelAnimationFrame(frameRef.current);
