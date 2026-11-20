@@ -743,7 +743,8 @@ export function syncFight(encounter: Encounter, audience = toFight(encounter)): 
   if (!encounter.turnOrder.length) return;
   audience.emit('combat:turn:order', encounter.turnOrder.map(p => p.toTurnOrderEntry()));
   const actor = encounter.currentRound ? encounter.currentActor : undefined;
-  if (actor) audience.emit('combat:turn', { actorId: actor.id, actorName: actor.name });
+  // A resync, not a new turn: the actor keeps what they've spent (a kill that sets off morale or a truce lands here mid-turn).
+  if (actor) audience.emit('combat:turn', { ...turnPayload(encounter.campaignId, actor), resync: true, ...(actor.movementRemainingFt !== undefined ? { movementRemainingFt: actor.movementRemainingFt } : {}) });
 }
 
 function livePositionsOf(cid: string, encounter: Encounter): { gx: number; gy: number }[] {

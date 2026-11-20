@@ -109,10 +109,11 @@ export default function CharacterSheetOverlay({
   );
   useEffect(
     () =>
-      on("vtt:combat:turn", ({ actorName }) => {
+      on("vtt:combat:turn", ({ actorName, resync }) => {
         const mine = actorName === character.name;
         setIsMyTurn(mine);
-        if (mine) {
+        // A resync re-announces the turn already running — what's spent stays spent.
+        if (mine && !resync) {
           setActionAvailable(true);
           setBonusActionAvailable(true);
           setReactionAvailable(true);

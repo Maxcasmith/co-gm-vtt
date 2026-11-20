@@ -695,7 +695,7 @@ The template for quests that start from nothing (Max: get this right, then reuse
   posters are intentional.** A take for a notice that isn't on the board is dropped.
 - **Addresses are on real streets (2026-11-20):** the board rules give the DM the town's streets ("Streets of"
   below), and an address is "House name, Street". The game numbers the house when its building is claimed on that
-  street. An address that's only a street becomes "Poster's house, Street". Notices end "(reward)." with a full stop.
+  street. The place takes the house part as its name ("Weirside Cot"; a bare street gives "Poster's house"); the full address is kept as an alias, which puts the house on that street. Notices end "(reward)." with a full stop.
 - **A board is never bare:** with nothing stored, its line says it's covered in notices nobody has read out yet, so
   the DM doesn't narrate an empty board and then read three notices off it.
 - **Rewards:** `Quest.reward` (in the quest JSON — not a quest folder). `[[QUEST_REWARD:id|15sp]]`

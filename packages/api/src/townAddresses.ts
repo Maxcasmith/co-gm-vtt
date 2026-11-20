@@ -89,7 +89,8 @@ export const nearestWay = (ways: TownWay[], p: TownPoint) =>
 export function streetPart(name: string): string | null {
   const last = name.split(',').at(-1)!.trim().replace(/^the\s+/i, '').replace(/\s*\(.*\)$/, '');
   const words = last.split(/\s+/);
-  return words.length >= 2 && SUFFIXES.some(s => s.toLowerCase() === words.at(-1)!.toLowerCase()) && /^[A-Za-z' -]+$/.test(last)
+  // Two to four words: "the cot by the Eel Steps" is a description, not a street.
+  return words.length >= 2 && words.length <= 4 && SUFFIXES.some(s => s.toLowerCase() === words.at(-1)!.toLowerCase()) && /^[A-Za-z' -]+$/.test(last)
     ? words.map(w => w[0]!.toUpperCase() + w.slice(1)).join(' ')
     : null;
 }

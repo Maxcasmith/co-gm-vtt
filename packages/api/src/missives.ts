@@ -127,15 +127,18 @@ export async function takeMissive(cid: string, tracks: GroupColor[] | null, post
   const npc = toSlug(missive.poster);
   // An address in another town is a place in that town — its town map, not this one's.
   const where = addressTown(town.map, missive.address, town.settlement);
-  // An address that's only a street ("Mill Lane") is a house on it — the place is the house, the street stays a street.
-  if (streetPart(where.name) && !where.name.includes(',')) where.name = `${missive.poster}'s house, ${where.name}`;
+  // The place is the house — "Weirside Cot, Mill Lane" is Weirside Cot, a bare "Mill Lane" the poster's house. The street
+  // stays a street: the full address is kept as an alias, which is what puts the house on that street in the town map.
+  const street = streetPart(where.name);
+  const full = street && !where.name.includes(',') ? `${missive.poster}'s house, ${street}` : where.name;
+  if (street) where.name = full.slice(0, full.lastIndexOf(',')).trim();
   const address = await resolveLocationSlug(cid, where.name);
   const newPlace = !town.map.locations[address];
   if (newPlace) {
     const hex = town.map.locations[where.settlement]!.hex;
     // The alias: a RUMOR naming the address as the board wrote it (", Town" and all) still finds the place.
     await updateWorldMap(cid, map => {
-      map.locations[address] ??= { name: where.name, hex, kind: 'site', parent: where.settlement, known: false, revealed: false, concealed: true, aliases: where.name === missive.address || streetPart(missive.address) === missive.address ? [] : [missive.address] };
+      map.locations[address] ??= { name: where.name, hex, kind: 'site', parent: where.settlement, known: false, revealed: false, concealed: true, aliases: [...new Set([full, missive.address])].filter(a => a !== where.name) };
     });
   }
   const [placeMd, npcMd] = await Promise.all([readEntity(cid, 'location', address), readEntity(cid, 'npc', npc)]);

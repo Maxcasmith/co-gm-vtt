@@ -57,8 +57,9 @@ async function townStateFor(cid: string, map: WorldMapState, track: GroupColor, 
     const names = Object.fromEntries(hubs.map(h => [h, map.locations[h]!.name]));
     // A town saved before streets had names gets them now, once — a place already named for a street keeps it.
     nameTown(t, names);
-    // A place whose address names one of the town's streets ("Weirside Cot, Mill Lane") stands on that street.
-    for (const h of hubs) claimBuilding(t, h, namedNeighbour(t, names, h) ?? near, wayNamed(t, names[h]!));
+    // A place whose address names one of the town's streets ("Weirside Cot, Mill Lane" — its name or an alias) stands on that street.
+    const wayOf = (h: string) => [names[h]!, ...(map.locations[h]!.aliases ?? [])].map(n => wayNamed(t, n)).find(w => w !== undefined);
+    for (const h of hubs) claimBuilding(t, h, namedNeighbour(t, names, h) ?? near, wayOf(h));
     seatTokens(cid, t, (await listCharacters(cid)).map(c => c.name).filter(name => trackOf(groups, name) === track), hub, townEntrance(t, map, track));
     return t;
   });

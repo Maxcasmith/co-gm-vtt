@@ -453,9 +453,9 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     if (actorName !== character.name) return;
     setActiveBuffs(buffs ?? []);
     // A rejoin replay of the current turn must not refill movement already spent before the refresh.
-    if (resync && movementRemainingFt !== undefined) {
-      movementRef.current = movementRemainingFt;
-      setMovementRemaining(movementRemainingFt);
+    // Nor a mid-turn resync (a kill that sets off morale): no figure sent means keep what's left.
+    if (resync) {
+      if (movementRemainingFt !== undefined) { movementRef.current = movementRemainingFt; setMovementRemaining(movementRemainingFt); }
       return;
     }
     applyMovement(() => Math.floor((speedFt(character) + (speedBonusFt ?? 0)) * (speedMultiplier ?? 1)));
