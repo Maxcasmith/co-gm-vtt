@@ -42,8 +42,15 @@ export default function EncounterLoadingOverlay({ onActiveChange }: Props) {
     dismissTimerRef.current = setTimeout(dismiss, 600);
   }
 
+  // The last combat:state seen. The server re-sends `true` to a fight already on screen (syncFight after a
+  // morale flee, a truce ending, a parley) — that's a resync, not a new fight, so it must not raise the screen.
+  const activeRef = useRef(false);
+
   useEffect(() => {
     const unsubCombat = on('vtt:combat:state', ({ active }) => {
+      const was = activeRef.current;
+      activeRef.current = active;
+      if (active && was) return;
       if (active) {
         clearDismiss();
         enemiesReadyRef.current = false;

@@ -24,3 +24,17 @@ Maybe we could look at elevation in combat arenas too. Maybe there's a second fl
 --------------
 
 Sometimes in combat when killing some enemies it flicks loading screen back up for a moment then continues the fight
+
+You said the missive board hangs empty then said it holds three notices. Missive boards are supposed to have quests, they should never stand empty
+
+Can we label roads in towns so we can see which roads are where
+
+missives have no full stop or parentheses around the reward to indicate a stop in the sentence. Just bleeds into the next line. Add parentheses around the reward and a full stop after
+
+I asked where I can find Emmet Pike and was not given a rumor
+
+I asked where Dry Street was and it populated a house
+
+I gave up and said "I go to Emmet Pikes house on Dry Street" and it didn't move me or populate a house
+
+We need to map out and visibly show streets in settlements so A) NPC's have info to work with and B) We do too. I like the guard saying it's third house on the street but I suspect the game just made that up with no context and if a rumor did appear it would be anywhere on the map. We need to sync it all up. If a guard says "Third house on Dry street" that's what it needs to be. We could add a state for direction requests which takes in the towns map and layout?

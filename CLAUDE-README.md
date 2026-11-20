@@ -285,6 +285,31 @@ of the hex map. Layout in `api/src/townMap.ts` (pure, seeded), glue + per-track 
   another of the town's place names ("the cot behind the Mill") goes beside that one instead (`namedNeighbour`). Missive
   addresses are told to take names of their own. SCENE_BUILD walks the group's tokens to the place's door, as TRAVEL does.
 - **Unlit places are just buildings** — their names never reach the browser (`playerTownMap`).
+- **Streets have names and houses have numbers (2026-11-20).** `townAddresses.ts` `nameTown`: the main-street
+  polylines running straightest through each junction are chained into one named street (`TownMap.ways`, `major`);
+  every lane is a way of its own. Names roll from three tables (`townStreetNames.ts`: first word + second word +
+  suffix — major suffixes for streets, minor for lanes), seeded by the town, unique per town. Every building gets
+  `way` + `no`, counted from the street's end nearer the centre (a lane: from where it leaves its street). Named at
+  layout; a town saved before then is named once on its next load (`townStateFor`), and a place already named for a
+  street ("Dry Street") gives that name to the street its building is on. Never renamed after. A place whose name
+  carries a street ("Weirside Cot, Mill Lane") is claimed on that street (`claimBuilding`'s `way`).
+- **Players see every street name, intentional (Max):** streets are public, like terrain. Zoomed out only main streets
+  are lettered, lanes from closer in (`client/src/townMap/streetLabels.ts`); a place's label always wins the spot.
+  Hovering a name glows it gold and names it at the foot of the screen (a building shows its name if known, and its
+  address); clicking one opens its panel (`StreetInfo.tsx`: house count, known places by number, streets it meets).
+- **The DM gets the streets as ground truth** (`townStreets.ts`, "### Streets of X" in the live entity block): every
+  main street, the 30 lanes nearest the group, where the group is, and the address of every place the party knows.
+- **Directions are the game's, never the narrator's** (`townDirections.ts`). The town classifier's `directions` verb
+  (`DIRECTIONS_RULES`, offered in a town in or out of a talk) resolves who or what was asked for — a place of the town
+  (hidden ones too: locals know them), a person's home through their **Found at**, or a street — with near-miss
+  names allowed on longer words with the same first letter ("Emmet" for "Ennet"; never "hill" for "mill"). It routes
+  over the street graph (fewest turns, left/right from the geometry, corners named by known places) to "the Nth house
+  on the left — number N Street", lights a hidden place itself, and hands the DM the route to voice. A kind of place
+  ("any inns?") shows the rolled doors instead; a name the game doesn't know is "never heard of it".
+- **Travel by name, with an out-of-character guard (Max 2026-11-20):** travel `into` a named place or person's home
+  goes there when the party knows it (`travelTarget`). One they know the name of but not where it is, or a name the
+  game never gave them, gets an out-of-character reply from the game — "(Out of character: where are you trying to
+  go? I haven't mentioned a …)" — and no DM call (`ActionOutcome.ooc`, session.ts) and no house rolled for it.
 - Parchment look only for now; tone-driven styling is planned next (Max).
 - **The town's hex shows through (2026-11-01).** Palette by the hex's terrain + snow (`palette.ts`); land marks round
   the town by terrain (`townMarks.ts`: tree clumps, humps, outcrops, pools/reeds, fields/tufts, dunes/scrub; snow =
@@ -668,6 +693,11 @@ The template for quests that start from nothing (Max: get this right, then reuse
   Then a background Planning VDM call (`fleshOutMissive`) writes who the poster really is: a DM-only
   `background` part with the truth, what they can tell the party, and what they lie about. **Lying
   posters are intentional.** A take for a notice that isn't on the board is dropped.
+- **Addresses are on real streets (2026-11-20):** the board rules give the DM the town's streets ("Streets of"
+  below), and an address is "House name, Street". The game numbers the house when its building is claimed on that
+  street. An address that's only a street becomes "Poster's house, Street". Notices end "(reward)." with a full stop.
+- **A board is never bare:** with nothing stored, its line says it's covered in notices nobody has read out yet, so
+  the DM doesn't narrate an empty board and then read three notices off it.
 - **Rewards:** `Quest.reward` (in the quest JSON — not a quest folder). `[[QUEST_REWARD:id|15sp]]`
   haggles it (any quest, not just missives). `QUEST_RESOLVE` pays coin once (`paid`), split evenly
   over the resolving group's living characters, remainder to the first. Non-coin rewards are text only.

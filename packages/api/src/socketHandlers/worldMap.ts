@@ -10,6 +10,7 @@ import {
   searchHex, searchMessage, terrainFor, trackHex, travel, travelMessage, type EventRoll, type StartedEvent,
 } from '../worldMap.ts';
 import { noticeTrouble, type Watcher } from '../travelEvents.ts';
+import { nameTown, wayNamed } from '../townAddresses.ts';
 import { claimBuilding, entityField, hubOf, namedNeighbour, layoutTown, playerTownMap, townGates, townEntrance, townHubs, townRivers, townTier } from '../townMap.ts';
 import { rollCheck } from '../combat/runtime/rolls.ts';
 import { seatTokens } from '../townZones.ts';
@@ -54,7 +55,10 @@ async function townStateFor(cid: string, map: WorldMapState, track: GroupColor, 
     });
     const near = t.buildings.find(b => hub && b.place === hub) ?? { x: 0, y: 0 };
     const names = Object.fromEntries(hubs.map(h => [h, map.locations[h]!.name]));
-    for (const h of hubs) claimBuilding(t, h, namedNeighbour(t, names, h) ?? near);
+    // A town saved before streets had names gets them now, once — a place already named for a street keeps it.
+    nameTown(t, names);
+    // A place whose address names one of the town's streets ("Weirside Cot, Mill Lane") stands on that street.
+    for (const h of hubs) claimBuilding(t, h, namedNeighbour(t, names, h) ?? near, wayNamed(t, names[h]!));
     seatTokens(cid, t, (await listCharacters(cid)).map(c => c.name).filter(name => trackOf(groups, name) === track), hub, townEntrance(t, map, track));
     return t;
   });

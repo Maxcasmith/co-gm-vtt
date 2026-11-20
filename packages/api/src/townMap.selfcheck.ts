@@ -5,6 +5,7 @@
 import assert from 'node:assert';
 import { pointInPolygon, type TownMap, type TownPoint } from 'shared';
 import { claimBuilding, layoutTown, namedNeighbour, segmentsCross, townEntrance, type TownInput } from './townMap.ts';
+import { addressOf, nameTown, streetPart, wayNamed } from './townAddresses.ts';
 
 // Arrival uses the last hex of the approach, including bends in a longer march.
 {
@@ -120,3 +121,40 @@ assert.strictEqual(t.buildings.length, count + 1, 'a full town grows one buildin
 check(t, 'after growth');
 
 console.log('townMap selfcheck passed');
+
+// Street names and house numbers: every way named, no two alike, every building on a way with a number unique on it,
+// numbers running along the way, the same seed giving the same names, and a town named once never renamed.
+{
+  for (const [tier, water, nHubs, seed] of [['town', undefined, 10, 'n1'], ['city', 'coast', 13, 'n2'], ['capital', 'lake', 16, 'n3']] as const) {
+    const label = `names ${tier}/${seed}`;
+    const tm = layoutTown(input(tier, water, nHubs, seed));
+    const ways = tm.ways!;
+    assert.ok(ways.length > 0 && ways.every(w => /^[A-Z][a-z]+ [A-Z][a-z]+ [A-Z][a-z]+$/.test(w.name)), `${label}: every way has a three-word name`);
+    assert.strictEqual(new Set(ways.map(w => w.name)).size, ways.length, `${label}: no two ways share a name`);
+    assert.ok(ways.filter(w => w.major).length <= tm.streets.length && ways.filter(w => !w.major).length === tm.lanes.length, `${label}: streets chain, lanes stay one each`);
+    for (const b of tm.buildings) assert.ok(b.way !== undefined && b.no !== undefined && addressOf(tm, b), `${label}: every building has an address`);
+    for (const [i] of ways.entries()) {
+      const nos = tm.buildings.filter(b => b.way === i).map(b => b.no!).sort((a, b) => a - b);
+      assert.deepStrictEqual(nos, nos.map((_, k) => k + 1), `${label}: way ${i} numbered 1..n`);
+    }
+    assert.strictEqual(nameTown(tm), false, `${label}: named once, never again`);
+    console.log(`${label}: ${ways.filter(w => w.major).length} streets (from ${tm.streets.length}), ${ways.length - ways.filter(w => w.major).length} lanes — e.g. ${ways.slice(0, 3).map(w => w.name).join(', ')}`);
+  }
+  assert.deepStrictEqual(layoutTown(input('town', undefined, 8, 'same')).ways!.map(w => w.name), layoutTown(input('town', undefined, 8, 'same')).ways!.map(w => w.name), 'same seed, same names');
+
+  // An old save: no names yet. Naming it keeps a street a place already uses, on the way that place stands on.
+  const old = layoutTown(input('town', undefined, 6, 'old'));
+  delete old.ways;
+  for (const b of old.buildings) { delete b.way; delete b.no; }
+  const home = old.buildings.find(b => b.place === 'place-2')!;
+  assert.strictEqual(nameTown(old, { 'place-2': 'Dry Street' }), true);
+  assert.strictEqual(old.ways![home.way!]!.name, 'Dry Street', 'the place\'s street keeps its name');
+  assert.strictEqual(wayNamed(old, 'the dry street'), home.way);
+  assert.strictEqual(wayNamed(old, 'Weirside Cot, Dry Street'), home.way);
+  assert.strictEqual(streetPart('Weirside Cot (in Tarnhold)'), null, 'a house name is no street');
+
+  // A building claimed on a named way stays on it while it has room; a new building gets the next number.
+  const way = home.way!;
+  const claimed = claimBuilding(old, 'poster-home', { x: 999, y: 999 }, way);
+  assert.ok(claimed.way === way || !old.buildings.some(b => b.way === way && b !== claimed && !b.place), 'claimed on the asked-for way');
+}

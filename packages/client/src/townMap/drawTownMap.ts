@@ -3,6 +3,7 @@ import { TOWN_HEX_M, TOWN_LANE_HALF as LANE_HALF, TOWN_STEP_M, TOWN_STREET_HALF 
 import { drawTimeOfDay } from '../worldMap/terrainArt.ts';
 import { drawToken } from '../canvas/drawToken.ts';
 import { toScreen, toWorld, type Camera } from '../worldMap/useMapCamera.ts';
+import { drawStreetLabels } from './streetLabels.ts';
 import { RED_ROOF_ODDS, brighter, townColour, townPalette } from './palette.ts';
 import { drawTownMarks, townMarks, type Mark } from './townMarks.ts';
 
@@ -205,6 +206,8 @@ export interface DrawTownInput {
   grid: TownGrid;
   /** Buildings (indices into `town.buildings`) whose roofs are lit gold — the one hovered, the one picked. */
   goldRoofs?: number[] | undefined;
+  /** The street or lane (a `town.ways` index) under the pointer — its name glows. */
+  litWay?: number | undefined;
   /** My token mid-drag: the hex it left (lit blue — gold vanishes on the parchment), the pointer (`at`, a dashed line runs to it), the hex it would drop
    * on (lit pale; a house's door over a house) and the walk there in feet (null with no way there). */
   drag?: { from: TownCell; at: TownPoint; to: TownCell | null; ft: number | null } | null | undefined;
@@ -380,10 +383,12 @@ function staticLayer(town: PlayerTownMap, art: Decor, tone: GenreTone) {
 export interface TownDrawn {
   tokens: Record<string, { x: number; y: number; r: number }>;
   labels: Array<{ building: number; x0: number; x1: number; y0: number; y1: number }>;
+  /** Street and lane names as drawn — `way` is a `town.ways` index. */
+  streets: Array<{ way: number; x0: number; x1: number; y0: number; y1: number }>;
 }
 
 /** Draws the town. */
-export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, goldRoofs = [], drag, tokens, tone = 'standard', hour }: DrawTownInput): TownDrawn {
+export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, goldRoofs = [], litWay = -1, drag, tokens, tone = 'standard', hour }: DrawTownInput): TownDrawn {
   const art = decor(town, tone);
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -496,6 +501,8 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, gol
     ctx.fillStyle = lit ? '#9a6408' : current ? '#513614' : '#241e18';
     ctx.fillText(text, at.x, bounds.y0 + labelHeight / 2);
   }
+  // Street names after the places, so a place's label always wins the spot.
+  const streetBoxes = drawStreetLabels(ctx, town, cam, width, height, taken, litWay);
 
   // The grid, once a hex is big enough to aim at: faint outlines over the open ground in view.
   const cellPx = TOWN_STEP_M * z;
@@ -589,5 +596,5 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, gol
   ctx.beginPath(); ctx.moveTo(cx, cy - 22); ctx.lineTo(cx + 5, cy); ctx.lineTo(cx, cy + 22); ctx.lineTo(cx - 5, cy); ctx.closePath(); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(cx, cy - 22); ctx.lineTo(cx + 5, cy); ctx.lineTo(cx - 5, cy); ctx.closePath(); ctx.fill();
   compassLabel('N', { x: cx, y: cy - 24 }, COMPASS_FONT, 0);
-  return { tokens: drawn, labels: labelBoxes };
+  return { tokens: drawn, labels: labelBoxes, streets: streetBoxes };
 }

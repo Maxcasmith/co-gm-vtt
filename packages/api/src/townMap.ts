@@ -8,6 +8,7 @@
 // saves the result whole (see townMapFor) so it never changes under the players.
 import type { GroupColor, PlayerTownMap, TownBuilding, TownGate, TownMap, TownPoint, TownTier, WaterHint, WorldMapState } from 'shared';
 import { TOWN_LANE_HALF as LANE_HALF, TOWN_STREET_HALF as STREET_HALF, hexKey, hexNeighbours, hexToPixel, isVisibleLocation, pointInPolygon, seededRandom, segmentDistance, type Hex } from 'shared';
+import { nameTown, numberBuilding } from './townAddresses.ts';
 import { compassHeading, terrainFor } from './worldMap.ts';
 
 export interface TownInput {
@@ -358,6 +359,8 @@ export function layoutTown(input: TownInput): TownMap {
     });
     town.buildings = buildings.filter(b => b.place || !walls.some(run => run.some((p, k) => k > 0 && crosses(b, run[k - 1]!, p))));
   }
+  // 7. Street names and house numbers, last — on the buildings that survived the walls.
+  nameTown(town);
   return town;
 }
 
@@ -390,11 +393,14 @@ function wallAround(buildings: TownBuilding[], R: number, wet: (p: TownPoint) =>
 /**
  * Gives `slug` a building near `near`: the nearest empty one, or — once the town is full — a new
  * one on the nearest free spot. Every other building stays put. Mutates `town`; returns the building.
+ * `way` (a `town.ways` index) keeps it to that street while it has an empty building.
  */
-export function claimBuilding(town: TownMap, slug: string, near: TownPoint): TownBuilding {
+export function claimBuilding(town: TownMap, slug: string, near: TownPoint, way?: number): TownBuilding {
   const had = town.buildings.find(b => b.place === slug);
   if (had) return had;
-  const empty = town.buildings.filter(b => !b.place).sort((a, b) => dist(a, near) - dist(b, near))[0];
+  const empties = town.buildings.filter(b => !b.place);
+  const onWay = way === undefined ? [] : empties.filter(b => b.way === way);
+  const empty = (onWay.length ? onWay : empties).sort((a, b) => dist(a, near) - dist(b, near))[0];
   if (empty) { empty.place = slug; return empty; }
   const obstacles = new Obstacles();
   for (const b of town.buildings) obstacles.add(b);
@@ -405,11 +411,13 @@ export function claimBuilding(town: TownMap, slug: string, near: TownPoint): Tow
     const r: Rect = { x: near.x + Math.cos(a) * ring, y: near.y + Math.sin(a) * ring, w: 12, h: 10, a: a + Math.PI / 2 };
     if (corners(r).some(wet) || obstacles.hits(r)) continue;
     const b: TownBuilding = { x: r1(r.x), y: r1(r.y), w: 12, h: 10, a: Math.round(r.a * 1000) / 1000, place: slug };
+    numberBuilding(town, b);
     town.buildings.push(b);
     return b;
   }
   // ponytail: unreachable in practice (the search runs past the town's edge); stack on the spot.
   const b: TownBuilding = { x: r1(near.x), y: r1(near.y), w: 12, h: 10, a: 0, place: slug };
+  numberBuilding(town, b);
   town.buildings.push(b);
   return b;
 }

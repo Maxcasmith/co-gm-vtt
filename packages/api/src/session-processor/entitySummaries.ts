@@ -8,6 +8,7 @@ import { sceneFor, audienceTracks, groupTrack, type ChatAudience } from '../part
 import { eventBrief, insideSettlement, mapContext, voyageContext, nearbyPlaceSlugs, placeAt, playerDescription, settlementOf, trackHex } from '../worldMap.ts';
 import { vibeLine } from '@/establishments/place.ts';
 import { ensureBoard, expireBoard } from '../missives.ts';
+import { townStreetsContext } from '../townStreets.ts';
 import { factionsDigest } from '../worldGen.ts';
 import { looksLines } from '../prompts.ts';
 import { buildResolvePrompt, type EntityType } from './prompts.ts';
@@ -333,6 +334,9 @@ export async function buildEntitySummaries(campaignSlug: string, audience: ChatA
     lines.push(`### Missive board
 In ${worldMap!.locations[town!]?.name ?? town}: at ${worldMap!.locations[board]?.name ?? slugToName(board)}.`);
   }
+  // Only while in the town itself (trackTown is the explicit "in town", not just its hex).
+  const streets = worldMap && town ? await townStreetsContext(campaignSlug, worldMap, town, here.currentLocation ?? null) : null;
+  if (streets) lines.push(streets);
 
   // Current location — full content (scene text + DM notes)
   const locContent = here.currentLocation && await readEntity(campaignSlug, 'location', here.currentLocation);

@@ -1531,6 +1531,8 @@ match on (or nearest to) the group's hex.
 
 **Progress log:**
 - 2026-09-30 — entry created.
+- 2026-11-20 — town directions (`townDirections.ts`) also look NPCs up by home, but only read the profiles whose slug
+  the asked-for name matches, so they don't scan the whole list each turn. The place panel still does.
 
 ---
 
@@ -1556,6 +1558,9 @@ consistency (never reshuffling a town) matters more than picking up generator tw
 
 **Progress log:**
 - 2026-09-30 — entry created with town maps.
+- 2026-11-20 — town maps grew: `ways` (named streets/lanes, each path's points stored again) and a `way`/`no` on every
+  building — a few KB more per town. Old saves are named once on load (an exception to "never re-laid-out" that only
+  adds names and numbers; nothing moves).
 
 ---
 

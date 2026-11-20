@@ -18,13 +18,15 @@ interface Props {
   onAddNote: (text: string) => void;
   /** Title only — nothing known to show (the town map's undiscovered buildings). */
   bare?: boolean | undefined;
+  /** No party notes — the panel is showing something notes can't attach to (a town's street). */
+  noNotes?: boolean | undefined;
 }
 
 const KIND_LABEL: Record<LocationDetail['kind'], string> = { region: 'Region', settlement: 'Settlement', site: 'Site' };
 
 /** The world map's side panel — the clicked hex and what the party knows about the place (or
  * region) on it. The town map opens it for a clicked building. */
-export default function LocationPanel({ detail, fallbackTitle, region, children, notes, onClose, onSelect, onAddNote, bare }: Props) {
+export default function LocationPanel({ detail, fallbackTitle, region, children, notes, onClose, onSelect, onAddNote, bare, noNotes }: Props) {
   const [note, setNote] = useState('');
   // The region is in the header, so the trail leaves it out.
   const trail = [detail?.region, detail?.parent].filter(p => p !== undefined).filter(p => p.slug !== region?.slug);
@@ -121,7 +123,7 @@ export default function LocationPanel({ detail, fallbackTitle, region, children,
               </section>
             )}
           </>}
-          {detail !== null && (
+          {detail !== null && !noNotes && (
             <section>
               <h3 className="place-panel-heading">Party notes</h3>
               {notes.length > 0 && (

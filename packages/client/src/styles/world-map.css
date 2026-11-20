@@ -194,6 +194,22 @@
 /* The dungeon's room-name banner, inked for parchment. */
 .town-map-banner { display: flex; flex-direction: column; color: #4a3a28; }
 .town-map-tier { font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; }
+/* TownMapCanvas: the street or building under the pointer, named in clear type at the foot of the screen. */
+.town-map-hover-name {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  border-radius: 6px;
+  background: rgba(244, 235, 216, 0.94);
+  border: 1px solid #8a7354;
+  color: #241e18;
+  font: 600 1.15rem 'Crimson Pro', Georgia, serif;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
 
 /* canvas/environmentVfx.ts useScreenVfx — world/town weather over the map canvas, under the panels and banners that
    come after it in the DOM. Never clickable. */

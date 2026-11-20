@@ -8,6 +8,7 @@ import type { CurrencyDenomination, GroupColor, QuestReward, WorldMapState } fro
 import { trackTown } from 'shared';
 import { appendEntityNotes, getConfig, readEntity, readWorldMap, resolveLocationSlug, updateWorldMap, writeEntityPart } from './storage.ts';
 import { entityField, townHubs } from './townMap.ts';
+import { streetPart } from './townAddresses.ts';
 import { groupTrack } from './partyGroups.ts';
 import { addPersonHere } from './backstorySync.ts';
 import { toSlug } from './combat/dice.ts';
@@ -27,7 +28,7 @@ const HEADER = '## Missive Board\nA missive board hangs here — mention it amon
 const LINE_RE = /^- (?:\*\*)?(.+?)(?:\*\*)? · (.+?) · Reward: (.+?) — (.+)$/;
 
 export function renderBoard(b: Board): string {
-  if (!b.missives.length) return `${HEADER}\n(Nothing posted — on a read, improvise fresh notices.)\n`;
+  if (!b.missives.length) return `${HEADER}\n(Covered in notices nobody has read out yet — on a read, improvise them fresh. The board is never bare.)\n`;
   return `${HEADER}\n**Posted at:** ${b.postedAt ?? 0}\n${b.missives.map(m => `- ${m.poster} · ${m.address} · Reward: ${m.reward} — ${m.text}`).join('\n')}\n`;
 }
 
@@ -126,13 +127,15 @@ export async function takeMissive(cid: string, tracks: GroupColor[] | null, post
   const npc = toSlug(missive.poster);
   // An address in another town is a place in that town — its town map, not this one's.
   const where = addressTown(town.map, missive.address, town.settlement);
+  // An address that's only a street ("Mill Lane") is a house on it — the place is the house, the street stays a street.
+  if (streetPart(where.name) && !where.name.includes(',')) where.name = `${missive.poster}'s house, ${where.name}`;
   const address = await resolveLocationSlug(cid, where.name);
   const newPlace = !town.map.locations[address];
   if (newPlace) {
     const hex = town.map.locations[where.settlement]!.hex;
     // The alias: a RUMOR naming the address as the board wrote it (", Town" and all) still finds the place.
     await updateWorldMap(cid, map => {
-      map.locations[address] ??= { name: where.name, hex, kind: 'site', parent: where.settlement, known: false, revealed: false, concealed: true, aliases: where.name === missive.address ? [] : [missive.address] };
+      map.locations[address] ??= { name: where.name, hex, kind: 'site', parent: where.settlement, known: false, revealed: false, concealed: true, aliases: where.name === missive.address || streetPart(missive.address) === missive.address ? [] : [missive.address] };
     });
   }
   const [placeMd, npcMd] = await Promise.all([readEntity(cid, 'location', address), readEntity(cid, 'npc', npc)]);
@@ -140,7 +143,7 @@ export async function takeMissive(cid: string, tracks: GroupColor[] | null, post
     placeMd
       // Listed among its people, so whoever answers the door there is the poster, not a stranger the narrator invents.
       ? addPersonHere(cid, address, npc)
-      : writeEntityPart(cid, 'location', address, 'profile', `# ${missive.address}\n\n## DM Notes\n**Kind:** residence | **In:** [[${where.settlement}]]\n**People here:** [[${npc}]]\n`),
+      : writeEntityPart(cid, 'location', address, 'profile', `# ${where.name}\n\n## DM Notes\n**Kind:** residence | **In:** [[${where.settlement}]]\n**People here:** [[${npc}]]\n`),
     npcMd
       ? appendEntityNotes(cid, 'npc', npc, `Posted a missive: "${missive.text}" (Reward: ${missive.reward})`, '## Observed')
       : writeEntityPart(cid, 'npc', npc, 'profile', `# ${missive.poster}\n\n**Found at:** [[${address}]]\n**Posted a missive:** "${missive.text}" (Reward: ${missive.reward})\n`),
@@ -197,7 +200,7 @@ async function fleshOutMissive(cid: string, settlement: string, missive: Missive
       writeEntityPart(cid, 'npc', npc, 'background',
         `## Behind the missive (DM eyes only)\n**Truth:** ${n.truth ?? ''}\n**Can tell the party:**\n${(n.knows ?? []).map(k => `- ${k}`).join('\n')}\n**Lies / holds back:** ${n.lies ?? 'none'}\n`),
       newPlace && got.address?.description
-        ? writeEntityPart(cid, 'location', address, 'profile', `# ${missive.address}\n\n${got.address.description}\n\n## DM Notes\n**Kind:** ${got.address.kind ?? 'residence'} | **In:** [[${settlement}]]\n**People here:** [[${npc}]]\n`)
+        ? writeEntityPart(cid, 'location', address, 'profile', `# ${map?.locations[address]?.name ?? missive.address}\n\n${got.address.description}\n\n## DM Notes\n**Kind:** ${got.address.kind ?? 'residence'} | **In:** [[${settlement}]]\n**People here:** [[${npc}]]\n`)
         : null,
     ]);
   } catch (err) { logError('missives:fleshOut', err); }

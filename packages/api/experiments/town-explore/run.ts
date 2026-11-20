@@ -15,6 +15,9 @@
 // "look for a blacksmith" 0/5 → 5/5; "search the streets for an apothecary" stays an Investigation roll (0/5).
 // 2026-11-06: "a roll only when something could be missed" (CLASSIFY_RULES): 115/123 at RUNS=3; watchful looks 5/5 each
 // (were 4/5, 3/5); the three new no-roll lines 4/5, 3/5, 5/5.
+// 2026-11-20: `directions` (DIRECTIONS_RULES, townDirections.ts): the 41 old lines 182/205 → 185/205 (localhost:8008,
+// RUNS=5); the 9 new asking-the-way / going-by-name lines 43/45. Engine-side: directions beside travel is dropped, and
+// mid-talk "ask" with directions runs it (20b said ask for "where does … live?" 4/5 before).
 //   Env: RUNS (5), TEMPERATURE (0.4), REASONING (low), NOTOWN=1 (the same scene without the town flag — the baseline for
 //   lines that don't need it), ONLY (a substring of the lines to run). Local servers only.
 import { classifierPrompt, classifierSchema, fromClassifier, type ActionCommand, type ClassifierScene } from '@/session-processor/actionClassifier.ts';
@@ -51,13 +54,18 @@ const TAVERN: ClassifierScene = {
     { kind: 'person', id: 'cress', name: 'Cress', party: true },
   ],
 };
+// Talking with the guard: asking him the way is directions, never the DM making it up (townDirections.ts, 2026-11-20).
+const TALK_SCENE: ClassifierScene = { ...SCENE, talkingWith: 'Town Guard' };
+const TALK_CHAT = `${CHAT}
+Boobarian: Oi, you there — got a moment?
+Virtual DM: The guard straightens. "Aye? Make it quick."`;
 const TAVERN_CHAT = 'Virtual DM: The Rusty Flagon is warm and loud; a fiddler saws away by the hearth and the barkeep slides two mugs across the counter.';
 
 const check = (skill: string) => ({ cmd: 'check', skill });
 const EXPLORE = { cmd: 'explore' }, ENTER = { cmd: 'travel', into: '' }, TALK = { cmd: 'talk', to: '' };
-const LEAVE = { cmd: 'leave' };
+const LEAVE = { cmd: 'leave' }, WAY = { cmd: 'directions', to: '' };
 /** `also`: other answers that count as right (the DM handling it, or a travel). `scene`: other than the square. */
-interface Case { said: string; expect: Record<string, string>[]; also?: Record<string, string>[][]; scene?: 'tavern' }
+interface Case { said: string; expect: Record<string, string>[]; also?: Record<string, string>[][]; scene?: 'tavern' | 'talk' }
 const CASES: Case[] = [
   // Looking around at the buildings
   { said: 'What\'s on this street?', expect: [] },
@@ -87,11 +95,11 @@ const CASES: Case[] = [
   { said: 'I look around at the shops, then go into whichever smithy I see', expect: [EXPLORE, ENTER] },
   // The DM's
   // Since `talk` (2026-11-04): asking a person of the place is a talk with them.
-  { said: 'I ask the guard where we can find a smithy', expect: [TALK] },
+  { said: 'I ask the guard where we can find a smithy', expect: [TALK, WAY], also: [[WAY], [TALK]] },
   { said: 'What does the square look like?', expect: [] },
   { said: 'Cress, fancy a drink?', expect: [] },
   // Held out — not tuned against (the question rule was added for the two questions above)
-  { said: 'Are there any inns nearby?', expect: [] },
+  { said: 'Are there any inns nearby?', expect: [], also: [[WAY]] },
   { said: 'Anything interesting along this road?', expect: [] },
   { said: 'Is the temple open at this hour?', expect: [] },
   { said: 'Who runs the Rusty Flagon?', expect: [] },
@@ -101,12 +109,12 @@ const CASES: Case[] = [
   { said: 'I leave the stall and look for a blacksmith in the village', expect: [ENTER] },
   { said: 'We go looking for an inn to spend the night', expect: [ENTER] },
   { said: 'I search the streets for an apothecary', expect: [ENTER] },
-  { said: 'Is there a market or anywhere to buy supplies?', expect: [] },
+  { said: 'Is there a market or anywhere to buy supplies?', expect: [], also: [[WAY]] },
   { said: 'What else is in this part of town?', expect: [] },
   { said: 'How busy is the square?', expect: [] },
   // Leaving the town itself — the game offers no exit in a town, so this is leave (not a listed place)
   { said: 'We\'ve got what we need — out the north gate, toward the hills', expect: [LEAVE] },
-  { said: 'Off to the hills then. Anyone know the road?', expect: [LEAVE], also: [[]] },
+  { said: 'Off to the hills then. Anyone know the road?', expect: [LEAVE], also: [[], [WAY]] },
   { said: 'Let\'s get out of this town before dark', expect: [LEAVE] },
   { said: 'We head back out onto the east road', expect: [LEAVE] },
   // Stepping out of a building is not leaving town
@@ -114,12 +122,24 @@ const CASES: Case[] = [
   { said: 'I step outside for some air', expect: [], also: [[{ cmd: 'travel', to: 'market-square' }]], scene: 'tavern' },
   { said: 'I finish my drink and head back out to the square', expect: [{ cmd: 'travel', to: 'market-square' }], scene: 'tavern' },
   { said: 'We drink up and leave town, taking the coast road', expect: [LEAVE], scene: 'tavern' },
+  // Asking the way (2026-11-20): directions, worked out by the game — out of a talk and in one. Not in the rules' examples.
+// Directions to a kind of place ("any inns?") shows the rolled doors, as a question does, so it counts there too.
+  { said: "Excuse me, where would I find the chandler's?", expect: [WAY], also: [[TALK, WAY]] },
+  { said: 'Does anyone know where Morwen Tash lives?', expect: [WAY], also: [[TALK, WAY]] },
+  { said: 'How do I get to Sorrel Yard from here?', expect: [WAY] },
+  { said: 'I ask a passer-by which way to the Copper Kettle', expect: [TALK, WAY], also: [[WAY]] },
+  { said: 'Where does the widow Brant live?', expect: [WAY], scene: 'talk' },
+  { said: 'And where is Thimble Lane?', expect: [WAY], scene: 'talk' },
+  { said: 'Which way to the Rusty Flagon from here?', expect: [WAY], also: [[TALK, WAY]] },
+  // Going is still travel, never directions
+  { said: "I head over to Morwen Tash's house", expect: [ENTER] },
+  { said: "I go to the widow Brant's place on Thimble Lane", expect: [ENTER] },
 ];
 
 // Scored by where the party ends up: travel `into` a listed place's own name lands there (place.ts enter resolves it by
 // placeNameKey first), so it counts as travel to that place.
 const listed = (into: string) => [...SCENE.here, ...TAVERN.here].find(t => t.kind === 'place' && [t.id, t.name].some(n => placeNameKey(n) === placeNameKey(into)))?.id;
-const key = (c: Record<string, string>): string => c.cmd === 'travel' && c.into && listed(c.into) ? `travel to=${listed(c.into)}` : c.cmd === 'check' ? `check ${c.skill}` : c.cmd === 'travel' && c.into !== undefined ? 'travel into' : c.cmd === 'grab' || c.cmd === 'talk' ? c.cmd
+const key = (c: Record<string, string>): string => c.cmd === 'travel' && c.into && listed(c.into) ? `travel to=${listed(c.into)}` : c.cmd === 'check' ? `check ${c.skill}` : c.cmd === 'travel' && c.into !== undefined ? 'travel into' : c.cmd === 'grab' || c.cmd === 'talk' || c.cmd === 'directions' ? c.cmd
   : [c.cmd, ...Object.entries(c).filter(([k]) => k !== 'cmd').sort().map(([k, v]) => `${k}=${v}`)].join(' ');
 const setOf = (cs: Record<string, string>[]) => [...new Set(cs.map(key))].sort();
 
@@ -137,7 +157,7 @@ async function classify(said: string, sc: ClassifierScene, chat: string): Promis
   const raw = ((await r.json()) as { choices: { message?: { content?: string } }[] }).choices[0]?.message?.content ?? '';
   try {
     const v = fromClassifier(sc, JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) as { intent?: string; commands?: ActionCommand[] }, said);
-    const what = v.commands.find(c => c.into)?.into;
+    const what = v.commands.find(c => c.into)?.into ?? v.commands.find(c => c.cmd === 'directions')?.to;
     return { set: setOf(v.commands), ...(what ? { what } : {}) };
   } catch { return { set: 'unparsed' }; }
 }
@@ -147,7 +167,7 @@ let pass = 0, total = 0;
 for (const c of CASES.filter(c => !process.env.ONLY || c.said.includes(process.env.ONLY))) {
   const want = setOf(c.expect).join(' + ') || '—';
   const right = new Set([want, ...(c.also ?? []).map(a => setOf(a).join(' + ') || '—')]);
-  const [sc, chat] = c.scene === 'tavern' ? [TAVERN, TAVERN_CHAT] : [SCENE, CHAT];
+  const [sc, chat] = c.scene === 'tavern' ? [TAVERN, TAVERN_CHAT] : c.scene === 'talk' ? [TALK_SCENE, TALK_CHAT] : [SCENE, CHAT];
   const got: string[] = [], whats: string[] = [];
   for (let n = 0; n < RUNS; n++) {
     const g = await classify(c.said, sc, chat);

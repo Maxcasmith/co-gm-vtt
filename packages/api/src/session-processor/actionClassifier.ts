@@ -188,9 +188,21 @@ export const TOWN_RULES = `In a town (as here), also:
 Examples (other wording than you'll see):
 - "I wander the square looking at the shops" / "let's walk the street and see what's there" → act, explore
 - "I step into the little house on the corner" / "is there a bakery? I go in" (not a listed place) → act, travel into "little house on the corner" / "bakery"
-- "I go looking for a tailor" (not a listed place) → act, travel into "tailor" — a question about where one is stays a question
+- "I go looking for a tailor" (not a listed place) → act, travel into "tailor" — asking where one is is directions
 - "we're off to the old quarry north of town" / "out the gate and onto the coast road" → act, leave — never travel to a listed place they didn't name
 - "I leave the inn" / "I step outside" (from a building) → not leave: travel to the listed place they go to, or other`;
+
+/** Added in a town, talking or not (`town`): the game works the way out from the town map (townDirections.ts), so a
+ * guard's "third house on the left" is the house that's there. Mid-talk too — that's who gets asked. */
+export const DIRECTIONS_RULES = `In a town, also:
+  directions  ask the way to a place, a person's home or a street in this town — of whoever they're talking with, a passer-by or anyone around ("where can I find…", "which way to…", "how do I get to…", "where does … live?")
+- Asking where something or someone in town is, is "act", directions — never "ask", and never travel: they haven't set off.
+- Going there is travel, not directions.
+{"cmd": "directions", "to": "<the place, person or street, as said>"}
+Examples (other wording than you'll see):
+- "Excuse me, which way to the cooper's?" → act, directions to "the cooper's"
+- "Do you know where old Hale lives?" → act, directions to "old Hale"
+- "Where's Lantern Row from here?" → act, directions to "Lantern Row"`;
 
 /** Added only in a place that trades (`shop`), talking or not — a nameless shopkeeper is rarely a conversation: the game
  * shows its wares and prices (shops/), so a wish to buy, sell or barter opens them instead of the DM making up stock. */
@@ -241,7 +253,7 @@ Examples (other wording than you'll see):
 
 /** The classifier's whole system prompt for a scene. */
 export const classifierPrompt = (scene: ClassifierScene) =>
-  [CLASSIFY_RULES, scene.town && !talking(scene) ? TOWN_RULES : '', scene.talkingWith ? TALK_RULES : '', scene.shop ? SHOP_RULES : '', scene.dungeon ? '' : START_TALK_RULES, scene.puzzle ? PUZZLE_RULES : '', sceneText(scene)].filter(Boolean).join('\n\n');
+  [CLASSIFY_RULES, scene.town && !talking(scene) ? TOWN_RULES : '', scene.town ? DIRECTIONS_RULES : '', scene.talkingWith ? TALK_RULES : '', scene.shop ? SHOP_RULES : '', scene.dungeon ? '' : START_TALK_RULES, scene.puzzle ? PUZZLE_RULES : '', sceneText(scene)].filter(Boolean).join('\n\n');
 
 const listing = (t: SceneThing) => `${t.name} [${t.id}]${t.kind === 'container' && t.contents ? `, holding ${t.contents.join('; ') || 'nothing'}` : ''}`;
 
@@ -313,6 +325,7 @@ export function classifierSchema(scene: ClassifierScene) {
           { type: 'object', properties: { cmd: { const: 'explore' } }, required: ['cmd'], additionalProperties: false },
           { type: 'object', properties: { cmd: { const: 'travel' }, into: { type: 'string' } }, required: ['cmd', 'into'], additionalProperties: false },
         ] : []),
+        ...(scene.town ? [{ type: 'object', properties: { cmd: { const: 'directions' }, to: { type: 'string' } }, required: ['cmd', 'to'], additionalProperties: false }] : []),
         ...(scene.puzzle ? [
           { type: 'object', properties: { cmd: { const: 'answer' }, answer: { type: 'string' } }, required: ['cmd', 'answer'], additionalProperties: false },
           { type: 'object', properties: { cmd: { const: 'hint' } }, required: ['cmd'], additionalProperties: false },
@@ -349,7 +362,9 @@ export function namesPlace(said: string, place: string): boolean {
  * "the peat banks west of the causeway", which would roll a random building to walk into (Morhollow, 6/30). A listed
  * place they named passes too: "I head to the Rusty Flagon" often comes back as into "Rusty Flagon" (fromClassifier). */
 const BUILDING = /\b(building|door|doorway|establishment|premises|storefront|shopfront)\b/i;
-export const pointsAtBuilding = (said: string, into: string) => namesPlace(said, into) && (!!typeOf(into) || BUILDING.test(into));
+/** Someone's own ("the widow's place", "Hale's") — whose it is, the game resolves (townDirections travelTarget). */
+const SOMEONES = /\w['’]s\b/;
+export const pointsAtBuilding = (said: string, into: string) => namesPlace(said, into) && (!!typeOf(into) || BUILDING.test(into) || SOMEONES.test(into));
 
 /** `leave` in a town is out of the town itself; "I leave the tavern" / "I step outside" left town 9 in 60 runs
  * (town-explore). Words about a building or going outside, with nothing about the town or a way out of it, are the DM's.
@@ -369,7 +384,7 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
     c.cmd === 'roll' ? { ...c, cmd: 'check' }
     : c.cmd === 'take' && offers.has(c.from ?? '') ? { cmd: 'accept', offer: c.from! } : c)
     .filter(c => c.cmd !== 'talk' || !scene.talkingWith || scene.nearby || !namesPlace(c.to ?? '', scene.talkingWith));
-  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'spell' ? (scene.spells ?? []).includes(v) : k === 'thing' || k === 'into' || k === 'answer' || (k === 'to' && c.cmd === 'talk') ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
+  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'spell' ? (scene.spells ?? []).includes(v) : k === 'thing' || k === 'into' || k === 'answer' || (k === 'to' && (c.cmd === 'talk' || c.cmd === 'directions')) ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
     && (c.cmd !== 'check' || SKILLS.includes(c.skill ?? '')) && (c.cmd !== 'use' || scene.usable.includes(c.item ?? ''))
     && (c.cmd !== 'recruit' || (!!scene.talkingWith && APPROACHES.includes(c.approach as Approach)))
     && (c.cmd !== 'travel' || !talking(scene))
@@ -380,18 +395,26 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
     && (c.cmd !== 'dismiss' || scene.here.some(t => t.id === c.ally && t.kind === 'ally'))
     && (c.cmd !== 'leave' || !!scene.dungeon || (!!scene.town && !talking(scene) && (said === undefined || leavesTown(said))))
     && (c.cmd !== 'explore' && !c.into || (!!scene.town && !talking(scene)))
+    && (c.cmd !== 'directions' || !!scene.town)
     && (!['answer', 'hint', 'reveal'].includes(c.cmd) || !!scene.puzzle)
     && ((c.cmd !== 'shop' && c.cmd !== 'commission') || !!scene.shop)
     && (c.cmd !== 'talk' || (!scene.dungeon && !talksToParty(scene, c.to ?? '')))
     && (c.cmd !== 'cast' && c.cmd !== 'use' || !c.on || c.on === 'self' || scene.here.some(t => t.id === c.on && t.kind === 'person' && t.party)));
   // Mid-talk a question is the NPC's to answer, not "nothing new found": gpt-oss-20b kept calling "do you know where the
   // key is?" to Nell an "ask" whatever the talk rules said (experiments/recruit-intent).
+  // Asking the way is the game's to answer even when the classifier calls it a question — mid-talk gpt-oss-20b says
+  // "ask" for "where does … live?" most runs (experiments/town-explore, 2026-11-20).
+  const way = commands.filter(c => c.cmd === 'directions');
+  if (answer.intent === 'ask' && scene.town && way.length && valid) return { act: true, commands: way };
   if (answer.intent === 'ask' && talking(scene)) return { act: false, commands: [] };
   if (answer.intent === 'ask') return { act: false, commands: [], question: true, note: `${scene.speaker} is asking, not acting: answer the question from what is plainly there and what has happened — no roll, and nothing new found.` };
   const board = commands.find(c => c.cmd === 'read' && scene.here.some(t => t.id === c.target && t.kind === 'board'));
   if (board && valid) return { act: false, commands: [], note: `${scene.speaker} is reading the missive board: read its notices out as the Missive board rules say — each notice in its three-line layout with its own MISSIVE tag.` };
-  const act = answer.intent === 'act' && commands.length > 0 && valid && !commands.some(c => c.cmd === 'read');
-  return { act, commands: act ? commands : [] };
+  // Going there is travel: "is there a smithy? I go in" asks nothing of anyone.
+  const going = commands.some(c => ['travel', 'leave', 'explore'].includes(c.cmd));
+  const run = going ? commands.filter(c => c.cmd !== 'directions') : commands;
+  const act = answer.intent === 'act' && run.length > 0 && valid && !run.some(c => c.cmd === 'read');
+  return { act, commands: act ? run : [] };
 }
 
 /** The classifier call. Any failure — a refused or unparseable reply, twice — is "other": the DM handles the line. */

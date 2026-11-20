@@ -28,8 +28,13 @@ export function segmentDistance(p: TownPoint, a: TownPoint, b: TownPoint): numbe
   return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
 
-/** A rotated rectangle — centre, size, angle in radians. `place` = the hub (location slug) in it. */
-export interface TownBuilding { x: number; y: number; w: number; h: number; a: number; place?: string }
+/** A rotated rectangle — centre, size, angle in radians. `place` = the hub (location slug) in it.
+ * `way` = the index in `TownMap.ways` of the street or lane it stands on, `no` its house number there. */
+export interface TownBuilding { x: number; y: number; w: number; h: number; a: number; place?: string; way?: number; no?: number }
+
+/** A named way: a main street (street polylines chained straight on through their junctions) or a lane.
+ * House numbers count along `path` from its first point, the end nearer the town centre. */
+export interface TownWay { name: string; major: boolean; path: TownPoint[] }
 
 /** Where a world-map road leaves town, `toward` a compass heading ("north-east"). */
 export interface TownGate { x: number; y: number; toward: string }
@@ -49,6 +54,9 @@ export interface TownMap {
   /** Side lanes branching off the streets. */
   lanes: TownPoint[][];
   buildings: TownBuilding[];
+  /** Every street and lane by name — set at layout, and once on load for towns saved before streets had names
+   * (townAddresses.ts). Never renamed after. */
+  ways?: TownWay[];
   /** Water polygons (sea, lake or river), closed. */
   water: TownPoint[][];
   /** Town wall, as runs of polyline — one closed loop (first point repeated last), or several runs

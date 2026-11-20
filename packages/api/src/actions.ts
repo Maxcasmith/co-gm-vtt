@@ -23,6 +23,7 @@ import { NON_PLAYER_SENDERS, audienceTracks, getPartyGroups, groupTrack, readCha
 import { occupantsOf } from './state.ts';
 import { exitBlockedFor, leaveVote } from './dungeon/exitRoute.ts';
 import { enter, explore, frontageNote } from './establishments/place.ts';
+import { townDirectionsFor, travelTarget } from './townDirections.ts';
 import { logDebug } from './logger.ts';
 import { startShopping } from './shops/trade.ts';
 import { firstMeeting } from './session-processor/firstMeeting.ts';
@@ -107,6 +108,8 @@ export interface ActionOutcome {
   results: string[];
   /** One plain sentence posted in place of the narration if the DM comes back empty (session-processor narrate). */
   fallback: string;
+  /** An out-of-character answer the game gives instead of a turn — the DM is never called (townDirections travelTarget). */
+  ooc?: string;
 }
 
 export async function runActions(
@@ -279,6 +282,16 @@ export async function runActions(
       out.results.push(`moved the group out of ${townName}: they stand just outside it, open country ahead. Narrate them walking out — no [[LEAVE]] tag, the game has done it`);
       say(`${speaker} heads out of ${townName}.`);
     } else if (c.cmd === 'travel' && c.into) {
+      // Somewhere or someone by name: a known place or home is where they go; a name the game never gave them stops the
+      // turn out of character rather than rolling a house for it (Max 2026-11-20).
+      const named = await travelTarget(cid, await audienceTracks(cid, audience), c.into);
+      if (named && 'ooc' in named) { out.ooc = named.ooc; break; }
+      if (named) {
+        await applyEffects(cid, [{ type: 'travel', locationName: named.go }], audience);
+        out.results.push(`moved the party to ${named.go}`);
+        say(`${speaker} sets off for ${named.go}.`);
+        continue;
+      }
       // A building of the town nobody listed: found or rolled on the establishment tables, then travelled into.
       const door = await enter(cid, await audienceTracks(cid, audience), c.into);
       if (!door) { out.results.push(`${speaker} is not in a town — narrate what is plainly there`); continue; }
@@ -289,6 +302,14 @@ export async function runActions(
       await applyEffects(cid, [{ type: 'travel', locationName: name(c.to) }], audience);
       out.results.push(`moved the party to ${name(c.to)}`);
       say(`${speaker} sets off for ${name(c.to)}.`);
+    } else if (c.cmd === 'directions') {
+      // The way there, from the town map — the narrator voices it, never makes it up (townDirections.ts).
+      const tracks = await audienceTracks(cid, audience);
+      const way = await townDirectionsFor(cid, tracks, speaker, c.to!);
+      if (way.light) await applyEffects(cid, [{ type: 'rumor', locationName: way.light }], audience);
+      // A kind of place ("is there a smithy?"): the doors near them, rolled — the same as a question in town.
+      out.results.push(way.kind ? await frontageNote(cid, tracks) ?? `${speaker} asked where to find ${c.to} — answer from what is plainly there` : way.line);
+      say(`${speaker} asks the way.`);
     } else if (c.cmd === 'explore') {
       // The buildings around the group's place, rolled on the establishment tables the first time anyone looks.
       out.results.push(await explore(cid, await audienceTracks(cid, audience)));

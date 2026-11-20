@@ -30,7 +30,7 @@ import { clearHelp } from './help.ts';
 import { awaitingRecruitRoll, dropRecruitRoll } from './recruit.ts';
 import { beginClimax, draftClimax, draftIsStale, waitForClimax } from '@/dungeon/climax.ts';
 import { advancePhase, phaseOf } from '@/dungeon/phase.ts';
-import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, sceneFor, type ChatAudience } from './partyGroups.ts';
+import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, postChat, sceneFor, type ChatAudience } from './partyGroups.ts';
 import { judgeWandTurn } from '@/wandJudge.ts';
 import { onDungeonEnded } from '@/quests/progress.ts';
 import { isPlaceholder, namePlaceholder } from '@/session-processor/npcNaming.ts';
@@ -581,6 +581,11 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       ]);
       const talkTurn = talking && scored ? await conversationTurn(cid, talking.dungeon, tracks, said!.speaker, said!.said, talking.recent, talking.provider, scored) : null;
       const twoPass = verdict && 'outcome' in verdict ? verdict : null;
+      // The game answered out of character (a place nobody mentioned): that's the turn — no narration.
+      if (twoPass?.outcome.ooc) {
+        await postChat(cid, { text: twoPass.outcome.ooc, senderName: 'Virtual DM', timestamp: Date.now() }, audience);
+        return;
+      }
       const turn = twoPass ? { speaker: twoPass.speaker, results: twoPass.outcome.results, fallback: twoPass.outcome.fallback || `${twoPass.speaker} acts.` }
         : verdict && 'note' in verdict ? { speaker: verdict.speaker, note: verdict.note } : undefined;
       // The Director: how the dungeon reacts to this turn. A plain roll or a question changes nothing unless the
