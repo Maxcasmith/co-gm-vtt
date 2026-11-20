@@ -1,7 +1,7 @@
 // Two-pass DM, the engine's half: runs the classifier's commands (session-processor/actionClassifier.ts) through
 // the paths the game already has, by id, and says in plain words what it did — the DM narrates from that
 // ("Game results", prompts.ts). Everything else in the turn is still the DM's, as tags.
-import type { ChatPayload, CheckRequest, Dungeon } from 'shared';
+import type { BoardView, ChatPayload, CheckRequest, Dungeon } from 'shared';
 import { stripDmTags, trackOf, trackTown } from 'shared';
 import { getFeatureProvider, getFeatureProviderOr, type StoryProviderAdapter } from './providers/index.ts';
 import { buildClassifierScene, classifyAction, namesPlace, recentChat, type ActionCommand, type ClassifierScene } from './session-processor/actionClassifier.ts';
@@ -9,7 +9,7 @@ import type { TagEffect } from './tag-processor.ts';
 import { coinPickup, structureItems } from './tag-processor.ts';
 import { applyEffects, resolveSpellCast, triesToLeaveSealedTown } from './effects.ts';
 import { findSpell } from './routes/spells.ts';
-import { getConfig, listCharacters, readQuestsById, readWorldMap, removePartyAlly, saveDungeon } from './storage.ts';
+import { getConfig, listCharacters, readManifest, readQuestsById, readWorldMap, removePartyAlly, saveDungeon } from './storage.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
 import { recordFact, sameItem, takeFromLoot } from './dungeon/facts.ts';
 import { stampKeys, stampDocuments, openWithCarriedKey } from './dungeon/runtime.ts';
@@ -20,12 +20,13 @@ import { offerHelp } from './help.ts';
 import { allyWaits, attemptRecruit } from './recruit.ts';
 import type { Approach } from './combat/parley.ts';
 import { NON_PLAYER_SENDERS, audienceTracks, getPartyGroups, groupTrack, readChatContext, type ChatAudience } from './partyGroups.ts';
-import { occupantsOf } from './state.ts';
+import { io, occupantsOf, playerSocketIds } from './state.ts';
 import { exitBlockedFor, leaveVote } from './dungeon/exitRoute.ts';
 import { enter, explore, frontageNote } from './establishments/place.ts';
 import { townDirectionsFor, travelTarget } from './townDirections.ts';
 import { logDebug } from './logger.ts';
 import { startShopping } from './shops/trade.ts';
+import { readBoard } from './missives.ts';
 import { firstMeeting } from './session-processor/firstMeeting.ts';
 
 /** The game's half of a two-pass turn: who acted, what they did, what came of it. */
@@ -108,7 +109,8 @@ export interface ActionOutcome {
   results: string[];
   /** One plain sentence posted in place of the narration if the DM comes back empty (session-processor narrate). */
   fallback: string;
-  /** An out-of-character answer the game gives instead of a turn — the DM is never called (townDirections travelTarget). */
+  /** A line the game posts instead of a turn — the DM is never called: an out-of-character answer (townDirections
+   * travelTarget), or the missive board, shown to the reader in its overlay. */
   ooc?: string;
 }
 
@@ -137,6 +139,18 @@ export async function runActions(
     // Steps run in order and stop at the first roll: "heave the portcullis, then go through" can't walk through
     // before the Athletics roll is back. What's left is the DM's, once the roll is in.
     if (out.checkRequests.length) { out.results.push(`stopped at the roll: the rest of what ${speaker} said waits on it — narrate none of it as done`); break; }
+    if (c.cmd === 'read' && scene.here.some(t => t.id === c.target && t.kind === 'board')) {
+      // The board overlay opens for the reader with the notices (stocked now if bare); chat gets one line, no narration.
+      const sid = me && playerSocketIds.get(me.id);
+      let board: BoardView | null = null;
+      try {
+        board = await readBoard(cid, await audienceTracks(cid, audience), (await readManifest(cid))?.worldTimeSecs ?? 43200, () => { if (sid) io.to(sid).emit('board:loading'); });
+      } catch (err) { if (sid) io.to(sid).emit('board:close'); throw err; }
+      if (board && sid) io.to(sid).emit('board:open', board);
+      const n = board?.missives.length ?? 0;
+      out.ooc = `You see a wooden board with ${n ? n : 'no'} missive${n === 1 ? '' : 's'} pinned to it.`;
+      break;
+    }
     if (c.cmd === 'check') {
       out.checkRequests.push({ player: speaker, skill: c.skill!, type: 'check' });
       // At a barred way the game settles the roll and the map (dungeon/obstacle.ts).

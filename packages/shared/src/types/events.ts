@@ -1,7 +1,7 @@
 import type { CheckRequest, RollResult, RollBreakdown, EnemyStatBlock, TokenPosition, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, CombatVictory, EnemySkill } from "./combat.ts";
 import type { StudyOption } from "../rules/enemySkill.ts";
 import type { Dungeon, DungeonEntity } from "./dungeon.ts";
-import type { Quest } from "./world.ts";
+import type { BoardView, Quest } from "./world.ts";
 import type { QuestLogUpdate } from "./questlines.ts";
 import type { Poll, PollClosed, RestFoodPot } from "./polls.ts";
 import type { StoryEnding } from "./threads.ts";
@@ -488,6 +488,12 @@ export interface ServerToClientEvents {
   "shop:open": (view: ShopView) => void;
   "shop:update": (view: ShopView) => void;
   "shop:close": () => void;
+  /** The missive board overlay, for the one who read the board (api actions.ts, a `read` of the board) — sent again,
+   * without it, after they take a notice. */
+  "board:open": (view: BoardView) => void;
+  /** The board is being stocked (the Playing VDM is writing its notices): the overlay shows a loading screen until board:open (or board:close if it failed). */
+  "board:loading": () => void;
+  "board:close": () => void;
   /** xp (on kill) or scores (on endCombat) just landed on this character's record — client refetches. */
   "character:reward:update": (data: { characterId: string }) => void;
   "dungeon:generating": () => void;
@@ -706,6 +712,10 @@ export interface ClientToServerEvents {
   "character:rune": (payload: { characterId: string } & RuneRequest) => void;
   /** Carry out a trade at the open shop — goes through when it's fair to the shopkeeper or is their counter-offer. */
   "shop:trade": (payload: { characterId: string; proposal: ShopProposal }) => void;
+  /** The missive board overlay's Take: that notice comes down and becomes the reader's group's quest (api socketHandlers/missives.ts). */
+  "board:take": (payload: { characterId: string; poster: string }) => void;
+  /** The board's icon on the town map, clicked — opens the board, only from inside its place. */
+  "board:read": (payload: { characterId: string }) => void;
   /** Put a trade the shopkeeper loses on to them, on a Charisma check (shopValue.ts haggleDc). */
   "shop:haggle": (payload: { characterId: string; proposal: ShopProposal; skill: HaggleSkill }) => void;
   "character:tactics:update": (payload: { characterId: string; tactics: Manoeuvre[]; aiControlled: boolean }) => void;

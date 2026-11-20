@@ -1,0 +1,231 @@
+/* The missive board (missives/MissiveBoardOverlay.tsx): a framed board of weathered planks with notices pinned on
+   it, each tilted a little its own way. A hovered notice lifts off the wood; a clicked one opens as a page
+   (.doc-page--missive below, documents/DocumentReader.tsx). */
+
+.missive-board-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(6, 5, 9, 0.78);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.missive-board {
+  position: relative;
+  width: min(1040px, 100%);
+  /* Held when the notices are taken down, so an empty board is the same board. */
+  min-height: min(560px, calc(100dvh - 48px));
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  padding: 64px 44px 48px;
+  border-radius: 6px;
+  /* Planks: grain streaks over alternating boards, a gap between each. */
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(0deg, rgba(20, 10, 4, 0.55) 0 3px, transparent 3px 120px),
+    repeating-linear-gradient(0deg, #6b4a2b 0 60px, #5f4126 60px 120px);
+  box-shadow:
+    inset 0 0 0 14px #3a2615,
+    inset 0 0 0 16px rgba(201, 168, 76, 0.35),
+    inset 0 0 60px rgba(0, 0, 0, 0.55),
+    0 30px 80px rgba(0, 0, 0, 0.7);
+  animation: missive-board-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes missive-board-in {
+  from { opacity: 0; transform: scale(0.96) translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+.missive-board-close {
+  position: absolute;
+  top: 20px;
+  right: 26px;
+  font-size: 22px;
+  color: #e9d8b4;
+}
+
+/* The brass nameplate along the top rail. */
+.missive-board-plate {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 22px;
+  border-radius: 3px;
+  font-family: 'Cinzel', serif;
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #3b2a12;
+  background: linear-gradient(180deg, #e2c47a, #b8913f 60%, #9c7731);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.missive-board-papers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 34px 30px;
+  padding-top: 18px;
+}
+
+.missive-paper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 200px;
+  min-height: 220px;
+  padding: 30px 18px 16px;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  color: #3b2a17;
+  font-family: Georgia, 'Times New Roman', serif;
+  background:
+    radial-gradient(ellipse at center, transparent 55%, rgba(120, 72, 30, 0.32) 100%),
+    url('../assets/textures/coffee-stain-new-soft-30.jpg') center / cover no-repeat,
+    url('../assets/textures/paper-noise.jpg') center / 420px 594px repeat,
+    #efdcb6;
+  background-blend-mode: multiply, multiply, multiply, normal;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45), inset 0 0 18px rgba(120, 72, 30, 0.3);
+  transform: rotate(var(--tilt, -2deg));
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+.missive-paper:nth-child(4n + 2) { --tilt: 2.5deg; margin-top: 14px; }
+.missive-paper:nth-child(4n + 3) { --tilt: -1deg; margin-top: -6px; }
+.missive-paper:nth-child(4n) { --tilt: 3deg; margin-top: 8px; }
+
+/* The pin. */
+.missive-paper::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f3a08c, #a3271b 55%, #5c120b);
+  box-shadow: 0 3px 3px rgba(0, 0, 0, 0.5);
+}
+
+.missive-paper:hover,
+.missive-paper:focus-visible {
+  z-index: 1;
+  outline: none;
+  transform: rotate(0deg) translateY(-6px) scale(1.05);
+  filter: brightness(1.06);
+  box-shadow: 0 16px 30px rgba(0, 0, 0, 0.55), 0 0 0 2px rgba(240, 200, 110, 0.85), 0 0 24px rgba(240, 200, 110, 0.45);
+}
+
+.missive-paper-title {
+  font-family: 'Cinzel', serif;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+  border-bottom: 1px solid rgba(90, 60, 25, 0.35);
+  padding-bottom: 6px;
+}
+.missive-paper-body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.missive-paper-sign {
+  margin-top: auto;
+  font-size: 12px;
+  font-style: italic;
+  text-align: right;
+  color: #5a4a32;
+}
+
+/* The page a notice opens as: the same textured paper, pinned, a bold headline and the signature at the foot. */
+.doc-page--missive {
+  color: #3b2a17;
+  font-family: Georgia, 'Times New Roman', serif;
+  padding-top: 60px;
+  background:
+    radial-gradient(ellipse at center, transparent 50%, rgba(120, 72, 30, 0.35) 100%),
+    url('../assets/textures/coffee-stain-new-soft-30.jpg') center / cover no-repeat,
+    url('../assets/textures/paper-noise.jpg') center / 420px 594px repeat,
+    #efdcb6;
+  background-blend-mode: multiply, multiply, multiply, normal;
+  border-radius: 2px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6), inset 0 0 40px rgba(110, 70, 25, 0.35);
+  animation: missive-page-in 0.25s ease-out;
+}
+@keyframes missive-page-in {
+  from { opacity: 0; transform: rotate(-2deg) scale(0.92); }
+  to { opacity: 1; transform: none; }
+}
+.doc-page--missive::before {
+  content: '';
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f3a08c, #a3271b 55%, #5c120b);
+  box-shadow: 0 4px 4px rgba(0, 0, 0, 0.45);
+}
+.doc-page--missive .doc-page-title {
+  font-family: 'Cinzel', serif;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-bottom: 2px solid rgba(90, 60, 25, 0.4);
+  padding-bottom: 12px;
+}
+.doc-page--missive .doc-page-text {
+  font-size: 18px;
+  line-height: 1.7;
+}
+.doc-page--missive .doc-page-close {
+  color: #5a3c19;
+}
+
+/* Take this notice: solid maroon on the paper, as the class figure panel's call to action (character-creation/TileGrid.css). */
+.doc-page .missive-take {
+  background: #7a2020;
+  border: 1px solid #7a2020;
+  color: #f3e6c8;
+  font-weight: 700;
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.6);
+}
+.doc-page .missive-take:hover:not(:disabled) { filter: brightness(1.12); opacity: 1; }
+
+/* While the notices are being written (board:loading). */
+.missive-board-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  font-family: 'Cinzel', serif;
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  color: #e9d8b4;
+}
+.missive-board-spinner {
+  width: 38px;
+  height: 38px;
+  border: 3px solid rgba(233, 216, 180, 0.25);
+  border-top-color: #e2c47a;
+  border-radius: 50%;
+  animation: missive-board-spin 0.9s linear infinite;
+}
+@keyframes missive-board-spin { to { transform: rotate(360deg); } }

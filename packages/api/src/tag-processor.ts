@@ -30,7 +30,6 @@ export type TagEffect =
   | { type: 'item_remove'; holder: string; itemName: string; quantity: number }
   | { type: 'quest_add'; id: string; name: string; description: string; relatedNpc?: string; relatedLocation?: string; reward?: QuestReward }
   | { type: 'quest_reward'; id: string; reward: string }
-  | { type: 'missive_post'; poster: string; address: string; reward: string; text: string }
   | { type: 'missive_take'; poster: string; id: string; name: string }
   | { type: 'quest_update'; id: string; entry: string }
   | { type: 'quest_resolve'; id: string }
@@ -332,12 +331,8 @@ export async function processVdmResponse(
     effects.push({ type: 'quest_reward', id: id!.trim(), reward: reward!.trim() });
   }
 
-  // Missive board: one MISSIVE per notice the DM improvised on a read; MISSIVE_TAKE when the party
-  // takes an interest in one (missives.ts makes its quest, poster and address).
-  for (const [, poster, address, reward, notice] of text.matchAll(/\[\[MISSIVE:([^|[\]]+)\|([^|[\]]+)\|([^|[\]]+)\|([^\]]+)\]\]/g)) {
-    console.log(`[tag] MISSIVE: ${poster!.trim()}`);
-    effects.push({ type: 'missive_post', poster: poster!.trim(), address: address!.trim(), reward: reward!.trim(), text: notice!.trim() });
-  }
+  // Missive board: MISSIVE_TAKE when the party takes an interest in a notice (missives.ts makes its quest, poster
+  // and address). The notices themselves are the game's (missives.ts readBoard).
   for (const [, poster, id, name] of text.matchAll(/\[\[MISSIVE_TAKE:([^|[\]]+)\|([^|[\]]+)\|([^\]]+)\]\]/g)) {
     console.log(`[tag] MISSIVE_TAKE: ${poster!.trim()} → ${id!.trim()}`);
     effects.push({ type: 'missive_take', poster: poster!.trim(), id: id!.trim(), name: name!.trim() });

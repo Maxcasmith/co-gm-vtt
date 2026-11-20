@@ -41,12 +41,14 @@ interface Props {
   detail: LocationDetail | null;
   onSelect: (slug: string | null) => void;
   onAddNote: (text: string) => void;
+  /** The board's icon clicked from inside its place — opens the board. */
+  onReadBoard: () => void;
 }
 
 /** The town map — shown instead of the world map while my group is in a town. Every character stands on the town's
  * grid (shared townGrid.ts); drag your own token to walk it, or tell the Adventure Log where you're going. Right-drag the
  * map to pan, wheel or +/− to zoom. */
-export default function TownMapCanvas({ player, town, hub, myTrack, party, onMove, canMove, tokenUrls, weather, tone, hour, selected, detail, onSelect, onAddNote }: Props) {
+export default function TownMapCanvas({ player, town, hub, myTrack, party, onMove, canMove, tokenUrls, weather, tone, hour, selected, detail, onSelect, onAddNote, onReadBoard }: Props) {
   const probeRef = useRef<HTMLSpanElement>(null);
   // `party` is a fresh array every GamePage render — key effects on its contents, not its identity.
   const partyKey = party.join('|');
@@ -148,7 +150,7 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
   // Dragging my own token: it follows the pointer, and a drop on a cell with a route there asks the server to walk it.
   const dragRef = useRef<TownPoint | null>(null);
   /** Token circles and place-name boxes on screen as last drawn. */
-  const drawnRef = useRef<TownDrawn>({ tokens: {}, labels: [], streets: [] });
+  const drawnRef = useRef<TownDrawn>({ tokens: {}, labels: [], streets: [], board: null });
   /** Open hand over my token, closed while dragging it or panning, a pointer over a building; the plain arrow otherwise. */
   const [cursor, setCursor] = useState<'grab' | 'grabbing' | 'pointer' | null>(null);
   /** The roof under the pointer, and the building whose panel is open — both lit gold. -1 / null for none. */
@@ -176,6 +178,13 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
     const rect = canvasRef.current!.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top;
     const label = drawnRef.current.labels.find(l => x >= l.x0 && x <= l.x1 && y >= l.y0 && y <= l.y1);
     return label ? label.building : townBuildingAt(town.buildings, pointAt(e));
+  }
+  /** The pointer is on the missive board's icon. */
+  const [overBoard, setOverBoard] = useState(false);
+  const insideBoard = !!town.board && hub === town.board;
+  function boardAt(e: React.PointerEvent): boolean {
+    const box = drawnRef.current.board, rect = canvasRef.current!.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top;
+    return !!box && x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1;
   }
   /** The street or lane whose name is under the pointer (a `town.ways` index), or -1. */
   function streetAt(e: React.PointerEvent): number {
@@ -215,6 +224,10 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
     }
     handlers.onPointerMove(e);
     if (cursor === 'grabbing') return; // panning
+    // The board's icon sits on its wall at any zoom, and wins the pointer over the roof under it.
+    const onBoard = !overMe(e) && boardAt(e);
+    setOverBoard(onBoard);
+    if (onBoard) { setOverWay(-1); setRoof(-1); setCursor(insideBoard ? 'pointer' : null); return; }
     // Zoomed right out nothing lights or answers a click — a hit test per pointer move costs too much on a big city.
     if (camRef.current.zoom < STREETS_Z) { setOverWay(-1); setRoof(-1); setCursor(overMe(e) ? 'grab' : null); return; }
     // A street's name sits over roofs, so it wins the pointer.
@@ -228,7 +241,9 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
     setCursor(overMe(e) ? 'grab' : null);
     const press = pressRef.current;
     pressRef.current = null;
-    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5 && camRef.current.zoom >= STREETS_Z) {
+    const click = !!press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5;
+    if (click && boardAt(e)) { if (insideBoard) onReadBoard(); }
+    else if (click && camRef.current.zoom >= STREETS_Z) {
       const way = streetAt(e);
       if (way >= 0) pickStreet(way); else pickBuilding(buildingAt(e));
     }
@@ -245,6 +260,7 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
     setHover(null);
     setRoof(-1);
     setOverWay(-1);
+    setOverBoard(false);
     if (!dragRef.current && cursor !== 'grabbing') setCursor(null);
   }
 
@@ -274,7 +290,8 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
   const roofB = town.buildings[roof];
   const roofAddress = roofB?.no !== undefined && roofB.way !== undefined && town.ways?.[roofB.way] ? `${roofB.no} ${town.ways[roofB.way]!.name}` : '';
   const roofName = roofB?.place ? town.names[roofB.place] : undefined;
-  const hoverName = overWay >= 0 ? town.ways?.[overWay]?.name
+  const hoverName = overBoard ? (insideBoard ? 'Missive board' : 'Missive board — go inside to read it')
+    : overWay >= 0 ? town.ways?.[overWay]?.name
     : roofB ? [roofName ?? 'Undiscovered building', roofAddress].filter(Boolean).join(' — ') : undefined;
   // An undiscovered building that becomes a place while its panel is open (someone walked in) shows the place.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -301,11 +318,11 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
         colour: party.includes(name) ? partyColour : OTHER_GROUP,
         img: imgsRef.current[name],
       }));
-      drawnRef.current = drawTownMap({ ctx, width, height, dpr, cam: camRef.current, town, hub, grid, goldRoofs: [roof, picked ?? -1].filter(b => b >= 0), litWay: overWay, tokens, tone, hour, drag: mine && dragRef.current ? { from: mine, at: dragRef.current, to: hover?.cell ?? null, ft: hover?.ft ?? null } : null });
+      drawnRef.current = drawTownMap({ ctx, width, height, dpr, cam: camRef.current, town, hub, grid, goldRoofs: [roof, picked ?? -1].filter(b => b >= 0), litWay: overWay, litBoard: overBoard, tokens, tone, hour, drag: mine && dragRef.current ? { from: mine, at: dragRef.current, to: hover?.cell ?? null, ft: hover?.ft ?? null } : null });
     });
     return () => cancelAnimationFrame(frameRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [town, hub, partyKey, tick, step, tone, hour, hover, roof, picked, overWay]);
+  }, [town, hub, partyKey, tick, step, tone, hour, hover, roof, picked, overWay, overBoard]);
 
   return (
     <div className="town-map">

@@ -482,6 +482,9 @@ useEffect(() => {
     socket.on('groups:update', setPartyGroups);
     socket.on('npc:conversation', c => dispatch('vtt:npc:conversation', c));
     socket.on('shop:open', v => dispatch('vtt:shop:open', v));
+    socket.on('board:open', v => dispatch('vtt:board:open', v));
+    socket.on('board:loading', () => dispatch('vtt:board:loading', {}));
+    socket.on('board:close', () => dispatch('vtt:board:close', {}));
     socket.on('shop:update', v => dispatch('vtt:shop:update', v));
     socket.on('shop:close', () => dispatch('vtt:shop:close', {}));
     socket.on('downtime:open', d => dispatch('vtt:downtime:open', d));

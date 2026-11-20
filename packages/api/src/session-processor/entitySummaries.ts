@@ -7,7 +7,7 @@ import { type StoryProviderAdapter } from '../providers/index.ts';
 import { sceneFor, audienceTracks, groupTrack, type ChatAudience } from '../partyGroups.ts';
 import { eventBrief, insideSettlement, mapContext, voyageContext, nearbyPlaceSlugs, placeAt, playerDescription, settlementOf, trackHex } from '../worldMap.ts';
 import { vibeLine } from '@/establishments/place.ts';
-import { ensureBoard, expireBoard } from '../missives.ts';
+import { ensureBoard, expireBoard, stockBoard } from '../missives.ts';
 import { townStreetsContext } from '../townStreets.ts';
 import { factionsDigest } from '../worldGen.ts';
 import { looksLines } from '../prompts.ts';
@@ -325,12 +325,14 @@ export async function buildEntitySummaries(campaignSlug: string, audience: ChatA
     return lines.join('\n\n') || '(no entity notes yet)';
   }
 
-  // The town's missive board: where it hangs (a town without one gets one now), and a stale one
-  // cleared before the current place is read so the next read improvises fresh notices.
+  // The town's missive board: where it hangs (a town without one gets one now), and a bare or stale one stocked in
+  // the background (missives.ts stockBoard) so a read finds its notices ready.
   const town = worldMap ? trackTown(worldMap, track) : undefined;
   const board = worldMap && town ? await ensureBoard(campaignSlug, worldMap, town) : null;
   if (board) {
+    // Cleared first, awaited: the place read below mustn't show the DM yesterday's notices.
     await expireBoard(campaignSlug, board, manifest.worldTimeSecs ?? 43200);
+    void stockBoard(campaignSlug, worldMap!, town!, board, manifest.worldTimeSecs ?? 43200).catch(err => logError('entitySummaries:stockBoard', err));
     lines.push(`### Missive board
 In ${worldMap!.locations[town!]?.name ?? town}: at ${worldMap!.locations[board]?.name ?? slugToName(board)}.`);
   }

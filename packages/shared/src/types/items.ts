@@ -44,7 +44,10 @@ export interface ItemProps {
  * unset reads as parchment. */
 export interface ItemDocument {
   title: string;
+  /** A line of just "---" turns the page; a long text runs on to more pages by itself (client documents/pages.ts). */
   text: string;
+  /** A closing line under the text — a letter's or notice's signature. */
+  signoff?: string;
   style?: string;
 }
 

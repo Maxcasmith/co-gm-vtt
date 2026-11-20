@@ -37,6 +37,7 @@ import type { CombatCinematicPayload } from './events.ts';
 import PartyHud from './PartyHud.tsx';
 import PartyGroupsModal from './PartyGroupsModal.tsx';
 import ShopOverlay from './shop/ShopOverlay.tsx';
+import MissiveBoardOverlay from './missives/MissiveBoardOverlay.tsx';
 import TurnOrderBar from './TurnOrderBar.tsx';
 import VictoryScreen from './VictoryScreen.tsx';
 import TestBattleOverlay from './TestBattleOverlay.tsx';
@@ -430,6 +431,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   }), []);
   useEffect(() => on('vtt:shop:trade', payload => { socketRef.current?.emit('shop:trade', payload); }), []);
   useEffect(() => on('vtt:shop:haggle', payload => { socketRef.current?.emit('shop:haggle', payload); }), []);
+  useEffect(() => on('vtt:board:take', payload => { socketRef.current?.emit('board:take', payload); }), []);
   useEffect(() => on('vtt:tactics:update', payload => {
     socketRef.current?.emit('character:tactics:update', payload);
   }), []);
@@ -728,6 +730,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           detail={placeDetail}
           onSelect={setSelectedPlace}
           onAddNote={text => selectedPlace && dispatch('vtt:note:add', { text, authorName: character.name, locationSlug: selectedPlace })}
+          onReadBoard={() => socketRef.current?.emit('board:read', { characterId: character.id })}
           myTrack={myTrack}
           party={[...new Set([character.name, ...mapAllyNames])].filter(n => !partyGroups || trackOf(partyGroups, n) === myTrack)}
           tokenUrls={tokenUrls}
@@ -851,6 +854,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <CombatLogOverlay open={combatLogOpen} onClose={() => setCombatLogOpen(false)} showText={combatLogText} />
       <NotesOverlay open={notesOpen} onClose={() => setNotesOpen(false)} character={character} />
       <ShopOverlay character={character} />
+      <MissiveBoardOverlay characterId={character.id} />
       <TradePicker partners={tradePartners} />
       <TradeModal character={liveCharacter} portraitUrls={portraitUrls} />
       <DevModal open={devModalOpen && debugMode} campaignId={character.campaignId} onClose={() => setDevModalOpen(false)} combatLogText={combatLogText} onCombatLogTextChange={setCombatLogText} forceEvents={forceEvents} onForceEventsChange={setForceEvents} view={devView} onViewChange={setDevView} liveTone={tone} sky={sky} />

@@ -38,6 +38,10 @@ function stubComplete(prompt: string): string {
     return JSON.stringify({ assignments });
   }
   if (prompt.includes('summarising what one group')) return '[stub summary]';
+  if (prompt.includes('Write the notices pinned to it now')) return JSON.stringify({ missives: [
+    { title: 'Help wanted', body: 'A thief stole my family heirloom.', poster: 'Jane Bloggs', address: '1 Copperdale Court Road', reward: '10sp' },
+    { title: '', body: 'Rats. Big ones.', poster: 'Old Tam', address: 'The Smithy', reward: 'a favour' },
+  ] });
   if (prompt.includes('notice pinned to the missive board')) return JSON.stringify({
     npc: { role: 'poster', race: 'human', occupation: 'clerk', personality: 'nervous', motivation: 'get it back', secret: 'stub secret',
       truth: 'stub truth', knows: ['stub clue'], lies: 'none' },

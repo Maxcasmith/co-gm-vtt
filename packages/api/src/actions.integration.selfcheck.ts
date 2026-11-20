@@ -44,7 +44,7 @@ function pure() {
   assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'roll', skill: 'Investigation', target: 'area' }] }).commands, [{ cmd: 'check', skill: 'Investigation', target: 'area' }]);
   assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'take', from: 'notice:alda-trout' }] }).commands, [{ cmd: 'accept', offer: 'notice:alda-trout' }]);
   const read = fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'read', target: 'board:yard' }] });
-  assert(!read.act && /reading the missive board/.test(read.note ?? ''), 'reading the board goes to the DM, with a note');
+  assert.deepStrictEqual([read.act, read.commands], [true, [{ cmd: 'read', target: 'board:yard' }]], 'reading the board is the game\'s: its overlay');
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'take', from: 'nowhere' }] }).act, false, 'an id not in the scene is "other"');
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'roll', skill: 'Juggling', target: 'area' }] }).act, false, 'an unknown skill is "other"');
   assert.strictEqual(fromClassifier(scene, { intent: 'other', commands: [] }).act, false);
@@ -92,7 +92,7 @@ function pure() {
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'grab', thing: ' ' }] }).act, false, 'but it needs a thing');
   const ask = fromClassifier(scene, { intent: 'ask', commands: [] });
   assert(!ask.act && ask.question && /no roll/.test(ask.note ?? ''), 'a question goes to the DM marked as a question');
-  assert(/reading the missive board/.test(fromClassifier(scene, { intent: 'other', commands: [{ cmd: 'read', target: 'board:yard' }] }).note ?? ''), 'a board read on "other" still carries the note');
+  assert.strictEqual(fromClassifier(scene, { intent: 'other', commands: [{ cmd: 'read', target: 'board:yard' }] }).act, true, 'a board read on "other" still opens the board');
   // Checks are never aimed at a board or a notice; take reaches notices (pulling one down).
   const variants = (classifierSchema(scene).properties.commands.items.anyOf as { properties: { cmd: { const: string }; target?: { enum: string[] }; from?: { enum: string[] } } }[]);
   const roll = variants.find(v => v.properties.cmd.const === 'roll')!;

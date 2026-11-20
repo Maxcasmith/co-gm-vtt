@@ -305,3 +305,18 @@ export function timeOfDay(secs: number): 'night' | 'dawn' | 'day' | 'dusk' {
   const h = Math.floor((secs % 86400) / 3600);
   return h < 5 || h >= 21 ? 'night' : h < 7 ? 'dawn' : h < 18 ? 'day' : 'dusk';
 }
+
+/** One notice on a town's missive board, as the board overlay shows it: a headline, the notice and its signature. */
+export interface MissivePaper {
+  poster: string;
+  address: string;
+  reward: string;
+  title: string;
+  body: string;
+}
+
+/** A missive board opened by a player reading it (api missives.ts `readBoard`). `place` is where it hangs. */
+export interface BoardView {
+  place: string;
+  missives: MissivePaper[];
+}

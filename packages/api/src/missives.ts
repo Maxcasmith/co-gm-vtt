@@ -1,14 +1,16 @@
 // Missive boards — every town has one, in one of its places (`missive-board.md`, a part of that
 // place's entity, so the DM sees it whenever the party is there). Nothing behind a missive exists
-// until the party takes an interest: the Playing VDM improvises notices on a read (MISSIVE tags,
-// stored here), and MISSIVE_TAKE turns one into an open quest, its poster (an NPC) and the poster's
+// until the party takes an interest: the Playing VDM writes notices on a read (`readBoard`, stored
+// here, shown to the reader in the board overlay), and MISSIVE_TAKE turns one into an open quest, its poster (an NPC) and the poster's
 // address — a place in the town nobody can see until someone tells them where it is (`concealed`,
 // lit by RUMOR). The Planning VDM then fleshes out who the poster really is in the background.
-import type { CurrencyDenomination, GroupColor, QuestReward, WorldMapState } from 'shared';
+import type { BoardView, CurrencyDenomination, GroupColor, MissivePaper, QuestReward, WorldMapState } from 'shared';
 import { trackTown } from 'shared';
 import { appendEntityNotes, getConfig, readEntity, readWorldMap, resolveLocationSlug, updateWorldMap, writeEntityPart } from './storage.ts';
-import { entityField, townHubs } from './townMap.ts';
+import { entityField, hubOf, townHubs } from './townMap.ts';
 import { streetPart } from './townAddresses.ts';
+import { townStreetsContext } from './townStreets.ts';
+import { PARTY_JOB } from './quests/planPrompts.ts';
 import { groupTrack } from './partyGroups.ts';
 import { addPersonHere } from './backstorySync.ts';
 import { toSlug } from './combat/dice.ts';
@@ -28,7 +30,8 @@ const HEADER = '## Missive Board\nA missive board hangs here — mention it amon
 const LINE_RE = /^- (?:\*\*)?(.+?)(?:\*\*)? · (.+?) · Reward: (.+?) — (.+)$/;
 
 export function renderBoard(b: Board): string {
-  if (!b.missives.length) return `${HEADER}\n(Covered in notices nobody has read out yet — on a read, improvise them fresh. The board is never bare.)\n`;
+  // A board whose notices were all taken stays posted (and empty) until they come down by the day, not restocked at once.
+  if (!b.missives.length && b.postedAt === null) return `${HEADER}\n(Covered in notices — the game shows them to whoever reads the board. The board is never bare.)\n`;
   return `${HEADER}\n**Posted at:** ${b.postedAt ?? 0}\n${b.missives.map(m => `- ${m.poster} · ${m.address} · Reward: ${m.reward} — ${m.text}`).join('\n')}\n`;
 }
 
@@ -102,14 +105,88 @@ async function townBoard(cid: string, tracks: GroupColor[] | null): Promise<{ ma
   return map && settlement && board ? { map, settlement, board } : null;
 }
 
-/** MISSIVE: pins this turn's notices to the group's town board — a stale or empty board starts over. */
-export async function postMissives(cid: string, tracks: GroupColor[] | null, posted: Missive[], now: number): Promise<void> {
+/** The group stands inside the place that has their town's board (`location` is their scene's). */
+export async function atBoard(cid: string, tracks: GroupColor[] | null, location: string | null): Promise<boolean> {
   const town = await townBoard(cid, tracks);
-  if (!town) { logTagDebug(`DROPPED ${posted.length} missive(s) — the group isn't in a town`); return; }
-  const current = parseBoard(await readBoardMd(cid, town.board));
-  const keep = current.postedAt === null || isStale(current, now) ? [] : current.missives;
-  const fresh = posted.filter(m => !keep.some(k => toSlug(k.poster) === toSlug(m.poster)));
-  await writeBoard(cid, town.board, { postedAt: keep.length ? current.postedAt : now, missives: [...keep, ...fresh] });
+  return !!town && hubOf(town.map, town.settlement, location) === town.board;
+}
+
+/** "Headline — notice" as the board shows it; a notice stored without a headline is just a notice. */
+export function paperOf(m: Missive): MissivePaper {
+  const cut = m.text.indexOf(' — ');
+  const [title, body] = cut > 0 && cut <= 40 ? [m.text.slice(0, cut), m.text.slice(cut + 3)] : ['Notice', m.text];
+  return { poster: m.poster, address: m.address, reward: m.reward, title, body };
+}
+
+export function buildBoardPrompt(townName: string, town: string, streets: string | null): string {
+  return `You are the Playing VDM of a tabletop RPG. A player is reading the missive board in ${townName}. Write the notices pinned to it now.
+
+## The town
+${town}
+${streets ? `\n${streets}\n` : ''}
+Write 3–5 notices from this town — its trades, troubles, factions and people — each a line or two in the poster's own voice, signed with a name and an address, with a reward. Petty and odd sit beside urgent; not every notice is what it seems. ${PARTY_JOB}
+
+Each notice is a job posting: what the problem is, then what the poster wants done about it. Write it in clear, modern, everyday words that a stranger to the town understands on one read — no riddles, hints, poetry, omens or mood-setting. Leave out any name a stranger wouldn't know (a place, a thing, a local custom) unless the job can't be told without it; then say plainly what it is. Keep strangeness for what happened, not for how it is said.
+
+Plain text only — no markdown or quotation marks. The poster and the address don't exist until the party takes an interest — invent freely, but an address may be a place the party knows. A new address is a name of its own — never placed by another place ("the cot behind…", "the house by…"). An address in this town is a house name (or just "house") then one of the streets above, after a comma ("<house name>, <street>") — never a street the list doesn't have, and never a house number: the game gives the house its number. An address in another town ends with that town after a comma ("<house name>, <town>").
+
+Return ONLY JSON:
+{ "missives": [ { "title": "a one-word or short headline", "body": "the notice itself, in the poster's voice", "poster": "the name it is signed with", "address": "string", "reward": "coin as a number and pp/gp/ep/sp/cp, or what is offered instead" } ] }`;
+}
+
+/** A field as one stored board line can hold it: one line, none of the separators the line is cut on. */
+const field = (v: unknown) => typeof v === 'string' ? v.replace(/\s+/g, ' ').replace(/[·|[\]]/g, '').trim() : '';
+
+/** The Playing VDM writes the town's notices. Empty on a failed call — the read shows what's stored. */
+async function writeNotices(cid: string, map: WorldMapState, settlement: string, at: string): Promise<Missive[]> {
+  try {
+    const [townMd, streets, config] = await Promise.all([readEntity(cid, 'location', settlement, ['profile']), townStreetsContext(cid, map, settlement, at), getConfig()]);
+    const raw = await getFeatureProvider(config, 'dmChatResponse').complete(buildBoardPrompt(map.locations[settlement]?.name ?? settlement, townMd ?? '', streets));
+    const got = parseLlmJson<{ missives?: Array<Record<string, unknown>> } | null>(raw);
+    return (got?.missives ?? []).slice(0, 5).flatMap(m => {
+      const [title, body, poster, address, reward] = [m.title, m.body, m.poster, m.address, m.reward].map(field);
+      return body && poster && address && reward ? [{ poster, address, reward, text: title ? `${title.toUpperCase()} — ${body}` : body }] : [];
+    });
+  } catch (err) { logError('missives:writeNotices', err); return []; }
+}
+
+/** Boards the Playing VDM is writing notices for right now, by campaign and board place. In memory: a restart mid-write
+ * just leaves the board unstocked, and the next check starts it again. */
+const writing = new Map<string, { done: Promise<void> }>();
+
+/** Stocks a town's board in the background when it's bare (never stocked, or cleared by the day) — called whenever a
+ * group is in town (the DM's context, entitySummaries), so a read finds it ready. One write per board at a time; the
+ * running one comes back if there is one (wrapped: an async function's returned promise would be awaited away). Null
+ * when there's nothing to do: the board is ready. A failed write leaves the board bare, and the next check tries again. */
+export async function stockBoard(cid: string, map: WorldMapState, settlement: string, board: string, now: number): Promise<{ done: Promise<void> } | null> {
+  const key = `${cid}:${board}`;
+  const running = writing.get(key);
+  if (running) return running;
+  await expireBoard(cid, board, now);
+  const stored = parseBoard(await readBoardMd(cid, board));
+  if (stored.missives.length || stored.postedAt !== null || writing.has(key)) return writing.get(key) ?? null;
+  const job = { done: (async () => {
+    const fresh = await writeNotices(cid, map, settlement, board);
+    if (fresh.length) await writeBoard(cid, board, { postedAt: now, missives: fresh });
+  })().catch(err => logError('missives:stockBoard', err)).finally(() => writing.delete(key)) };
+  writing.set(key, job);
+  return job;
+}
+
+/** A read of the group's town board: ready, it opens at once; still being written (or bare, so written now), it waits
+ * for the notices — `onWriting` fires first (the overlay's loading screen). Null out in the world. */
+export async function readBoard(cid: string, tracks: GroupColor[] | null, now: number, onWriting?: () => void): Promise<BoardView | null> {
+  const town = await townBoard(cid, tracks);
+  if (!town) return null;
+  const job = await stockBoard(cid, town.map, town.settlement, town.board, now);
+  if (job) { onWriting?.(); await job.done; }
+  return pinnedBoard(cid, tracks);
+}
+
+/** The group's town board as it stands, never stocked — the overlay's refresh after a notice is taken. */
+export async function pinnedBoard(cid: string, tracks: GroupColor[] | null): Promise<BoardView | null> {
+  const town = await townBoard(cid, tracks);
+  return town && { place: town.map.locations[town.board]?.name ?? town.board, missives: parseBoard(await readBoardMd(cid, town.board)).missives.map(paperOf) };
 }
 
 export interface TakenMissive { id: string; name: string; description: string; relatedNpc: string; relatedLocation: string; reward: QuestReward }

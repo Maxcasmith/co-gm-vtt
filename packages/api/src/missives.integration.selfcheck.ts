@@ -2,7 +2,7 @@
 //   LLM_STUB=1 npx tsx src/missives.integration.selfcheck.ts   (from packages/api)
 // Writes a throwaway campaign and deletes it afterwards, pass or fail.
 //
-// Covers: a town with no board gets one on the first notice; MISSIVE pins notices; MISSIVE_TAKE
+// Covers: a town with no board gets one on the first read; a read of a bare board has the Playing VDM write its notices; MISSIVE_TAKE
 // makes an open quest, the poster and their address (hidden in the town, even after walking in again),
 // takes the notice down and has the Planning VDM flesh the poster out; RUMOR lights the address;
 // QUEST_REWARD haggles; QUEST_RESOLVE pays the coin split over the party, once; a stale board clears.
@@ -15,7 +15,7 @@ import { applyEffects } from './effects.ts';
 import { processVdmResponse } from './tag-processor.ts';
 import { stubAdapter } from './providers/stub.ts';
 import { addPlacesInside, buildWorldMap, travelTo } from './worldMap.ts';
-import { BOARD_TTL_SECS, expireBoard, parseBoard } from './missives.ts';
+import { BOARD_TTL_SECS, expireBoard, parseBoard, pinnedBoard, readBoard, renderBoard, stockBoard } from './missives.ts';
 import { buildEntitySummaries } from './session-processor/index.ts';
 
 if (!LLM_STUB) throw new Error('run with LLM_STUB=1 — this check must never call a real model');
@@ -49,8 +49,13 @@ async function main(): Promise<void> {
   for (const n of ['Aria', 'Bex']) await writeCharacter(SLUG, `fixture-${n.toLowerCase()}`, character(n));
 
   // Read: the board goes up in the tavern (no board yet — the Kind fallback picks it over the forge).
-  await turn('Notices flap on the board.[[MISSIVE:Jane Bloggs|1 Copperdale Court Road|10sp|Help wanted: a thief stole my family heirloom.]][[MISSIVE:Old Tam|The Smithy|a favour|Rats. Big ones.]]');
-  assert.deepStrictEqual((await board()).missives.map(m => m.poster), ['Jane Bloggs', 'Old Tam'], 'notices pinned in the tavern');
+  const view = await readBoard(SLUG, null, NOW);
+  assert.deepStrictEqual((await board()).missives.map(m => m.poster), ['Jane Bloggs', 'Old Tam'], 'notices written and pinned in the tavern');
+  assert.deepStrictEqual(view, { place: 'The Hope and Anchor', missives: [
+    { poster: 'Jane Bloggs', address: '1 Copperdale Court Road', reward: '10sp', title: 'HELP WANTED', body: 'A thief stole my family heirloom.' },
+    { poster: 'Old Tam', address: 'The Smithy', reward: 'a favour', title: 'Notice', body: 'Rats. Big ones.' },
+  ] }, 'the reader is shown them, headline, notice and signature');
+  assert.deepStrictEqual((await readBoard(SLUG, null, NOW))?.missives.length, 2, 'a second read shows the same notices');
   assert.strictEqual(await readEntity(SLUG, 'location', 'the-smithy', ['missive-board']), null, 'one board per town');
   const dmSees = await buildEntitySummaries(SLUG);
   assert.ok(dmSees.includes('### Missive board\nIn Saundersfoot: at The Hope and Anchor.'), 'the DM knows where the board hangs');
@@ -64,6 +69,7 @@ async function main(): Promise<void> {
   assert.strictEqual(quest.relatedLocation, '1-copperdale-court-road');
   assert.deepStrictEqual((await readQuestline(SLUG, quest.questlineId))?.reward, { text: '10sp', coin: { denom: 'silver', amount: 10 } }, 'the notice\'s reward is what its questline pays');
   assert.deepStrictEqual((await board()).missives.map(m => m.poster), ['Old Tam'], 'the taken notice comes down');
+  assert.deepStrictEqual((await pinnedBoard(SLUG, null))?.missives.map(m => m.poster), ['Old Tam'], "and off the board overlay's refresh");
   let addr = (await readWorldMap(SLUG))!.locations['1-copperdale-court-road']!;
   assert.ok(addr.parent === 'saundersfoot' && addr.concealed && !isVisibleLocation(addr), 'address is in town, hidden');
   await updateWorldMap(SLUG, m => { travelTo(m, 'red', 'saundersfoot', NOW); });
@@ -103,11 +109,19 @@ async function main(): Promise<void> {
   assert.strictEqual((await readQuestline(SLUG, lineId))?.reward?.paid, true);
 
   // A game day after the first notices went up, the board is cleared for fresh ones.
-  await turn('[[MISSIVE:Wren|The Smithy|5gp|Lost cat.]]');
+  await writeEntityPart(SLUG, 'location', 'the-hope-and-anchor', 'missive-board', renderBoard({ postedAt: NOW, missives: [{ poster: 'Wren', address: 'The Smithy', reward: '5gp', text: 'Lost cat.' }] }));
   await expireBoard(SLUG, 'the-hope-and-anchor', NOW + BOARD_TTL_SECS - 1);
   assert.strictEqual((await board()).missives.length, 1, 'not yet');
   await expireBoard(SLUG, 'the-hope-and-anchor', NOW + BOARD_TTL_SECS);
   assert.deepStrictEqual(await board(), { postedAt: null, missives: [] }, 'stale board cleared');
+
+  // In town, a bare board is stocked in the background — once, however many ask at the same time; a ready one needs nothing.
+  const town = (await readWorldMap(SLUG))!;
+  const [a, b] = await Promise.all([1, 2].map(() => stockBoard(SLUG, town, 'saundersfoot', 'the-hope-and-anchor', NOW + BOARD_TTL_SECS)));
+  assert.ok(a && a === b, 'one write, shared');
+  await a!.done;
+  assert.strictEqual((await board()).missives.length, 2, 'stocked');
+  assert.strictEqual(await stockBoard(SLUG, town, 'saundersfoot', 'the-hope-and-anchor', NOW + BOARD_TTL_SECS), null, 'ready: nothing to do');
 }
 
 main()

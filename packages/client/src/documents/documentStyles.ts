@@ -2,6 +2,8 @@
 // `.doc-page--<name>` block in styles/documents.css — nothing else changes.
 const DOCUMENT_STYLES = {
   parchment: "doc-page--parchment",
+  /** A notice off a missive board (missives/MissiveBoardOverlay.tsx): textured paper, pinned. */
+  missive: "doc-page--missive",
 } as const;
 
 type DocumentStyle = keyof typeof DOCUMENT_STYLES;

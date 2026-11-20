@@ -75,6 +75,8 @@ export interface PlayerTownMap extends Omit<TownMap, "seed" | "hubs"> {
   terrain: LandTerrain;
   /** That hex lies under snow — the snow palette. */
   snowy?: boolean | undefined;
+  /** The place whose wall carries the missive board — only when the party can see that place. */
+  board?: string | undefined;
 }
 
 /** A group's town, as its players see it: null when out in the world (or the town isn't laid out

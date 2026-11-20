@@ -8,7 +8,7 @@ interface State {
   queue: { text: string; feature: AudioFeature; done: () => void }[];
   playing: boolean;
   /** The line being spoken right now, and how to cut it off. */
-  current: { feature: AudioFeature; stop: () => void } | null;
+  current: { feature: AudioFeature; text: string; stop: () => void } | null;
   /** While set, only this feature's lines play; everything else waits its turn (a storyboard holding the screen). */
   exclusive: AudioFeature | null;
 }
@@ -48,6 +48,13 @@ export function stopNarration(feature: AudioFeature): void {
   if (state.current?.feature === feature) state.current.stop();
 }
 
+/** Drops one line, queued or speaking, and nothing else — a page read aloud, closed (documents/DocumentReader.tsx). */
+export function stopLine(text: string): void {
+  for (const l of state.queue) if (l.text === text) l.done();
+  state.queue = state.queue.filter(l => l.text !== text);
+  if (state.current?.text === text) state.current.stop();
+}
+
 /** Lets only `feature` speak until called again with null — other lines stay queued, then play in order. */
 export function holdNarrationFor(feature: AudioFeature | null): void {
   state.exclusive = feature;
@@ -76,7 +83,7 @@ async function drain(): Promise<void> {
   const [line] = state.queue.splice(i, 1);
   state.playing = true;
   const voice = state.voices[line.feature];
-  if (voice) await playText(line.text, voice, line.feature, stop => { state.current = { feature: line.feature, stop }; });
+  if (voice) await playText(line.text, voice, line.feature, stop => { state.current = { feature: line.feature, text: line.text, stop }; });
   state.current = null;
   line.done();
   void drain();

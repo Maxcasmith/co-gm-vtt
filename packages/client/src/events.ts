@@ -1,4 +1,4 @@
-import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation, ShopView, ShopProposal, HaggleSkill, ShopPick, RestFoodPot, TradeOffer, TradeView, EnemySkill, StudyOption } from 'shared';
+import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation, BoardView, ShopView, ShopProposal, HaggleSkill, ShopPick, RestFoodPot, TradeOffer, TradeView, EnemySkill, StudyOption } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -293,6 +293,11 @@ export interface VTTEventMap {
   'vtt:poll:update':            Poll;
   /** Who a group is talking to (api conversationEvent.ts): when a talk starts and ends. */
   'vtt:npc:conversation':       NpcConversation;
+  /** The missive board overlay (missives/MissiveBoardOverlay.tsx): the server's board:open, and its Take. */
+  'vtt:board:open':             BoardView;
+  'vtt:board:loading':          Record<string, never>;
+  'vtt:board:close':            Record<string, never>;
+  'vtt:board:take':             { characterId: string; poster: string };
   /** The shop overlay (shop/ShopOverlay.tsx): the server's shop:open / shop:update / shop:close, and its two asks. */
   'vtt:shop:open':              ShopView;
   'vtt:shop:update':            ShopView;

@@ -24,6 +24,7 @@ import { registerEnemySkillHandlers } from './enemySkill.ts';
 import { registerWorldMapHandlers } from './worldMap.ts';
 import { registerVoyageHandlers } from './voyage.ts';
 import { registerShopHandlers } from './shop.ts';
+import { registerBoardHandlers } from './missives.ts';
 import { registerCraftingHandlers } from './crafting.ts';
 import { registerTownMoveHandlers } from './townMove.ts';
 import type { JoinContext } from './context.ts';
@@ -65,6 +66,7 @@ export function registerSocketHandlers(): void {
     registerWorldMapHandlers(ctx);
     registerVoyageHandlers(ctx);
     registerShopHandlers(ctx);
+    registerBoardHandlers(ctx);
     registerCraftingHandlers(ctx);
     registerTownMoveHandlers(ctx);
     registerDisconnectHandler(ctx);

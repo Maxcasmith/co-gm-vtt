@@ -372,8 +372,8 @@ export const pointsAtBuilding = (said: string, into: string) => namesPlace(said,
 const OUT_OF_TOWN = /\b(town|city|village|hamlet|gates?|walls?|road|roads|country|countryside|wilds?|hills?|forest|woods|outskirts|coast|moor|bog|fields?)\b/i;
 export const leavesTown = (said: string) => OUT_OF_TOWN.test(said) || !(typeOf(said) || /\b(outside|indoors|inside|the street)\b/i.test(said));
 
-/** The answer back to game commands: a roll is a check, a notice taken off a board is accepted, a read goes to
- * the DM (with a note when it's the missive board). Ids that aren't in the scene (a provider that couldn't force
+/** The answer back to game commands: a roll is a check, a notice taken off a board is accepted, a read of the
+ * missive board is the game's (its overlay), any other read goes to the DM. Ids that aren't in the scene (a provider that couldn't force
  * the schema) make it "other", and so does travel to a listed place the player's words (`said`) don't name. */
 export function fromClassifier(scene: ClassifierScene, answer: { intent?: string; commands?: ActionCommand[] }, said?: string): ActionVerdict {
   const offers = new Set(scene.here.filter(t => t.kind === 'offer').map(t => t.id));
@@ -409,7 +409,8 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
   if (answer.intent === 'ask' && talking(scene)) return { act: false, commands: [] };
   if (answer.intent === 'ask') return { act: false, commands: [], question: true, note: `${scene.speaker} is asking, not acting: answer the question from what is plainly there and what has happened — no roll, and nothing new found.` };
   const board = commands.find(c => c.cmd === 'read' && scene.here.some(t => t.id === c.target && t.kind === 'board'));
-  if (board && valid) return { act: false, commands: [], note: `${scene.speaker} is reading the missive board: read its notices out as the Missive board rules say — each notice in its three-line layout with its own MISSIVE tag.` };
+  // The game shows the board itself (actions.ts): the overlay opens for the reader, the chat gets one line.
+  if (board && valid) return { act: true, commands: [board] };
   // Going there is travel: "is there a smithy? I go in" asks nothing of anyone.
   const going = commands.some(c => ['travel', 'leave', 'explore'].includes(c.cmd));
   const run = going ? commands.filter(c => c.cmd !== 'directions') : commands;

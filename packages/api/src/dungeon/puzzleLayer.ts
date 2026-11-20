@@ -214,6 +214,8 @@ YOUR JOB: ONE clue. It carries exactly this, and nothing else about the puzzle: 
 Add nothing beyond it: nothing about the other ${frame.layers[i]!.shape === 'code' ? 'marks or numbers' : 'options'}, no order or pairing of your own, and never which one is right — other clues carry the rest, and anything you add may contradict them.
 Tell it ${HOW[k.difficulty]}. It is a readable thing of this place — a note, a page, an inscription, a ledger line, a carving copied out — in the voice of whoever wrote it, and it names what it is about.${k.c && frame.layers[i]!.shape === 'code' ? ' The number comes only through the thing it counts, dates or measures ("<how many of something there are>"), never as an instruction ("set <a dial> to <a number>"), and no other number is in it.' : ''}${carried ? ' It is a page the party finds in another puzzle\'s container and carries here.' : ` It is hidden in "${hideRoom}", away from the puzzle — "hidden" says where in that room, and names no other room.`}${feedback}
 
+A text that runs to more than one page (a journal, a book, a letter of several sheets) marks each page turn in "text" with a line of just "---"; a short one has none.
+
 Return ONLY JSON: {"title": "what it is, a few words", "text": "its full text"${carried ? '' : ', "hidden": "where it is tucked, a short phrase"'}}`;
 }
 

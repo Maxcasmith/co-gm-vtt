@@ -44,7 +44,7 @@ import { applyQuestEffects, isQuestEffect, type QuestEffect } from '@/quests/eff
 import { linkedQuestFor, questContextFor } from '@/quests/progress.ts';
 import { namePlace } from './establishments/place.ts';
 import { clearTownTokens, walkGroupTo } from './townZones.ts';
-import { postMissives, takeMissive } from './missives.ts';
+import { takeMissive } from './missives.ts';
 import { findSpell } from './routes/spells.ts';
 import { readScroll } from './combat/runtime/scrolls.ts';
 import { emitConversation } from '@/conversationEvent.ts';
@@ -88,23 +88,19 @@ async function removeItem(cid: string, holder: string, itemName: string, quantit
   await noteItemGone(cid, char.name, item.name);
 }
 
-type MissiveEffect = Extract<TagEffect, { type: 'missive_post' | 'missive_take' }>;
-const isMissiveEffect = (e: TagEffect): e is MissiveEffect => e.type === 'missive_post' || e.type === 'missive_take';
+type MissiveEffect = Extract<TagEffect, { type: 'missive_take' }>;
+const isMissiveEffect = (e: TagEffect): e is MissiveEffect => e.type === 'missive_take';
 
-/** The turn's notices go up first, so a same-turn take finds its notice; each take becomes the
- * quest_add for its new quest. One at a time — they all rewrite the same board. */
 /** Confirms an item or coin change in that player's chat: they see it landed without asking the DM,
  * and the DM reads it back as [Inventory] — so "did you send the tag?" stops making it grant twice. */
 async function postInventoryNote(cid: string, playerName: string, text: string): Promise<void> {
   await postChat(cid, { text, senderName: 'System', timestamp: Date.now(), inventoryNote: true }, [playerName]);
 }
 
+/** Each take becomes the quest_add for its new quest. One at a time — they all rewrite the same board. */
 async function applyMissiveEffects(cid: string, effects: MissiveEffect[], tracks: GroupColor[] | null): Promise<QuestEffect[]> {
-  const posts = effects.filter(e => e.type === 'missive_post');
-  if (posts.length) await postMissives(cid, tracks, posts.map(({ poster, address, reward, text }) => ({ poster, address, reward, text })), (await readManifest(cid))?.worldTimeSecs ?? 43200);
   const added: QuestEffect[] = [];
   for (const e of effects) {
-    if (e.type !== 'missive_take') continue;
     const taken = await takeMissive(cid, tracks, e.poster, e.id, e.name);
     if (taken) added.push({ type: 'quest_add', ...taken });
   }

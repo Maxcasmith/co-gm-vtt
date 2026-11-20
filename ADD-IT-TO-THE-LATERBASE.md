@@ -10,6 +10,24 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### Missive boards: a failing notice write is retried every DM turn in town
+
+**What we accepted:** a bare town board is stocked in the background whenever a group is in town (api `missives.ts`
+`stockBoard`, kicked from `entitySummaries` on each DM turn). A write that fails (model error, empty or bad JSON) leaves
+the board bare, so the next DM turn there tries again — no back-off. The in-flight write is held in memory, so a server
+restart mid-write just leaves the board bare until the next check.
+
+**Why deferred:** writes rarely fail, a retry is the recovery Max asked for ("if it hasn't run a gen for whatever
+reason, set it to generating"), and a board is one small call (2026-11-20).
+
+**Trigger to revisit:** logs show `missives:writeNotices` failing turn after turn for one town, or the call's cost shows
+up in usage — then add a back-off (no retry for N minutes after a failure).
+
+**Progress log:**
+- 2026-11-20: built with background stocking.
+
+---
+
 ### Shields: a planted shield stays put when its bearer is moved by force
 
 **What we accepted:** a planted Tower Shield (`useShield`, api `combat/runtime/shields.ts`) is picked up automatically

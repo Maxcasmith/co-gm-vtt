@@ -481,7 +481,7 @@ export function townTier(map: WorldMapState, settlement: string, md: string | nu
 }
 
 /** What players may see of a town: lit places named, everything else just a building. */
-export function playerTownMap(town: TownMap, map: WorldMapState): PlayerTownMap {
+export function playerTownMap(town: TownMap, map: WorldMapState, board: string | null = null): PlayerTownMap {
   const { seed: _seed, hubs: _hubs, ...rest } = town;
   const lit = (slug?: string) => !!slug && !!map.locations[slug] && isVisibleLocation(map.locations[slug]!);
   const hex = map.locations[town.slug]?.hex;
@@ -492,6 +492,7 @@ export function playerTownMap(town: TownMap, map: WorldMapState): PlayerTownMap 
     ...rest,
     terrain: at === 'water' || at === 'road' || at === 'beach' ? 'plains' : at,
     ...(hex && terrainAt.snowy(hex) ? { snowy: true } : {}),
+    ...(board && lit(board) && town.buildings.some(b => b.place === board) ? { board } : {}),
     buildings: town.buildings.map(({ place, ...b }) => (lit(place) ? { ...b, place: place! } : b)),
     names: Object.fromEntries(town.buildings.filter(b => lit(b.place)).map(b => [b.place!, map.locations[b.place!]!.name])),
   };

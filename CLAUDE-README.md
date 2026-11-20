@@ -683,9 +683,15 @@ The template for quests that start from nothing (Max: get this right, then reuse
   campaigns, or a name that didn't match) gets one on the first DM turn there — the first tavern / inn /
   square / market / hall by **Kind**, else the town's first place (`pickBoardPlace`). The DM also gets a
   "Missive board: at X" line anywhere in town.
-- **Notices are improvised by the Playing VDM on a read** (`[[MISSIVE:Poster|Address|Reward|Text]]`)
-  and stored on the board. They come down a game day after they went up (`BOARD_TTL_SECS`, checked
-  when the DM's context is built — no long-rest hook), and the next read improvises fresh ones.
+- **Notices are written by the Playing VDM on a read (2026-11-20, was the DM's MISSIVE tag):** the classifier's `read` of
+  the board is a game action (`actions.ts`). A bare or stale board is stocked **in the background** whenever a group is
+  in town (`stockBoard`, kicked from the DM's context in `entitySummaries`; one write per board at a time, held in memory)
+  with one JSON call (`buildBoardPrompt`, the `dmChatResponse` provider). `readBoard` opens a ready board at once; one
+  still being written (or bare — it starts the write) shows the reader a loading screen (`board:loading`) first. It emits `board:open` to the reader — the board overlay (client
+  `missives/MissiveBoardOverlay.tsx`), each notice opening as a `missive`-style page in `DocumentReader` (headline, notice,
+  signature) — and posts one chat line ("You see a wooden board with N missives pinned to it."). No narration. The
+  DM prompt only says the game shows the board. Notices are stored as "HEADLINE — notice" (`paperOf` splits it). They
+  come down a game day after they went up (`BOARD_TTL_SECS`), and the next read writes fresh ones.
 - **Nothing behind a notice exists until `[[MISSIVE_TAKE:Poster|quest-id|Name]]`** (DM-inferred
   interest). That creates an **open** quest (reward, `relatedNpc`, `relatedLocation`), a stub poster
   NPC, and the address — reused if it's already a place, else a new place in the town with
@@ -696,6 +702,11 @@ The template for quests that start from nothing (Max: get this right, then reuse
 - **Addresses are on real streets (2026-11-20):** the board rules give the DM the town's streets ("Streets of"
   below), and an address is "House name, Street". The game numbers the house when its building is claimed on that
   street. The place takes the house part as its name ("Weirside Cot"; a bare street gives "Poster's house"); the full address is kept as an alias, which puts the house on that street. Notices end "(reward)." with a full stop.
+- **The board on the town map (2026-11-20):** `town:state` carries `board` (the place with the missive board, from
+  `ensureBoard`) only while that place is visible; the client pins a small notice-board icon to its street-facing wall
+  (`client/src/townMap/boardMarker.ts`). A hidden board place shows nothing, so the icon never gives a place away.
+  Clicking the icon opens the board (`board:read`), only while the group is inside that place: the server checks
+  `atBoard` too; from outside the hover name says to go inside.
 - **A board is never bare:** with nothing stored, its line says it's covered in notices nobody has read out yet, so
   the DM doesn't narrate an empty board and then read three notices off it.
 - **Rewards:** `Quest.reward` (in the quest JSON — not a quest folder). `[[QUEST_REWARD:id|15sp]]`

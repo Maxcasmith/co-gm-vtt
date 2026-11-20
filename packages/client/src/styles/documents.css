@@ -13,6 +13,22 @@
   right: 14px;
   font-size: 20px;
 }
+/* Read aloud (speech on), opposite the close. */
+.doc-page-read {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  color: inherit;
+}
+.doc-page-read svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .doc-page-title {
   margin: 0 0 20px;
   text-align: center;
@@ -21,6 +37,13 @@
 .doc-page-text {
   white-space: pre-wrap;
   line-height: 1.6;
+  font-size: 16px;
+}
+/* A letter's or notice's signature. */
+.doc-page-signoff {
+  margin: 28px 0 0;
+  font-style: italic;
+  text-align: right;
   font-size: 16px;
 }
 
@@ -41,4 +64,40 @@
 }
 .doc-page--parchment .doc-page-close {
   color: #5a3c19;
+}
+
+/* What can be done with the page (DocumentReader children), at its foot. */
+.doc-page-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+/* A book's page turns (documents/pages.ts), at the foot of every page. Each turned page fades in. */
+.doc-page-turn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 32px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(90, 60, 25, 0.25);
+  font-size: 13px;
+  font-style: italic;
+}
+.doc-page-turn button {
+  font-size: 22px;
+  color: inherit;
+}
+.doc-page-count {
+  min-width: 96px;
+  text-align: center;
+}
+.doc-page-text {
+  animation: doc-page-turn-in 0.2s ease-out;
+}
+@keyframes doc-page-turn-in {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: none; }
 }

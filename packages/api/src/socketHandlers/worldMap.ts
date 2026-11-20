@@ -11,6 +11,7 @@ import {
 } from '../worldMap.ts';
 import { noticeTrouble, type Watcher } from '../travelEvents.ts';
 import { nameTown, wayNamed } from '../townAddresses.ts';
+import { ensureBoard } from '../missives.ts';
 import { claimBuilding, entityField, hubOf, namedNeighbour, layoutTown, playerTownMap, townGates, townEntrance, townHubs, townRivers, townTier } from '../townMap.ts';
 import { rollCheck } from '../combat/runtime/rolls.ts';
 import { seatTokens } from '../townZones.ts';
@@ -63,7 +64,7 @@ async function townStateFor(cid: string, map: WorldMapState, track: GroupColor, 
     seatTokens(cid, t, (await listCharacters(cid)).map(c => c.name).filter(name => trackOf(groups, name) === track), hub, townEntrance(t, map, track));
     return t;
   });
-  return { town: town && playerTownMap(town, map), hub };
+  return { town: town && playerTownMap(town, map, await ensureBoard(cid, map, settlement)), hub };
 }
 
 /** A visible place's (or region's) panel — null for anything hidden, so nothing about an unseen
