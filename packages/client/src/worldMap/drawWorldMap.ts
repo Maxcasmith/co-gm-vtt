@@ -8,6 +8,8 @@ import { drawCoast, drawMarks, drawRivers, drawShading, drawTimeOfDay, MARKS_FRO
 export const HEX = 16;
 export const MIN_ZOOM = 0.35;
 export const MAX_ZOOM = 3;
+/** Below this zoom hexes are too small to aim at: no grid, no hover highlight, no clicks. */
+export const HEX_PICK_ZOOM = 0.8;
 
 
 // Maps without a landmass have no heat map; their relief is guessed from the terrain.
@@ -177,7 +179,7 @@ export function drawWorldMap(d: DrawInput): void {
   for (const [slug, p] of byRegion) { ctx.fillStyle = REGION_TINTS[regionSlugs.indexOf(slug) % REGION_TINTS.length]!; ctx.fill(p); }
 
   // Hex grid lines only once hexes are big enough to read.
-  if (cam.zoom >= 0.8) {
+  if (cam.zoom >= HEX_PICK_ZOOM) {
     const grid = new Path2D();
     for (const p of byColour.values()) grid.addPath(p);
     ctx.strokeStyle = 'rgba(0,0,0,0.12)';
@@ -233,7 +235,7 @@ export function drawWorldMap(d: DrawInput): void {
   }
 
   // Hover and picked-hex highlights.
-  for (const [h, colour] of [[d.hover, 'rgba(240,235,222,0.8)'], [d.picked, '#c9a84c']] as const) {
+  for (const [h, colour] of [[cam.zoom >= HEX_PICK_ZOOM ? d.hover : null, 'rgba(240,235,222,0.8)'], [d.picked, '#c9a84c']] as const) {
     if (!h) continue;
     const s = toScreen(cam, width, height, hexToPixel(h, HEX));
     const p = new Path2D();

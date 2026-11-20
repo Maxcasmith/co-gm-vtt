@@ -4,8 +4,10 @@
 import type { PlayerTownMap, TownPoint } from 'shared';
 import { toScreen, type Camera } from '../worldMap/useMapCamera.ts';
 
-/** Pixels per metre from which main streets, then lanes, are lettered. */
-const STREETS_Z = 0.8, LANES_Z = 2.6;
+/** Pixels per metre from which main streets, then lanes, are lettered — and below which nothing on the town map
+ * lights on hover or answers a click. */
+export const STREETS_Z = 0.8;
+const LANES_Z = 2.6;
 /** Screen pixels between repeats of one street's name. */
 const REPEAT_PX = 520;
 const STREET_FONT = "italic 700 18px 'Crimson Pro', Georgia, serif";

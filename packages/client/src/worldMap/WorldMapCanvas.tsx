@@ -3,7 +3,7 @@ import type { EnvironmentVfx, GenreTone, GroupColor, Hex, LocationDetail, NotePa
 import { GROUP_COLORS, MARCH_STEP_MS, MAX_MARCH_HOURS, SAFE_MARCH_HOURS, terrainHours, hexDistance, hexEquals, hexKey, hexToPixel, isWorldMapPoint, marchUsed, overtimeHours } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import LocationPanel from './LocationPanel.tsx';
-import { HEX, MAX_ZOOM, MIN_ZOOM, drawWorldMap, hexAtScreen, pinsByHex, planRoute, type HexInfo } from './drawWorldMap.ts';
+import { HEX, HEX_PICK_ZOOM, MAX_ZOOM, MIN_ZOOM, drawWorldMap, hexAtScreen, pinsByHex, planRoute, type HexInfo } from './drawWorldMap.ts';
 import { toScreen, toWorld, useMapCamera } from './useMapCamera.ts';
 import { useMapPresence } from '../canvas/remoteCursors.ts';
 import { useScreenVfx } from '../canvas/environmentVfx.ts';
@@ -92,11 +92,13 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
     minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM,
     onHover: e => {
       presence.move(e.clientX, e.clientY);
+      if (camRef.current.zoom < HEX_PICK_ZOOM) { setHover(null); return; }
       const h = hexAt(e); setHover(prev => (prev && prev.q === h.q && prev.r === h.r ? prev : h)); },
     // Every click plans a route there (your own hex: none) and opens the hex's panel, with the
     // place on it if there is one.
     onTap: e => {
       if (presence.pingedRef.current) return; // that press was a ping, not a click
+      if (camRef.current.zoom < HEX_PICK_ZOOM) return;
       const h = hexAt(e);
       onSelect(pins.get(hexKey(h))?.[0] ?? null);
       setPicked(h);

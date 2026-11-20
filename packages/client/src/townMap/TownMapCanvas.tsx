@@ -7,6 +7,7 @@ import { MAX_ZOOM, MIN_ZOOM, drawTownMap, fitZoom, placeCentre, type TownDrawn }
 import { useScreenVfx } from '../canvas/environmentVfx.ts';
 import LocationPanel from '../worldMap/LocationPanel.tsx';
 import StreetInfo from './StreetInfo.tsx';
+import { STREETS_Z } from './streetLabels.ts';
 
 type Cell = { gx: number; gy: number };
 /** A walk of `steps` hexes in feet — what the drag label reads, like a dungeon's. */
@@ -214,6 +215,8 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
     }
     handlers.onPointerMove(e);
     if (cursor === 'grabbing') return; // panning
+    // Zoomed right out nothing lights or answers a click — a hit test per pointer move costs too much on a big city.
+    if (camRef.current.zoom < STREETS_Z) { setOverWay(-1); setRoof(-1); setCursor(overMe(e) ? 'grab' : null); return; }
     // A street's name sits over roofs, so it wins the pointer.
     const way = overMe(e) ? -1 : streetAt(e);
     const b = overMe(e) || way >= 0 ? -1 : buildingAt(e);
@@ -225,7 +228,7 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
     setCursor(overMe(e) ? 'grab' : null);
     const press = pressRef.current;
     pressRef.current = null;
-    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5) {
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5 && camRef.current.zoom >= STREETS_Z) {
       const way = streetAt(e);
       if (way >= 0) pickStreet(way); else pickBuilding(buildingAt(e));
     }
