@@ -379,7 +379,7 @@ export interface VTTEventMap {
   'vtt:condition:escape:attempt': ConditionEscapeAttemptPayload;
   'vtt:combat:stand': CombatStandPayload;
   'vtt:combat:illusion:investigate': { targetId: string; investigatorId: string };
-  /** The Study action landed on a token (canvasPress): StudySidebar sends it on as Enemy Skill's list or the illusion check. */
+  /** The Study action landed on a token (canvasPress): StudySidebar sends it on as Hunter's Echo's list or the illusion check. */
   'vtt:combat:study': { targetId: string; investigatorId: string; isCreature: boolean };
   'vtt:combat:study:open': { targetId: string };
   'vtt:combat:study:learn': { targetId: string; moveId: string };

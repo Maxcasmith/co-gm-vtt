@@ -359,6 +359,25 @@ button.sheet-save-row {
   border-bottom: 1px solid var(--border);
 }
 
+/* Accordion headings (FeaturesTab's FeatureGroup): the title row is the toggle. */
+details.sheet-feature-group > summary.sheet-feature-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+details.sheet-feature-group > summary.sheet-feature-group-title::-webkit-details-marker { display: none; }
+details.sheet-feature-group > summary.sheet-feature-group-title::before {
+  content: '▸';
+  font-size: 11px;
+  transition: transform 0.12s;
+}
+details.sheet-feature-group[open] > summary.sheet-feature-group-title::before { transform: rotate(90deg); }
+details.sheet-feature-group > summary.sheet-feature-group-title:hover { color: var(--gold); }
+details.sheet-feature-group:not([open]) > summary.sheet-feature-group-title { margin-bottom: 0; }
+
 .sheet-feature {
   padding: 14px 16px;
   background: rgba(0, 0, 0, 0.8);

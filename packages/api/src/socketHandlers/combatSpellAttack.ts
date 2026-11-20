@@ -86,7 +86,7 @@ export async function resolvePlayerSpellAttack(
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: cantCast });
         return;
       }
-      // A feature that plays as a spell attack (homebrew Enemy Skill's learned attack): rebuilt from the sheet so the client's copy
+      // A feature that plays as a spell attack (homebrew Hunter's Echo's learned attack): rebuilt from the sheet so the client's copy
       // can't be spoofed, and paid from its pool instead of a slot — checked here, before the action is spent.
       const feature = featureSpellFor(spell.name);
       let featureUses: Record<string, number> | undefined;

@@ -184,7 +184,7 @@ export function featureSpellFor(name: string): FeatureSpell | undefined {
   return FEATURE_SPELLS[name] ?? (name.startsWith(ENEMY_SKILL_SPELL_PREFIX) ? enemySkillFeature(name) : undefined);
 }
 
-/** A learned Enemy Skill move (homebrew Hunter) as a feature spell: a Favored Enemy use, cast with Wisdom, built off the
+/** A learned Hunter's Echo move (homebrew Hunter) as a feature spell: a Favored Enemy use, cast with Wisdom, built off the
  * caster's own enemySkills — the server rebuilds it, so a client can't send a move it never learned. */
 function enemySkillFeature(name: string): FeatureSpell {
   const skillOf = (c: Character) => (hasEnemySkill(c) ? c.enemySkills?.find(s => enemySkillSpellName(s) === name) : undefined);

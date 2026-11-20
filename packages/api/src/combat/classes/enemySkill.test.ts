@@ -1,4 +1,4 @@
-// Homebrew Hunter Enemy Skill (shared rules/enemySkill.ts, socketHandlers/enemySkill.ts): Study lists the moves a creature
+// Homebrew Hunter Hunter's Echo (shared rules/enemySkill.ts, socketHandlers/enemySkill.ts): Study lists the moves a creature
 // has used this fight with their chance, spends the Action and rolls; a success learns the move, full slots ask which gives way.
 //   LLM_STUB=1 npx vitest run src/combat/classes/enemySkill.test.ts   (from packages/api)
 import { describe, beforeAll, afterAll } from 'vitest';
@@ -13,7 +13,7 @@ const ARIA = idOf('Aria');
 const asHunter = (choice: string | undefined, enemySkills: EnemySkill[] = []) => updateCharacter(SLUG, ARIA, c => ({
   ...c, class: 'Ranger', level: 3, classes: [{ class: 'Ranger', level: 3, subclass: 'Hunter' }], proficiencyBonus: 2,
   stats: { ...c.stats, int: 10, wis: 14 }, resourceUses: {}, conditions: [],
-  featureChoices: { "Hunter's Prey": ['Colossus Slayer'], ...(choice ? { 'Enemy Skill': [choice] } : {}) }, enemySkills,
+  featureChoices: { "Hunter's Prey": ['Colossus Slayer'], ...(choice ? { "Hunter's Echo": [choice] } : {}) }, enemySkills,
 } as Character));
 const char = async () => (await getCharacter(SLUG, ARIA))!;
 /** Aria's turn against z1, which has bitten once (seen) but never used its Claw. */
@@ -35,7 +35,7 @@ function next<T>(event: string): Promise<T | undefined> {
 }
 const skill = (name: string): EnemySkill => ({ id: `attack:${name}`, name, from: 'Wolf', cr: 0.25, move: { kind: 'attack', name, bonus: 4, damage: '1d6' } });
 
-describe('Enemy Skill (homebrew Hunter)', () => {
+describe("Hunter's Echo (homebrew Hunter)", () => {
   beforeAll(async () => { await bootFixture('enemySkill'); });
   afterAll(shutdownFixture);
 

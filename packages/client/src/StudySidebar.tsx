@@ -12,7 +12,7 @@ type View =
   | { kind: 'full'; skill: EnemySkill; known: EnemySkill[] };
 
 /**
- * The Study action, once it lands on a token (canvasPress → vtt:combat:study). A Hunter with the homebrew Enemy Skill on gets
+ * The Study action, once it lands on a token (canvasPress → vtt:combat:study). A Hunter with the homebrew Hunter's Echo on gets
  * the creature's seen moves with their chance to learn (server: socketHandlers/enemySkill.ts) — or the illusion check, which
  * is what Study does for everyone else. A success with every slot full comes back here to replace a learned move or let it go.
  */
@@ -38,8 +38,8 @@ export default function StudySidebar({ character }: { character: Character }) {
   if (view.kind === 'full') {
     const keep = (replaceId: string | null) => { dispatch('vtt:combat:study:keep', { replaceId }); setView(null); };
     return (
-      <aside className="alert-swap-sidebar study-sidebar" aria-label="Enemy Skill — slots full">
-        <p className="alert-swap-eyebrow">Enemy Skill — every slot is full</p>
+      <aside className="alert-swap-sidebar study-sidebar" aria-label="Hunter's Echo — slots full">
+        <p className="alert-swap-eyebrow">Hunter's Echo — every slot is full</p>
         <p className="study-lede">You learned the {view.skill.from}&apos;s <strong>{view.skill.name}</strong>. Forget one move to keep it, or let it go.</p>
         <div className="study-list">
           {view.known.map(k => (
@@ -62,7 +62,7 @@ export default function StudySidebar({ character }: { character: Character }) {
     <aside className="alert-swap-sidebar study-sidebar" aria-label={`Study ${view.targetName}`}>
       <div className="alert-swap-header">
         <p className="alert-swap-eyebrow">Study — {view.targetName}</p>
-        <p className="study-lede">Enemy Skill · {view.known.length}/{view.slots} slots used. Picking a move spends your Action and rolls Intelligence + half your Ranger level.</p>
+        <p className="study-lede">Hunter's Echo · {view.known.length}/{view.slots} slots used. Picking a move spends your Action and rolls Intelligence + half your Ranger level.</p>
       </div>
       {view.moves.length === 0 ? (
         <p className="study-lede">It hasn&apos;t used anything you could learn yet this fight.</p>

@@ -1,0 +1,2 @@
+Dex, Int, Wis
+Spellbreaker

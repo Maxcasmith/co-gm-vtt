@@ -1,0 +1,1 @@
+You gain a +1 bonus to saving throws against spell attacks and effects. (This also applies to rerolls)

@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Character, Spell } from "shared";
-import { focusAttackLines, orbLegend, orbSpellNames, orbForSpell, crystalDcPenalty, ladderFocusFor, ladderKind, ladderSpellNames, FEAT_SPELL_GRANTS, spellSlotTable, spellSlotsLeft, damageTypeChoice, isAlwaysPrepared } from "shared";
+import { focusAttackLines, orbLegend, orbSpellNames, orbForSpell, crystalDcPenalty, ladderFocusFor, ladderKind, ladderSpellNames, FEAT_SPELL_GRANTS, spellSlotTable, spellSlotsLeft, damageTypeChoice, isAlwaysPrepared, enemySkillSlots, enemySkillSpell, featureSpellFor, hasEnemySkill, resourceCurrent, resourceMax } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { API, ActionCostDot } from "./helpers.tsx";
 import { BACKGROUND_FEAT } from "../character-creation/srd.ts";
-import { castBlocked, castSpell, isPrepared, componentBlockReason, defaultSpellChoices, ritualBlock, spellActionCost } from "./spellCasting.ts";
+import { castBlocked, castSpell, upcastOptionsFor, isPrepared, componentBlockReason, defaultSpellChoices, ritualBlock, spellActionCost } from "./spellCasting.ts";
 import type { CastContext, SpellChoices } from "./spellCasting.ts";
 import { SpellOptions, hasEntryPick } from "./SpellOptions.tsx";
 import { FindFamiliarModal } from "./FindFamiliarModal.tsx";
 import { SpellCastModal } from "./SpellCastModal.tsx";
 import { Tooltip } from "../components/Tooltip/Tooltip.tsx";
 import { SpellDamage, SpellLevelLine, SpellStats } from "../character-creation/SpellDetailParts.tsx";
+import { baseLevel, spellDamageLines, spellDamageTiers } from "../character-creation/spellDamage.ts";
+
+/** The damage block shows bookmarks for this spell: it has dice, and they change with the slot. */
+const hasDamageBookmarks = (spell: Spell) => spellDamageTiers(spell).length > 0 && spellDamageLines(spell, baseLevel(spell)).length > 0;
 
 const NO_SESSION_TIP = "Spells can only be cast while a session is running.";
 
@@ -210,14 +214,18 @@ export function SpellsTab({
             </div>
             <div className="spells-detail-col">
               <SpellStats spell={selected} />
-              {/* A cantrip reads at the character's level, no bookmarks; a leveled spell's bookmarks stop at the highest slot they have. */}
+              {/* A cantrip reads at the character's level, no bookmarks. A leveled spell's bookmarks are the slots it can spend now, and
+                  the one picked is the slot it's cast with (lowest by default). */}
               <SpellDamage key={selected.name} spell={selected}
-                {...(selected.level === 0 ? { startLevel: character.level ?? 1, fixed: true } : { maxLevel: highestSlot })} />
+                {...(selected.level === 0 ? { startLevel: character.level ?? 1, fixed: true }
+                  : { maxLevel: highestSlot, levels: upcastOptionsFor(character, selected), level: choices.slotLevel ?? selected.level, onLevel: l => setChoices(c => ({ ...c, slotLevel: l })) })} />
               <SpellOptions
                 character={character}
                 spell={selected}
                 choices={choices}
                 onChange={setChoices}
+                // Slot buttons only for an upcast the bookmarks can't show (At Higher Levels text with no dice that scale).
+                slotLevels={!!selected.atHigherLevels && !hasDamageBookmarks(selected)}
                 damageTypes={false}
                 entries={false}
               />
@@ -264,7 +272,7 @@ export function SpellsTab({
                 </div>
                 {ritual?.reason && <p className="sheet-empty-hint">{ritual.reason}</p>}
                 {componentReason && <p className="sheet-empty-hint">{componentReason}</p>}
-                {!isPrepared(character, selected.name) && <p className="sheet-empty-hint">Not prepared. You can change your prepared spells when you finish a Long Rest.</p>}
+                {!isPrepared(character, selected.name) && !featureSpellFor(selected.name) && <p className="sheet-empty-hint">Not prepared. You can change your prepared spells when you finish a Long Rest.</p>}
               </>
             );
           })()}
@@ -318,6 +326,20 @@ export function SpellsTab({
           </div>
         );
       })}
+      {hasEnemySkill(character) && !search.trim() && (
+        <div className="sheet-inv-section">
+          <p className="sheet-inv-section-title">
+            Hunter&apos;s Echoes
+            <SlotPips max={resourceMax(character, "favoredEnemy")} left={resourceCurrent(character, "favoredEnemy")} label="Favored Enemy" color="favoredEnemy" />
+          </p>
+          <p className="sheet-inv-desc">{(character.enemySkills ?? []).length}/{enemySkillSlots(character)} Echoes held. Moves you learned by Studying a foe in combat, cast through Favored Enemy for an Action and a use.</p>
+          {(character.enemySkills ?? []).length > 0 && (
+            <div className="sheet-inventory">
+              {(character.enemySkills ?? []).map(e => spellCard(enemySkillSpell(e)))}
+            </div>
+          )}
+        </div>
+      )}
       {learnedOnly.length > 0 && (
         <div className="sheet-inv-section">
           <p className="sheet-inv-section-title">Learned Spells</p>
@@ -338,12 +360,13 @@ function PrepBadge({ character, spell, lookup }: { character: Character; spell: 
   return <Tooltip className={`sheet-spell-prep${always ? " sheet-spell-prep--always" : ""}`} text={label} aria-label={label}>{always ? "★" : "✓"}</Tooltip>;
 }
 
-function SlotPips({ max, left, label }: { max: number; left: number; label?: string }) {
+/** `color`: a resource's pip colour (data-pip-color, as the combat HUD's PipCounter) in place of the spell-slot blue. */
+function SlotPips({ max, left, label, color }: { max: number; left: number; label?: string; color?: string }) {
   return (
     <span className="sheet-spell-slots">
       {label && <span className="sheet-spell-slots-label">{label}</span>}
       {Array.from({ length: max }, (_, i) => (
-        <span key={i} className={`sheet-spell-slot${i < left ? " sheet-spell-slot--filled" : ""}`} />
+        <span key={i} data-pip-color={color} className={`sheet-spell-slot${i < left ? " sheet-spell-slot--filled" : ""}`} />
       ))}
     </span>
   );

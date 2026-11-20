@@ -87,7 +87,7 @@ export default function ChoicePicker({ title, options, selected, max, onToggle, 
   }
 
   return (
-    <div className="choice-picker">
+    <div className={`choice-picker${tileIcon ? ' choice-picker--tiles' : ''}`}>
       {header}
 
       {tileIcon ? (

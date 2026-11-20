@@ -152,7 +152,7 @@ export interface Character {
   feats?: string[];
   /** Level-up picks with no mechanical field of their own yet (Metamagic, a second Fighting Style, Hunter's Prey, ...), keyed by the feature's choice key — see classProgression.ts. */
   featureChoices?: Record<string, string[]>;
-  /** Homebrew Hunter Enemy Skill: the creature moves learned by Study, at most enemySkillSlots — see rules/enemySkill.ts. */
+  /** Homebrew Hunter Hunter's Echo: the creature moves learned by Study, at most enemySkillSlots — see rules/enemySkill.ts. */
   enemySkills?: EnemySkill[];
   /** Languages picked: Common and two Standard at creation, more from level-ups (Deft Explorer). A class's own
    * (Thieves' Cant, Druidic) is derived, not stored — read the lot through characterLanguages (rules/languages.ts).

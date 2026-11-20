@@ -23,7 +23,7 @@ import { ConditionIcon } from './characterSheet/ConditionIcon.tsx';
 import type { Resources } from './CombatDock.tsx';
 import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
-export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, handleHealerKit, character, setHealerPicker, movementRemaining, elevationFt, isFlying, handleElevationChange, resources, targeting, ownedResources, activeResourceKey, slotTable, slotsLeft, castSpendsSlot, activeEffects, cleaveReady, btnClass, targetingWeapon, mainSlotWeapon, handleCleaveClick, actionUsable, attackUsable, handleWeaponClick, offWeapon, offhandIsTwf, nickReady, offhandReady, bonusUsable, handleOffhandClick, monkBonusStrike, handleMonkBonusClick, flurryLeft, handleFlurryClick, handleStandardAction, handleStudy, handleUnarmedMode, grappling, isProne, actionsDisabled, standCostFt, handleStandUp, isBurning, handleExtinguish, isRestrained, handleEscapeAttempt, activeBuffs, unlockUsed, handleActionUnlock, healersKit, metamagicArmed, setMetamagicArmed, choicesOf, fleetStepReady, hasClassSection, availableAbilities, chosenItems, setChosenItems, handleAbilityClick, huntersMark, huntersMarkCost, huntersMarkUnusable, targetingHuntersMark, huntersMarkActive, favoredEnemyLeft, handleCastHuntersMark, hasBreathWeapon, breathBlocked, setBreathModal, hasPactOfTheBlade, pactBlocked, setPactModal, hasPactOfTheChain, familiarBlocked, familiarTargeting, hotbarSpells, castCtx, handleSpellClick, isMyTurn, turnDone, spellModal, setSpellModal, confirmSpellModal, breathModal, handleBreathShape, familiarSpell, setFamiliarSpell, pactModal, amountModal, amountModalAbility, setAmountModal, amountModalPool, amountModalCureCost, amountModalCanCure, confirmAmountModal, amountModalCanAccept }: {
+export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, handleHealerKit, character, setHealerPicker, movementRemaining, elevationFt, isFlying, handleElevationChange, resources, targeting, ownedResources, activeResourceKey, slotTable, slotsLeft, castSpendsSlot, activeEffects, cleaveReady, btnClass, targetingWeapon, mainSlotWeapon, handleCleaveClick, actionUsable, attackUsable, handleWeaponClick, offWeapon, offhandIsTwf, nickReady, offhandReady, bonusUsable, handleOffhandClick, monkBonusStrike, handleMonkBonusClick, flurryLeft, handleFlurryClick, handleStandardAction, handleStudy, handleUnarmedMode, grappling, isProne, actionsDisabled, standCostFt, handleStandUp, isBurning, handleExtinguish, isRestrained, handleEscapeAttempt, activeBuffs, unlockUsed, handleActionUnlock, healersKit, metamagicArmed, setMetamagicArmed, choicesOf, fleetStepReady, hasClassSection, availableAbilities, chosenItems, setChosenItems, handleAbilityClick, huntersMark, huntersMarkCost, huntersMarkUnusable, targetingHuntersMark, huntersMarkActive, favoredPicks, favoredEnemyLeft, handleCastHuntersMark, hasBreathWeapon, breathBlocked, setBreathModal, hasPactOfTheBlade, pactBlocked, setPactModal, hasPactOfTheChain, familiarBlocked, familiarTargeting, hotbarSpells, castCtx, handleSpellClick, isMyTurn, turnDone, spellModal, setSpellModal, confirmSpellModal, breathModal, handleBreathShape, familiarSpell, setFamiliarSpell, pactModal, amountModal, amountModalAbility, setAmountModal, amountModalPool, amountModalCureCost, amountModalCanCure, confirmAmountModal, amountModalCanAccept }: {
   canUseHealerKit: boolean;
   healerPicker: boolean;
   healerTargets: { name: string; id: string; }[];
@@ -93,6 +93,8 @@ export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, h
   huntersMarkUnusable: boolean;
   targetingHuntersMark: boolean;
   huntersMarkActive: boolean;
+  /** Hunter's Echo: the button opens a pick (Hunter's Mark or a learned move), so it carries no one action cost. */
+  favoredPicks: boolean;
   favoredEnemyLeft: boolean;
   handleCastHuntersMark: () => void;
   hasBreathWeapon: boolean;
@@ -399,13 +401,15 @@ return (
             })}
             {huntersMark && (
               <div className="combat-dock-ability-group">
-                <Tooltip as={Button} text={huntersMarkActive ? "Move Hunter's Mark (free)"
+                <Tooltip as={Button} text={favoredPicks ? "Favored Enemy — Hunter's Mark or a Hunter's Echo" : huntersMarkActive ? "Move Hunter's Mark (free)"
                     : favoredEnemyLeft ? "Hunter's Mark (Favored Enemy — no spell slot)"
                     : huntersMarkUnusable ? "Hunter's Mark — no Favored Enemy uses or spell slots left"
                     : "Hunter's Mark (no Favored Enemy uses left — spends a spell slot)"}
                   variant="ghost"
-                  data-action-cost={huntersMarkCost}
-                  className={`combat-dock-ability-btn${(actionsDisabled || !resources[huntersMarkCost!] || huntersMarkUnusable) ? ' combat-dock-ability-btn--spent' : ''}${targetingHuntersMark ? ' combat-dock-ability-btn--active' : ''}`}
+                  data-action-cost={favoredPicks ? undefined : huntersMarkCost}
+                  className={`combat-dock-ability-btn${(actionsDisabled || (favoredPicks
+                    ? !(resources[huntersMarkCost!] && !huntersMarkUnusable) && !(resources.action && favoredEnemyLeft)
+                    : !resources[huntersMarkCost!] || huntersMarkUnusable)) ? ' combat-dock-ability-btn--spent' : ''}${targetingHuntersMark ? ' combat-dock-ability-btn--active' : ''}`}
                   disabled={huntersMarkUnusable}
                   onClick={handleCastHuntersMark}
                 >

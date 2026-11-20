@@ -245,6 +245,8 @@
   background: transparent;
 }
 .sheet-spell-slot--filled { background: #60a5fa; }
+.sheet-spell-slot[data-pip-color="favoredEnemy"] { border-color: #65a30d; }
+.sheet-spell-slot--filled[data-pip-color="favoredEnemy"] { background: #65a30d; } /* PipCounter.css favoredEnemy */
 .sheet-spell-slots-label {
   font-size: 0.7em;
   color: var(--text-muted);
@@ -456,7 +458,10 @@ button.choice-item {
 .choice-item:last-child { border-bottom: none; }
 
 /* Icon tiles in place of the list (level-up subclasses). */
-.choice-tiles { padding: 12px; background: var(--bg); }
+.choice-tiles { padding: 12px 0; }
+/* Tile mode has no list frame around it: the tiles stand on the page like the class tiles. */
+.choice-picker--tiles { border: none; overflow: visible; }
+.choice-picker--tiles > .choice-info { border: 1px solid var(--border); border-radius: 4px; }
 
 /* Grouped options (feats by category): accordion cards on the left, the previewed option's details on the right. */
 .choice-split {
@@ -502,7 +507,11 @@ button.choice-item {
   max-height: 340px;
   overflow-y: auto;
 }
-.choice-list--grid button.choice-item { border-bottom: none; background: var(--bg); }
+.choice-list--grid { grid-auto-rows: 1fr; }
+/* Long option text wraps inside its cell; every cell keeps one height (the tallest row). */
+.choice-list--grid button.choice-item { border-bottom: none; background: var(--bg); height: auto; min-height: 48px; min-width: 0; white-space: normal; }
+.choice-list--grid .choice-name { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
+.choice-list--grid .choice-check { flex-shrink: 0; }
 .choice-list--grid button.choice-item:hover,
 .choice-list--grid .choice-item--preview { background: var(--surface-hover); }
 .choice-list--grid .choice-item--active { background: rgba(212, 175, 55, 0.1); }

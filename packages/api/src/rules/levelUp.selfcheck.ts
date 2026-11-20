@@ -125,8 +125,10 @@ const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).
   assert.ok(levelUpSections(c, tome)[2]!.options.every(o => ["Detect Magic", "Find Familiar"].includes(o.name)), "rituals only");
   // Swapping Hex out opens one more pick, and Hex leaves the list.
   const swap: Picks = { ...tome, swapOut: ["Hex"] };
-  assert.strictEqual(levelUpSections(c, swap).find(s => s.id === "spells")!.count, 2);
-  const out = applyLevelUp(c, { ...swap, "tome:cantrips": ["Fire Bolt"], spells: ["Misty Step"] });
+  assert.strictEqual(levelUpSections(c, swap).find(s => s.id === "spells")!.count, 1);
+  assert.strictEqual(levelUpSections(c, swap).find(s => s.id === "swapIn")!.count, 1, "the replacement is its own pick");
+  const out = applyLevelUp(c, { ...swap, "tome:cantrips": ["Fire Bolt"], swapIn: ["Misty Step"], spells: ["Mass Suggestion"] });
+  assert.ok(out.spells?.includes("Misty Step") && out.spells.includes("Mass Suggestion"));
   assert.ok(!out.spells?.includes("Hex") && out.spellSources?.["Hex"] === undefined);
   assert.strictEqual(out.spellSources?.["Fire Bolt"], "Pact of the Tome");
   assert.deepStrictEqual(out.invocations, ["Pact of the Chain", "Pact of the Tome", "Devil's Sight"]);
@@ -225,23 +227,35 @@ const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).
   assert.ok(effectiveArmorTraining(protector).includes("heavy") && effectiveWeaponProfs(protector).includes("martial"));
 }
 
-// Homebrew Enemy Skill: Hunter 3 asks Enable/Decline only while the Homebrew source is on; a later Ranger level offers the swap.
+// Homebrew Hunter's Echo: Hunter 3 asks Enable/Decline only while the Homebrew source is on, and it can't be swapped later.
 {
   const ranger2 = char([{ class: "Ranger", level: 2 }], { stats: { str: 10, dex: 16, con: 12, int: 10, wis: 14, cha: 8 } });
   const on = ctx(ranger2, "Ranger");
   const off: LevelUpContext = { ...on, enabledSources: new Set([...ALL_SOURCES].filter(s => s !== "homebrew")) };
   const withHunter: Picks = { subclass: ["Hunter"] };
-  assert.ok(ids(on, withHunter).includes("option:Enemy Skill"), "Hunter 3 offers Enemy Skill with Homebrew on");
-  assert.ok(!ids(off, withHunter).includes("option:Enemy Skill"), "and never with Homebrew off");
-  const after = applyLevelUp(on, { ...withHunter, "option:Enemy Skill": ["Enable"] });
-  assert.deepStrictEqual(after.featureChoices?.["Enemy Skill"], ["Enable"]);
+  assert.ok(ids(on, withHunter).includes("option:Hunter's Echo"), "Hunter 3 offers Hunter's Echo with Homebrew on");
+  assert.ok(!ids(off, withHunter).includes("option:Hunter's Echo"), "and never with Homebrew off");
+  const after = applyLevelUp(on, { ...withHunter, "option:Hunter's Echo": ["Enable"] });
+  assert.deepStrictEqual(after.featureChoices?.["Hunter's Echo"], ["Enable"]);
 
-  const hunter3 = char([{ class: "Ranger", level: 3, subclass: "Hunter" }], { featureChoices: { "Enemy Skill": ["Enable"], "Hunter's Prey": ["Colossus Slayer"] } });
-  const next = ctx(hunter3, "Ranger");
-  assert.ok(ids(next).includes("replace:Enemy Skill"), "a later Ranger level can switch it");
-  const swapped = applyLevelUp(next, { "replace:Enemy Skill": ["Enable"], "replaceWith:Enemy Skill": ["Decline"] });
-  assert.deepStrictEqual(swapped.featureChoices?.["Enemy Skill"], ["Decline"]);
-  assert.ok(!ids({ ...next, enabledSources: off.enabledSources }).includes("replace:Enemy Skill"), "no swap with Homebrew off");
+  assert.ok(!ids(ctx(char([{ class: "Ranger", level: 3, subclass: "Hunter" }], { featureChoices: { "Hunter's Echo": ["Enable"], "Hunter's Prey": ["Colossus Slayer"] } }), "Ranger")).includes("replace:Hunter's Echo"), "chosen once, never swapped");
+}
+
+// Regression: a picked skill stays offered in its own section (it once counted as already proficient and vanished); Bard's spell swap gets its own grid.
+{
+  const bard2 = char([{ class: "Bard", level: 2 }], { stats: { str: 10, dex: 14, con: 14, int: 10, wis: 12, cha: 16 }, skillProficiencies: ["Arcana"] });
+  const c = ctx(bard2, "Bard");
+  const sk = levelUpSections(c, { subclass: ["College of Lore"] }).find(s => s.id.startsWith("skill:"))!;
+  const picked = sk.options.slice(0, 3).map(o => o.name);
+  const after = levelUpSections(c, { subclass: ["College of Lore"], [sk.id]: picked }).find(s => s.id === sk.id)!;
+  assert.ok(picked.every(n => after.options.some(o => o.name === n)), "picked skills remain options of their section");
+  assert.ok(applyLevelUp(c, { subclass: ["College of Lore"], [sk.id]: picked }).skillProficiencies.includes(picked[0]!), "and are added");
+
+  const bard4 = char([{ class: "Bard", level: 3, subclass: "College of Lore" }], { spells: ["Sleep"], spellSources: { Sleep: "Bard" } });
+  const b = ctx(bard4, "Bard");
+  assert.ok(!ids(b).includes("swapIn"), "no replacement grid until a spell is chosen to replace");
+  const secs = levelUpSections(b, { swapOut: ["Sleep"] });
+  assert.strictEqual(secs.find(s => s.id === "swapIn")?.parent, "swapOut", "the replacement sits on the replaced spell's page");
 }
 
 console.log("levelUp.selfcheck: all assertions passed");

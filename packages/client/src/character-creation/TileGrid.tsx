@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Button } from '../components/Button/Button.tsx';
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 import './TileGrid.css';
 
 export interface TileGridItem {
@@ -15,6 +16,8 @@ export interface TileGridItem {
   badge?: ReactNode;
   /** Shown above the name (a class icon). */
   icon?: ReactNode;
+  /** Hover text — the full description when the tile only has room for a name. */
+  tooltip?: string;
 }
 
 interface Props {
@@ -35,7 +38,7 @@ export default function TileGrid({ items, selectedId, onSelect, onHover, onDoubl
       {items.map(item => {
         const on = selected.includes(item.id);
         return (
-        <Button
+        <Tooltip as={Button} text={item.tooltip}
           key={item.id}
           variant="ghost"
           aria-pressed={on}
@@ -51,7 +54,7 @@ export default function TileGrid({ items, selectedId, onSelect, onHover, onDoubl
           <span className="tile-grid-item-name">{item.name}</span>
           {item.meta}
           {item.badge && <span className="tile-grid-item-badge">{item.badge}</span>}
-        </Button>
+        </Tooltip>
         );
       })}
     </div>

@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Character } from "shared";
-import { characterClasses, resourceCurrent, ELDRITCH_INVOCATIONS, FEATS, FIGHTING_STYLES, featuresUpTo, ownedFeatureSpells } from "shared";
+import { characterClasses, resourceCurrent, ELDRITCH_INVOCATIONS, FEATS, FIGHTING_STYLES, featuresUpTo, ownedFeatureSpells, hasEnemySkill, enemySkillSlots, ENEMY_SKILL_CHOICE } from "shared";
 import { SPECIES_FEATURES, BACKGROUND_FEAT, BACKGROUND_SKILLS, ORIGIN_FEAT_DETAILS } from "../character-creation/srd.ts";
 import { Button } from "../components/Button/Button.tsx";
 import { ActionCostDot } from "./helpers.tsx";
@@ -8,6 +8,16 @@ import { PactWeaponModal, startFamiliarAttack } from "./PactActions.tsx";
 import { WildShapeControls } from "./WildShapeControls.tsx";
 import { featureChoices, featureUses, resolveFeature } from "./sheetNumbers.ts";
 import { dispatch } from "../events.ts";
+
+/** A feature heading that folds its list away (open by default). */
+function FeatureGroup({ title, children }: { title: ReactNode; children: ReactNode }) {
+  return (
+    <details className="sheet-feature-group" open>
+      <summary className="sheet-feature-group-title">{title}</summary>
+      {children}
+    </details>
+  );
+}
 
 function FeatureUses({ character, name }: { character: Character; name: string }) {
   const uses = featureUses(character, name);
@@ -41,8 +51,7 @@ export function FeaturesTab({ character, combatActive, canAction, canBonusAction
   return (
     <>
       {classes.map((c) => (
-        <div key={c.class} className="sheet-feature-group">
-          <p className="sheet-feature-group-title">{c.subclass ? `${c.subclass} ${c.class}` : c.class} Features</p>
+        <FeatureGroup key={c.class} title={<>{c.subclass ? `${c.subclass} ${c.class}` : c.class} Features</>}>
           {featuresUpTo(c.class, c.level, c.subclass).map((raw) => {
             const f = resolveFeature(character, raw);
             return (
@@ -79,12 +88,22 @@ export function FeaturesTab({ character, combatActive, canAction, canBonusAction
               </div>
             );
           })}
-        </div>
+          {/* Homebrew Hunter's Echo is a pick, not a table feature: listed here while it's on. */}
+          {c.class === "Ranger" && hasEnemySkill(character) && (
+            <div className="sheet-feature">
+              <div className="sheet-feature-name">
+                Hunter&apos;s Echo
+                <span className="sheet-feature-level"> · Level 3 Hunter</span>
+                <span className="sheet-feature-uses">{(character.enemySkills ?? []).length}/{enemySkillSlots(character)} Echoes</span>
+              </div>
+              <div className="sheet-feature-desc">{ENEMY_SKILL_CHOICE.options[0]!.description}</div>
+            </div>
+          )}
+        </FeatureGroup>
       ))}
 
       {character.feats && character.feats.length > 0 && (
-        <div className="sheet-feature-group">
-          <p className="sheet-feature-group-title">Feats</p>
+        <FeatureGroup title={<>Feats</>}>
           {character.feats.map((name, i) => {
             const feat = FEATS.find(f => f.name === name) ?? FIGHTING_STYLES.find(s => s.name === name) ?? ORIGIN_FEAT_DETAILS[name];
             return (
@@ -94,12 +113,11 @@ export function FeaturesTab({ character, combatActive, canAction, canBonusAction
               </div>
             );
           })}
-        </div>
+        </FeatureGroup>
       )}
 
       {invocations.length > 0 && (
-        <div className="sheet-feature-group">
-          <p className="sheet-feature-group-title">Eldritch Invocations</p>
+        <FeatureGroup title={<>Eldritch Invocations</>}>
           {invocations.map((inv) => (
             <div key={inv.name} className="sheet-feature">
               <div className="sheet-feature-name">{inv.name}</div>
@@ -128,15 +146,12 @@ export function FeaturesTab({ character, combatActive, canAction, canBonusAction
               )}
             </div>
           ))}
-        </div>
+        </FeatureGroup>
       )}
       {pactModal && <PactWeaponModal character={character} onClose={() => setPactModal(false)} />}
 
       {((SPECIES_FEATURES[character.species] ?? []).length > 0 || originFeat) && (
-        <div className="sheet-feature-group">
-          <p className="sheet-feature-group-title">
-            {character.species} Traits
-          </p>
+        <FeatureGroup title={<>{character.species} Traits</>}>
           {(SPECIES_FEATURES[character.species] ?? []).map((f) => (
             <div key={f.name} className="sheet-feature">
               <div className="sheet-feature-name">{f.name}<FeatureUses character={character} name={f.name} /></div>
@@ -151,15 +166,12 @@ export function FeaturesTab({ character, combatActive, canAction, canBonusAction
               <div className="sheet-feature-desc">{originFeat.description}</div>
             </div>
           )}
-        </div>
+        </FeatureGroup>
       )}
 
       {(bgFeat ||
         (BACKGROUND_SKILLS[character.background] ?? []).length > 0) && (
-          <div className="sheet-feature-group">
-            <p className="sheet-feature-group-title">
-              {character.background} Background
-            </p>
+          <FeatureGroup title={<>{character.background} Background</>}>
             {bgFeat && (
               <div className="sheet-feature">
                 <div className="sheet-feature-name">
@@ -178,7 +190,7 @@ export function FeaturesTab({ character, combatActive, canAction, canBonusAction
                 </div>
               </div>
             )}
-          </div>
+          </FeatureGroup>
         )}
     </>
   );

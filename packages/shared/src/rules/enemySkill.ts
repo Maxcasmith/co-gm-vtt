@@ -7,13 +7,13 @@ import { levelGains } from "./classProgression.ts";
 import { ENEMY_SKILL_KEY } from "./classes/ranger.ts";
 import { proficiencyBonusForLevel } from "./levelUp.ts";
 
-// Homebrew Hunter Enemy Skill (Ranger Hunter 3, opt-in, Homebrew source — ranger.ts ENEMY_SKILL_CHOICE). Study a creature to
+// Homebrew Hunter Hunter's Echo (Ranger Hunter 3, opt-in, Homebrew source — ranger.ts ENEMY_SKILL_CHOICE). Study a creature to
 // learn a move it has used this fight; Favored Enemy then casts it (featureSpellFor). Slots = Proficiency Bonus.
 
 /** One id per move of a creature: its attack's name, or its action's id. */
 export const enemyMoveId = (move: EnemyMove): string => (move.kind === "attack" ? `attack:${move.name}` : `action:${move.id}`);
 
-/** Every move a creature has that Enemy Skill can learn — its attacks and its actions bar summons. Not a familiar's
+/** Every move a creature has that Hunter's Echo can learn — its attacks and its actions bar summons. Not a familiar's
  * reaction attack, nor a boss's legendary, lair or battlefield actions (they aren't its own stat-block moves). */
 export function learnableMoves(block: Pick<EnemyStatBlock, "attacks" | "actions">): EnemyMove[] {
   return [
@@ -22,7 +22,7 @@ export function learnableMoves(block: Pick<EnemyStatBlock, "attacks" | "actions"
   ];
 }
 
-/** Whether the character holds the Enemy Skill choice (a Hunter of 3+, by its level table) and switched it on. */
+/** Whether the character holds the Hunter's Echo choice (a Hunter of 3+, by its level table) and switched it on. */
 export function hasEnemySkill(character: Pick<Character, "class" | "level" | "classes" | "featureChoices">): boolean {
   if (!character.featureChoices?.[ENEMY_SKILL_KEY]?.includes("Enable")) return false;
   return characterClasses(character).some(c => Array.from({ length: c.level }, (_, i) => levelGains(c.class, i + 1, c.subclass).choices)
@@ -77,7 +77,7 @@ export function enemyMoveSummary(move: EnemyMove): string {
 export interface StudyOption { id: string; name: string; summary: string; dc: number; chance: number; known: boolean }
 
 /** Learned moves cast as feature spells named with this prefix — featureSpellFor builds them off the caster's enemySkills. */
-export const ENEMY_SKILL_SPELL_PREFIX = "Enemy Skill: ";
+export const ENEMY_SKILL_SPELL_PREFIX = "Hunter's Echo: ";
 export const enemySkillSpellName = (skill: Pick<EnemySkill, "name" | "from">): string => `${ENEMY_SKILL_SPELL_PREFIX}${skill.name} (${skill.from})`;
 
 /**
@@ -87,9 +87,9 @@ export const enemySkillSpellName = (skill: Pick<EnemySkill, "name" | "from">): s
  */
 export function enemySkillSpell(skill: EnemySkill): Spell {
   const m = skill.move;
-  const text = `Enemy Skill — the ${skill.from}'s ${skill.name}. ${enemyMoveSummary(m)}. Costs a Favored Enemy use.`;
+  const text = `Hunter's Echo — the ${skill.from}'s ${skill.name}. ${enemyMoveSummary(m)}. Costs a Favored Enemy use.`;
   const base = {
-    name: enemySkillSpellName(skill), source: "Enemy Skill", level: 0, levelLabel: "Cantrip", castingTime: "Action", duration: "Instantaneous",
+    name: enemySkillSpellName(skill), source: "Hunter's Echo", level: 0, levelLabel: "Cantrip", castingTime: "Action", duration: "Instantaneous",
     school: "Evocation", components: "", classes: [], atHigherLevels: "", isRitual: false, text,
   };
   const dice = (formula: string) => ({ mode: "cantrip" as const, base: formula, tiers: [] });

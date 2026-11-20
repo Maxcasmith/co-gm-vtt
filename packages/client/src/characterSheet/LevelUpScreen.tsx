@@ -79,11 +79,16 @@ export function LevelUpScreen({
   const [step, setStep] = useState(0);
   const [reached, setReached] = useState(0); // furthest page visited — the rail can jump back to any of them
 
+  const [spellsFailed, setSpellsFailed] = useState(false);
+  // Spell pools are built from this list: until it arrives they'd read as empty, so the pages wait on it (and it retries if the API was busy).
   useEffect(() => {
-    fetch(`${API}/api/spells`)
+    let alive = true;
+    const load = (triesLeft: number) => fetch(`${API}/api/spells`)
       .then(r => r.json())
-      .then((data: Spell[]) => setAllSpells(data))
-      .catch(() => setAllSpells([]));
+      .then((data: Spell[]) => { if (!Array.isArray(data)) throw new Error("bad spell list"); if (alive) setAllSpells(data); })
+      .catch(() => { if (!alive) return; if (triesLeft > 0) setTimeout(() => void load(triesLeft - 1), 1500); else setSpellsFailed(true); });
+    void load(3);
+    return () => { alive = false; };
   }, []);
 
   function handleClassChange(cls: string) {
@@ -197,6 +202,8 @@ export function LevelUpScreen({
                   picked={picks[section.id] ?? []}
                   onChange={next => setPicks(prev => ({ ...prev, [section.id]: next }))}
                 />
+              ) : allSpells.length === 0 ? (
+                <p className="level-up-hp-total">{spellsFailed ? "Couldn't load the spell list. Close and reopen Level Up." : "Loading spells…"}</p>
               ) : section.options.length === 0 ? (
                 <>
                   <p className="level-up-section-title">{section.title}</p>

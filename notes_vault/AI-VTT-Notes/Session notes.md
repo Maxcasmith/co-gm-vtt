@@ -23,3 +23,4 @@ Maybe we could look at elevation in combat arenas too. Maybe there's a second fl
 
 --------------
 
+Sometimes in combat when killing some enemies it flicks loading screen back up for a moment then continues the fight

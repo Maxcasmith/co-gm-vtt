@@ -285,7 +285,7 @@ export interface ServerToClientEvents {
     roll: number; bonus: number; total: number; dc: number; succeeded: boolean; breakdown?: RollBreakdown | undefined;
   }) => void;
   /** Sent to the investigator's own socket only — RAW's "you see through it" is knowledge specific to them, not public. */
-  /** Homebrew Enemy Skill: the moves Study can try on a creature (rules/enemySkill.ts), sent to the studier only. */
+  /** Homebrew Hunter's Echo: the moves Study can try on a creature (rules/enemySkill.ts), sent to the studier only. */
   "combat:study:moves": (payload: { targetId: string; targetName: string; moves: StudyOption[]; slots: number; known: EnemySkill[] }) => void;
   /** A Study succeeded with every slot full: replace a learned move (combat:study:keep) or let the new one go. */
   "combat:study:full": (payload: { skill: EnemySkill; known: EnemySkill[] }) => void;
@@ -732,11 +732,11 @@ export interface ClientToServerEvents {
   "combat:elevation:set": (payload: { targetId: string; elevationFt: number }) => void;
   /** Rolls investigatorId's Investigation against every illusionTag targetId carries (Disguise Self) — result comes back privately via combat:illusion:investigate:result, not broadcast. */
   "combat:illusion:investigate": (payload: { targetId: string; investigatorId: string }) => void;
-  /** Enemy Skill: list what Study can learn from targetId (answered by combat:study:moves). */
+  /** Hunter's Echo: list what Study can learn from targetId (answered by combat:study:moves). */
   "combat:study:open": (payload: { targetId: string }) => void;
-  /** Enemy Skill: the Study action on targetId to learn moveId — spends the Action and rolls. */
+  /** Hunter's Echo: the Study action on targetId to learn moveId — spends the Action and rolls. */
   "combat:study:learn": (payload: { targetId: string; moveId: string }) => void;
-  /** Enemy Skill, after combat:study:full: replaceId gives way to the new move, null lets it go. */
+  /** Hunter's Echo, after combat:study:full: replaceId gives way to the new move, null lets it go. */
   "combat:study:keep": (payload: { replaceId: string | null }) => void;
   /** Moves the caster's own placed illusion (Silent Image) so it is centred on (gx, gy) — a Magic action, within the spell's movesIllusion range of the caster. */
   "combat:illusion:move": (payload: { illusionId: string; gx: number; gy: number }) => void;

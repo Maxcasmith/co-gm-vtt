@@ -1,0 +1,1 @@
+Sneak attack raises 1d6 every level. It can only activate once every round (instead of once every turn)

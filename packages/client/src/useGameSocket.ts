@@ -523,7 +523,7 @@ useEffect(() => {
     const unsubEscape       = on('vtt:condition:escape:attempt', payload => socket.emit('combat:condition:escape', payload));
     const unsubStand        = on('vtt:combat:stand', payload => socket.emit('combat:stand', payload));
     const unsubStudy        = on('vtt:combat:illusion:investigate', payload => socket.emit('combat:illusion:investigate', payload));
-    // Homebrew Enemy Skill (StudySidebar): the list, the learning roll, and the replace-or-cancel answer.
+    // Homebrew Hunter's Echo (StudySidebar): the list, the learning roll, and the replace-or-cancel answer.
     const unsubEnemySkill   = [
       on('vtt:combat:study:open', payload => socket.emit('combat:study:open', payload)),
       on('vtt:combat:study:learn', payload => socket.emit('combat:study:learn', payload)),

@@ -41,7 +41,7 @@ const KIND_LABEL = { heal: 'Healing', tempHp: 'Temp HP' } as const;
 const fmtAvg = (n: number) => String(Math.round(n * 10) / 10);
 
 /** The spell's damage rolls: coloured type icons, the dice, and the lowest–highest and average each can deal. Bookmarks switch the level it's read at. */
-export function SpellDamage({ spell, startLevel, maxLevel, fixed }: {
+export function SpellDamage({ spell, startLevel, maxLevel, fixed, level: controlled, onLevel, levels }: {
   spell: Spell;
   /** Read it at this level first (the caster's own) — defaults to the base. */
   startLevel?: number;
@@ -49,13 +49,21 @@ export function SpellDamage({ spell, startLevel, maxLevel, fixed }: {
   maxLevel?: number;
   /** Read at startLevel only, with no bookmarks (a known cantrip at the character's level). */
   fixed?: boolean;
+  /** Controlled: the level it's read at and cast at (the sheet's slot choice), set by the bookmarks. */
+  level?: number | undefined;
+  onLevel?: (level: number) => void;
+  /** Only these levels get a bookmark (the slots the caster can spend right now). */
+  levels?: number[];
 }) {
-  const [level, setLevel] = useState(Math.max(baseLevel(spell), startLevel ?? 0));
+  const [ownLevel, setOwnLevel] = useState(Math.max(baseLevel(spell), startLevel ?? 0));
+  const level = controlled ?? ownLevel;
+  const setLevel = (l: number) => (onLevel ? onLevel(l) : setOwnLevel(l));
   const tiers = useMemo(() => spellDamageTiers(spell), [spell]);
   const lines = spellDamageLines(spell, level);
   if (lines.length === 0) return null;
   const counted = lines.filter(l => !l.extra && l.kind === 'damage'); // healing and Temp HP don't add to a damage total
-  const marks = fixed ? [] : [baseLevel(spell), ...tiers.filter(t => maxLevel === undefined || t <= maxLevel)];
+  const save = spell.combat?.resolution === 'save' ? spell.combat.save : undefined;
+  const marks = fixed ? [] : [baseLevel(spell), ...tiers.filter(t => maxLevel === undefined || t <= maxLevel)].filter(l => !levels || levels.includes(l));
   const what = spell.level === 0 ? 'Character level' : 'Cast with a slot of level';
   const active = marks.length ? Math.max(...marks.filter(m => m <= level)) : level; // a level between bookmarks lights the one below it
   return (
@@ -66,6 +74,13 @@ export function SpellDamage({ spell, startLevel, maxLevel, fixed }: {
             <span key={k}>{i > 0 && ' · '}<Tooltip text={VALUE_TIPS[k]}>{VALUE_TITLES[k]}</Tooltip></span>
           ))}
         </span>
+        {save && counted.length > 0 && (
+          <Tooltip as="span" className="spells-tag" text={save.halfOnSave
+            ? `Each target makes a ${save.ability.toUpperCase()} saving throw against your spell save DC. A failure takes the full damage, a success half.`
+            : `Each target makes a ${save.ability.toUpperCase()} saving throw against your spell save DC. A success takes no damage.`}>
+            {save.ability.toUpperCase()} save · {save.halfOnSave ? 'Half on save' : 'No damage on save'}
+          </Tooltip>
+        )}
         {marks.length > 1 && (
           <div className="spells-dmg-marks" role="group" aria-label={what}>
             {marks.map(l => (

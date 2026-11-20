@@ -10,7 +10,6 @@ import type { SourceId } from "./contentSources.ts";
 import { spellEnabled } from "./contentSources.ts";
 import { LANGUAGES, STANDARD_LANGUAGES, characterLanguages } from "./languages.ts";
 import { CLASS_PROGRESSION, invocationPicks, isSpellcaster, levelGains, maxSpellLevel, spellPicks, subclassesFor } from "./classProgression.ts";
-import { ENEMY_SKILL_CHOICE, ENEMY_SKILL_KEY } from "./classes/ranger.ts";
 import { ASI_FEAT, ENERGY_RESISTANCE, ENERGY_RESISTANCE_TYPES, featAbilityCap, meetsFeatPrerequisite } from "./feats.ts";
 import type { Feat } from "./feats.ts";
 import { BACKGROUND_SKILLS, ELDRITCH_INVOCATIONS, FEAT_PICKS, FIGHTING_STYLES, ORIGIN_FEAT_DETAILS, PACT_OF_THE_TOME, TOOLS, fixedTools, invocationPrerequisiteMet, invocationPrerequisiteText, playable } from "./srd.ts";
@@ -57,6 +56,7 @@ export const ABILITIES_ID = "abilities";
 const FEAT_ID = "feat";
 const FEAT_PICKS_ID = "featPicks";
 const SWAP_OUT_ID = "swapOut";
+const SWAP_IN_ID = "swapIn";
 const PREPARE_ID = "prepare";
 export const ABILITY_NAMES: Record<AbilityKey, string> = { str: "Strength", dex: "Dexterity", con: "Constitution", int: "Intelligence", wis: "Wisdom", cha: "Charisma" };
 
@@ -196,7 +196,7 @@ function choiceSections(ctx: LevelUpContext, picks: Picks, choice: LevelChoice, 
       return [{ id: `language:${level}:${index}`, title: "Languages", count: choice.count, options }];
     }
     case "skill": {
-      const options = Object.entries(SKILL_ABILITY).filter(([name]) => !proficient.includes(name) && (choice.skills.length === 0 || choice.skills.includes(name)))
+      const options = Object.entries(SKILL_ABILITY).filter(([name]) => (!proficient.includes(name) || picks[`skill:${level}:${index}`]?.includes(name)) && (choice.skills.length === 0 || choice.skills.includes(name)))
         .map(([name, ability]) => ({ name, description: `Proficiency in ${name} (${ability.toUpperCase()}).` }));
       return [{ id: `skill:${level}:${index}`, title: "Skill Proficiency", count: choice.count, options }];
     }
@@ -236,7 +236,7 @@ function followUps(ctx: LevelUpContext, picks: Picks, parentId: string, options:
 // Beyond the spell swap (Bard/Sorcerer/Warlock, swapOut): the Fighter's Fighting Style feat, one cantrip (Bard, Cleric,
 // Druid, Sorcerer, Warlock — a Wizard's is on a Long Rest, restChoices.ts), one Metamagic option, one invocation.
 // Each is an optional `replace:<what>` (what goes) and, once picked, a required `replaceWith:<what>` (what comes in).
-type Replaceable = "Fighting Style" | "cantrip" | "Metamagic" | "invocation" | "Enemy Skill";
+type Replaceable = "Fighting Style" | "cantrip" | "Metamagic" | "invocation";
 const replaceId = (what: Replaceable) => `replace:${what}`;
 const replaceWithId = (what: Replaceable) => `replaceWith:${what}`;
 const CANTRIP_SWAP_CLASSES = ["Bard", "Cleric", "Druid", "Sorcerer", "Warlock"];
@@ -280,12 +280,6 @@ function replacementSections(ctx: LevelUpContext, picks: Picks): PickSection[] {
     const known = c.featureChoices?.["Metamagic"] ?? [];
     const all = metamagicOptions();
     offer("Metamagic", "a Metamagic Option", all.filter(o => known.includes(o.name)), all.filter(o => !known.includes(o.name) && !picks["option:Metamagic"]?.includes(o.name)));
-  }
-  // Homebrew Enemy Skill (Hunter 3): switched on or off at any later Ranger level, while the Homebrew source is on.
-  const skillPick = c.featureChoices?.[ENEMY_SKILL_KEY]?.[0];
-  if (ctx.className === "Ranger" && skillPick && ctx.enabledSources.has("homebrew")) {
-    const options = ENEMY_SKILL_CHOICE.options;
-    offer("Enemy Skill", "Enemy Skill", options.filter(o => o.name === skillPick), options.filter(o => o.name !== skillPick));
   }
   if (ctx.className === "Warlock") {
     // Not one another invocation you have needs (2024 PHB).
@@ -332,8 +326,10 @@ export function levelUpSections(ctx: LevelUpContext, picks: Picks): PickSection[
       const own = ctx.allSpells.filter(s => s.level > 0 && ctx.character.spellSources?.[s.name] === ctx.className && ctx.character.spells?.includes(s.name));
       sections.push({ id: SWAP_OUT_ID, title: "Replace a Spell (optional)", count: 1, optional: true, options: own.map(spellOption) });
     }
+    // The replacement is its own grid on the same page as the spell it replaces (parent), picked from the same list as new spells.
+    if (swapping) sections.push({ id: SWAP_IN_ID, title: "Replacement Spell", count: 1, parent: SWAP_OUT_ID, spellSource: ctx.className, options: spellPool(ctx, picks, { classes: lists, minLevel: 1, maxLevel: maxSpellLevel(ctx.className, level) }) });
     if (counts.cantrips > 0) sections.push({ id: "cantrips", title: "New Cantrips", count: counts.cantrips, spellSource: ctx.className, options: spellPool(ctx, picks, { classes: lists, minLevel: 0, maxLevel: 0 }) });
-    const spellCount = counts.spells + (swapping ? 1 : 0);
+    const spellCount = counts.spells;
     if (spellCount > 0) {
       const top = maxSpellLevel(ctx.className, level);
       const title = CLASS_PROGRESSION[ctx.className]?.spellbook ? "Add to Your Spellbook" : "New Prepared Spells";
@@ -422,8 +418,6 @@ export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character,
     if (featureChoices["Fighting Style"]?.[0] === out) featureChoices["Fighting Style"] = [into];
     if (fightingStyle === out) fightingStyle = into;
   }
-  const skillSwap = replaced("Enemy Skill");
-  if (skillSwap) featureChoices[ENEMY_SKILL_KEY] = [skillSwap[1]];
   const metaSwap = replaced("Metamagic");
   if (metaSwap) featureChoices["Metamagic"] = (featureChoices["Metamagic"] ?? []).map(n => (n === metaSwap[0] ? metaSwap[1] : n));
 

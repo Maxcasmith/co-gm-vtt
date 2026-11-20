@@ -12,7 +12,7 @@ import type { JoinContext } from './context.ts';
 /** A Study that succeeded with every slot full, waiting on combat:study:keep — per campaign and character. */
 const pending = new Map<string, EnemySkill>();
 
-// Homebrew Hunter Enemy Skill (shared rules/enemySkill.ts). The Study action on a creature lists the moves it has used this
+// Homebrew Hunter Hunter's Echo (shared rules/enemySkill.ts). The Study action on a creature lists the moves it has used this
 // fight (Creature.usedMoves) with their DC and chance; picking one spends the Action and rolls d20 + Int + half the Ranger
 // level. A success learns it into a slot — or, every slot full, asks which learned move gives way.
 export function registerEnemySkillHandlers(ctx: JoinContext): void {
@@ -69,6 +69,7 @@ export function registerEnemySkillHandlers(ctx: JoinContext): void {
         return;
       }
       await updateCharacter(cid, charId, c => ({ ...c, enemySkills: next }));
+      socket.emit('character:reward:update', { characterId: charId }); // the sheet, dock and Favored Enemy picker refetch
       void postChat(cid, { text: `${char.name} learns the ${creature.name}'s ${move.name}.`, senderName: 'System', timestamp: Date.now() }, 'all');
     })();
   });
@@ -88,6 +89,7 @@ export function registerEnemySkillHandlers(ctx: JoinContext): void {
       const next = learnEnemySkill(char.enemySkills ?? [], skill, enemySkillSlots(char), replaceId);
       if (!next) return;
       await updateCharacter(cid, charId, c => ({ ...c, enemySkills: next }));
+      socket.emit('character:reward:update', { characterId: charId }); // the sheet, dock and Favored Enemy picker refetch
       void postChat(cid, { text: `${char.name} learns the ${skill.from}'s ${skill.name}${gone ? `, forgetting ${gone.name}` : ''}.`, senderName: 'System', timestamp: Date.now() }, 'all');
     })();
   });

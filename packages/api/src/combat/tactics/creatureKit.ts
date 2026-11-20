@@ -138,7 +138,7 @@ export function creatureKit(cid: string, actor: Participant, creature: Creature,
             }
           }
           const atk = creature.attacks[swing!.index]!;
-          creature.usedMoves.add(enemyMoveId({ kind: 'attack', ...atk })); // seen — Enemy Skill can Study it
+          creature.usedMoves.add(enemyMoveId({ kind: 'attack', ...atk })); // seen — Hunter's Echo can Study it
           await resolveCreatureAttack(cid, actor, creature, atk, foe!, ctx.positions, ctx.positions[tokenKey(foe!)]);
         }
         return;

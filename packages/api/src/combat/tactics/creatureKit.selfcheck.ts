@@ -113,7 +113,7 @@ async function main(): Promise<void> {
     await runEnemyAI(SLUG, count);
     assert.ok(s.damage.some(d => d.type === 'Necrotic'), `turn 1 should open with Grave Chill: ${JSON.stringify(s.damage)}`);
     assert.ok(creature.spentActions.has('chill'), 'used recharge action is spent');
-    assert.ok(creature.usedMoves.has('action:chill'), 'a move it makes on its turn is seen — Enemy Skill can Study it');
+    assert.ok(creature.usedMoves.has('action:chill'), "a move it makes on its turn is seen — Hunter's Echo can Study it");
     assert.ok(distanceFt(dungeon.positions!.count!, dungeon.positions!.Hero!) <= 5, 'after casting it still closes to melee for next turn');
 
     // Turn 2, the d6 rolls a 1: no Chill, it closes and multiattacks instead.

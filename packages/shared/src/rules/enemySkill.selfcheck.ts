@@ -1,4 +1,4 @@
-// npx tsx src/rules/enemySkill.selfcheck.ts — Enemy Skill's DC/chance math, the opt-in gate, and learning into slots.
+// npx tsx src/rules/enemySkill.selfcheck.ts — Hunter's Echo's DC/chance math, the opt-in gate, and learning into slots.
 // shared has no node types — a tiny assert, as preparation.selfcheck does.
 const assert = {
   equal(actual: unknown, expected: unknown) { if (actual !== expected) throw new Error(`${String(actual)} !== ${String(expected)}`); },
@@ -19,7 +19,7 @@ assert.equal(studyDc(17, breath), 29);
 // The sanity table: CR 1 bite at Ranger 3 INT 10 is 55%; an adult red dragon's breath stays at the 5% floor until late.
 const ranger = (level: number, int: number, choice?: string): Character => ({
   class: "Ranger", level, classes: [{ class: "Ranger", level, subclass: "Hunter" }], stats: { str: 10, dex: 16, con: 12, int, wis: 14, cha: 8 },
-  ...(choice ? { featureChoices: { "Enemy Skill": [choice] } } : {}),
+  ...(choice ? { featureChoices: { "Hunter's Echo": [choice] } } : {}),
 } as unknown as Character);
 assert.equal(studyBonus(ranger(3, 10)), 1);
 assert.equal(studyChance(studyDc(1, bite), studyBonus(ranger(3, 10))), 0.55);

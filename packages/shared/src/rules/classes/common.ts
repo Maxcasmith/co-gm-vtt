@@ -32,7 +32,7 @@ export type LevelChoice =
   /** Proficiency in `count` new skills — from `skills`, or any skill when empty. */
   | { kind: "skill"; count: number; skills: string[] }
   /** Pick `count` of `options`, stored in featureChoices[key] (Metamagic, Hunter's Prey, ...). */
-  /** `source`: offered only while that content source is on (a homebrew opt-in like Hunter's Enemy Skill). */
+  /** `source`: offered only while that content source is on (a homebrew opt-in like Hunter's Echo). */
   | { kind: "option"; key: string; label: string; count: number; options: ChoiceOption[]; source?: SourceId }
   /**
    * Pick `count` spells of exactly `spellLevel` (or "castable": a cantrip or any level the class can

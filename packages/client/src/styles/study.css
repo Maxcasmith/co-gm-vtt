@@ -1,4 +1,4 @@
-/* Enemy Skill's Study sidebar (StudySidebar.tsx) — sits in the .alert-swap-sidebar shell. */
+/* Hunter's Echo's Study sidebar (StudySidebar.tsx) — sits in the .alert-swap-sidebar shell. */
 .study-sidebar { gap: 14px; }
 .study-lede { margin: 0; font-size: 13px; line-height: 1.5; color: rgba(255, 255, 255, 0.75); }
 .study-list { display: flex; flex-direction: column; gap: 8px; }
