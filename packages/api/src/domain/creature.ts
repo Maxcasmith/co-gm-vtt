@@ -60,7 +60,7 @@ export class Creature {
   multiattack: number;
   /** Ids of recharge actions used and not yet rolled back — combat-scoped like conditions, never saved. */
   spentActions: Set<string>;
-  /** enemyMoveIds of its own moves it has made on its turns this fight — what a Hunter's Echo can Study. Combat-scoped, never saved. */
+  /** `hunterId:enemyMoveId` for each of its own moves made on its turns this fight while that Hunter's Mark was on it — what a Hunter's Echo can Study. Combat-scoped, never saved. */
   usedMoves: Set<string>;
   /** Its stat block's own body-plan/parts definition, kept to round-trip; `parts` is the live state built from it. */
   private bodyPlan: EnemyStatBlock['bodyPlan'];

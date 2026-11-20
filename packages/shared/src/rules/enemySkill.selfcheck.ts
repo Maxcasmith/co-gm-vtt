@@ -11,10 +11,11 @@ import { enemySkillSlots, hasEnemySkill, learnEnemySkill, learnableMoves, studyB
 const bite: EnemyMove = { kind: "attack", name: "Bite", bonus: 4, damage: "2d4+2" };
 const breath: EnemyMove = { id: "fire-breath", kind: "aoe", name: "Fire Breath", range: 60, radius: 30, damage: "18d6", damageType: "Fire", saveAbility: "dex", saveDC: 21, recharge: 5 };
 
-// DCs: CR under 1 counts 0; specials and recharges +2.
-assert.equal(studyDc(0.25, bite), 10);
-assert.equal(studyDc(1, bite), 11);
-assert.equal(studyDc(17, breath), 29);
+// DCs: 8 + Proficiency Bonus + CR (under 1 counts 0); specials and recharges +2.
+assert.equal(studyDc(0.25, bite, 3), 10);
+assert.equal(studyDc(1, bite, 3), 11);
+assert.equal(studyDc(1, bite, 9), 13); // Proficiency Bonus grows with level
+assert.equal(studyDc(17, breath, 13), 32);
 
 // The sanity table: CR 1 bite at Ranger 3 INT 10 is 55%; an adult red dragon's breath stays at the 5% floor until late.
 const ranger = (level: number, int: number, choice?: string): Character => ({
@@ -22,9 +23,9 @@ const ranger = (level: number, int: number, choice?: string): Character => ({
   ...(choice ? { featureChoices: { "Hunter's Echo": [choice] } } : {}),
 } as unknown as Character);
 assert.equal(studyBonus(ranger(3, 10)), 1);
-assert.equal(studyChance(studyDc(1, bite), studyBonus(ranger(3, 10))), 0.55);
-assert.equal(studyChance(studyDc(17, breath), studyBonus(ranger(13, 12))), 0.05);
-assert.equal(studyChance(studyDc(17, breath), studyBonus(ranger(20, 16))), 0.25);
+assert.equal(studyChance(studyDc(1, bite, 3), studyBonus(ranger(3, 10))), 0.55);
+assert.equal(studyChance(studyDc(17, breath, 13), studyBonus(ranger(13, 12))), 0.05);
+assert.equal(studyChance(studyDc(17, breath, 20), studyBonus(ranger(20, 16))), 0.05);
 assert.equal(studyChance(1, 30), 0.95);
 
 // The gate: Hunter 3+ that picked Enable; Decline, no pick, or below 3 don't have it.

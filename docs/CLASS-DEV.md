@@ -490,25 +490,26 @@ The capstones:
   spell pass. Gotcha: Wish's stub (no resolution, an onHit damage line) reads as a smite armed for the next hit when aimed at
   oneself (`armsOnNextHit`) — the spell pass should give it a real shape.
 
-## Homebrew: Hunter Enemy Skill (2026-11-19)
+## Homebrew: Hunter Hunter's Echo (2026-11-19)
 
 An opt-in homebrew feature for the Hunter (Ranger 3), shown only while the **Homebrew** content source is on.
 
 - **Opt-in:** `ENEMY_SKILL_CHOICE` in `shared/rules/classes/ranger.ts` — an `option` choice with `source: "homebrew"` (a
   `LevelChoice.source` is skipped by `choiceSections` when that source is off). Enable/Decline is stored in
-  `featureChoices["Enemy Skill"]`; any later Ranger level offers the swap (`replacementSections`, `replace:Enemy Skill`).
+  `featureChoices["Hunter's Echo"]`; chosen only at the Hunter 3 subclass pick, never swapped later.
   Held = `hasEnemySkill(char)` (`shared/rules/enemySkill.ts`): the choice is on the character's level table *and* "Enable"
   is picked — a subclass swap drops it.
-- **Seen moves:** `Creature.usedMoves` (combat-scoped), filled on the creature's own turn in `combat/tactics/creatureKit.ts`
-  — its attacks[] and its non-summon actions[]; legendary, lair and battlefield actions never go through there.
-- **Study:** `socketHandlers/enemySkill.ts` — `combat:study:open` lists the seen moves with `studyDc` (10 + CR, under 1
-  counts 0, +2 special/recharge) and `studyChance` (5–95%); `combat:study:learn` spends the Action and rolls an Int check +
+- **Seen moves:** `Creature.usedMoves` (combat-scoped, keys `hunterId:moveId`), filled on the creature's own turn in
+  `combat/tactics/creatureKit.ts` — its attacks[] and its non-summon actions[], and only while a Hunter's Mark is on it
+  (`combat/runtime/huntersMark.ts`, one key per marking Hunter); legendary, lair and battlefield actions never go through there.
+- **Study:** `socketHandlers/enemySkill.ts` — `combat:study:open` (refused unless the Hunter's Mark is still on that
+  creature) lists the moves seen under it with `studyDc` (8 + Proficiency Bonus + CR, under 1 counts 0, +2 special/recharge) and `studyChance` (5–95%); `combat:study:learn` spends the Action and rolls an Int check +
   half the Ranger level; full slots (Proficiency Bonus) → `combat:study:full` → `combat:study:keep`. Client:
   `StudySidebar.tsx` (the Study action's token pick arrives as `vtt:combat:study`; the illusion check stays one button away).
-- **Casting:** a learned move is a feature spell named `Enemy Skill: <move> (<creature>)` — `featureSpellFor` builds it off
+- **Casting:** a learned move is a feature spell named `Hunter's Echo: <move> (<creature>)` — `featureSpellFor` builds it off
   `char.enemySkills` (`enemySkillSpell`): the creature's damage/area/range, the Ranger's spell attack and save DC, a
   `favoredEnemy` use, no slot. Spell attacks go through `resolvePlayerSpellAttack`, which now rebuilds and pays feature
   spells too. Client: `FavoredEnemyModal.tsx` opens from the Hunter's Mark button once a move is learned.
 - **Not done:** no damage cap (Max's call); not counted in `measureHero`; no boss setback vocabulary.
-- **Tests:** `combat/classes/enemySkill.test.ts`, `shared/src/rules/enemySkill.selfcheck.ts`, the Enemy Skill block in
+- **Tests:** `combat/classes/enemySkill.test.ts`, `shared/src/rules/enemySkill.selfcheck.ts`, the Hunter's Echo block in
   `api/src/rules/levelUp.selfcheck.ts`, `usedMoves` in `creatureKit.selfcheck.ts`.

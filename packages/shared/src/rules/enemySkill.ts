@@ -34,10 +34,10 @@ export function enemySkillSlots(character: Pick<Character, "class" | "level" | "
   return hasEnemySkill(character) ? proficiencyBonusForLevel(character.level ?? 1) : 0;
 }
 
-/** A move's Study DC: 10 + the creature's CR (under 1 counts as 0), +2 for a non-attack action or one that recharges. */
-export function studyDc(cr: number, move: EnemyMove): number {
+/** A move's Study DC: 8 + the Ranger's Proficiency Bonus + the creature's CR (under 1 counts as 0), +2 for a non-attack action or one that recharges. */
+export function studyDc(cr: number, move: EnemyMove, characterLevel: number): number {
   const special = move.kind !== "attack" || ("recharge" in move && !!move.recharge);
-  return 10 + (cr < 1 ? 0 : Math.ceil(cr)) + (special ? 2 : 0);
+  return 8 + proficiencyBonusForLevel(characterLevel) + (cr < 1 ? 0 : Math.ceil(cr)) + (special ? 2 : 0);
 }
 
 /** The Study roll's bonus: Intelligence modifier + half the Ranger level, rounded down. */

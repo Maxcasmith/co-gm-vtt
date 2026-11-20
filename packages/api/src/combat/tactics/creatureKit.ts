@@ -11,6 +11,7 @@ import { effectiveSpeedFor } from '../runtime/statusEffects.ts';
 import { emitResources } from '../runtime/shared.ts';
 import { trySpendAction } from '../../socketHandlers/combat.ts';
 import { fightOf } from '../../state.ts';
+import { huntersMarkOwners, seenMoveKey } from '../runtime/huntersMark.ts';
 import { normalizeManoeuvres, type ActorKit, type Resource } from './executionLoop.ts';
 
 /**
@@ -138,7 +139,7 @@ export function creatureKit(cid: string, actor: Participant, creature: Creature,
             }
           }
           const atk = creature.attacks[swing!.index]!;
-          creature.usedMoves.add(enemyMoveId({ kind: 'attack', ...atk })); // seen — Hunter's Echo can Study it
+          for (const h of huntersMarkOwners(cid, actor.id)) creature.usedMoves.add(seenMoveKey(h, enemyMoveId({ kind: 'attack', ...atk }))); // seen under a Hunter's Mark — Hunter's Echo can Study it
           await resolveCreatureAttack(cid, actor, creature, atk, foe!, ctx.positions, ctx.positions[tokenKey(foe!)]);
         }
         return;
@@ -147,7 +148,7 @@ export function creatureKit(cid: string, actor: Participant, creature: Creature,
         const picked = pickAction(creature, actor, d, target, ctx);
         if (!picked || !trySpendAction(cid, actor.id, 'action')) return;
         if ('recharge' in picked.action && picked.action.recharge) creature.spentActions.add(picked.action.id);
-        if (picked.action.kind !== 'summon') creature.usedMoves.add(enemyMoveId(picked.action));
+        if (picked.action.kind !== 'summon') for (const h of huntersMarkOwners(cid, actor.id)) creature.usedMoves.add(seenMoveKey(h, enemyMoveId(picked.action)));
         await executeSpecialAction(cid, actor, picked.action, target, ctx.round);
       }
     },

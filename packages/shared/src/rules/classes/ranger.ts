@@ -59,7 +59,7 @@ export const ENEMY_SKILL_CHOICE = {
   kind: "option" as const, key: ENEMY_SKILL_KEY, label: "Hunter's Echo (Homebrew, optional)", count: 1, source: "homebrew" as const, options: [
     {
       name: "Enable",
-      description: "Study an enemy in combat to learn an attack or ability you've seen it use; tougher moves are harder, and you see your odds first. "
+      description: "Study an enemy in combat to learn an attack or ability it used while under your Hunter's Mark, which must still be on it; tougher moves are harder, and you see your odds first. "
         + "You hold as many learned moves as your Proficiency Bonus, swapping one out when full. Favored Enemy then lets you cast Hunter's Mark or any learned move "
         + "with your own attack bonus and save DC. Each cast spends a Favored Enemy use. Chosen now or never.",
     },
