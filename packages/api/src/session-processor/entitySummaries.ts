@@ -8,12 +8,14 @@ import { sceneFor, audienceTracks, groupTrack, type ChatAudience } from '../part
 import { eventBrief, insideSettlement, mapContext, voyageContext, nearbyPlaceSlugs, placeAt, playerDescription, settlementOf, trackHex } from '../worldMap.ts';
 import { vibeLine } from '@/establishments/place.ts';
 import { ensureBoard, expireBoard, stockBoard } from '../missives.ts';
+import { readEvents } from '@/storyEvents/store.ts';
+import { eventsBlock } from '@/storyEvents/context.ts';
 import { townStreetsContext } from '../townStreets.ts';
 import { factionsDigest } from '../worldGen.ts';
 import { looksLines } from '../prompts.ts';
 import { buildResolvePrompt, type EntityType } from './prompts.ts';
 import { formatWorldTime, hasFeature, heatAt, potionSummary, regionAt, skyLine, timeOfDay, trackTown } from 'shared';
-import type { ChatPayload, Hex, WorldMapState, Character, CurrencyDenomination } from 'shared';
+import type { ChatPayload, EventEffect, Hex, WorldMapState, Character, CurrencyDenomination } from 'shared';
 import { logError } from '../logger.ts';
 import { planningStream } from '../planningProgress.ts';
 import { narrate } from './index.ts';
@@ -275,6 +277,12 @@ export async function buildEntitySummaries(campaignSlug: string, audience: ChatA
     }).join('\n');
     lines.push(`### Open quests (player is tracking these — push toward resolution)\n${section}`);
   }
+  // Pending world events (storyEvents/context.ts): the open quests' and any whose notes land on this scene.
+  const [events, eventMap] = await Promise.all([readEvents(campaignSlug), readWorldMap(campaignSlug)]);
+  const open = new Set(activeQuests.map(q => q.id));
+  const inScene = (fx: EventEffect) => (fx.type === 'notes:add' || fx.type === 'notes:strike') && (fx.entity.slug === here?.currentLocation || !!here?.npcs.includes(fx.entity.slug));
+  const due = eventsBlock(events.filter(e => (e.linkedQuest && open.has(e.linkedQuest)) || e.effects.some(inScene)), eventMap);
+  if (due) lines.push(due);
   // Questlines whose every goal is met, waiting for the party to go back to whoever settles up (docs/QUESTLINES.md).
   const complete = await readQuestlines(campaignSlug, ['complete']);
   if (complete.length) lines.push(`### Ready to hand in\n${complete.map(l => handInBlock(l, resolverHere(l, here))).join('\n')}`);

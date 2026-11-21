@@ -14,6 +14,7 @@ import { iconsRouter } from './routes/icons.ts';
 import { calendarThemesRouter } from './routes/calendarThemes.ts';
 import { debugPerfRouter } from './routes/debugPerf.ts';
 import { debugResolveRouter } from './routes/debugResolve.ts';
+import { debugEventsRouter } from './routes/debugEvents.ts';
 import { licensesRouter } from './routes/licenses.ts';
 import { modelsRouter } from './routes/models.ts';
 import { productsRouter } from './routes/products.ts';
@@ -44,6 +45,7 @@ app.use('/api/icons', iconsRouter);
 app.use('/api/calendar-themes', calendarThemesRouter);
 app.use('/api/debug/perf-log', debugPerfRouter);
 app.use('/api/debug/resolve', debugResolveRouter);
+app.use('/api/debug/events', debugEventsRouter);
 // The client can't read api/.env — DEBUG_MODE gates its dev tools, so it asks here.
 app.get('/api/debug/mode', (_req, res) => { res.json({ debugMode: process.env.DEBUG_MODE === 'true' }); });
 app.use('/api/licenses', licensesRouter);

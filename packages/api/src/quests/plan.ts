@@ -11,7 +11,8 @@ import { getFeatureProvider, type StoryProviderAdapter } from '@/providers/index
 import { focused } from '@/utils/llmJson.ts';
 import { planningStream } from '@/planningProgress.ts';
 import { placeAsObject } from '@/clearProse.ts';
-import { parseReward } from '@/missives.ts';
+import { fleshOutPoster, parseReward } from '@/missives.ts';
+import { writeStoryEvents } from '@/storyEvents/write.ts';
 import { addPlacesInside, hintedHex, settlementOf } from '@/worldMap.ts';
 import { groupTrack } from '@/partyGroups.ts';
 import { logDebug, logError } from '@/logger.ts';
@@ -362,8 +363,17 @@ async function gather(cid: string, quest: Quest, tracks: GroupColor[] | null) {
 }
 
 /** Plans a quest the party just took. Never throws, never blocks play: on any failure the quest simply stays
- * unplanned and plays as quests always have. `adapter` is the questGeneration model unless a test hands one in. */
+ * unplanned and plays as quests always have. `adapter` is the questGeneration model unless a test hands one in.
+ * Then, from the plan: its world events (storyEvents/write.ts) and who a notice's poster really is (missives.ts
+ * fleshOutPoster — invented freely when the plan failed), so the giver's story and the plan's truth are one story. */
 export async function planQuest(cid: string, questId: string, tracks: GroupColor[] | null, adapter?: StoryProviderAdapter): Promise<QuestPlan | null> {
+  const plan = await writeQuestPlan(cid, questId, tracks, adapter);
+  const [quest] = await readQuestsById(cid, [questId]);
+  await Promise.all([plan && writeStoryEvents(cid, questId, adapter), fleshOutPoster(cid, quest?.relatedNpc, plan)]);
+  return plan;
+}
+
+async function writeQuestPlan(cid: string, questId: string, tracks: GroupColor[] | null, adapter?: StoryProviderAdapter): Promise<QuestPlan | null> {
   const key = `${cid}:${questId}`;
   if (inFlight.has(key)) return null;
   inFlight.add(key);

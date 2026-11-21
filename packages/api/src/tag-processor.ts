@@ -35,6 +35,9 @@ export type TagEffect =
   | { type: 'quest_resolve'; id: string }
   /** It can't be done the way it was going — the checker decides what that means for its questline. */
   | { type: 'quest_fail'; id: string; why: string }
+  | { type: 'event_learned'; id: string }
+  | { type: 'event_add'; time: string; days: number; entity: string; note: string }
+  | { type: 'event_cancel'; id: string }
   /** The party is back with the one who settles up: a complete questline pays (quests/effects.ts). */
   | { type: 'quest_handin'; id: string }
   | { type: 'clock'; secs: number }
@@ -320,6 +323,20 @@ export async function processVdmResponse(
   for (const [, id, why] of text.matchAll(/\[\[QUEST_FAIL:([^|[\]]+)\|([^\]]+)\]\]/g)) {
     console.log(`[tag] QUEST_FAIL: ${id!.trim()} — ${why!.trim()}`);
     effects.push({ type: 'quest_fail', id: id!.trim(), why: why!.trim() });
+  }
+  // The party found out when and where a world event is (storyEvents/context.ts gives the id).
+  for (const [, id] of text.matchAll(/\[\[EVENT_LEARNED:([^\]]+)\]\]/g)) {
+    console.log(`[tag] EVENT_LEARNED: ${id!.trim()}`);
+    effects.push({ type: 'event_learned', id: id!.trim() });
+  }
+  // World events (storyEvents/): the DM schedules a note for a time, or cancels one the party stopped.
+  for (const [, time, days, entity, note] of text.matchAll(/\[\[EVENT_ADD:([^|[\]]+)\|([^|[\]]+)\|([^|[\]]+)\|([^\]]+)\]\]/g)) {
+    console.log(`[tag] EVENT_ADD: ${time!.trim()} +${days!.trim()}d — ${entity!.trim()}`);
+    effects.push({ type: 'event_add', time: time!.trim(), days: Number(days!.trim()) || 0, entity: entity!.trim(), note: note!.trim() });
+  }
+  for (const [, id] of text.matchAll(/\[\[EVENT_CANCEL:([^\]]+)\]\]/g)) {
+    console.log(`[tag] EVENT_CANCEL: ${id!.trim()}`);
+    effects.push({ type: 'event_cancel', id: id!.trim() });
   }
   for (const [, id] of text.matchAll(/\[\[QUEST_HANDIN:([^\]]+)\]\]/g)) {
     console.log(`[tag] QUEST_HANDIN: ${id!.trim()}`);

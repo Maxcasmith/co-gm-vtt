@@ -10,6 +10,23 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### World events: the archive grows without end
+
+**What we accepted:** every fired or cancelled world event is appended to `events-archive.json` (api
+`storyEvents/store.ts`) and never trimmed. Play never reads it, but Dev Tools does on each poll, and the calendar's
+learned events (`reminders.ts learnedEvents`) reads it whole on every request. A daily window adds two entries a day.
+
+**Why deferred:** a campaign writes a handful of events per quest; it takes a long campaign before this is more than a
+few hundred small objects (2026-11-21).
+
+**Trigger to revisit:** `events-archive.json` passes ~500 KB, or the calendar's request gets slow — then keep only
+learned events (and the last N) in it, or move the rest to a per-month file.
+
+**Progress log:**
+- 2026-11-21: built with world events.
+
+---
+
 ### Missive boards: a failing notice write is retried every DM turn in town
 
 **What we accepted:** a bare town board is stocked in the background whenever a group is in town (api `missives.ts`

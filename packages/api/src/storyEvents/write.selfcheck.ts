@@ -1,0 +1,55 @@
+// LLM_STUB=1 npx tsx src/storyEvents/write.selfcheck.ts (from packages/api) — no model, no storage.
+import assert from 'node:assert';
+import type { WorldMapState } from 'shared';
+import { clockSecs, eventPlaces, readEventsAnswer, repeatPair, windowOn } from './write.ts';
+
+const H = 3600, DAY = 86400;
+assert.strictEqual(clockSecs('00:30'), 1800);
+assert.strictEqual(clockSecs('23:59'), 23 * H + 59 * 60);
+assert.strictEqual(clockSecs('24:00'), null);
+assert.strictEqual(clockSecs('midnight'), null);
+
+// 18:00 on day 0: a midnight window "tonight" (today, already gone) is the start of day 1 — and so is "tomorrow".
+assert.deepStrictEqual(windowOn(18 * H, 0, 2 * H), { from: DAY, to: DAY + 2 * H });
+assert.deepStrictEqual(windowOn(18 * H, 0, 2 * H, 1), { from: DAY, to: DAY + 2 * H }, "tomorrow's small hours");
+assert.deepStrictEqual(windowOn(DAY + 30 * 60, 0, 2 * H), { from: DAY, to: DAY + 2 * H }, 'taken mid-window: this one');
+assert.deepStrictEqual(windowOn(18 * H, 23 * H, 2 * H), { from: 23 * H, to: DAY + 2 * H }, 'a window past midnight');
+assert.deepStrictEqual(windowOn(DAY + H, 23 * H, 2 * H), { from: 23 * H, to: DAY + 2 * H }, 'past midnight, still open');
+assert.deepStrictEqual(windowOn(18 * H, 6 * H, 7 * H, 2), { from: 2 * DAY + 6 * H, to: 2 * DAY + 7 * H }, 'the day after tomorrow, counted from today');
+assert.deepStrictEqual(windowOn(18 * H, 20 * H, 21 * H), { from: 20 * H, to: 21 * H }, 'later today');
+
+const loc = (name: string, parent: string | undefined, kind = 'site') => ({ name, hex: { q: 0, r: 0 }, kind, ...(parent ? { parent } : {}), known: true, revealed: true, aliases: [] });
+const map = { locations: {
+  town: loc('Reedby', undefined, 'settlement'), mill: loc('The Mill', 'town'), barrow: loc('Old Barrow', undefined),
+  hidden: { ...loc('Back Room', 'town'), known: false },
+} } as unknown as WorldMapState;
+const places = eventPlaces(map, { town: 'town', site: { slug: 'barrow', name: 'Old Barrow', brief: '' } }, ['hidden']);
+assert.deepStrictEqual([...places.values()].map(p => `${p.slug}:${p.area}`).sort(), ['barrow:world', 'hidden:town', 'mill:town', 'town:world'], 'town grid inside a town, world map outside');
+
+const answer = (events: unknown[]) => readEventsAnswer(JSON.stringify({ events }), 'q', places, 18 * H, 'town');
+const ok = { at: 'The Mill', from: '00:00', to: '02:00', days: 0, repeat: 'daily', happens: 'It is here.', missed: 'It came and went.' };
+const mill = { kind: 'location', slug: 'mill' } as const;
+// A window is a pair: the note at its start; at its end that note struck, what it did, and the consequence call.
+assert.deepStrictEqual(answer([ok]), [
+  { id: `q-${DAY}-start`, linkedQuest: 'q', source: 'plan', triggers: [{ world_time_reached: DAY }], effects: [{ type: 'notes:add', entity: mill, body: 'It is here.' }] },
+  { id: `q-${DAY}-end`, linkedQuest: 'q', source: 'plan', triggers: [{ world_time_reached: DAY + 2 * H }], effects: [
+    { type: 'notes:strike', entity: mill, event: `q-${DAY}-start` },
+    { type: 'notes:add', entity: mill, body: 'It came and went.' },
+    { type: 'consequence', quest: 'q', missed: 'It came and went.', repeat: { entity: mill, from: 0, to: 2 * H, happens: 'It is here.', missed: 'It came and went.' } },
+  ] },
+]);
+assert.ok(!JSON.stringify(answer([{ ...ok, repeat: 'once' }])).includes('"repeat"'), 'a single chance never comes back');
+const point = answer([{ ...ok, repeat: 'once', days: 2, from: '06:00', to: '06:00' }]);
+assert.deepStrictEqual(point.map(e => e.triggers[0]!.world_time_reached), [2 * DAY + 6 * H, 2 * DAY + 7 * H], 'a single time is that hour');
+// Nightly, again: the next pair, the night after.
+assert.deepStrictEqual(repeatPair('q', { entity: mill, from: 0, to: 2 * H, happens: 'a', missed: 'b' }, DAY + 2 * H).map(e => e.triggers[0]!.world_time_reached), [2 * DAY, 2 * DAY + 2 * H]);
+// A place with no time: one event, on arrival.
+assert.deepStrictEqual(answer([{ ...ok, from: null, to: null }]), [{ id: 'q-mill-arrive', linkedQuest: 'q', source: 'plan', triggers: [{ entered_area: { map: 'town', anchor: 'mill', radius: 3 } }], effects: [{ type: 'notes:add', entity: mill, body: 'It is here.' }] }]);
+// A deadline anywhere: its notes go on the town.
+assert.ok(answer([{ ...ok, at: null }]).every(e => e.effects.every(fx => !('entity' in fx) || fx.entity.slug === 'town')), 'a deadline\'s notes are the town\'s');
+assert.strictEqual(answer([{ ...ok, at: 'Nowhere Inn' }]).length, 0, 'a place not offered is dropped');
+assert.strictEqual(answer([{ ...ok, to: null }]).length, 0, 'half a window is dropped');
+assert.strictEqual(answer([{ ...ok, at: null, from: null, to: null }]).length, 0, 'no place and no time is dropped');
+assert.strictEqual(answer([ok, ok, ok]).length, 4, 'at most two events: two pairs');
+assert.deepStrictEqual(readEventsAnswer('not json', 'q', places, 0), []);
+console.log('storyEvents write selfcheck ok');

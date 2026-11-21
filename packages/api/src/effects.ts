@@ -45,6 +45,8 @@ import { linkedQuestFor, questContextFor } from '@/quests/progress.ts';
 import { namePlace } from './establishments/place.ts';
 import { clearTownTokens, walkGroupTo } from './townZones.ts';
 import { takeMissive } from './missives.ts';
+import { onClock } from '@/storyEvents/engine.ts';
+import { applyEventTags, isEventTag } from '@/storyEvents/tags.ts';
 import { findSpell } from './routes/spells.ts';
 import { readScroll } from './combat/runtime/scrolls.ts';
 import { emitConversation } from '@/conversationEvent.ts';
@@ -223,7 +225,10 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
   // PLACE_NAME first: a same-turn SCENE_BUILD uses the new name, and racing it below made a second place by that name
   // and moved the group in (test-campaign 2026-11-04: two Brass Kettles, the copy with no Kind, so no shop).
   const naming = consolidated.filter(e => e.type === 'place_name');
-  const otherEffects: TagEffect[] = consolidated.filter(e => !isQuestEffect(e) && !isMapEffect(e) && !isMissiveEffect(e) && e.type !== 'place_name');
+  const otherEffects: TagEffect[] = consolidated.filter(e => !isQuestEffect(e) && !isMapEffect(e) && !isMissiveEffect(e) && !isEventTag(e) && e.type !== 'place_name');
+  // World events the DM scheduled or cancelled (storyEvents/tags.ts).
+  const eventTags = consolidated.filter(isEventTag);
+  if (eventTags.length) await applyEventTags(cid, eventTags);
   const tracks = await audienceTracks(cid, audience);
 
   // Before the map effects: a take needs the group still in the town whose board it's on.
@@ -793,10 +798,11 @@ export async function claimTurnTime(cid: string, secs: number, by: 'measured' | 
 }
 
 /** Moves the campaign clock forward (one clock for the whole party, split or not) and runs
- * everything keyed to it. Returns the new worldTimeSecs. */
+ * everything keyed to it — world events due by then included (storyEvents/engine.ts). Returns the new worldTimeSecs. */
 export async function advanceClock(cid: string, secs: number): Promise<number> {
   const manifest = await readManifest(cid) ?? emptyManifest();
-  manifest.worldTimeSecs = (manifest.worldTimeSecs ?? 43200) + secs;
+  const before = manifest.worldTimeSecs ?? 43200;
+  manifest.worldTimeSecs = before + secs;
   manifest.updatedAt = new Date().toISOString();
   await writeManifest(cid, manifest);
   io.to(campaignRoom(cid)).emit('clock:update', { worldTimeSecs: manifest.worldTimeSecs });
@@ -812,6 +818,7 @@ export async function advanceClock(cid: string, secs: number): Promise<number> {
   await expireConcentration(cid, manifest.worldTimeSecs);
   await expireSpellCreations(cid, manifest.worldTimeSecs);
   await expirePotions(cid, manifest.worldTimeSecs);
+  await onClock(cid, before, manifest.worldTimeSecs);
   return manifest.worldTimeSecs;
 }
 

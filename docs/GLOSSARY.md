@@ -117,6 +117,36 @@ never written ahead (Max, 2026-11-09). Before 2026-11-10 these were **milestones
 
 **RUMOR** — the tag that lights a hidden place on the party's map when someone tells them where it is.
 
+## World events (`packages/api/src/storyEvents/`)
+
+**World event** — something scheduled to happen in the world, tied to the world rather than a quest (one may name the
+quest it belongs to, `linkedQuest`). It has **triggers** and **effects**, and is `PENDING` in `events.json` until it
+fires (`DEPLOYED`) or is stopped (`CANCELLED`); then it moves to `events-archive.json`. Stamped when written (real and
+world time) and when it fired.
+
+**Trigger** — one way an event fires; every condition in it must hold at once, and an event fires when ANY of its
+triggers does: `world_time_reached`, `world_time_before`, `entered_area`, `in_area`, `event_deployed`, `quest_status`,
+`party_level_reached`.
+
+**Effect** — what firing does, in order: `notes:add` (a line on a place's or person's notes, stamped "Day 2, 1:00 AM —"),
+`notes:strike` (that line struck once it's no longer so), `quest:update`, `quest:fail`, `events:cancel`, `events:add`,
+`consequence`.
+
+**Window** — a time span written as a pair of events: at its start a note of what is there; at its end that note struck,
+a note of what it did, and the consequence call. Stopping it in play cancels the end event (`EVENT_CANCEL`).
+
+**Area** — an invisible cluster of hexes around a place: on its town grid (the place's building and `radius` steps out
+from its door; being inside the place counts) or on the world map (its hex and `radius` rings).
+
+**Consequence call** — the Planning VDM's answer when a window ends unopposed: the quest goes on (the loss logged, the
+stakes raised, a daily window written again for the next day) or the chance is gone and the quest fails.
+
+**Wait** — the classifier's `wait` command: the game moves the clock to the time asked, stopping at the next event due
+where the group stands.
+
+**EVENT_ADD / EVENT_CANCEL / EVENT_LEARNED** — the Playing VDM's tags: schedule a note for a time ("come back at noon"),
+cancel events the party stopped, and record that the party found out when one happens (the quest log's "When").
+
 ## Known gaps
 
 None outstanding against the questline model (docs/QUESTLINES.md) as of 2026-11-10.

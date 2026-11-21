@@ -588,3 +588,6 @@
 
 /* A questline whose every goal is met: who to go back to. */
 .quest-book-return { margin: 0 0 16px; font-style: italic; font-size: 16px; color: var(--rubric); }
+/* When and where its story event is, once the party has found out (api storyEvents/, Quest.when). */
+.quest-book-when { margin: 0 0 16px; font-size: 16px; color: var(--ink); }
+.quest-book-when-label { margin-right: 6px; font-variant: small-caps; letter-spacing: 0.08em; color: var(--rubric); }

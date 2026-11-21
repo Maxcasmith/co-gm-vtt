@@ -3,7 +3,7 @@
 // until the party takes an interest: the Playing VDM writes notices on a read (`readBoard`, stored
 // here, shown to the reader in the board overlay), and MISSIVE_TAKE turns one into an open quest, its poster (an NPC) and the poster's
 // address — a place in the town nobody can see until someone tells them where it is (`concealed`,
-// lit by RUMOR). The Planning VDM then fleshes out who the poster really is in the background.
+// lit by RUMOR). Once the quest is planned, the Planning VDM writes who the poster really is, from the plan.
 import type { BoardView, CurrencyDenomination, GroupColor, MissivePaper, QuestReward, WorldMapState } from 'shared';
 import { trackTown } from 'shared';
 import { appendEntityNotes, getConfig, readEntity, readWorldMap, resolveLocationSlug, updateWorldMap, writeEntityPart } from './storage.ts';
@@ -192,8 +192,8 @@ export async function pinnedBoard(cid: string, tracks: GroupColor[] | null): Pro
 export interface TakenMissive { id: string; name: string; description: string; relatedNpc: string; relatedLocation: string; reward: QuestReward }
 
 /** MISSIVE_TAKE: the party is interested — the poster, their address (hidden in the town unless it's
- * a place already on the map) and the quest come into being, the notice comes down, and the Planning
- * VDM fleshes the poster out in the background. Null when no such notice is on the group's board. */
+ * a place already on the map) and the quest come into being, and the notice comes down. Who the poster really is
+ * comes after the quest's plan, from its truth (`fleshOutPoster`). Null when no such notice is on the group's board. */
 export async function takeMissive(cid: string, tracks: GroupColor[] | null, poster: string, id: string, name: string): Promise<TakenMissive | null> {
   const town = await townBoard(cid, tracks);
   if (!town) { logTagDebug(`DROPPED missive take "${poster}" — the group isn't in a town`); return null; }
@@ -229,7 +229,6 @@ export async function takeMissive(cid: string, tracks: GroupColor[] | null, post
       : writeEntityPart(cid, 'npc', npc, 'profile', `# ${missive.poster}\n\n**Found at:** [[${address}]]\n**Posted a missive:** "${missive.text}" (Reward: ${missive.reward})\n`),
     writeBoard(cid, town.board, { ...board, missives: board.missives.filter(m => m !== missive) }),
   ]);
-  if (!npcMd) void fleshOutMissive(cid, where.settlement, missive, npc, address, newPlace && !placeMd);
   return { id, name, description: missive.text, relatedNpc: npc, relatedLocation: address, reward: parseReward(missive.reward) };
 }
 
@@ -238,17 +237,24 @@ interface Fleshed {
   address?: { description?: string; kind?: string };
 }
 
-export function buildFleshOutPrompt(townName: string, town: string, missive: Missive): string {
-  return `You are the Planning VDM of a tabletop RPG. The party just took an interest in a notice pinned to the missive board in ${townName}. Everything behind it is yours to invent now, consistently with the town below.
+/** What the quest's plan already decided (quests/plan.ts) — the poster's story is written to it, never beside it. */
+export interface PlannedTruth { truth: string; giverBelieves?: string | undefined; wants: string; villain?: { name: string; what: string } | undefined }
+
+export function buildFleshOutPrompt(townName: string, town: string, missive: Missive, plan: PlannedTruth | null): string {
+  return `You are the Planning VDM of a tabletop RPG. The party just took an interest in a notice pinned to the missive board in ${townName}. ${plan ? 'What is behind it is already decided (below); write who the poster is to fit it' : 'Everything behind it is yours to invent now'}, consistently with the town below.
 
 ## The notice
 Posted by ${missive.poster}, of ${missive.address}. Reward: ${missive.reward}.
 "${missive.text}"
-
+${plan ? `
+## What is really going on (decided — keep to it exactly)
+${plan.truth}${plan.villain ? `\nBehind it: ${plan.villain.name} — ${plan.villain.what}` : ''}
+What the poster wants done: ${plan.wants}${plan.giverBelieves ? `\nWhat the poster believes is going on: ${plan.giverBelieves}` : ''}
+` : ''}
 ## The town
 ${town}
 
-Decide who ${missive.poster} really is and what is really going on. They may be honest, mistaken, or lying outright — a lie or a hidden agenda makes a better quest, but keep it something players can uncover by asking the right questions. Never contradict the notice's surface: it is what was posted.
+Decide who ${missive.poster} really is${plan ? '. Their truth, what they know and what they hold back all follow what is decided above: no other culprit, cause, time or place' : ` and what is really going on. They may be honest, mistaken, or lying outright — a lie or a hidden agenda makes a better quest, but keep it something players can uncover by asking the right questions`}. Never contradict the notice's surface: it is what was posted.
 
 Return ONLY JSON:
 {
@@ -265,13 +271,36 @@ Return ONLY JSON:
 }`;
 }
 
+const fleshing = new Set<string>();
+
+/** Planning VDM, after the quest's plan (null when planning failed: the poster's story is invented then): who a
+ * notice's poster really is (truth and lies in a DM-only part) and what their address looks like, when it's a stub.
+ * Only for a poster from a notice not fleshed out yet; failure leaves the stubs takeMissive wrote. */
+export async function fleshOutPoster(cid: string, npc: string | undefined, plan: PlannedTruth | null): Promise<void> {
+  if (!npc || fleshing.has(`${cid}:${npc}`)) return;
+  fleshing.add(`${cid}:${npc}`);
+  try {
+    const [profile, background, map] = await Promise.all([readEntity(cid, 'npc', npc, ['profile']), readEntity(cid, 'npc', npc, ['background']), readWorldMap(cid)]);
+    const posted = profile?.match(/\*\*Posted a missive:\*\* "(.*)" \(Reward: (.*)\)/);
+    const address = profile?.match(/\*\*Found at:\*\* \[\[([^\]]+)\]\]/)?.[1];
+    if (!posted || !address || background) return;
+    const poster = profile!.match(/^# (.+)$/m)?.[1]?.trim() ?? npc;
+    const settlement = map?.locations[address]?.parent ?? '';
+    const placeMd = await readEntity(cid, 'location', address, ['profile']);
+    // takeMissive's stub has nothing between its title and its DM notes: a place of its own to describe.
+    const stub = !!placeMd && !placeMd.split('\n## DM Notes')[0]!.split('\n').slice(1).join('').trim();
+    const missive = { poster, address: map?.locations[address]?.name ?? address, reward: posted[2]!, text: posted[1]! };
+    await fleshOutMissive(cid, settlement, missive, npc, address, stub, plan);
+  } finally { fleshing.delete(`${cid}:${npc}`); }
+}
+
 /** Planning VDM, in the background: who the poster really is (truth and lies in a DM-only part) and
  * what their address looks like, when it's a new place. Failure leaves the stubs takeMissive wrote. */
-async function fleshOutMissive(cid: string, settlement: string, missive: Missive, npc: string, address: string, newPlace: boolean): Promise<void> {
+async function fleshOutMissive(cid: string, settlement: string, missive: Missive, npc: string, address: string, newPlace: boolean, plan: PlannedTruth | null): Promise<void> {
   try {
     const [townMd, map] = await Promise.all([readEntity(cid, 'location', settlement, ['profile']), readWorldMap(cid)]);
     const provider = getFeatureProvider(await getConfig(), 'questGeneration');
-    const got = parseLlmJson<Fleshed | null>(await planningStream(cid, 'fleshOutMissive', `Who is ${missive.poster}?`, provider, buildFleshOutPrompt(map?.locations[settlement]?.name ?? settlement, townMd ?? '', missive)));
+    const got = parseLlmJson<Fleshed | null>(await planningStream(cid, 'fleshOutMissive', `Who is ${missive.poster}?`, provider, buildFleshOutPrompt(map?.locations[settlement]?.name ?? settlement, townMd ?? '', missive, plan)));
     if (!got?.npc) return;
     const n = got.npc;
     await Promise.all([

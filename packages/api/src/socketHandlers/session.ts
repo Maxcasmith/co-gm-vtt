@@ -10,6 +10,7 @@ import { confirmSealNote } from '../worldGen.ts';
 import { logError } from '../logger.ts';
 import type { JoinContext } from './context.ts';
 import { emitQuests } from '@/quests/questLog.ts';
+import { backfillStoryEvents } from '@/storyEvents/write.ts';
 
 export function registerSessionHandlers(ctx: JoinContext): void {
   const { socket } = ctx;
@@ -25,6 +26,7 @@ export function registerSessionHandlers(ctx: JoinContext): void {
     console.log(`[session] ${cid} started session ${sessionId}`);
     io.to(campaignRoom(cid)).emit('session:state', true);
     io.to(campaignRoom(cid)).emit('dm:thinking', true);
+    void backfillStoryEvents(cid);
     // First session since the world finished generating: the tile's green dot has done its job.
     void (async () => {
       try {

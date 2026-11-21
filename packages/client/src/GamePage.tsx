@@ -882,7 +882,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         showDetailsByDefault={houseRules.reactionShowDetailsByDefault}
       />
       <ShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} worldMap={hasWorldMap} />
-      {calendar && sky && <CalendarOverlay open={calendarOpen} onClose={() => setCalendarOpen(false)} calendar={calendar} worldTimeSecs={shownTime} sky={sky} unit={houseRules.temperatureUnit} theme={houseRules.calendarTheme} />}
+      {calendar && sky && <CalendarOverlay open={calendarOpen} onClose={() => setCalendarOpen(false)} calendar={calendar} worldTimeSecs={shownTime} sky={sky} unit={houseRules.temperatureUnit} theme={houseRules.calendarTheme} socketRef={socketRef} />}
       <RestModal character={liveCharacter} inTown={inTown} />
       <DowntimeOverlay character={liveCharacter} />
       <CraftingOverlay character={liveCharacter} />

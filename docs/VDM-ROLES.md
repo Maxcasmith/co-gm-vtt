@@ -30,6 +30,10 @@ Its job: use the Planning VDM's resources to build rich play, and emit tags (`QU
 Planning VDM writes the world → Playing VDM improvises on it → Planning VDM hydrates the
 improvisation back into data → Playing VDM gets it next turn/session.
 
+World events (`api/src/storyEvents/`) split the same way: the events writer (after a quest's plan) and the consequence
+call are Planning; the Playing VDM reads what fired in places' notes and adds, cancels and learns events with its tags
+(`EVENT_ADD`, `EVENT_CANCEL`, `EVENT_LEARNED`).
+
 Rule of thumb: if it writes lasting world data, it's Planning. If it produces narration for the
 table right now, it's Playing. A Playing-VDM prompt should only receive the slice of Planning data
 relevant to the current scene, never the whole world.

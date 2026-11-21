@@ -8,6 +8,7 @@ import type { StoryEnding } from "./threads.ts";
 import type { Hex, LocationDetail, PlayerWorldMap, RoutePreview } from "../worldMap.ts";
 import type { TownState } from "../townMap.ts";
 import type { CalendarStart } from "../calendar.ts";
+import type { LearnedEvent, Reminder } from "../reminders.ts";
 import type { VoyageMode } from "../voyage.ts";
 import type { Weapon, Item } from "./items.ts";
 import type { RuneRequest } from "./runes.ts";
@@ -220,6 +221,10 @@ export interface ServerToClientEvents {
   "cursor:ping": (payload: { name: string; ping: CursorPos }) => void;
   "note:added": (payload: NotePayload) => void;
   "note:history": (notes: NotePayload[]) => void;
+  /** This player's own calendar reminders — on reminder:get and after each save or delete. */
+  "reminder:list": (reminders: Reminder[]) => void;
+  /** The story events the party has learned the when of, as the calendar shows them — on calendar:events:get. */
+  "calendar:events": (events: LearnedEvent[]) => void;
   /** The world hex map as this campaign's players may see it — on join and after every change. */
   "map:state": (map: PlayerWorldMap) => void;
   /** This socket's group's town map (null out in the world) — on join and after every map change. */
@@ -577,6 +582,13 @@ export interface ClientToServerEvents {
   /** A long-press ping at a spot on the map this player is viewing. */
   "cursor:ping": (ping: CursorPos) => void;
   "note:add": (payload: { text: string; authorName: string; pinnedBy?: string; locationSlug?: string; hex?: Hex }) => void;
+  /** Creates a reminder (no id) or updates the player's own one with that id. */
+  "reminder:save": (reminder: Omit<Reminder, "id"> & { id?: string }) => void;
+  "reminder:delete": (payload: { id: string }) => void;
+  /** Asks for this player's reminders (answered with reminder:list). */
+  "reminder:get": () => void;
+  /** Asks for the learned story events (answered with calendar:events) — each time the calendar opens. */
+  "calendar:events:get": () => void;
   "session:start": (payload: { campaignId: string }) => void;
   "session:end": (payload: { campaignId: string }) => void;
   "token:move": (pos: TokenPosition) => void;

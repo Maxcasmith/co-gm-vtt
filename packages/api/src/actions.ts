@@ -2,12 +2,14 @@
 // the paths the game already has, by id, and says in plain words what it did — the DM narrates from that
 // ("Game results", prompts.ts). Everything else in the turn is still the DM's, as tags.
 import type { BoardView, ChatPayload, CheckRequest, Dungeon } from 'shared';
-import { stripDmTags, trackOf, trackTown } from 'shared';
+import { formatClockTime, stripDmTags, trackOf, trackTown } from 'shared';
 import { getFeatureProvider, getFeatureProviderOr, type StoryProviderAdapter } from './providers/index.ts';
-import { buildClassifierScene, classifyAction, namesPlace, recentChat, type ActionCommand, type ClassifierScene } from './session-processor/actionClassifier.ts';
+import { buildClassifierScene, classifyAction, namesPlace, recentChat, waitTarget, type ActionCommand, type ClassifierScene } from './session-processor/actionClassifier.ts';
+import { nextFire } from './storyEvents/engine.ts';
+import { getWorldTimeSecs } from './combat/runtime/environment.ts';
 import type { TagEffect } from './tag-processor.ts';
 import { coinPickup, structureItems } from './tag-processor.ts';
-import { applyEffects, resolveSpellCast, triesToLeaveSealedTown } from './effects.ts';
+import { applyEffects, claimTurnTime, resolveSpellCast, triesToLeaveSealedTown } from './effects.ts';
 import { findSpell } from './routes/spells.ts';
 import { getConfig, listCharacters, readManifest, readQuestsById, readWorldMap, removePartyAlly, saveDungeon } from './storage.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
@@ -149,6 +151,22 @@ export async function runActions(
       if (board && sid) io.to(sid).emit('board:open', board);
       const n = board?.missives.length ?? 0;
       out.ooc = `You see a wooden board with ${n ? n : 'no'} missive${n === 1 ? '' : 's'} pinned to it.`;
+      break;
+    }
+    if (c.cmd === 'wait') {
+      // The game keeps the time: up to what they named, or to the first world event due here before then
+      // (storyEvents/engine.ts) — never past it. Waiting for something that isn't coming is an hour, then nothing came.
+      const now = await getWorldTimeSecs(cid);
+      const target = waitTarget(c.until!, now) ?? now + 3600;
+      const tracks = await audienceTracks(cid, audience) ?? [await groupTrack(cid, null)];
+      const stop = await nextFire(cid, tracks, now, target);
+      const forEvent = c.until!.trim().toLowerCase() === 'event';
+      const end = stop ?? (forEvent ? now + 3600 : target);
+      await claimTurnTime(cid, end - now, 'measured');
+      out.results.push(stop !== null
+        ? `${speaker} waited until ${formatClockTime(end)} — then something began: narrate only the wait up to that moment, the game hands you what comes next`
+        : forEvent ? `${speaker} waited an hour, until ${formatClockTime(end)}, and nothing came — narrate the wait and the quiet` : `${speaker} waited until ${formatClockTime(end)} — narrate the time passing`);
+      say(`${speaker} waits until ${formatClockTime(end)}.`);
       break;
     }
     if (c.cmd === 'check') {

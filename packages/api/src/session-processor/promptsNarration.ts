@@ -335,6 +335,12 @@ Emit quest tags alongside your narration. Only open a quest when the player has 
 **Set or haggle a reward** (a quest-giver names a price, or the party talks it up or down — the agreed figure is paid to the party automatically when the job is handed in, QUEST_HANDIN):
 [[QUEST_REWARD:quest-id|15sp]]
 Write coin as a number and pp/gp/ep/sp/cp ("15sp") or "15 silver coins". Anything that isn't coin ("a favour", "the deed to the mill") is noted but not paid — hand it over yourself when the time comes.
+
+## World events
+Things set to happen are listed under "World events" in World entities, each with its id; the game makes them happen when their time comes. A place's or person's notes carry what has happened there, each line stamped with when — a struck line is no longer so.
+**Schedule something** (someone in the story fixes a time — "meet me at the bridge at noon", "the gates close at sundown"): [[EVENT_ADD:HH:MM|day|Place or person name|what will be true there then, one sentence]]. HH:MM is 24-hour; day is 0 for today or tonight, 1 tomorrow, and so on.
+**Stop one** (the party stops what a listed event would bring — kills or drives off what was coming, prevents it): [[EVENT_CANCEL:event-id]] for each one that no longer happens.
+**Found out when** (the party learns when and where a listed event happens, from anyone or anything): [[EVENT_LEARNED:event-id]].
 `)}${when(explore && facts.townBoard, `
 ## Missive board
 Every town has one missive board, hanging in one of its places (its location notes carry a "## Missive Board" section; "Missive board" in World entities says where it is). Describing that place, list the board among what's there.

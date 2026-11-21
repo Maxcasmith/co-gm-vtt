@@ -5,7 +5,7 @@
 import type { GroupColor, Quest, Questline } from 'shared';
 import { isDungeonQuest, isOpenLine } from 'shared';
 import { dungeonsIn } from '@/state.ts';
-import { readManifest, readQuestline, readQuests, readQuestsById, newQuest, upsertQuestlines, upsertQuests, updateWorldMap, VISIBLE_QUEST_STATUSES } from '@/storage.ts';
+import { readManifest, readQuestline, readQuests, readQuestsById, newQuest, upsertQuestlines, upsertQuests, updateWorldMap, readWorldMap, VISIBLE_QUEST_STATUSES } from '@/storage.ts';
 import type { TagEffect } from '@/tag-processor.ts';
 import { logTagDebug } from '@/logger.ts';
 import { parseReward } from '@/missives.ts';
@@ -15,8 +15,11 @@ import { planQuest } from './plan.ts';
 import { runChecker } from './checker.ts';
 import { capReward, handIn, payQuestXp, resolverHere } from './progress.ts';
 import { emitQuests } from '@/quests/questLog.ts';
+import { onQuestSettled } from '@/storyEvents/engine.ts';
+import { learnEvent } from '@/storyEvents/store.ts';
+import { whenText } from '@/storyEvents/context.ts';
 
-const QUEST_EFFECTS = ['quest_add', 'quest_update', 'quest_resolve', 'quest_fail', 'quest_reward', 'quest_handin'] as const;
+const QUEST_EFFECTS = ['quest_add', 'quest_update', 'quest_resolve', 'quest_fail', 'quest_reward', 'quest_handin', 'event_learned'] as const;
 export type QuestEffect = Extract<TagEffect, { type: (typeof QUEST_EFFECTS)[number] }>;
 export const isQuestEffect = (e: TagEffect): e is QuestEffect => (QUEST_EFFECTS as readonly string[]).includes(e.type);
 
@@ -95,6 +98,12 @@ export async function applyQuestEffects(cid: string, effects: QuestEffect[], tra
       ended.push({ quest: q, failed, how: failed ? effect.why : q.log.at(-1)?.text ?? '' });
     } else if (effect.type === 'quest_handin') {
       handIns.push(quests.find(q => q.id === effect.id)?.questlineId ?? effect.id);
+    } else if (effect.type === 'event_learned') {
+      // The party knows when and where its world event is: the quest log shows it (storyEvents/context.ts whenText).
+      const learned = await learnEvent(cid, effect.id);
+      const q = learned?.linkedQuest && quests.find(x => x.id === learned.linkedQuest);
+      if (q && learned) q.when = whenText(learned, await readWorldMap(cid));
+      else logTagDebug(`DROPPED event_learned — no pending event "${effect.id}" on a quest`);
     }
   }
 
@@ -121,6 +130,8 @@ export async function applyQuestEffects(cid: string, effects: QuestEffect[], tra
   for (const e of ended) {
     if (!e.failed) await payQuestXp(cid, e.quest, tracks);
     void runChecker(cid, e.quest.id, { failed: e.failed, how: e.how });
+    // Its pending world events are cancelled; anything waiting on how it ended fires (storyEvents/engine.ts).
+    void onQuestSettled(cid, e.quest.id);
   }
   await emitQuests(cid, newQuests);
   return payouts;

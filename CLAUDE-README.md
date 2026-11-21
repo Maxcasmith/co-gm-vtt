@@ -674,6 +674,28 @@ left the Consumables tab; all potions are made here now.
 - `rollDice` reads a flat number ("10") as itself. It used to return 1.
 - Boss setbacks and `measureHero` are unchanged: potions add no new hook types and no lasting damage.
 
+### World events — scheduled changes to the world (2026-11-21)
+
+`api/src/storyEvents/` (types: shared `types/storyEvents.ts`, words: docs/GLOSSARY.md "World events"). Max's model
+(2026-11-21): events are the world's, not quests'. An event fires when ANY trigger holds (all conditions in one at
+once) and runs its effects in order; most effects write **stamped notes on a place or person**, which is how the DM
+comes to know what happened there — no special prompt block for "happening now".
+- **Files:** pending in `events.json` (read on every clock move and step — kept small); fired or cancelled ones move
+  at once to `events-archive.json` (Dev Tools and the calendar read it; play never does).
+- **Written by:** the Planning VDM after each plan (`write.ts`: a window → a start/end pair, a place-only wait → one
+  `entered_area` event; open quests planned earlier get theirs once at session start), the consequence call
+  (`consequence.ts`: the next night's pair for a daily window, or the quest failed), and the DM in play (`EVENT_ADD`,
+  a time plus a note only — `tags.ts`).
+- **Fired by** (`engine.ts`): `advanceClock` → `onClock`, a town-grid step → `onStep` (`townZones.ts stepped`), a
+  quest settled → `onQuestSettled` (cancels its pending events, then fires `quest_status` triggers). Due events fire in
+  world-time order, each at its own time, so a long rest through a window fires both ends with the right stamps. The
+  world moves on while the party sleeps: rests fire events like any other time (Max).
+- **One truth per quest:** a notice's poster is written *after* the plan, from its truth (`missives.ts fleshOutPoster`).
+- **DM side:** "### World events" in World entities lists pending ones (the open quests' and any touching the scene)
+  with their ids for `EVENT_CANCEL` / `EVENT_LEARNED`. The tag rules live in the stable prompt ("## World events").
+- **Wait** (`actions.ts`): stops at `nextFire` — the next time-triggered event whose note lands where the group is.
+- The calendar's learned events (`reminders.ts learnedEvents`, another session's work) read pending + archive.
+
 ### Missive boards — how it works (2026-10-01)
 
 The template for quests that start from nothing (Max: get this right, then reuse it elsewhere).

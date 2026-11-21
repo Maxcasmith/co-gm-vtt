@@ -128,12 +128,23 @@ export function calendarDate(start: CalendarStart, worldTimeSecs: number): Calen
   let year = start.year;
   let d = start.dayOfYear + Math.floor(worldTimeSecs / 86400);
   // ponytail: walks a year at a time — fine for campaigns that span decades, not millennia.
+  while (d < 0) { year--; d += yearLength(start.system, year); }
   while (d >= yearLength(start.system, year)) { d -= yearLength(start.system, year); year++; }
   const dayOfYear = d;
   const segments = yearSegments(start.system, year);
   let segmentIndex = 0;
   while (d >= segments[segmentIndex]!.days) { d -= segments[segmentIndex]!.days; segmentIndex++; }
   return { year, segmentIndex, segment: segments[segmentIndex]!, day: d + 1, dayOfYear, yearLength: yearLength(start.system, year) };
+}
+
+/** The clock reading at midnight starting a date — calendarDate the other way round. Negative before Day 1. */
+export function dayStartSecs(start: CalendarStart, year: number, segmentIndex: number, day: number): number {
+  let days = -start.dayOfYear;
+  for (let y = start.year; y < year; y++) days += yearLength(start.system, y);
+  for (let y = year; y < start.year; y++) days -= yearLength(start.system, y);
+  const segments = yearSegments(start.system, year);
+  for (let i = 0; i < segmentIndex; i++) days += segments[i]!.days;
+  return (days + day - 1) * 86400;
 }
 
 /** The weekday's name, if the calendar names them — none on a festival segment. */

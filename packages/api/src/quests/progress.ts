@@ -16,6 +16,7 @@ import { toSlug } from '@/combat/dice.ts';
 import { emitQuests } from '@/quests/questLog.ts';
 import { readPlan, writePlan } from './plan.ts';
 import { runChecker } from './checker.ts';
+import { onQuestSettled } from '@/storyEvents/engine.ts';
 import { XP_SHARE, coinCp, type Coin, type QuestPlan, type QuestSize } from './planTypes.ts';
 
 import { ABANDONED } from '@/dungeon/toolkit.ts';
@@ -135,6 +136,7 @@ export async function onDungeonEnded(cid: string, quest: Quest, dungeon: Dungeon
   await upsertQuests(cid, [quest]);
   if (!failed) await payQuestXp(cid, quest, null);
   void runChecker(cid, quest.id, { failed, how, strands }, adapter);
+  void onQuestSettled(cid, quest.id);
   return quest;
 }
 

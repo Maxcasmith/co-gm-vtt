@@ -22,6 +22,7 @@ has(explore, '[[ITEM_REMOVE:', '[[CONVERSATION:ENTER|', '[[SCENE_BUILD:', '[[DUN
 lacks(explore, '[[CONVERSATION:LEAVE]]', '[[NPC_REL:', '[[NPC_MET:', '[[PARTY_JOIN:', '[[MISSIVE_TAKE:', '[[REVIVIFY:', '[[ALLY_XP:', '[[NEMESIS_RETIRE:', 'NPCs have their own agenda');
 has(world('explore', { townBoard: true }), '## Missive board', 'The game shows a player who reads the board', '[[MISSIVE_TAKE:');
 lacks(world('explore', { townBoard: true }), '[[MISSIVE:');
+has(explore, '## World events', '[[EVENT_ADD:', '[[EVENT_CANCEL:', '[[EVENT_LEARNED:');
 
 // Conversation: memory, allies, rumours and missives; leaving the scene is one line each.
 const talk = world('conversation', { conversationWith: 'Obed Marsh' });

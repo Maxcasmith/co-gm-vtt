@@ -207,7 +207,8 @@ export interface Quest {
   relatedLocation?: string;
   /** Goal.id(s) this quest was generated to serve, when it came from the session-end goal review pass — a single quest can intersect more than one party member's goal. */
   relatedGoalId?: string[];
-
+  /** When and where its story event happens, once the party has found out (api storyEvents/, EVENT_LEARNED). */
+  when?: string;
 }
 
 export interface SessionManifest {

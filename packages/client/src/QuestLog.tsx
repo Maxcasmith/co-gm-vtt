@@ -153,6 +153,7 @@ export default function QuestLog({ open, onClose, quests, questlines, act }: Pro
                   ))}
                 </ul>
               )}
+              {current.when && current.status === 'open' && <p className="quest-book-when"><span className="quest-book-when-label">When</span> {current.when}</p>}
               {returnTo && <p className="quest-book-return">Return to {returnTo} — the job is done.</p>}
               {current.log.length > 0 && (
                 <>

@@ -14,6 +14,7 @@ import { enterBuilding, renamePlace, vibeLine } from './establishments/place.ts'
 import { entityField, hubOf } from './townMap.ts';
 import { describeRoom } from './dungeon/runtime.ts';
 import { logError } from './logger.ts';
+import { onStep } from '@/storyEvents/engine.ts';
 
 type Cell = { gx: number; gy: number };
 
@@ -90,10 +91,13 @@ async function walk(cid: string, player: string, cell: Cell): Promise<boolean> {
 async function stepped(cid: string, track: GroupColor, town: TownMap, player: string, from: Cell, to: Cell): Promise<void> {
   const grid = gridOf(cid, town);
   const left = townZoneAt(grid, from.gx, from.gy), at = townZoneAt(grid, to.gx, to.gy);
-  if (left === at) return;
-  if (left?.kind === 'door') await leftDoor(cid, town, player, left);
-  if (at?.kind === 'door') await atDoor(cid, track, town, player, at);
-  if (at?.kind === 'gate') await atGate(cid, track, town, player, grid);
+  if (left !== at) {
+    if (left?.kind === 'door') await leftDoor(cid, town, player, left);
+    if (at?.kind === 'door') await atDoor(cid, track, town, player, at);
+    if (at?.kind === 'gate') await atGate(cid, track, town, player, grid);
+  }
+  // A world event's invisible area (storyEvents/engine.ts) — its cells aren't zones, so every step asks.
+  await onStep(cid, track);
 }
 
 /** Stepping away from the group's building takes the group back out into the town. */

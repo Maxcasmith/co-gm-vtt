@@ -13,6 +13,11 @@ import { drawTownMarks, townMarks, type Mark } from './townMarks.ts';
 // Colours come from the land of the town's hex (palette.ts). World units are the layout's metres
 // (api townMap.ts); streets are drawn at the same half-widths the layout kept buildings clear of.
 
+/** Dev Tools' story-event areas (DevEventsPanel), by town slug — tinted over the grid while set. */
+let eventAreaCells: Record<string, TownCell[]> = {};
+export function setEventAreaCells(cells: Record<string, TownCell[]>): void { eventAreaCells = cells; }
+export const eventAreaCellsShown = () => Object.keys(eventAreaCells).length > 0;
+
 export const MIN_ZOOM = 0.4;
 export const MAX_ZOOM = 60;
 /** A hex this many pixels across or more shows the grid; a drag's drop hex lights from further out. */
@@ -544,6 +549,7 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, gol
     ctx.lineWidth = 2;
     ctx.stroke();
   };
+  for (const cell of eventAreaCells[town.slug] ?? []) hex(cell, 'rgba(150, 60, 200, 0.28)', 'rgba(110, 30, 160, 0.7)');
   if (drag && cellPx >= HOVER_MIN_PX) {
     hex(drag.from, 'rgba(40, 110, 220, 0.35)', 'rgba(25, 75, 170, 0.95)');
     if (drag.to && (drag.to.gx !== drag.from.gx || drag.to.gy !== drag.from.gy)) hex(drag.to, 'rgba(255, 255, 255, 0.5)', 'rgba(25, 75, 170, 0.95)');

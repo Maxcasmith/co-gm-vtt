@@ -163,6 +163,129 @@
 
 .calendar-month-nav { display: flex; justify-content: flex-end; gap: 12px; }
 
+/* Month / Day switch, above the heading. */
+.calendar-view-toggle { display: flex; gap: 6px; margin-bottom: 8px; }
+
+/* Day cells and festival days open day view: a see-through button under the cell's content (as the day view's hour
+ * slots); the blocks sit above it. */
+.calendar-day,
+.calendar-festival { position: relative; min-height: 0; overflow: hidden; }
+.calendar-day:hover,
+.calendar-festival:hover { border-color: var(--border); }
+.calendar-day-open { position: absolute; inset: 0; padding: 0; background: none; border: 0; border-radius: inherit; cursor: pointer; }
+.calendar-day--drop,
+.calendar-day--drop:hover { border-color: var(--gold); border-style: dashed; background: rgba(255, 255, 255, 0.04); }
+.calendar-day-blocks {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  pointer-events: none;
+}
+.calendar-day-blocks li { min-width: 0; }
+/* A month-view block: filled, so it reads at a glance; a reminder's drags to another day. */
+.calendar-block {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: 2px 6px;
+  border: 0;
+  border-left: 3px solid var(--gold);
+  border-radius: 3px;
+  background: rgba(201, 168, 76, 0.22);
+  color: var(--platinum);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: grab;
+  pointer-events: auto;
+}
+.calendar-block:hover { background: rgba(201, 168, 76, 0.36); }
+.calendar-block:active { cursor: grabbing; }
+.calendar-block-time { color: var(--gold); font-variant-numeric: tabular-nums; }
+.calendar-block--event { border-left-color: var(--electrum); background: rgba(147, 157, 238, 0.16); cursor: default; }
+.calendar-block--event .calendar-block-time { color: var(--electrum); }
+.calendar-day-more { font-size: 12px; color: var(--text-muted); }
+
+/* Day view: 24 hour rows in a scroller; the track inside is what the now line is placed against. */
+.calendar-hours { flex: 1; min-height: 0; overflow-y: auto; }
+.calendar-hours-track { position: relative; }
+.calendar-hour {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 4px 8px 4px 72px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.calendar-hour-slot {
+  position: absolute;
+  inset: 0;
+  padding: 6px 10px;
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.calendar-hour-slot:hover { background: rgba(255, 255, 255, 0.04); }
+.calendar-hour-label { font-size: 12px; color: var(--text-muted); letter-spacing: 0.05em; }
+.calendar-reminder {
+  position: relative;
+  z-index: 1;
+  padding: 4px 10px;
+  border: 1px solid var(--gold);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--platinum);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.calendar-reminder-time { color: var(--gold); font-size: 12px; }
+/* A learned story event: the party's knowledge, not the player's own — read-only, in the holiday colour. */
+.calendar-event { border-color: var(--electrum); cursor: default; }
+.calendar-event .calendar-reminder-time { color: var(--electrum); }
+/* Day-view drag: the block being moved fades, a ghost shows where and when it lands. */
+.calendar-reminder { touch-action: none; }
+.calendar-hours-track--dragging { cursor: grabbing; user-select: none; }
+.calendar-reminder--dragging { opacity: 0.4; }
+.calendar-reminder--ghost { border-style: dashed; background: rgba(201, 168, 76, 0.18); pointer-events: none; }
+/* The time it is now, on today; --now (0–100%) is set from the clock. */
+.calendar-now {
+  position: absolute;
+  left: 64px;
+  right: 0;
+  top: var(--now, 0);
+  z-index: 2;
+  height: 2px;
+  background: var(--danger);
+  pointer-events: none;
+}
+.calendar-now::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: inherit;
+}
+
+.reminder-form { width: min(440px, calc(100vw - 32px)); }
+.reminder-form form { display: flex; flex-direction: column; gap: 10px; }
+.calendar-new-reminder { margin-right: auto; }
+
 @media (max-width: 720px) {
   .calendar-season { flex: none; height: 140px; padding: 20px; }
   .calendar-season-name { font-size: 28px; }

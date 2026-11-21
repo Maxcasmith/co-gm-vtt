@@ -12,6 +12,7 @@ import { registerSessionHandlers } from './session.ts';
 import { registerRollHandlers } from './rolls.ts';
 import { registerChatHandlers } from './chat.ts';
 import { registerNoteHandlers } from './notes.ts';
+import { registerReminderHandlers } from './reminders.ts';
 import { registerCombatHandlers } from './combat.ts';
 import { registerInventoryHandlers } from './inventory.ts';
 import { registerRestHandlers } from './rest.ts';
@@ -54,6 +55,7 @@ export function registerSocketHandlers(): void {
     registerRollHandlers(ctx);
     registerChatHandlers(ctx);
     registerNoteHandlers(ctx);
+    registerReminderHandlers(ctx);
     registerCombatHandlers(ctx);
     registerInventoryHandlers(ctx);
     registerRestHandlers(ctx);

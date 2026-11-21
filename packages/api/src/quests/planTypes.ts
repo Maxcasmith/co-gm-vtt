@@ -79,6 +79,8 @@ export interface QuestPlan {
   villainEscaped?: boolean;
   /** Its XP has been paid — never twice. */
   settled?: boolean;
+  /** Its world events have been written (storyEvents/write.ts) — none at all counts. */
+  eventsWritten?: boolean;
 }
 
 /** Share of the XP between the quest's level and the next that each hero earns (Max, 2026-11-06). */

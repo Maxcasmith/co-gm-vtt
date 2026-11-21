@@ -43,3 +43,10 @@ We need to map out and visibly show streets in settlements so A) NPC's have info
 No need to add the street name on the end of the house name, the name is enough. See "Hesper Vane's house, Ash Fox Yard"
 
 Combat will sometimes reset our action on the client side when we have used it to kill a creature
+
+------
+
+Honey house game reads Tam as a man then a woman
+
+Adventure log says Tam passed 3 candles to us but we only got one, we can maybe add a quantity property to the gain command/tag
+

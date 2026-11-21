@@ -6,7 +6,7 @@
 import assert from 'node:assert';
 import type { ChatPayload, Dungeon } from 'shared';
 import { deleteCampaign, getCharacter, loadPartyAllies, readQuests, savePartyAllies, upsertQuests, writeCharacter } from './storage.ts';
-import { buildClassifierScene, classifierPrompt, classifierSchema, fromClassifier, MAX_COMMANDS, TALK_RULES, type ClassifierScene } from './session-processor/actionClassifier.ts';
+import { buildClassifierScene, classifierPrompt, classifierSchema, fromClassifier, MAX_COMMANDS, TALK_RULES, WAIT_FOR_EVENT_SECS, waitTarget, type ClassifierScene } from './session-processor/actionClassifier.ts';
 import { dropRepeats, playerTurn, runActions, type TwoPassTurn } from './actions.ts';
 import { stubAdapter } from './providers/stub.ts';
 import { registerDungeon, unregisterDungeon } from './state.ts';
@@ -43,6 +43,17 @@ function pure() {
   // The answer's slots back to game commands.
   assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'roll', skill: 'Investigation', target: 'area' }] }).commands, [{ cmd: 'check', skill: 'Investigation', target: 'area' }]);
   assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'take', from: 'notice:alda-trout' }] }).commands, [{ cmd: 'accept', offer: 'notice:alda-trout' }]);
+  // A wait: to a time (the next one), for a length, or for something to come — anything else isn't a wait.
+  const H = 3600, DAY = 86400;
+  assert.strictEqual(waitTarget('00:00', 18 * H), DAY, 'until midnight: tonight\'s');
+  assert.strictEqual(waitTarget('06:00', 18 * H), DAY + 6 * H, 'till dawn: tomorrow\'s');
+  assert.strictEqual(waitTarget('20:30', 18 * H), 20.5 * H, 'later today');
+  assert.strictEqual(waitTarget('2h', 18 * H), 20 * H);
+  assert.strictEqual(waitTarget('event', 18 * H), 18 * H + WAIT_FOR_EVENT_SECS);
+  for (const bad of ['soon', '25:00', '48h', '0h', '']) assert.strictEqual(waitTarget(bad, 0), null, `"${bad}" is no wait`);
+  assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'wait', until: '00:00' }] }).commands, [{ cmd: 'wait', until: '00:00' }]);
+  assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'wait', until: 'a while' }] }).act, false, 'an unreadable wait is "other"');
+  assert.strictEqual(fromClassifier({ ...scene, dungeon: true }, { intent: 'act', commands: [{ cmd: 'wait', until: '2h' }] }).act, false, 'no wait in a dungeon');
   const read = fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'read', target: 'board:yard' }] });
   assert.deepStrictEqual([read.act, read.commands], [true, [{ cmd: 'read', target: 'board:yard' }]], 'reading the board is the game\'s: its overlay');
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'take', from: 'nowhere' }] }).act, false, 'an id not in the scene is "other"');

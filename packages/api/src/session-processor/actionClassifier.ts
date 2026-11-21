@@ -84,6 +84,7 @@ export const CLASSIFY_RULES = `You read one player message in a tabletop game an
   help    assist another party member in what they are doing or about to do — the 2024 Help action: their next check has Advantage. Backing them up, standing over them as they threaten, playing along with their song, guarding them while they work all count — keeping watch on a place is a Perception roll, not help
   recruit ask the one they are talking with (or the one said below to be here on the party's side) to come along and join the party. Only with such a person — see "While talking" below
   dismiss tell someone travelling with the party (listed below) to stay behind — wait here, hide, stay put, go home, go no further: they part from the party where they are
+  wait    let time pass where they are, doing nothing else of note — waiting, keeping watch or lying in wait for a while: "until" is the time they name in 24-hour "HH:MM" ("until midnight" is "00:00", "till dawn" is "06:00"), or a length like "2h", or "event" when they wait for something to happen or come
   take    (also) pull a posted notice down — take it from the notices on offer
   read    read or look over a board or a written thing — answer "other" with this one command, so the game master reads it out
 "ask" — a question to the game master about what is here, what happened or what they find ("do I find anything?", "does it have anything on it?", "please check whether I've done it"): no commands. Questions never trigger a roll.
@@ -97,6 +98,7 @@ Rules:
 - A message that speaks and also acts (thanks someone, then walks off) is "act" with the command for the act.
 - A question to the game master is "ask", even if it mentions an action or a skill — except a request to roll: "I want to make an X check", "make me roll X", "can I roll X on him?" is "act", roll X.
 - Setting off somewhere with a question tacked on ("heading to X — you know it?") is "act", travel: the going is the act, the question is talk.
+- Waiting or keeping watch over time — until a time, for a while, or until something comes — is wait, never a roll. A single look around is a Perception roll.
 - When in doubt: "other". A wrong "act" is worse than handing the line to the game master.
 - A roll only when something could be missed or could go wrong. Watching for a threat or something hidden (a tail, a thief, an ambush, a trap) is a Perception roll. But looking about for someone to talk to or ask, or going to get a thing someone just said is there, is "other" — nothing is hidden.
 - A question or request put to someone in the story is talk ("other"), even with "search", "look" or "investigate" in it.
@@ -318,6 +320,8 @@ export function classifierSchema(scene: ClassifierScene) {
         ...variant('help', { to: scene.here.filter(t => t.kind === 'person' && t.party).map(t => t.id) }),
         ...(scene.talkingWith ? variant('recruit', { approach: [...APPROACHES] }) : []),
         ...variant('dismiss', { ally: ids('ally') }),
+        // Out in the world, not mid-talk: in a dungeon the Director keeps time, and a wait mid-talk is the one talked with's.
+        ...(scene.dungeon || talking(scene) ? [] : [{ type: 'object', properties: { cmd: { const: 'wait' }, until: { type: 'string' } }, required: ['cmd', 'until'], additionalProperties: false }]),
         ...(scene.dungeon ? [] : [{ type: 'object', properties: { cmd: { const: 'talk' }, to: { type: 'string' } }, required: ['cmd', 'to'], additionalProperties: false }]),
         ...(scene.shop ? ['shop', 'commission'].map(cmd => ({ type: 'object', properties: { cmd: { const: cmd } }, required: ['cmd'], additionalProperties: false })) : []),
         ...(scene.dungeon || (scene.town && !talking(scene)) ? [{ type: 'object', properties: { cmd: { const: 'leave' } }, required: ['cmd'], additionalProperties: false }] : []),
@@ -372,6 +376,21 @@ export const pointsAtBuilding = (said: string, into: string) => namesPlace(said,
 const OUT_OF_TOWN = /\b(town|city|village|hamlet|gates?|walls?|road|roads|country|countryside|wilds?|hills?|forest|woods|outskirts|coast|moor|bog|fields?)\b/i;
 export const leavesTown = (said: string) => OUT_OF_TOWN.test(said) || !(typeOf(said) || /\b(outside|indoors|inside|the street)\b/i.test(said));
 
+/** A wait's "until" as world seconds from `now`: "HH:MM" is the next such time, "2h" that long (a day at most), "event"
+ * — waiting for something to come — `WAIT_FOR_EVENT_SECS` at most (actions.ts stops it sooner when an event fires).
+ * Null for anything else. */
+export const WAIT_FOR_EVENT_SECS = 8 * 3600;
+export function waitTarget(until: string, now: number): number | null {
+  const v = until.trim().toLowerCase();
+  if (v === 'event') return now + WAIT_FOR_EVENT_SECS;
+  const len = v.match(/^(\d+(?:\.\d+)?)\s*h(?:ours?)?$/);
+  if (len) { const h = Number(len[1]); return h > 0 && h <= 24 ? now + Math.round(h * 3600) : null; }
+  const at = v.match(/^(\d{1,2}):(\d{2})$/);
+  if (!at || Number(at[1]) > 23 || Number(at[2]) > 59) return null;
+  const day = Math.floor(now / 86400) * 86400, t = day + Number(at[1]) * 3600 + Number(at[2]) * 60;
+  return t > now ? t : t + 86400;
+}
+
 /** The answer back to game commands: a roll is a check, a notice taken off a board is accepted, a read of the
  * missive board is the game's (its overlay), any other read goes to the DM. Ids that aren't in the scene (a provider that couldn't force
  * the schema) make it "other", and so does travel to a listed place the player's words (`said`) don't name. */
@@ -384,10 +403,11 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
     c.cmd === 'roll' ? { ...c, cmd: 'check' }
     : c.cmd === 'take' && offers.has(c.from ?? '') ? { cmd: 'accept', offer: c.from! } : c)
     .filter(c => c.cmd !== 'talk' || !scene.talkingWith || scene.nearby || !namesPlace(c.to ?? '', scene.talkingWith));
-  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'spell' ? (scene.spells ?? []).includes(v) : k === 'thing' || k === 'into' || k === 'answer' || (k === 'to' && (c.cmd === 'talk' || c.cmd === 'directions')) ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
+  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'spell' ? (scene.spells ?? []).includes(v) : k === 'until' ? waitTarget(v, 0) !== null : k === 'thing' || k === 'into' || k === 'answer' || (k === 'to' && (c.cmd === 'talk' || c.cmd === 'directions')) ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
     && (c.cmd !== 'check' || SKILLS.includes(c.skill ?? '')) && (c.cmd !== 'use' || scene.usable.includes(c.item ?? ''))
     && (c.cmd !== 'recruit' || (!!scene.talkingWith && APPROACHES.includes(c.approach as Approach)))
     && (c.cmd !== 'travel' || !talking(scene))
+    && (c.cmd !== 'wait' || (!scene.dungeon && !talking(scene)))
     && (c.cmd !== 'travel' || said === undefined || !scene.here.some(t => t.id === c.to && t.kind === 'place') || namesPlace(said, scene.here.find(t => t.id === c.to)!.name))
     && (!c.into || said === undefined || pointsAtBuilding(said, c.into)
       || scene.here.some(t => t.kind === 'place' && namesPlace(c.into!, t.name) && namesPlace(said, t.name)))

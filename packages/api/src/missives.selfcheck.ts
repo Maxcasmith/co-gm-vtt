@@ -5,7 +5,7 @@ import assert from 'node:assert';
 import { hiddenAt, unrevealedAround, type MapLocation, type WorldMapState } from 'shared';
 import { processVdmResponse } from './tag-processor.ts';
 import { stubAdapter } from './providers/stub.ts';
-import { addressTown, BOARD_TTL_SECS, isStale, paperOf, parseBoard, parseReward, pickBoardPlace, renderBoard, rewardShares } from './missives.ts';
+import { addressTown, BOARD_TTL_SECS, buildFleshOutPrompt, isStale, paperOf, parseBoard, parseReward, pickBoardPlace, renderBoard, rewardShares } from './missives.ts';
 
 const jane = { poster: 'Jane Bloggs', address: '1 Copperdale Court Road', reward: '10sp', text: 'Help wanted — a thief stole my family heirloom.' };
 const board = { postedAt: 5000, missives: [jane, { poster: 'Old Tam', address: 'The Mill', reward: 'a favour', text: 'Rats. Big ones.' }] };
@@ -51,6 +51,11 @@ const m = { poster: 'P', address: 'A', reward: '1sp' };
 assert.deepStrictEqual(paperOf({ ...m, text: 'LOST — My cat. Come home.' }), { ...m, title: 'LOST', body: 'My cat. Come home.' });
 assert.deepStrictEqual(paperOf({ ...m, text: 'Help wanted: rats — big ones.' }), { ...m, title: 'Help wanted: rats', body: 'big ones.' });
 assert.deepStrictEqual(paperOf({ ...m, text: 'Rats.' }), { ...m, title: 'Notice', body: 'Rats.' });
+
+// The poster's story is written to the plan's truth, never beside it.
+const told = buildFleshOutPrompt('Town', '', { ...m, text: 'Rats.' }, { truth: 'TRUTH-X', wants: 'WANTS-Y' });
+assert.ok(told.includes('TRUTH-X') && told.includes('WANTS-Y') && told.includes('keep to it exactly'), 'the plan reaches the poster prompt');
+assert.ok(!buildFleshOutPrompt('Town', '', { ...m, text: 'Rats.' }, null).includes('keep to it exactly'), 'no plan: invented freely');
 
 console.log('missives selfcheck ok');
 
