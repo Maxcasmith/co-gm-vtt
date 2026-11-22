@@ -3600,3 +3600,32 @@ reading the Info line and asking why.
   immune to Poison and Poisoned; Unconscious adds Prone; Incapacitated rolls Initiative with Disadvantage and can't cast
   Verbal spells; a charmer's parley roll has Advantage. Left: an Unconscious creature keeps what it holds, and Charmed's
   social Advantage outside a fight is the DM's. Test: `api/src/combat/conditions.test.ts`.
+
+### Autoplay: a weak player, a noisy judge, heuristic detectors (2026-11-22)
+
+**What was accepted:** the background playtester (`packages/api/experiments/autoplay/`, plan in `docs/AUTOPLAY-PLAN.md`)
+was built in one pass with these limits:
+- The bot is the local 20b reading the chat as a player sees it. It finds mechanical breaks (tags dropped, effects that
+  never land, stalls, errors) far better than taste problems; "this NPC line makes no sense" still needs a person.
+- The judge (`judge.ts`) is the same 20b. Its findings are severity `judge`: leads, with false positives.
+- Every run is on 20b with image generation, TTS and paid keys off (`localOnly.ts`). A finding may not reproduce on the
+  paid chain, and a paid-only problem won't show up.
+- `nameBeforeIntro`, `timeWithoutEvent`, `deadlineLapsed` and `boardNotMentioned` are regex heuristics. `deadlineLapsed`
+  reads "HH:MM tonight/tomorrow" against world day 0, which only holds for quests written at world generation.
+- The audit matches log lines by time window. A dev server writing to the same day log at the same time adds its own
+  `[ERROR` lines to a run's report.
+- The character loader (`characters.ts`) copies the creator's POST body by hand; a field added to
+  `PlayerCreatePage.tsx` `handleCreate` is missing from bot characters until copied over. No portraits.
+- Combat play (phase 3: one chat line per turn, then `combat:turn:end`) was not exercised by the stub dry run; it is
+  first tested on a real 20b run. Polls are answered with their first option.
+
+**Why deferred:** first pass at an unattended playtester (Max, 2026-11-22) — prove the loop finds real issues before
+tuning any of it.
+
+**Trigger to revisit:** a run's report is mostly false positives; a fight hangs the runner; the ledger fills with
+`open` findings nobody triages; Max wants the audit to run after every real session (a hook in `endSession`).
+
+**Progress log:**
+- 2026-11-22: entry created with the build. Audit of veyr-c2's 2026-11-22 session: 17 findings, including the dropped
+  QUEST_ADD, the dropped reward, the npcMemory digest crash, "Oren" before introduction, the Pell/Oren name clashes and
+  three lapsed quest deadlines. Stub dry run of `play.ts`: 4 turns, session end and cleanup all ran.

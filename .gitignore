@@ -3,6 +3,7 @@ dist
 .env
 .turbo
 packages/api/storage/campaigns/
+packages/api/storage/autoplay/
 packages/api/storage/config.json
 packages/api/storage/backups/
 packages/api/storage/license.json
