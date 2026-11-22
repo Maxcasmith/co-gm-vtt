@@ -218,20 +218,22 @@
 /* Day view: 24 hour rows in a scroller; the track inside is what the now line is placed against. */
 .calendar-hours { flex: 1; min-height: 0; overflow-y: auto; }
 .calendar-hours-track { position: relative; }
+/* A quarter-hour row: an hour is four, the first with the hour's label and a stronger rule, the rest faint. */
 .calendar-hour {
   position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
-  padding: 4px 8px 4px 72px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  min-height: 32px;
+  padding: 1px 8px 1px 72px;
+  border-top: 1px dotted rgba(255, 255, 255, 0.04);
 }
+.calendar-hour--top { border-top: 1px solid rgba(255, 255, 255, 0.1); }
 .calendar-hour-slot {
   position: absolute;
   inset: 0;
-  padding: 6px 10px;
+  padding: 2px 10px;
   background: none;
   border: 0;
   text-align: left;
@@ -242,13 +244,14 @@
 .calendar-reminder {
   position: relative;
   z-index: 1;
-  padding: 4px 10px;
+  padding: 1px 8px;
   border: 1px solid var(--gold);
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.35);
   color: var(--platinum);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.45;
   cursor: pointer;
 }
 .calendar-reminder-time { color: var(--gold); font-size: 12px; }

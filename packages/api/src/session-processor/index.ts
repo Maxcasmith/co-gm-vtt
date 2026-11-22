@@ -11,7 +11,7 @@ import { readDungeonLore } from '../dungeon/lore.ts';
 import { toldBy } from '@/dungeon/facts.ts';
 import { puzzleBlock } from '../dungeon/puzzle.ts';
 import { readChatContext, sceneFor, audienceTracks, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
-import { buildTriagePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, withLanguages, withSpells, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
+import { buildTriagePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, withLanguages, withSpells, withGiverNote, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
 import { PLOT_HOOK_TAGS, isOpenLine, stripDmTags } from 'shared';
 import { lightLeak } from '@/clearProse.ts';
 import type { ChatPayload, Dungeon, Quest, Goal, PlotHookTag, DungeonStory } from 'shared';
@@ -212,7 +212,9 @@ export async function getDMResponse(campaignSlug: string, audience: ChatAudience
   // A spell offered for a job that takes many castings: the game's own out-of-character sums, not narration (spellMention.ts).
   const plan = !combatActive && !game?.results ? await longJobNote(log, party, getFeatureProviderOr(config, 'actionClassifier', getFeatureProvider(config, 'dmChatResponse'))) : undefined;
   if (plan) return plan;
-  const prompt = withSpells(langs, spellNote(log, party));
+  // Talking with someone whose quest the party has open: how their job comes out, last, where the local model heeds it.
+  const theirs = conversation ? (await readQuests(campaignSlug, ['open'])).filter(q => q.relatedNpc === toSlug(conversation.npc)) : [];
+  const prompt = withGiverNote(withSpells(langs, spellNote(log, party)), theirs.length ? conversation!.npc : undefined, theirs.find(q => q.posted)?.id);
   return withUsageTags({ campaign: campaignSlug, kind: `dm-${mode}${game?.results ? '-results' : ''}` }, () => narrate(getFeatureProvider(config, 'dmChatResponse'), prompt, messages, game?.fallback));
 }
 

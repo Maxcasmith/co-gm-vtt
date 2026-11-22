@@ -237,7 +237,17 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
   // batch (single read, single write) instead of racing inside the Promise.all below, where
   // two quest tags from the same DM turn could otherwise clobber each other's write.
   // A resolved quest's coin reward comes back as currency_add effects, paid below with the rest.
-  if (questEffects.length) otherEffects.push(...await applyQuestEffects(cid, questEffects, tracks));
+  if (questEffects.length) {
+    const payouts = await applyQuestEffects(cid, questEffects, tracks);
+    // The hand-in pays the agreed reward itself; the narrator's CURRENCY_ADD of the same coin in that reply is the same
+    // payment, not a second one (veyr-c1 2026-11-21: 14 gold paid twice).
+    for (const p of payouts) {
+      if (p.type !== 'currency_add') continue;
+      const i = otherEffects.findIndex(e => e.type === 'currency_add' && e.player === p.player && e.denom === p.denom && e.amount === p.amount);
+      if (i >= 0) { logTagDebug(`DROPPED currency_add ${p.amount} ${p.denom} for ${p.player} — the hand-in pays it`); otherEffects.splice(i, 1); }
+    }
+    otherEffects.push(...payouts);
+  }
   // Same for the world map, and first: a TRAVEL must land before a same-turn SCENE_BUILD places
   // the new scene on the group's hex.
   if (mapEffects.length) await applyMapEffects(cid, mapEffects, tracks);
@@ -338,10 +348,11 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       const chars = await listCharacters(cid);
       const char = findCharByName(chars, effect.player);
       if (!char) { console.warn(`[${effect.type}] no character named "${effect.player}" — ${effect.amount} ${effect.denom} dropped`); logTagDebug(`DROPPED ${effect.type} — no character "${effect.player}"`); return; }
-      const next = effect.type === 'currency_add'
-        ? addCurrency(char, effect.denom, effect.amount)
-        : removeCurrency(char, effect.denom, effect.amount);
-      await updateCharacter(cid, char.id, c => ({ ...c, [effect.denom]: next }));
+      // From the character as written, not the read above: two coin tags in one reply run in parallel, and the second
+      // overwrote the first.
+      await updateCharacter(cid, char.id, c => ({ ...c, [effect.denom]: effect.type === 'currency_add'
+        ? addCurrency(c, effect.denom, effect.amount)
+        : removeCurrency(c, effect.denom, effect.amount) }));
       const sid = playerSocketIds.get(char.id);
       // No piecemeal currency state on the client (gold was never live-updated before this) —
       // same "refetch the whole character" pattern rest/combat-end already use. denom/amount ride

@@ -4,10 +4,10 @@
 // party hands in to its resolver); otherwise the checker's next quest — or a failed quest's replacement — opens at
 // once, since the party is already on the questline. A questline that has had MAX_QUESTS_PER_QUESTLINE quests must be
 // settled. Never throws, never blocks play: on any failure the questline stays as it was.
-import type { Questline, QuestGoal, QuestGoalStatus } from 'shared';
+import type { Questline, QuestGoal, QuestGoalStatus, WorldMapState } from 'shared';
 import type { QuestPlan } from './planTypes.ts';
 import { MAX_QUESTS_PER_QUESTLINE } from 'shared';
-import { getConfig, listCharacters, newQuest, readEntity, readQuest, readQuestline, readQuestsById, resolveLocationSlug, updateWorldMap, upsertQuestlines, upsertQuests, writeEntityPart } from '@/storage.ts';
+import { getConfig, listCharacters, newQuest, placeNameKey, readEntity, readQuest, readQuestline, readQuestsById, readWorldMap, resolveLocationSlug, updateWorldMap, upsertQuestlines, upsertQuests, writeEntityPart } from '@/storage.ts';
 import { getFeatureProvider, type StoryProviderAdapter } from '@/providers/index.ts';
 import { focused } from '@/utils/llmJson.ts';
 import { planningStream } from '@/planningProgress.ts';
@@ -82,7 +82,7 @@ export function checkVerdict(raw: unknown, o: { lineGoals: QuestGoal[]; questGoa
 }
 
 /** A quest id nothing has yet, from its name. */
-async function freshId(cid: string, name: string): Promise<string> {
+export async function freshId(cid: string, name: string): Promise<string> {
   const base = toSlug(name) || 'quest';
   for (let i = 1; ; i++) {
     const id = i === 1 ? base : `${base}-${i}`;
@@ -215,9 +215,22 @@ async function apply(cid: string, line: Questline, questId: string, v: Verdict, 
   await emitQuests(cid, newQuests);
 }
 
+/** A site named after a part of the place the quest was at, or of a place beside it in its town ("Weigh House yard" for
+ * The Weigh House) is that place — never a new site on the world map (veyr-c1 2026-11-21: the yard became a hex outside
+ * town, and the guards waiting there were never met). The longest matching name wins. */
+export function partOfPlace(map: Pick<WorldMapState, 'locations'> | null, name: string, from: string | undefined): string | undefined {
+  const here = from && map?.locations[from];
+  if (!here) return undefined;
+  const town = here.parent ?? from;
+  const words = `-${placeNameKey(name)}-`;
+  return Object.entries(map.locations)
+    .filter(([s, l]) => (s === from || (l.parent === town && s !== town)) && words.includes(`-${placeNameKey(l.name)}-`))
+    .sort(([, a], [, b]) => placeNameKey(b.name).length - placeNameKey(a.name).length)[0]?.[0];
+}
+
 /** A place the questline carries on at, on the map and known (they've just learned of it). Its slug. */
 async function placeSite(cid: string, site: NonNullable<NonNullable<Verdict['next']>['site']>, from: string | undefined): Promise<string> {
-  const slug = await resolveLocationSlug(cid, site.name);
+  const slug = partOfPlace(await readWorldMap(cid), site.name, from) ?? await resolveLocationSlug(cid, site.name);
   await updateWorldMap(cid, map => {
     if (!map.locations[slug]) map.locations[slug] = { name: site.name, hex: hintedHex(map, (from && map.locations[from]?.hex) || { q: 0, r: 0 }, site.hint || undefined, slug), kind: 'site', known: false, revealed: true, addedInPlay: true, aliases: [] };
     else map.locations[slug]!.revealed = true;

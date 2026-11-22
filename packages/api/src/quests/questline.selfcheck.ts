@@ -10,7 +10,16 @@ import type { StoryProviderAdapter } from '@/providers/index.ts';
 import { deleteCampaign, emptyManifest, getCharacter, readQuest, readQuestline, upsertQuestlines, upsertQuests, writeCharacter, writeEntityPart, writeManifest } from '@/storage.ts';
 import { applyEffects } from '@/effects.ts';
 import { processVdmResponse } from '@/tag-processor.ts';
-import { checkVerdict, runChecker } from './checker.ts';
+import { checkVerdict, partOfPlace, runChecker } from './checker.ts';
+
+// A site named after part of the quest's place, or a place beside it in town, is that place — not a new world site.
+const townMap = { locations: {
+  bellcross: { name: 'Bellcross' }, 'the-weigh-house': { name: 'The Weigh House', parent: 'bellcross' }, 'the-split-bell': { name: 'The Split Bell', parent: 'bellcross' },
+} } as unknown as Parameters<typeof partOfPlace>[0];
+assert.strictEqual(partOfPlace(townMap, 'Weigh House yard', 'the-weigh-house'), 'the-weigh-house');
+assert.strictEqual(partOfPlace(townMap, 'The cellar under the Split Bell', 'the-weigh-house'), 'the-split-bell', 'a place beside it in town');
+assert.strictEqual(partOfPlace(townMap, 'Bellcross Old Mill', 'the-weigh-house'), undefined, 'never the town itself');
+assert.strictEqual(partOfPlace(townMap, 'The Weighbridge', 'the-weigh-house'), undefined, 'whole words only');
 
 if (!LLM_STUB) throw new Error('run with LLM_STUB=1 — this check must never call a real model');
 
@@ -100,7 +109,7 @@ async function main(): Promise<void> {
   await turn('[[QUEST_HANDIN:ql-vampire]]');
   assert.strictEqual((await line('ql-vampire')).status, 'complete', 'the reeve isn\'t here: nothing is paid');
   await writeManifest(SLUG, { ...emptyManifest(), currentLocation: 'the-plough', npcs: ['reeve-maud'] });
-  await turn('Reeve Maud counts out the coin.[[QUEST_HANDIN:a-weapon-that-bites]]');
+  await turn('Reeve Maud counts out the coin.[[QUEST_HANDIN:a-weapon-that-bites]][[CURRENCY_ADD:Aria:10:gold]]'); // the narrator's own tag for the same coin isn't a second payment
   const v3 = await line('ql-vampire');
   assert.deepStrictEqual([v3.status, v3.reward?.paid], ['resolved', true], 'case 3: handed in (by any of its quests\' ids), resolved');
   const [aria, bex] = await Promise.all([getCharacter(SLUG, 'fixture-aria'), getCharacter(SLUG, 'fixture-bex')]);
@@ -155,6 +164,17 @@ async function main(): Promise<void> {
   await runChecker(SLUG, 'q6', { failed: false, how: 'done' }, cap.a);
   assert.ok(cap.asked[0]!.includes('last quest') && cap.asked[1]!.includes('last quest'), 'told it is the last, and held to it');
   assert.strictEqual((await line('ql-long')).status, 'complete', 'settled at the cap');
+
+  // ── A hidden quest is its giver's: someone else offering it gets a quest of their own ──
+  await upsertQuests(SLUG, [{ id: 'the-cellar', name: 'The Cellar', description: 'My bells shook.', status: 'undiscovered', log: [], addedAt: today, relatedNpc: 'old-oren', relatedLocation: 'the-plough' }]);
+  await writeManifest(SLUG, { ...emptyManifest(), currentLocation: 'the-plough', npcs: ['reeve-maud'], conversation: { npc: 'reeve-maud' } });
+  await turn('[[QUEST_ADD:the-cellar|Clear the Cellar|Deal with what moves in the cellar.]]');
+  assert.strictEqual((await readQuest(SLUG, 'the-cellar'))?.status, 'undiscovered', 'the giver keeps theirs');
+  const own = await readQuest(SLUG, 'clear-the-cellar');
+  assert.deepStrictEqual([own?.status, own?.relatedNpc], ['open', 'reeve-maud'], 'the one offering it gets a quest of their own');
+  await writeManifest(SLUG, { ...emptyManifest(), currentLocation: 'the-plough', npcs: ['old-oren'], conversation: { npc: 'old-oren' } });
+  await turn('[[QUEST_ADD:the-cellar|The Cellar|My bells shook.]]');
+  assert.strictEqual((await readQuest(SLUG, 'the-cellar'))?.status, 'open', 'its giver offers it as ever');
 
   // ── A one-off nobody planned: its quest done is the job done ──
   await upsertQuests(SLUG, [{ id: 'stray-cat', name: 'The Stray Cat', description: 'Find the cat.', status: 'open', log: [], addedAt: today, relatedNpc: 'reeve-maud' }]);

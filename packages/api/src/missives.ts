@@ -6,7 +6,7 @@
 // lit by RUMOR). Once the quest is planned, the Planning VDM writes who the poster really is, from the plan.
 import type { BoardView, CurrencyDenomination, GroupColor, MissivePaper, QuestReward, WorldMapState } from 'shared';
 import { trackTown } from 'shared';
-import { appendEntityNotes, getConfig, readEntity, readWorldMap, resolveLocationSlug, updateWorldMap, writeEntityPart } from './storage.ts';
+import { appendEntityNotes, getConfig, readEntity, readQuest, readQuests, readWorldMap, resolveLocationSlug, updateWorldMap, writeEntityPart } from './storage.ts';
 import { entityField, hubOf, townHubs } from './townMap.ts';
 import { streetPart } from './townAddresses.ts';
 import { townStreetsContext } from './townStreets.ts';
@@ -20,26 +20,28 @@ import { planningStream } from './planningProgress.ts';
 import { parseLlmJson } from './utils/llmJson.ts';
 import { logError, logTagDebug } from './logger.ts';
 
-export interface Missive { poster: string; address: string; reward: string; text: string }
+/** `quest`: a notice posting one of the town's hidden quests, as it is (its giver, its trouble) — taking it opens that quest.
+ * `real`: the notice is a cover, and this is the job its poster really wants done (DM eyes only until they say it). */
+export interface Missive { poster: string; address: string; reward: string; text: string; quest?: string; real?: string }
 export interface Board { postedAt: number | null; missives: Missive[] }
 
 /** Notices stay up a game day, then the board is cleared for fresh ones. */
 export const BOARD_TTL_SECS = 24 * 3600;
 
 const HEADER = '## Missive Board\nA missive board hangs here — mention it among what\'s here when describing the place.';
-const LINE_RE = /^- (?:\*\*)?(.+?)(?:\*\*)? · (.+?) · Reward: (.+?) — (.+)$/;
+const LINE_RE = /^- (?:\*\*)?(.+?)(?:\*\*)? · (.+?) · Reward: (.+?)(?: · Quest: ([a-z0-9-]+))? — (.+?)(?: · Real: (.+))?$/;
 
 export function renderBoard(b: Board): string {
   // A board whose notices were all taken stays posted (and empty) until they come down by the day, not restocked at once.
   if (!b.missives.length && b.postedAt === null) return `${HEADER}\n(Covered in notices — the game shows them to whoever reads the board. The board is never bare.)\n`;
-  return `${HEADER}\n**Posted at:** ${b.postedAt ?? 0}\n${b.missives.map(m => `- ${m.poster} · ${m.address} · Reward: ${m.reward} — ${m.text}`).join('\n')}\n`;
+  return `${HEADER}\n**Posted at:** ${b.postedAt ?? 0}\n${b.missives.map(m => `- ${m.poster} · ${m.address} · Reward: ${m.reward}${m.quest ? ` · Quest: ${m.quest}` : ''} — ${m.text}${m.real ? ` · Real: ${m.real}` : ''}`).join('\n')}\n`;
 }
 
 export function parseBoard(md: string | null): Board {
   const postedAt = md?.match(/\*\*Posted at:\*\* (\d+)/)?.[1];
   const missives = (md ?? '').split('\n').flatMap(l => {
     const m = l.match(LINE_RE);
-    return m ? [{ poster: m[1]!, address: m[2]!, reward: m[3]!, text: m[4]! }] : [];
+    return m ? [{ poster: m[1]!, address: m[2]!, reward: m[3]!, text: m[5]!, ...(m[4] ? { quest: m[4] } : {}), ...(m[6] ? { real: m[6] } : {}) }] : [];
   });
   return { postedAt: postedAt ? Number(postedAt) : null, missives };
 }
@@ -118,20 +120,33 @@ export function paperOf(m: Missive): MissivePaper {
   return { poster: m.poster, address: m.address, reward: m.reward, title, body };
 }
 
-export function buildBoardPrompt(townName: string, town: string, streets: string | null): string {
+/** At most this many notices on a board post the town's own hidden quests; the rest are made up on the spot. */
+const MAX_TOWN_NOTICES = 2;
+
+/** A hidden quest of the town's, as the board can post it: its giver and where they are. */
+export interface TownQuest { id: string; name: string; description: string; giver: string; at: string }
+
+export function buildBoardPrompt(townName: string, town: string, streets: string | null, quests: TownQuest[] = []): string {
   return `You are the Playing VDM of a tabletop RPG. A player is reading the missive board in ${townName}. Write the notices pinned to it now.
 
 ## The town
 ${town}
-${streets ? `\n${streets}\n` : ''}
+${streets ? `\n${streets}\n` : ''}${quests.length ? `
+## Troubles already in this town
+${quests.map(q => `- ${q.id}: ${q.name} — ${q.description} (giver: ${q.giver}, at ${q.at})`).join('\n')}
+
+A notice may post one of these as it is: signed by its giver, at their place, asking for what it says — set its "quest" to the id. At most ${MAX_TOWN_NOTICES} do; at least two notices are troubles of your own. Every other notice is a trouble of its own: never one of these told differently, and never signed by one of their givers.
+` : ''}
 Write 3–5 notices from this town — its trades, troubles, factions and people — each a line or two in the poster's own voice, signed with a name and an address, with a reward. Petty and odd sit beside urgent; not every notice is what it seems. ${PARTY_JOB}
+
+At most one notice of your own may be a cover, and only when its poster could not post the real job in public — it is against the law, shameful, or would warn the one it is against. The notice is then what they would admit to: true as far as it goes, and enough to bring a stranger to their door. The job they will really ask for once the party is with them goes in "real" — the game keeps it from the players. Most boards have no cover; every other notice has "real": null.
 
 Each notice is a job posting: what the problem is, then what the poster wants done about it. Write it in clear, modern, everyday words that a stranger to the town understands on one read — no riddles, hints, poetry, omens or mood-setting. Leave out any name a stranger wouldn't know (a place, a thing, a local custom) unless the job can't be told without it; then say plainly what it is. Keep strangeness for what happened, not for how it is said.
 
 Plain text only — no markdown or quotation marks. The poster and the address don't exist until the party takes an interest — invent freely, but an address may be a place the party knows. A new address is a name of its own — never placed by another place ("the cot behind…", "the house by…"). An address in this town is a house name (or just "house") then one of the streets above, after a comma ("<house name>, <street>") — never a street the list doesn't have, and never a house number: the game gives the house its number. An address in another town ends with that town after a comma ("<house name>, <town>").
 
 Return ONLY JSON:
-{ "missives": [ { "title": "a one-word or short headline", "body": "the notice itself, in the poster's voice", "poster": "the name it is signed with", "address": "string", "reward": "coin as a number and pp/gp/ep/sp/cp, or what is offered instead" } ] }`;
+{ "missives": [ { "title": "a one-word or short headline", "body": "the notice itself, in the poster's voice", "poster": "the name it is signed with", "address": "string", "reward": "coin as a number and pp/gp/ep/sp/cp, or what is offered instead"${quests.length ? ', "quest": "the id of the trouble above it posts, or null"' : ''}, "real": "the real job behind a cover notice, in plain words, or null" } ] }`;
 }
 
 /** A field as one stored board line can hold it: one line, none of the separators the line is cut on. */
@@ -140,14 +155,41 @@ const field = (v: unknown) => typeof v === 'string' ? v.replace(/\s+/g, ' ').rep
 /** The Playing VDM writes the town's notices. Empty on a failed call — the read shows what's stored. */
 async function writeNotices(cid: string, map: WorldMapState, settlement: string, at: string): Promise<Missive[]> {
   try {
-    const [townMd, streets, config] = await Promise.all([readEntity(cid, 'location', settlement, ['profile']), townStreetsContext(cid, map, settlement, at), getConfig()]);
-    const raw = await getFeatureProvider(config, 'dmChatResponse').complete(buildBoardPrompt(map.locations[settlement]?.name ?? settlement, townMd ?? '', streets));
-    const got = parseLlmJson<{ missives?: Array<Record<string, unknown>> } | null>(raw);
-    return (got?.missives ?? []).slice(0, 5).flatMap(m => {
-      const [title, body, poster, address, reward] = [m.title, m.body, m.poster, m.address, m.reward].map(field);
-      return body && poster && address && reward ? [{ poster, address, reward, text: title ? `${title.toUpperCase()} — ${body}` : body }] : [];
-    });
+    const [townMd, streets, config, quests] = await Promise.all([readEntity(cid, 'location', settlement, ['profile']), townStreetsContext(cid, map, settlement, at), getConfig(), townQuests(cid, map, settlement)]);
+    const raw = await getFeatureProvider(config, 'dmChatResponse').complete(buildBoardPrompt(map.locations[settlement]?.name ?? settlement, townMd ?? '', streets, quests));
+    return readNotices(raw, quests);
   } catch (err) { logError('missives:writeNotices', err); return []; }
+}
+
+/** The town's hidden quests with a giver — what its board may post as they are. */
+async function townQuests(cid: string, map: WorldMapState, settlement: string): Promise<TownQuest[]> {
+  const inTown = (await readQuests(cid, ['undiscovered'])).filter(q => q.relatedNpc && q.relatedLocation && (q.relatedLocation === settlement || map.locations[q.relatedLocation]?.parent === settlement));
+  return Promise.all(inTown.map(async q => ({
+    id: q.id, name: q.name, description: q.description,
+    giver: (await readEntity(cid, 'npc', q.relatedNpc!, ['profile']))?.match(/^# (.+)$/m)?.[1]?.trim() ?? q.relatedNpc!,
+    at: map.locations[q.relatedLocation!]?.name ?? q.relatedLocation!,
+  })));
+}
+
+/** The board answer read back. A notice posting a town quest is signed by its giver at their place, whatever the model
+ * wrote; a new notice signed by one of those givers is dropped — a giver's trouble is the one already theirs, never a
+ * second one told differently (veyr-c1 2026-11-21: Oren's notice was his cellar job retold as a bell echo). */
+export function readNotices(raw: string, quests: TownQuest[]): Missive[] {
+  const got = parseLlmJson<{ missives?: Array<Record<string, unknown>> } | null>(raw);
+  const givers = new Set(quests.map(q => toSlug(q.giver)));
+  // Made-up notices always outnumber posted town quests (Max: never a board of only the town's own), and at most one
+  // made-up notice is a cover — a town quest posted is never one.
+  let town = 0, covers = 0;
+  return (got?.missives ?? []).slice(0, 5).flatMap((m): Missive[] => {
+    const [title, body, poster, address, reward] = [m.title, m.body, m.poster, m.address, m.reward].map(field);
+    if (!body || !poster || !address || !reward) return [];
+    const text = title ? `${title.toUpperCase()} — ${body}` : body;
+    const q = quests.find(x => x.id === field(m.quest));
+    if (q) return town++ < MAX_TOWN_NOTICES ? [{ poster: q.giver, address: q.at, reward, text, quest: q.id }] : [];
+    if (givers.has(toSlug(poster))) return [];
+    const real = field(m.real);
+    return [{ poster, address, reward, text, ...(real && real !== 'null' && covers++ < 1 ? { real } : {}) }];
+  });
 }
 
 /** Boards the Playing VDM is writing notices for right now, by campaign and board place. In memory: a restart mid-write
@@ -189,7 +231,8 @@ export async function pinnedBoard(cid: string, tracks: GroupColor[] | null): Pro
   return town && { place: town.map.locations[town.board]?.name ?? town.board, missives: parseBoard(await readBoardMd(cid, town.board)).missives.map(paperOf) };
 }
 
-export interface TakenMissive { id: string; name: string; description: string; relatedNpc: string; relatedLocation: string; reward: QuestReward }
+/** `posted`: a cover notice's text — the quest's `description` is then the real job, kept from players until revealed. */
+export interface TakenMissive { id: string; name: string; description: string; relatedNpc: string; relatedLocation: string; reward: QuestReward; posted?: string }
 
 /** MISSIVE_TAKE: the party is interested — the poster, their address (hidden in the town unless it's
  * a place already on the map) and the quest come into being, and the notice comes down. Who the poster really is
@@ -200,6 +243,15 @@ export async function takeMissive(cid: string, tracks: GroupColor[] | null, post
   const board = parseBoard(await readBoardMd(cid, town.board));
   const missive = board.missives.find(m => toSlug(m.poster) === toSlug(poster));
   if (!missive) { logTagDebug(`DROPPED missive take — no notice from "${poster}" on ${town.board}`); return null; }
+  // A town quest posted as it is: that quest opens, with its giver and place — nothing new is made.
+  const posted = missive.quest ? await readQuest(cid, missive.quest) : null;
+  if (posted?.status === 'undiscovered' && posted.relatedNpc && posted.relatedLocation) {
+    await Promise.all([
+      appendEntityNotes(cid, 'npc', posted.relatedNpc, `Posted a missive: "${missive.text}" (Reward: ${missive.reward})`, '## Observed'),
+      writeBoard(cid, town.board, { ...board, missives: board.missives.filter(m => m !== missive) }),
+    ]);
+    return { id: posted.id, name: posted.name, description: posted.description, relatedNpc: posted.relatedNpc, relatedLocation: posted.relatedLocation, reward: parseReward(missive.reward) };
+  }
 
   const npc = toSlug(missive.poster);
   // An address in another town is a place in that town — its town map, not this one's.
@@ -229,7 +281,7 @@ export async function takeMissive(cid: string, tracks: GroupColor[] | null, post
       : writeEntityPart(cid, 'npc', npc, 'profile', `# ${missive.poster}\n\n**Found at:** [[${address}]]\n**Posted a missive:** "${missive.text}" (Reward: ${missive.reward})\n`),
     writeBoard(cid, town.board, { ...board, missives: board.missives.filter(m => m !== missive) }),
   ]);
-  return { id, name, description: missive.text, relatedNpc: npc, relatedLocation: address, reward: parseReward(missive.reward) };
+  return { id, name, description: missive.real ?? missive.text, relatedNpc: npc, relatedLocation: address, reward: parseReward(missive.reward), ...(missive.real ? { posted: missive.text } : {}) };
 }
 
 interface Fleshed {

@@ -14,8 +14,10 @@ const answer = {
 };
 const adapter = { complete: async () => JSON.stringify(answer) } as unknown as StoryProviderAdapter;
 
-void structureItems('PICKED_UP_ITEM', ['potion of healing', 'oubliette key'], adapter).then(([potion, key]) => {
+void structureItems('PICKED_UP_ITEM', ['potion of healing', '3 oubliette keys'], adapter).then(([potion, key]) => {
   assert(potion && isConsumable(potion), 'a healing potion is a consumable');
+  assert.strictEqual(key?.quantity, 3, 'a count in front of the name is the quantity');
+  assert.strictEqual(potion.quantity, 1);
   assert.strictEqual(potion.healDice, '2d4+4');
   assert(key && !isConsumable(key) && !('heals' in key), 'a key stays a plain item');
   console.log('structureItems selfcheck: OK');

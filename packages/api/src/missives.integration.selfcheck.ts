@@ -10,7 +10,8 @@ import assert from 'node:assert';
 import type { Character } from 'shared';
 import { isVisibleLocation } from 'shared';
 import { LLM_STUB } from './providers/stub.ts';
-import { deleteCampaign, emptyManifest, getCharacter, readEntity, readManifest, readQuest, readQuestline, readWorldMap, updateWorldMap, writeCharacter, writeManifest, writeWorldMap, writeEntityPart } from './storage.ts';
+import { deleteCampaign, emptyManifest, getCharacter, readEntity, readManifest, readQuest, readQuestline, readWorldMap, updateWorldMap, upsertQuests, writeCharacter, writeManifest, writeWorldMap, writeEntityPart } from './storage.ts';
+import { questLogUpdate } from './quests/questLog.ts';
 import { applyEffects } from './effects.ts';
 import { processVdmResponse } from './tag-processor.ts';
 import { stubAdapter } from './providers/stub.ts';
@@ -86,6 +87,34 @@ async function main(): Promise<void> {
   assert.strictEqual(await readQuest(SLUG, 'ghost'), null);
   await turn('[[MISSIVE_TAKE:Nobody|ghost|Ghost]]');
   assert.strictEqual(await readQuest(SLUG, 'ghost'), null, 'no notice, no quest');
+
+  // A cover notice: the quest is the real job, but players see the notice — no goals, nothing of the real job — until
+  // its giver says it (QUEST_REVEAL). Ending it shows what it really was.
+  const covered = { postedAt: NOW, missives: [
+    { poster: 'Mo Reed', address: 'The Smithy', reward: '5gp', text: 'NOISES — Something knocks under my floor at night.', real: 'Get my brother out of the cellar before the watch finds him.' },
+    { poster: 'Ida Fenn', address: 'The Smithy', reward: '2gp', text: 'LOST — My dog ran off.', real: 'Find the letter the dog carried.' },
+  ] };
+  assert.deepStrictEqual(parseBoard(renderBoard(covered)), covered, 'a cover round-trips');
+  await writeEntityPart(SLUG, 'location', 'the-hope-and-anchor', 'missive-board', renderBoard(covered));
+  assert.ok(!JSON.stringify(await pinnedBoard(SLUG, null)).includes('brother'), 'the board overlay never carries the real job');
+  await turn('[[MISSIVE_TAKE:Mo Reed|mo-reed-notice|Mo Reed notice]][[MISSIVE_TAKE:Ida Fenn|ida-fenn-notice|Ida Fenn notice]]');
+  const mo = await readQuest(SLUG, 'mo-reed-notice');
+  assert.deepStrictEqual([mo?.description, mo?.posted], ['Get my brother out of the cellar before the watch finds him.', 'NOISES — Something knocks under my floor at night.'], 'planned as the real job, posted as the notice');
+  await upsertQuests(SLUG, [{ ...mo!, goals: [{ id: 'g1', text: 'The brother is out.', status: 'open' }] }]);
+  const seen = (await questLogUpdate(SLUG)).quests.find(q => q.id === 'mo-reed-notice')!;
+  assert.deepStrictEqual([seen.description, seen.goals, 'posted' in seen], ['NOISES — Something knocks under my floor at night.', [], false], 'players see a normal-looking quest: the notice, no goals');
+  assert.ok((await buildEntitySummaries(SLUG)).includes('Posted as: "NOISES — Something knocks under my floor at night." The real job'), 'the DM sees both');
+  await turn('He lowers his voice.[[QUEST_REVEAL:mo-reed-notice]]');
+  const told = (await questLogUpdate(SLUG)).quests.find(q => q.id === 'mo-reed-notice')!;
+  assert.deepStrictEqual([told.description, told.goals.length, told.log.at(-1)?.text], ['Get my brother out of the cellar before the watch finds him.', 1, 'What they really need: Get my brother out of the cellar before the watch finds him.'], 'revealed: the same quest, now the real job');
+  await turn('[[QUEST_RESOLVE:ida-fenn-notice]]');
+  assert.strictEqual((await readQuest(SLUG, 'ida-fenn-notice'))?.posted, undefined, 'an ended quest is revealed');
+
+  // A notice posting a town quest as it is opens that quest: nothing new is made.
+  await upsertQuests(SLUG, [{ id: 'the-drowned-bell', name: 'The Drowned Bell', description: 'Raise the bell from the harbour.', status: 'undiscovered', log: [], addedAt: '2026-11-21', relatedNpc: 'old-tam', relatedLocation: 'the-smithy' }]);
+  await writeEntityPart(SLUG, 'location', 'the-hope-and-anchor', 'missive-board', renderBoard({ postedAt: NOW, missives: [{ poster: 'Old Tam', address: 'The Smithy', reward: '3gp', text: 'BELL — Help me raise it.', quest: 'the-drowned-bell' }] }));
+  await turn('[[MISSIVE_TAKE:Old Tam|old-tam-notice|Old Tam notice]]');
+  assert.deepStrictEqual([(await readQuest(SLUG, 'the-drowned-bell'))?.status, await readQuest(SLUG, 'old-tam-notice')], ['open', null], 'the town quest opens; no second quest');
 
   // Asking around lights it.
   await turn('"Copperdale Court? Behind the chandler\'s."[[RUMOR:1 Copperdale Court Road]]');

@@ -12,14 +12,14 @@ import { parseReward } from '@/missives.ts';
 import { broadcastWorldMap } from '@/socketHandlers/worldMap.ts';
 import { groupTrack, sceneFor } from '@/partyGroups.ts';
 import { planQuest } from './plan.ts';
-import { runChecker } from './checker.ts';
+import { freshId, runChecker } from './checker.ts';
 import { capReward, handIn, payQuestXp, resolverHere } from './progress.ts';
 import { emitQuests } from '@/quests/questLog.ts';
 import { onQuestSettled } from '@/storyEvents/engine.ts';
 import { learnEvent } from '@/storyEvents/store.ts';
 import { whenText } from '@/storyEvents/context.ts';
 
-const QUEST_EFFECTS = ['quest_add', 'quest_update', 'quest_resolve', 'quest_fail', 'quest_reward', 'quest_handin', 'event_learned'] as const;
+const QUEST_EFFECTS = ['quest_add', 'quest_update', 'quest_resolve', 'quest_fail', 'quest_reward', 'quest_handin', 'quest_reveal', 'event_learned'] as const;
 export type QuestEffect = Extract<TagEffect, { type: (typeof QUEST_EFFECTS)[number] }>;
 export const isQuestEffect = (e: TagEffect): e is QuestEffect => (QUEST_EFFECTS as readonly string[]).includes(e.type);
 
@@ -59,26 +59,40 @@ export async function applyQuestEffects(cid: string, effects: QuestEffect[], tra
 
   for (const effect of effects) {
     if (effect.type === 'quest_add') {
-      const existing = quests.find(q => q.id === effect.id);
-      const relatedNpc = existing?.relatedNpc ?? effect.relatedNpc;
-      const hookSite = existing || effect.relatedLocation ? undefined : await takeEventHook(cid, tracks);
-      const relatedLocation = existing?.relatedLocation ?? effect.relatedLocation ?? hookSite ?? scene?.currentLocation ?? undefined;
+      let add = effect;
+      let existing = quests.find(q => q.id === add.id);
+      // A hidden quest is its giver's to offer. Someone else offering it (veyr-c1 2026-11-21: Mara handed out Oren's cellar
+      // job, so Oren would have paid for it again) gets a quest of their own instead, and the giver keeps theirs.
+      const speaker = scene?.conversation?.npc;
+      if (existing?.status === 'undiscovered' && existing.relatedNpc && speaker && speaker !== existing.relatedNpc) {
+        logTagDebug(`quest_add "${effect.id}" is ${existing.relatedNpc}'s — ${speaker} gets a quest of their own`);
+        add = { type: 'quest_add', id: await freshId(cid, effect.name), name: effect.name, description: effect.description, relatedNpc: speaker, ...(effect.reward ? { reward: effect.reward } : {}) };
+        existing = undefined;
+      }
+      const relatedNpc = existing?.relatedNpc ?? add.relatedNpc;
+      const hookSite = existing || add.relatedLocation ? undefined : await takeEventHook(cid, tracks);
+      const relatedLocation = existing?.relatedLocation ?? add.relatedLocation ?? hookSite ?? scene?.currentLocation ?? undefined;
       if (existing) {
         if (existing.status !== 'open') opened.push(existing.id);
         existing.status = 'open';
         if (relatedNpc) existing.relatedNpc = relatedNpc;
         if (relatedLocation) existing.relatedLocation = relatedLocation;
-        if (effect.reward) rewards.set(existing.questlineId, effect.reward);
+        if (add.reward) rewards.set(existing.questlineId, add.reward);
       } else {
         const quest = newQuest({
-          id: effect.id, name: effect.name, description: effect.description, status: 'open', log: [], addedAt: today,
-          ...(relatedNpc ? { relatedNpc } : {}), ...(relatedLocation ? { relatedLocation } : {}),
+          id: add.id, name: add.name, description: add.description, status: 'open', log: [], addedAt: today,
+          ...(relatedNpc ? { relatedNpc } : {}), ...(relatedLocation ? { relatedLocation } : {}), ...(add.posted ? { posted: add.posted } : {}),
         });
         quests.push(quest);
-        if (effect.reward) rewards.set(quest.questlineId, effect.reward);
-        newQuests.push({ id: effect.id, name: effect.name });
-        opened.push(effect.id);
+        if (add.reward) rewards.set(quest.questlineId, add.reward);
+        newQuests.push({ id: add.id, name: add.name });
+        opened.push(add.id);
       }
+    } else if (effect.type === 'quest_reveal') {
+      // The giver said what they really need: the log shows the real job from now on (quests/questLog.ts playerQuest).
+      const q = quests.find(q => q.id === effect.id);
+      if (q?.posted) { delete q.posted; q.log.push({ date: today, text: `What they really need: ${q.description}` }); }
+      else logTagDebug(`DROPPED quest_reveal — "${effect.id}" has nothing hidden`);
     } else if (effect.type === 'quest_update') {
       const q = quests.find(q => q.id === effect.id);
       if (q) q.log.push({ date: today, text: effect.entry });
@@ -94,6 +108,7 @@ export async function applyQuestEffects(cid: string, effects: QuestEffect[], tra
       if (!q || q.status !== 'open') { logTagDebug(`DROPPED ${effect.type} — no open quest "${effect.id}"`); continue; }
       const failed = effect.type === 'quest_fail';
       q.status = failed ? 'failed' : 'resolved';
+      delete q.posted; // an ended quest shows what it really was
       if (failed) q.log.push({ date: today, text: effect.why });
       ended.push({ quest: q, failed, how: failed ? effect.why : q.log.at(-1)?.text ?? '' });
     } else if (effect.type === 'quest_handin') {

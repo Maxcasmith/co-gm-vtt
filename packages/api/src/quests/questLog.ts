@@ -2,10 +2,17 @@
 // name and state, never its goals (docs/QUESTLINES.md). Every place that changes quests sends it through here, read
 // fresh, so no caller's half-updated list can reach the table. Kept apart from quests/effects.ts so the dungeon code
 // can send it without pulling in the quest tags.
-import type { QuestLogUpdate } from 'shared';
+import type { Quest, QuestLogUpdate } from 'shared';
 import { dungeonQuestlineId } from 'shared';
 import { readEntity, readManifest, readQuestlinesById, readQuests, VISIBLE_QUEST_STATUSES } from '@/storage.ts';
 import { io, campaignRoom, dungeonsIn } from '@/state.ts';
+
+/** A quest as players may see it: behind a cover notice, the notice and no goals — a normal-looking quest — until its
+ * giver says the real job (QUEST_REVEAL). `posted` never leaves the server. */
+export function playerQuest(q: Quest): Quest {
+  const { posted, ...rest } = q;
+  return posted ? { ...rest, description: posted, goals: [] } : rest;
+}
 
 /** `newQuests`: quests this update brought in — the client toasts them. */
 export async function questLogUpdate(cid: string, newQuests?: QuestLogUpdate['newQuests']): Promise<QuestLogUpdate> {
@@ -20,7 +27,7 @@ export async function questLogUpdate(cid: string, newQuests?: QuestLogUpdate['ne
   // A dungeon's strands live in its dungeon (DungeonQuestline) — named in the log the same way.
   const strands = dungeonsIn(cid).flatMap(d => (d.questlines ?? []).map(l => ({ id: dungeonQuestlineId(d.id, l.id), name: l.name, status: l.status })))
     .filter(l => quests.some(q => q.questlineId === l.id));
-  return { quests, questlines: [...questlines, ...strands], act: manifest?.act ?? 1, ...(newQuests?.length ? { newQuests } : {}) };
+  return { quests: quests.map(playerQuest), questlines: [...questlines, ...strands], act: manifest?.act ?? 1, ...(newQuests?.length ? { newQuests } : {}) };
 }
 
 /** Sends the quest log to everyone in the campaign. */

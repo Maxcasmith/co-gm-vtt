@@ -328,6 +328,6 @@ Respond with ONLY a single valid JSON object — no markdown fences, no explanat
 Only include a goal in goalUpdates when it's vague or newly failed — omit goals that are fine or already resolved. If nothing needs flagging and no quest is warranted, return { "goalUpdates": [], "quests": [] }.`;
 }
 
-export { MULTI_PLAYER_TURN, buildNarrationPrompt, CHECK_TIMING_DOC, withGameResults, hailWorldLine, withWorldChanges, withTurnNote, withLanguages, withSpells, PLAYER_INPUT_DOC, HERO_ABILITIES_DOC, CURRENCY_TAG_DOC, ITEMS_CHANGE_HANDS_DOC, REVIVIFY_TAG_DOC, DUNGEON_COMBAT, DUNGEON_EXPLORATION_COMBAT, buildDMSystemPrompt, NO_FACTS } from './promptsNarration.ts';
+export { MULTI_PLAYER_TURN, buildNarrationPrompt, CHECK_TIMING_DOC, withGameResults, hailWorldLine, withWorldChanges, withTurnNote, withLanguages, withSpells, withGiverNote, PLAYER_INPUT_DOC, HERO_ABILITIES_DOC, CURRENCY_TAG_DOC, ITEMS_CHANGE_HANDS_DOC, REVIVIFY_TAG_DOC, DUNGEON_COMBAT, DUNGEON_EXPLORATION_COMBAT, buildDMSystemPrompt, NO_FACTS } from './promptsNarration.ts';
 export type { DmMode, DmFacts } from './promptsNarration.ts';
 export { buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildRecapPrompt, buildSplitBranchSummaryPrompt, buildDungeonEpiloguePrompt, buildDungeonRecapPrompt } from './promptsDungeon.ts';

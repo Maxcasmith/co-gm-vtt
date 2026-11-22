@@ -164,6 +164,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
   // A downloaded character file, loaded into this creator (stats only when keepsStats says so).
   async function handleLoadFile(file: File) {
     setLoadNotice('');
+    if (!file.name.toLowerCase().endsWith('.character')) { setLoadNotice('Only .character files can be loaded.'); return; }
     const loaded = decodeCharacterFile(await file.text());
     if (!loaded) { setLoadNotice("That isn't a character file."); return; }
     const keepStats = keepsStats(loaded, attributeMethods, testBattle);

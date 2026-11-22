@@ -714,6 +714,24 @@ The template for quests that start from nothing (Max: get this right, then reuse
   signature) — and posts one chat line ("You see a wooden board with N missives pinned to it."). No narration. The
   DM prompt only says the game shows the board. Notices are stored as "HEADLINE — notice" (`paperOf` splits it). They
   come down a game day after they went up (`BOARD_TTL_SECS`), and the next read writes fresh ones.
+- **A notice posts a town quest as it is, or is new — never a hybrid (Max, 2026-11-21):** the board prompt lists the
+  town's hidden quests that have a giver (`townQuests`). A notice may post one: `readNotices` signs it with that giver at
+  their place and stores ` · Quest: id` on the line, and its take opens that quest (nothing new is made). A new notice
+  signed by one of those givers is dropped. **A hidden quest is only its giver's to offer:** a `QUEST_ADD` for it while
+  the party talks to someone else gives that speaker a fresh quest of their own (`quests/effects.ts`), and the giver keeps
+  theirs — so one NPC doesn't end up holding the whole town's quests.
+- **Cover notices (Max, 2026-11-21):** at most one made-up notice per board may be a cover. Its line carries
+  ` · Real: <the real job>` (DM-only), and the prompt allows a cover only when the poster couldn't post the real job in
+  public. Taking it makes a quest whose `description` is the real job, so the plan, goals and events are all written for
+  it, and whose `posted` is the notice. Players see the notice and no goals, a normal-looking quest, until the giver says
+  it (`quests/questLog.ts playerQuest`, used by the quest log and the place panel). The DM's quest line names the tag
+  (`entitySummaries.ts questWhat`). `[[QUEST_REVEAL:id]]` clears `posted` and logs the real job; resolving or failing
+  the quest clears it too. Probe: `experiments/hidden-missive/probe.ts`; the 20b report sits beside it.
+- **A giver lets the job out a piece at a time (2026-11-22):** while the party talks with someone whose quest they have
+  open, the narrator ends the prompt with `withGiverNote`. It says to answer only what was asked, never the job,
+  deadline and pay in one reply, and, on a cover quest, to send the reveal tag. On 20b the same rule among the fixed
+  talk rules did nothing; only a note last in the prompt worked. Showing the giver's unease in narration is still
+  weak on 20b.
 - **Nothing behind a notice exists until `[[MISSIVE_TAKE:Poster|quest-id|Name]]`** (DM-inferred
   interest). That creates an **open** quest (reward, `relatedNpc`, `relatedLocation`), a stub poster
   NPC, and the address — reused if it's already a place, else a new place in the town with

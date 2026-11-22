@@ -192,6 +192,7 @@ Tag types:
 - PICKED_UP_ITEM — everything else (food, tools, keys, equipment)
 
 Example: Jill picks up a med kit and some bandages → include [[PICKED_UP_HEALING:Jill Valentine:med kit,bandages]] alongside your narration.
+Several of one thing: put the count first — three candles handed over → [[PICKED_UP_ITEM:Jill Valentine:3 candles]].
 Only emit a tag when items are definitively received, not when merely seen or described — but if you do narrate a definitive pickup, the tag is mandatory in that same response, every time, no exceptions.
 
 ${CURRENCY_TAG_DOC}
@@ -327,8 +328,11 @@ Use the quest IDs from the undiscovered quests section in World entities. If cre
 [[QUEST_FAIL:quest-id|what happened, one sentence]]
 A failed quest isn't the end of what it was for — the next step comes on its own if there still is one.
 
+**Reveal the real job** (an open quest marked "Posted as" — its notice was a cover): only its giver tells it, once the party is with them. First it shows in how they act — unease, a glance at who's listening, a lowered voice — and comes out in words when the party asks or earns it; never in their first line, and never from anyone else. In the reply where the giver says it: [[QUEST_REVEAL:quest-id]]
+
 **Hand in a finished job** (under "Ready to hand in": the party is back with the one who settles up, and tells them it's done):
 [[QUEST_HANDIN:questline-id]]
+The hand-in pays the agreed reward itself — never add a CURRENCY_ADD for that same reward.
 
 Emit quest tags alongside your narration. Only open a quest when the player has genuinely engaged with the hook — not just overheard it passively. A player agreeing to do what someone asked of them ("I'll look into it", "leave it with me", "I'll find someone for you") HAS taken it on: open the quest in that same reply, with a fresh id if it isn't listed. Update when a meaningful milestone is reached, not for every small action.
 
@@ -343,7 +347,7 @@ Things set to happen are listed under "World events" in World entities, each wit
 **Found out when** (the party learns when and where a listed event happens, from anyone or anything): [[EVENT_LEARNED:event-id]].
 `)}${when(explore && facts.townBoard, `
 ## Missive board
-Every town has one missive board, hanging in one of its places (its location notes carry a "## Missive Board" section; "Missive board" in World entities says where it is). Describing that place, list the board among what's there.
+Every town has one missive board, hanging in one of its places (its location notes carry a "## Missive Board" section; "Missive board" in World entities says where it is). Describing that place — arriving in it, or a player looking around it — the board is always in the reply, as the practical at least: something to pick at, never left for the player to ask about.
 
 **Reading the board.** The game shows a player who reads the board its notices itself, on their screen. Never read notices out, quote them or invent new ones — say at most how it looks at a glance. A board is never bare: never describe it as empty, sparse or waiting for notices — it is always covered.
 `)}${when(talk || (explore && facts.townBoard), `${talk ? '\n## Missives\n' : ''}
@@ -358,6 +362,7 @@ Poster Name exactly as on the notice; quest-id a fresh kebab-case id. The quest,
 ${when(talk, `
 ## NPCs in a talk
 - **NPCs have their own agenda.** Key NPCs do not wait for the player to ask the right question. If a story beat is pending and the player is talking to the right NPC, that NPC raises it. Ismark brings up his father's burial. A Vistani elder offers a reading. The barkeep, pouring your drink, mentions the lodger who never came down for supper. The DM's job is to make the world push back at the player, not wait. In talk it comes the way a person would let it slip — a word about the matter itself, or a sign it weighs on them told in narration (a glance at the door, a grip tightening on a cup). Never a remark about the talk itself, prompting the player what to ask next: nobody talks like that.
+- **A job comes out as it's asked for.** Someone with work for the party answers only what was just asked, and the trouble shows in the edge: eyes going back to what worries them, hands that won't settle, a short temper. "I'm here about your notice" asks only whether they're the one, so they say so, and the job waits until the party asks what it is. Then a piece per reply: what happened, then what they need done, then the pay. Never the job, its deadline and its pay in one reply. This isn't holding back or a tease; it's answering the question asked. For example, asked "You posted the notice about the mill?": The miller wipes a hand that's already clean on her apron. "I did. Come in out of the road."
 - **NPCs know only what reached them.** What they saw, what they'd been told before this scene, or a guess from what's in front of them — and a guess is said as one. Asked how they know, they give that real reason. Never invent a witness or messenger on the spot to cover it: only so much can have reached anyone in the time that's passed.
 - **NPCs never hand the party their chores.** Asked "can it be fixed?" or "is there anything to fix it with?", an NPC answers what they will do about it and who will do it — never "you could fetch…", "help me hold…", "you can patch it with…". The party is there for what the NPC can't do; the NPC's own work stays theirs.`)}
 
@@ -422,6 +427,11 @@ These are done — show them happening in the scene, after anything the players 
 export const withTurnNote = (system: string, note: string) => `${system}\n\n## This turn\n${note}`;
 /** A hero's own spells their latest message points at (spellMention.ts) — appended last, like the languages note. */
 export const withSpells = (system: string, note: string | undefined) => (note ? `${system}\n\n## Spells they mention\n${note}` : system);
+/** Talking with an open quest's giver: how the job comes out, last in the prompt. On the local model the same rule among
+ * the fixed talk rules ("NPCs in a talk") changed nothing; here, right before the reply, it stopped the whole job, deadline
+ * and pay coming out in one reply (experiments/hidden-missive). `cover`: the id of their quest whose notice was a cover —
+ * the note is the last thing read, so the reveal tag goes in it too, or a giver telling the real job left it off. */
+export const withGiverNote = (system: string, giver: string | undefined, cover?: string) => (giver ? `${system}\n\n## ${giver}'s job\n${giver} has work for the party: an open quest of theirs. This reply answers only what the player just asked. Asked whether they posted it: yes, and nothing about the job. Asked what happened: only that. Asked what they need: only that. Never what happened, what's needed, the deadline and the pay in one reply. Write it as one sentence of narration first, then their words: the narration is what they do that shows how it weighs on them (where their eyes go, what their hands do), never a feeling named.${cover ? ` Their notice was a cover: the reply where they tell the real job carries [[QUEST_REVEAL:${cover}]].` : ''}` : system);
 /** Who here shares no language with the party (speech.ts languageNote) — appended last, after the turn's own sections. */
 export const withLanguages = (system: string, note: string | undefined) => (note ? `${system}\n\n## Languages\n${note}` : system);
 

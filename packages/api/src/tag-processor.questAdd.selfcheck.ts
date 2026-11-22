@@ -1,0 +1,18 @@
+// Standalone check for QUEST_ADD parsing — `tsx src/tag-processor.questAdd.selfcheck.ts` from packages/api.
+// Asserts: the pipe form parses; a name joined to its description by a dash (veyr-c2 2026-11-22) still opens the
+// quest; a dash inside the description stays in it.
+import assert from 'node:assert';
+import type { StoryProviderAdapter } from './providers/index.ts';
+import { processVdmResponse } from './tag-processor.ts';
+
+const adapter = { complete: async () => '{}' } as unknown as StoryProviderAdapter;
+const questOf = async (text: string) => (await processVdmResponse(text, adapter)).effects.find(e => e.type === 'quest_add');
+
+void (async () => {
+  assert.deepStrictEqual(await questOf('[[QUEST_ADD:the-cellar|Clear the Cellar|Deal with what moves — down there.]]'),
+    { type: 'quest_add', id: 'the-cellar', name: 'Clear the Cellar', description: 'Deal with what moves — down there.' });
+  assert.deepStrictEqual(await questOf('[[QUEST_ADD:guard-the-wagon|Guard the Wagon — Stand watch until dawn — no sleeping.]]'),
+    { type: 'quest_add', id: 'guard-the-wagon', name: 'Guard the Wagon', description: 'Stand watch until dawn — no sleeping.' });
+  assert.strictEqual(await questOf('[[QUEST_ADD:bare|Just A Name]]'), undefined, 'no description: not opened');
+  console.log('QUEST_ADD selfcheck: OK');
+})();

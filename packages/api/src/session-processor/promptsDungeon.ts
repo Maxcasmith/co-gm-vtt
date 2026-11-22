@@ -134,6 +134,7 @@ A player asks about this place's history, origin, or purpose and nothing in the 
 ${when(calm, `
 ## Item acquisition tags
 [[TAG_TYPE:PlayerName:item1,item2]] where TAG_TYPE is PICKED_UP_WEAPON, PICKED_UP_HEALING, PICKED_UP_AMMO, or PICKED_UP_ITEM. Only on definitive pickup, never on merely seeing or describing an item — but the instant your narration says a player has something in hand, this tag is MANDATORY in that same response. It is the only thing that actually puts the item in their inventory; without it, "you take the potion" is a lie the player has no way to catch until they open their inventory and it isn't there. Never narrate a pickup and skip the tag.
+Several of one thing: put the count first — [[PICKED_UP_ITEM:Name:3 candles]].
 A discovered "loot" entity in the floor plan below that lists "contains: ..." — that list is the ONLY source of truth for what's inside it. When a player opens it, narrate and tag exactly those items, never invent different or additional ones. A loot entity with no "contains:" listed is empty — say so plainly, don't invent contents to fill it.
 ${CURRENCY_TAG_DOC}
 

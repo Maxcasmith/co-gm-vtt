@@ -12,6 +12,7 @@ import {
 import { noticeTrouble, type Watcher } from '../travelEvents.ts';
 import { nameTown, wayNamed } from '../townAddresses.ts';
 import { ensureBoard } from '../missives.ts';
+import { playerQuest } from '../quests/questLog.ts';
 import { claimBuilding, entityField, hubOf, namedNeighbour, layoutTown, playerTownMap, townGates, townEntrance, townHubs, townRivers, townTier } from '../townMap.ts';
 import { rollCheck } from '../combat/runtime/rolls.ts';
 import { seatTokens } from '../townZones.ts';
@@ -115,7 +116,7 @@ export async function locationDetail(cid: string, map: WorldMapState, slug: stri
     npcs,
     quests: quests
       .filter(q => q.status !== 'undiscovered' && q.relatedLocation && places.has(q.relatedLocation))
-      .map(q => ({ id: q.id, name: q.name, status: q.status, description: q.description })),
+      .map(playerQuest).map(q => ({ id: q.id, name: q.name, status: q.status, description: q.description })),
     notes: notes.filter(n => n.locationSlug && places.has(n.locationSlug)),
   };
 }

@@ -28,7 +28,10 @@ export type TagEffect =
   | { type: 'room_detail'; characterName: string; detail: string }
   | { type: 'item_used'; characterName: string; itemName: string }
   | { type: 'item_remove'; holder: string; itemName: string; quantity: number }
-  | { type: 'quest_add'; id: string; name: string; description: string; relatedNpc?: string; relatedLocation?: string; reward?: QuestReward }
+  /** posted: a cover notice's text, shown to players until the real job (description) is revealed. */
+  | { type: 'quest_add'; id: string; name: string; description: string; relatedNpc?: string; relatedLocation?: string; reward?: QuestReward; posted?: string }
+  /** The giver has told the party the real job behind a cover notice (quests/effects.ts). */
+  | { type: 'quest_reveal'; id: string }
   | { type: 'quest_reward'; id: string; reward: string }
   | { type: 'missive_take'; poster: string; id: string; name: string }
   | { type: 'quest_update'; id: string; entry: string }
@@ -161,7 +164,9 @@ Items to structure:\n${itemList}`;
     const raw = await adapter.complete(prompt);
     const cleaned = raw.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
     const parsed = JSON.parse(cleaned) as { items?: AcquiredItem[] };
-    const items = parsed.items ?? [];
+    // "3 candles" is the DM's count — the formatter sometimes leaves quantity at its template's 1 (veyr 2026-11-20).
+    const counts = itemNames.map(n => Number(n.trim().match(/^(\d+)\s+\D/)?.[1] ?? 0));
+    const items = (parsed.items ?? []).map((item, i) => parsed.items!.length === itemNames.length && counts[i]! > 1 ? { ...item, quantity: counts[i]! } : item);
     if (tagType === 'PICKED_UP_HEALING') return items.map(healingItem);
     // A healing potion tagged as a plain item still has to heal (Castle Black test 2: a "Potion of Healing"
     // came back as type "item" — unusable, since only consumables are ever used).
@@ -287,11 +292,13 @@ export async function processVdmResponse(
     }
   }
 
-  const QUEST_ADD_RE = /\[\[QUEST_ADD:([^|[\]]+)\|([^|[\]]+)\|([^\]]+)\]\]/g;
-  for (const match of [...text.matchAll(QUEST_ADD_RE)]) {
+  // The model sometimes joins name and description with a dash instead of a second pipe ("Name — what to do",
+  // veyr-c2 2026-11-22) — the strict three-field form dropped that quest without a word.
+  for (const match of [...text.matchAll(/\[\[QUEST_ADD:([^|[\]]+)\|([^\]]+)\]\]/g)]) {
     const id = match[1]?.trim();
-    const name = match[2]?.trim();
-    const description = match[3]?.trim();
+    const rest = match[2]!;
+    const [name, description] = (rest.includes('|') ? rest.split(/\|(.*)/s) : rest.split(/\s+[—–-]\s+(.*)/s)).map(s => s?.trim());
+    if (!description) console.warn(`[tag] QUEST_ADD ${id}: no description found in "${rest.slice(0, 80)}" — dropped`);
     if (id && name && description) {
       // If the DM tagged who it's speaking as this turn, that's a free, deterministic link to the
       // NPC who's actually giving this hook right now — no need to make the model name it twice.
@@ -337,6 +344,10 @@ export async function processVdmResponse(
   for (const [, id] of text.matchAll(/\[\[EVENT_CANCEL:([^\]]+)\]\]/g)) {
     console.log(`[tag] EVENT_CANCEL: ${id!.trim()}`);
     effects.push({ type: 'event_cancel', id: id!.trim() });
+  }
+  for (const [, id] of text.matchAll(/\[\[QUEST_REVEAL:([^\]]+)\]\]/g)) {
+    console.log(`[tag] QUEST_REVEAL: ${id!.trim()}`);
+    effects.push({ type: 'quest_reveal', id: id!.trim() });
   }
   for (const [, id] of text.matchAll(/\[\[QUEST_HANDIN:([^\]]+)\]\]/g)) {
     console.log(`[tag] QUEST_HANDIN: ${id!.trim()}`);

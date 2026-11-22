@@ -32,7 +32,7 @@ const whatOf = (fx: EventEffect) =>
 function EventRow({ e }: { e: WorldEvent }) {
   return (
     <details>
-      <summary>{e.id} — {e.status}{e.deployedAt !== undefined ? ` ${formatWorldTime(e.deployedAt)}` : ''}{e.learned ? ', learned' : ''}</summary>
+      <summary className="settings-toggle-label">{e.id} — {e.status}{e.deployedAt !== undefined ? ` ${formatWorldTime(e.deployedAt)}` : ''}{e.learned ? ', learned' : ''}</summary>
       <span className="settings-toggle-desc">When: {e.triggers.map(whenOf).join(' OR ')}</span>
       {e.effects.map((fx, i) => <span key={i} className="settings-toggle-desc">→ {whatOf(fx)}</span>)}
       <span className="settings-toggle-desc">From {e.source}{e.linkedQuest ? `, for ${e.linkedQuest}` : ''} · written {formatWorldTime(e.createdWorld)}</span>

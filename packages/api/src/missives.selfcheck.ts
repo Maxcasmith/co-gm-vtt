@@ -5,7 +5,7 @@ import assert from 'node:assert';
 import { hiddenAt, unrevealedAround, type MapLocation, type WorldMapState } from 'shared';
 import { processVdmResponse } from './tag-processor.ts';
 import { stubAdapter } from './providers/stub.ts';
-import { addressTown, BOARD_TTL_SECS, buildFleshOutPrompt, isStale, paperOf, parseBoard, parseReward, pickBoardPlace, renderBoard, rewardShares } from './missives.ts';
+import { addressTown, BOARD_TTL_SECS, buildFleshOutPrompt, isStale, paperOf, parseBoard, parseReward, pickBoardPlace, readNotices, renderBoard, rewardShares } from './missives.ts';
 
 const jane = { poster: 'Jane Bloggs', address: '1 Copperdale Court Road', reward: '10sp', text: 'Help wanted — a thief stole my family heirloom.' };
 const board = { postedAt: 5000, missives: [jane, { poster: 'Old Tam', address: 'The Mill', reward: 'a favour', text: 'Rats. Big ones.' }] };
@@ -66,3 +66,29 @@ assert.deepStrictEqual(addressTown(towns, 'the cot by the steps (in Ivy Rise)', 
 assert.deepStrictEqual(addressTown(towns, '1 Copperdale Court Road', 'reedcross'), { settlement: 'reedcross', name: '1 Copperdale Court Road' });
 assert.deepStrictEqual(addressTown(towns, 'Smith, Baker and Sons', 'reedcross'), { settlement: 'reedcross', name: 'Smith, Baker and Sons' });
 console.log('missives address ok');
+
+// A notice posts a town quest as it is, or is a trouble of its own — never a giver's trouble retold.
+const posted = { postedAt: 5000, missives: [{ ...jane, quest: 'find-the-heirloom' }] };
+assert.deepStrictEqual(parseBoard(renderBoard(posted)), posted, 'a posted quest round-trips');
+const townQuest = { id: 'find-the-heirloom', name: 'Find the Heirloom', description: 'A ring is gone.', giver: 'Jane Bloggs', at: 'The Mill' };
+const notices = readNotices(JSON.stringify({ missives: [
+  { title: 'Ring', body: 'Lost my ring.', poster: 'J. Bloggs', address: 'somewhere', reward: '10sp', quest: 'find-the-heirloom' },
+  { title: 'Noise', body: 'Something knocks at night.', poster: 'Jane Bloggs', address: 'The Mill', reward: '5sp', quest: null },
+  { title: 'Cat', body: 'Lost cat.', poster: 'Wren', address: 'The Smithy', reward: '2sp', quest: 'no-such-quest' },
+] }), [townQuest]);
+assert.deepStrictEqual(notices.map(n => [n.poster, n.address, n.quest]), [['Jane Bloggs', 'The Mill', 'find-the-heirloom'], ['Wren', 'The Smithy', undefined]],
+  'a posted quest is signed by its giver at their place; a second trouble from that giver is dropped; an unknown id is a new notice');
+console.log('missives town quests ok');
+
+// At most one cover, never on a posted town quest; at most two notices post town quests.
+const tq = (id: string) => ({ id, name: id, description: 'x', giver: `Giver ${id}`, at: 'The Mill' });
+const limited = readNotices(JSON.stringify({ missives: [
+  { title: 'A', body: 'a', poster: 'X', address: 'h', reward: '1gp', quest: 'q1', real: 'secret one' },
+  { title: 'B', body: 'b', poster: 'X', address: 'h', reward: '1gp', quest: 'q2' },
+  { title: 'C', body: 'c', poster: 'X', address: 'h', reward: '1gp', quest: 'q3' },
+  { title: 'D', body: 'd', poster: 'Ann', address: 'h', reward: '1gp', real: 'the real job' },
+  { title: 'E', body: 'e', poster: 'Bo', address: 'h', reward: '1gp', real: 'another real job' },
+] }), [tq('q1'), tq('q2'), tq('q3')]);
+assert.deepStrictEqual(limited.map(n => [n.quest ?? n.poster, n.real]), [['q1', undefined], ['q2', undefined], ['Ann', 'the real job'], ['Bo', undefined]],
+  'a town quest is never a cover, two town quests at most, one cover at most');
+console.log('missives board limits ok');

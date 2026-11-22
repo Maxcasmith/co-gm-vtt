@@ -50,3 +50,40 @@ Honey house game reads Tam as a man then a woman
 
 Adventure log says Tam passed 3 candles to us but we only got one, we can maybe add a quantity property to the gain command/tag
 
+"
+Inside, the shouting drops to a muffled drone through the shutter. A brass beam scale stands on a low counter, and behind it the closed cellar hatch sits sunk into the floorboards, its padlock rusted.
+
+I go to the scale
+
+The beam swings a finger's width before settling, and the stone weights sit in their nests beside it, all stamped with the town mark. Nothing else rests on the counter.
+" -> The spotlight seems to lead me to the scale but then it goes nowhere, Is that really what the DM wants me to focus on here? Are there no people inside the Weigh house? I know for a fact there are and the core problem should have been in the spotlight, not a pointless scale
+
+If a Missive board is in a place we should always highlight that as a practical light property when entering said establishment or looking around. Missive boards are important
+
+This is interesting "WAX CLAIM — The guards at the Weigh House hold a wagon of wax against my legal claim. I need someone to enter the yard after dark, cut the seal on the wagon, and bring out only the eight blocks stamped with my mark; the yard is watched, and my own people cannot do it without starting a fight." Ironically it's post in the Weigh House, Would guards not read this and think "Let's go speak to Mara". I think missives like this should use a sub defuse, "There's a strange noise coming from my cellar, looking for brave strong adventurers to come and take care of it for me (14gp)" Then when we get there the shoe drops and she wants us to handle this on the quiet. We could maybe add a hidden quest property on the missive object which is what the actual quest is, not what's on the notice. If this property doesn't exist it just assumes the body is the quest. The quest item shouldn't show the hidden quest until the party find out about it where the original quest updates
+
+"That's me." She turns the receipt toward you. "You're not a buyer. Read that — eight blocks bought and paid for, and Pell's men won't let them off the wagon." -> This is unnatural, quest introductions should be much subtler, we could say "She asks 'What can I do for you?' But you can see her eyes are glued to her papers, Her face looks uneasy, it's clear whatever is on them is causing her distress." That's actually a great introduction to a quest, we already have the missive, we know she has a quest for us, let's allow the DM to guide us, not slam it in our face. How can we get responses like mine instead of the current response?
+
+"Partly." Mara keeps her hand flat on the receipt. "Cutting the seal after dark is one way to get my eight blocks. The better one is that you stand with me now and make Pell give them up before eight tonight — I can't face him and guard our claim at the same time." <- Ah I see, she doesn't even want us to do the notice anyway. This seems strange why would she publicly post one solution then request another.
+
+Not sure an event went into pending when I agreed to wait out with Mara Doss also development event statuses are black text on black background, let's change it
+- I waited for the guard who was supposed to be there "any minute" for an hour and a half then Mara was like "He's never late" and I said "I've been waiting an hour and a half" and she said "Then he's late", I said "When will he be here", she said "now" and a guard came in and speared me for no reason. This is a child's writing. It's hilarious but not in a good way. My suspicion is that an event was never added so we wait for night fall and because I was in the weigh house yard it started agro but the context was still there. I believe they also said Mara was under warranted arrest for stealing something from the tolllhouse? I assume this was just the ai making something up in attempt to explain why they're fighting me with the chat context.
+
+Context seems a bit wish-washy. I think a lot is fighting for priority, as Mara and I are talking about the sun panes it's because I'm threatening her with violence, now she's talking about how there's potentially a creature in the basement in a quest setup way.
+
+I think Mara paid me twice?
+
+Stop the remaining guards is a quest but It isn't being present anywhere in the game, I just went outside and took the wax and gave it to Mara, nobody attempt to stop me.
+
+I got a quest to go into the cellar before 19:30 tonight and open the shutters but I got it ad 19:54
+
+"I come back up the cellar" took me to the world map and I thing Weigh house yard became it's own location?
+
+----------------
+Mara's eyes go to the cellar hatch beside the office door, then back to you. "Next year's rent doesn't help them, and there's something downstairs that would — but I'm not opening that door with the captain standing in my yard, and not alone." -> This makes no sense for the conversation we're having
+
+I offered to watch the wagon for the guard until noon, No world events added, No quest either
+
+Pell came with me but didn't join the party
+
+There's no Oren? What does that mean? (I know what it means but the character and players wont)

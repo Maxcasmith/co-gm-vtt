@@ -209,6 +209,9 @@ export interface Quest {
   relatedGoalId?: string[];
   /** When and where its story event happens, once the party has found out (api storyEvents/, EVENT_LEARNED). */
   when?: string;
+  /** A cover notice's text (api missives.ts): players see this, and no goals, until the giver tells them the real job
+   * (`description`) — QUEST_REVEAL, or the quest ending, clears it. Never sent to the client (quests/questLog.ts playerQuest). */
+  posted?: string;
 }
 
 export interface SessionManifest {

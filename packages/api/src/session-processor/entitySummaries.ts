@@ -15,7 +15,7 @@ import { factionsDigest } from '../worldGen.ts';
 import { looksLines } from '../prompts.ts';
 import { buildResolvePrompt, type EntityType } from './prompts.ts';
 import { formatWorldTime, hasFeature, heatAt, potionSummary, regionAt, skyLine, timeOfDay, trackTown } from 'shared';
-import type { ChatPayload, EventEffect, Hex, WorldMapState, Character, CurrencyDenomination } from 'shared';
+import type { ChatPayload, EventEffect, Hex, WorldMapState, Character, CurrencyDenomination, Quest } from 'shared';
 import { logError } from '../logger.ts';
 import { planningStream } from '../planningProgress.ts';
 import { narrate } from './index.ts';
@@ -221,7 +221,14 @@ export async function mentionedPlaces(campaignSlug: string, audience: ChatAudien
   return out.length ? `${out.join('\n\n')}\n\n(Only what's written above is known about these places from here — anyone asked about them says no more, and says "I couldn't say" rather than inventing.)` : null;
 }
 
+/** An open quest's text for the DM. A cover notice: what the party read, and the real job its giver has yet to tell
+ * them, with the tag for the reply where they do — named here, beside the quest, as hand-ins are (progress.ts). */
+export function questWhat(q: Pick<Quest, 'id' | 'description' | 'posted'>): string {
+  return q.posted ? `Posted as: "${q.posted}" The real job, which the party doesn't know yet: ${q.description} Only its giver tells it; the reply where they do carries [[QUEST_REVEAL:${q.id}]].` : q.description;
+}
+
 /** `audience` picks whose scene (location, NPCs, factions) this describes — a split group's own, or the manifest's. */
+
 export async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience = 'all'): Promise<string> {
   const lines: string[] = [];
 
@@ -262,7 +269,8 @@ export async function buildEntitySummaries(campaignSlug: string, audience: ChatA
       // that NPC is actually in the current scene instead of leaving the match to inference (the
       // gap that let "an old lamplighter" and NPC Obed Marsh sit unlinked in the same session).
       const inScene = q.relatedNpc && here?.npcs.includes(q.relatedNpc);
-      const flag = inScene ? ` [${q.relatedNpc} is in the current scene — this is their hook]` : '';
+      // Only its giver offers it: anyone else raising the same trouble is a quest of their own (quests/effects.ts).
+      const flag = inScene ? ` [${q.relatedNpc} is in the current scene — this is their hook]` : q.relatedNpc ? ` [${q.relatedNpc}'s to offer — nobody else's]` : '';
       return `- ${q.id}: ${q.name} — ${q.description}${flag}`;
     }).join('\n');
     lines.push(`### Undiscovered quests (hooks at the party's current location — introduce at a natural seam, never forced)\n${section}`);
@@ -273,7 +281,7 @@ export async function buildEntitySummaries(campaignSlug: string, audience: ChatA
     const [plans, questlines] = await Promise.all([Promise.all(activeQuests.map(q => readPlan(campaignSlug, q.id))), readQuestlinesById(campaignSlug, activeQuests.map(q => q.questlineId))]);
     const section = activeQuests.map((q, i) => {
       const log = q.log.length ? `\n  - ${q.log.map(e => `${e.date}: ${e.text}`).join('\n  - ')}` : '';
-      return `- ${q.id}: ${q.name} — ${q.description}${log}${plans[i] ? `\n${planBlock(plans[i]!, q, questlines.find(l => l.id === q.questlineId) ?? null)}` : ''}`;
+      return `- ${q.id}: ${q.name} — ${questWhat(q)}${log}${plans[i] ? `\n${planBlock(plans[i]!, q, questlines.find(l => l.id === q.questlineId) ?? null)}` : ''}`;
     }).join('\n');
     lines.push(`### Open quests (player is tracking these — push toward resolution)\n${section}`);
   }
