@@ -3629,3 +3629,59 @@ tuning any of it.
 - 2026-11-22: entry created with the build. Audit of veyr-c2's 2026-11-22 session: 17 findings, including the dropped
   QUEST_ADD, the dropped reward, the npcMemory digest crash, "Oren" before introduction, the Pell/Oren name clashes and
   three lapsed quest deadlines. Stub dry run of `play.ts`: 4 turns, session end and cleanup all ran.
+- 2026-11-22: first live 20b run (veyr, Ifrit, haggler, 15 turns, 8.5 min). It found real bugs the first detector set
+  missed — a quest opened three times, the classifier accepting notices nobody mentioned and handing over a potion
+  unasked, coin taken from the hero while the words paid him, the scene restating one offer eight times. Added
+  `duplicateQuest`, `repeatedReply`, `coinWrongWay`, `unseenCommand` (all four fire on that run, none on veyr-c2);
+  the judge gained `repetition`, `stalled`, `tags_contradict` and sees DM tags (now catches the loop, still not the
+  coin flip); the bot no longer repeats its own lines or leaves a "Name:" label inside quotes, and the haggler persona
+  is the one being paid.
+- 2026-11-22: second live run (same setup, 20 turns, 9.2 min). The DM answered three board reads with only a count
+  ("a wooden board with 5 missives") and no notices, then argued with itself out of character about 5 vs 4; the
+  classifier took Old Farmer Jorin's notice off a notice the bot had made up; a haul-for-coin offer ran as a recruit and
+  `recruit:npcTemperament` crashed on a curly quote (same class as the npcMemory digest crash). Added `emptyBoardRead`;
+  `repeatedReply` now counts OOC asides; `unseenCommand` matches whole words (it had read "old" in "gold" as a mention).
+  The bot invented notice text: it's now told never to make up what a document says.
+- 2026-11-23: game fixes from both runs. `parseLlmJson` falls back to the JSON inside a prose-wrapped answer (the
+  npcMemory/recruit crashes — assumed prose around the JSON, the raw replies weren't logged); taking up an offered job
+  again from the same person reuses the copy they gave (`quests/effects.ts`); the action classifier's accept and give
+  are held to what the moment holds (`putToParty`, actionClassifier.ts: a job named in the recent talk or offered by the
+  one talking, a notice just after a board read or with its poster named, a give only of an item the player named).
+  Correction: "board read shows only a count" was the runner's gap, not the game's — the notices open in an overlay
+  (`board:open`), which the bot now reads; `emptyBoardRead` removed. The coin flip was the bot offering to pay; a
+  CURRENCY_ADD to an NPC is a no-op by design and no longer reported. Not fixed: a haul-for-coin offer classified as
+  recruit, and the narrator repeating the same OOC question.
+- 2026-11-23: run 4 (fights and dungeons skipped as won, `AUTOPLAY_NO_FIGHTS`): the fixes held. Found a clerk by the
+  board dealing a notice's terms as if he'd posted it — narrator rule "Only the poster deals" (Missives section); and
+  directions to the poster's house told as "in Cairnminster" (the notice's destination) — the directions line now names
+  the town. Runner: waits for the DM's line after a roll or a player line; role names ("cart driver") no longer count
+  for `nameBeforeIntro`.
+- 2026-11-23: run 5. The poster rule held (a bystander sent the player to the poster). Found: the hidden-quest
+  "someone else offering it" check compared the talk's name ("Oren Beck") to the quest's slug, so a giver offering his
+  own job got a copy of it — fixed (`quests/effects.ts`, slugged); a notice was taken because the opening line said
+  "missive board" — the gate now needs the game's own read line (`boardReadLine`); coin was given on a promise
+  ("I'll pay you … once you finish" + CURRENCY_ADD) — currency rule now says handed over, not promised, and
+  `coinTooSoon` reports it. Still seen, not fixed: the narrator calls the board empty and reads notices out despite its
+  rules; a check rolled for wrestling a wagon (Perception) and the DM asking OOC what it was for.
+- 2026-11-23/24: phase 4 scenario suite running (experiments/autoplay/suite.ts). board-read 3/3, missive-take 2/3.
+  Game fixes from the runs: stale "(Nothing posted — improvise notices)" boards healed before the DM reads them and at
+  session start (`healBoards`); classifier guards and backups in `fromClassifier` — a board read only when the words are
+  about the board, a look over postings/flyers is a read, a read with a question on the end is still a read, use/give
+  only of a named item, a notice taken only by name (`noticeNamed`, scored), commands de-duplicated (two takes raced),
+  directions kept beside a board read, a notice named and taken on right after a read is accepted (MISSIVE_TAKE backup),
+  "where can I find <Name>" runs directions (`whereTo`); a notice's quest stays its poster's whoever is being talked to;
+  `resolverHere` compares slugs (hand-ins were dropped while talking to the giver); talking to a known NPC who lives
+  elsewhere doesn't conjure them; a street named as a destination isn't a rolled building ("Mews" read as a stable);
+  the narrator's own notes in its prose are asked again (`notesLeak`); planner: a quest tied to a wilderness site comes
+  to a head there, and new sites never land on the map's origin. Backups added: QUEST_HANDIN (coin from the one a
+  finished job is owed by is its hand-in), QUEST_REWARD (`rewardFromSpeech`: the giver's spoken price), EVENT_ADD
+  (`repairMissedEvent`, one narrow model pass when a reply fixes a time). Accepted: `rewardFromSpeech` skips a giver
+  with more than one open quest; the hand-in backup only fires when the narrator gives coin; CURRENCY_REMOVE still
+  floors at 0 (losses), so the DM taking pay from an empty purse is a narrator-rule miss, not an engine one. Harness:
+  one-run lock (two suites at once doubled every result), transcripts saved, split two-pass log lines read whole.
+- 2026-11-24: session paused (usage). Last suite: board-read 3/3, missive-take 2/3, job-in-talk / directions /
+  hand-in 1/1 each (hand-in passed through the QUEST_HANDIN backup). Added since, selfchecked but not yet re-run in
+  the suite: QUEST_ADD backup (`COMMITS` — "I'll take it" / "deal" to the one giver being talked to accepts their
+  offer); TRAVEL backup (`arrivedAt` in `townDirections.ts` — narration that walks the party into a known lit place of
+  their town by name moves them there; wired after effects in `session.ts`); a `use` no longer removes the item twice.
+  All touched selfchecks pass. Next-run list in `docs/AUTOPLAY-PLAN.md` ("Next run").

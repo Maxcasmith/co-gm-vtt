@@ -13,16 +13,23 @@ const KINDS = {
   contradiction: 'the reply contradicts something established earlier in the session',
   unearned_knowledge: 'an NPC or the narrator uses a name or fact the party was never told',
   dropped_thread: 'the player agreed to or set up something (a job, a meeting, a companion) and the reply ignores it',
+  repetition: 'the reply mostly restates an earlier DM reply instead of moving the scene on',
+  stalled: 'the player is waiting for something (a time, an arrival, a result) and the reply neither moves time on nor makes anything happen',
+  tags_contradict: "the reply's [[TAGS]] do the opposite of its words (coin taken from a player who is being paid, an item handed over that the words keep, a quest opened that nobody offered)",
 } as const;
 
 const SYSTEM = `You review tabletop RPG sessions run by an AI game master (the "DM"). Read the numbered messages and
 flag only clear problems in the DM's replies, of these kinds:
 ${Object.entries(KINDS).map(([k, v]) => `- ${k}: ${v}`).join('\n')}
+DM messages keep their [[TAGS]]: those are the game effects the reply triggered (CURRENCY_REMOVE takes coin from that
+character, QUEST_ADD opens a quest, and so on) — check them against the words. Compare each DM reply with the earlier
+ones: two or more replies saying the same thing in other words is repetition, even when each reads fine alone.
 A terse reply, dark tone, an NPC refusing, or a player's bad choice is not a problem. Flag a message only once, by its
 number, and only the DM's messages inside the "Review" range. Reply as JSON: {"issues":[{"msg":<number>,"kind":"<kind>","why":"<one sentence>"}]} — {"issues":[]} when nothing is wrong.`;
 
 const isDm = (m: ChatPayload) => m.senderName === 'Virtual DM' || m.senderName.endsWith('(Virtual DM)');
-const show = (m: ChatPayload, i: number) => `[${i}] ${m.senderName.replace(/ \(Virtual DM\)$/, ' (DM)')}: ${stripDmTags(m.text).replace(/\s+/g, ' ').trim()}`;
+// DM lines keep their tags (minus SPEAKING_AS, which only says who talks) so tags_contradict has something to read.
+const show = (m: ChatPayload, i: number) => `[${i}] ${m.senderName.replace(/ \(Virtual DM\)$/, ' (DM)')}: ${(isDm(m) ? m.text.replace(/\[\[SPEAKING_AS:[^\]]*\]\]/g, '') : stripDmTags(m.text)).replace(/\s+/g, ' ').trim()}`;
 
 /** Windows of `size` messages, each shown with `context` earlier messages for reference. */
 export async function judgeSession(llm: StoryProviderAdapter, cid: string, chat: ChatPayload[], size = 8, context = 8): Promise<Finding[]> {

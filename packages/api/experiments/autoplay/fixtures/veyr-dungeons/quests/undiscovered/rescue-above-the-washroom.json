@@ -1,0 +1,25 @@
+{
+  "id": "rescue-above-the-washroom",
+  "name": "Bring Back the Lamplighter",
+  "description": "Our lamplighter went out past the town ditch three nights ago and never came back; his lantern turned up in the reeds. Find out where he went and bring him home, alive if he still is. I will pay what the shelter can spare.",
+  "status": "undiscovered",
+  "log": [],
+  "addedAt": "2026-11-15",
+  "relatedNpc": "tessa-brant",
+  "relatedLocation": "splitcap-cave",
+  "questlineId": "ql-rescue-above-the-washroom",
+  "goals": [
+    {
+      "id": "g1",
+      "text": "The lamplighter is returned safely to Candle Court",
+      "task": "Bring the lamplighter back to Candle Court",
+      "status": "open"
+    },
+    {
+      "id": "g2",
+      "text": "The lamplighter is alive",
+      "task": "Ensure the lamplighter survives the journey home",
+      "status": "open"
+    }
+  ]
+}

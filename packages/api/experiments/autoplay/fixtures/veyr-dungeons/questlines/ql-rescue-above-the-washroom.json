@@ -1,0 +1,31 @@
+{
+  "id": "ql-rescue-above-the-washroom",
+  "name": "Lamplighter Retrieval",
+  "status": "active",
+  "goals": [
+    {
+      "id": "lg1",
+      "text": "The lamplighter is returned safely to Candle Court",
+      "status": "open"
+    }
+  ],
+  "questIds": [
+    "rescue-above-the-washroom"
+  ],
+  "source": "generated",
+  "resolver": {
+    "kind": "npc",
+    "id": "tessa-brant"
+  },
+  "reward": {
+    "text": "15 gold",
+    "coin": {
+      "denom": "gold",
+      "amount": 15
+    }
+  },
+  "canPay": {
+    "denom": "gold",
+    "amount": 30
+  }
+}

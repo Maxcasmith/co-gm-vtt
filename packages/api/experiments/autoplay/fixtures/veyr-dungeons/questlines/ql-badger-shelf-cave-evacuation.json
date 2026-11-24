@@ -1,0 +1,10 @@
+{
+  "id": "ql-badger-shelf-cave-evacuation",
+  "name": "Cave Evacuation",
+  "status": "dormant",
+  "goals": [],
+  "questIds": [
+    "badger-shelf-cave-evacuation"
+  ],
+  "source": "generated"
+}

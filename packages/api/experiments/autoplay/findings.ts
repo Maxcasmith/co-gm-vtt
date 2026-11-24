@@ -14,6 +14,9 @@ export interface Finding {
   signature: string;
   summary: string;
   evidence?: string;
+  /** Whose problem it is: the game's (the default — detectors, the judge) or the test harness's (the bot looping, the
+   * runner). Harness findings are never game bugs to fix. */
+  source?: 'game' | 'harness';
 }
 
 export type LedgerStatus = 'open' | 'intentional' | 'fixed';
@@ -41,8 +44,10 @@ export async function writeReport(dir: string, title: string, findings: Finding[
   const md = [
     `# ${title}`, '',
     ...notes.map(n => `- ${n}`), ...(notes.length ? [''] : []),
-    `## New (${fresh.length})`, '',
-    ...order.flatMap(s => fresh.filter(f => f.severity === s).map(line)),
+    `## New game findings (${fresh.filter(f => f.source !== 'harness').length})`, '',
+    ...order.flatMap(s => fresh.filter(f => f.source !== 'harness' && f.severity === s).map(line)),
+    '', `## New harness findings (${fresh.filter(f => f.source === 'harness').length})`, '',
+    ...fresh.filter(f => f.source === 'harness').map(line),
     '', `## Already known (${known.length})`, '',
     ...known.map(f => `${line(f)} _(${ledger[f.signature]!.status})_`),
     '',

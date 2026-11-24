@@ -107,7 +107,9 @@ async function main(): Promise<void> {
   const today = Math.floor((await clock()) / DAY) * DAY;
   assert.deepStrictEqual(dm?.triggers, [{ world_time_reached: today + DAY + 12 * H }], 'noon tomorrow');
   await applyEffects(SLUG, [{ type: 'event_add', time: 'noonish', days: 0, entity: 'The Mill', note: 'x' }, { type: 'event_add', time: '12:00', days: 0, entity: 'Nowhere', note: 'x' }], 'all');
-  assert.strictEqual((await readEvents(SLUG)).filter(e => e.source === 'dm').length, 1, 'a bad time or an unknown place is dropped');
+  const dmEvents = (await readEvents(SLUG)).filter(e => e.source === 'dm');
+  assert.strictEqual(dmEvents.length, 2, 'a bad time is dropped; an unknown place is not');
+  assert.deepStrictEqual(dmEvents[1]?.effects.map(f => (f as { entity?: unknown }).entity), [{ kind: 'location', slug: 'the-mill' }], 'it lands where the group is — where it was arranged');
 }
 
 main()

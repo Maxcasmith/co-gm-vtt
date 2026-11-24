@@ -1,0 +1,12 @@
+{
+  "id": "release-the-coaster-workers",
+  "name": "Release the Coaster Workers",
+  "description": "Two of my warehouse workers are locked aboard the royal coaster at North Loading Quay. Get both workers off the ship before 08:00 tomorrow; the purchasing agents have armed officers aboard, and I can pay for their release but can't order those officers to obey me.",
+  "status": "undiscovered",
+  "log": [],
+  "addedAt": "2026-11-15",
+  "relatedNpc": "oren-vale",
+  "relatedLocation": "north-loading-quay",
+  "questlineId": "ql-release-the-coaster-workers",
+  "goals": []
+}

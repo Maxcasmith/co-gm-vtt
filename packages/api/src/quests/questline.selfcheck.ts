@@ -7,10 +7,12 @@ import assert from 'node:assert';
 import type { Character, Questline } from 'shared';
 import { LLM_STUB, stubAdapter } from '@/providers/stub.ts';
 import type { StoryProviderAdapter } from '@/providers/index.ts';
-import { deleteCampaign, emptyManifest, getCharacter, readQuest, readQuestline, upsertQuestlines, upsertQuests, writeCharacter, writeEntityPart, writeManifest } from '@/storage.ts';
+import { deleteCampaign, emptyManifest, getCharacter, readQuest, readQuests, readQuestline, upsertQuestlines, upsertQuests, writeCharacter, writeEntityPart, writeManifest } from '@/storage.ts';
 import { applyEffects } from '@/effects.ts';
 import { processVdmResponse } from '@/tag-processor.ts';
 import { checkVerdict, partOfPlace, runChecker } from './checker.ts';
+import { resolverHere } from './progress.ts';
+import { handInFromAsk, rewardFromSpeech } from './effects.ts';
 
 // A site named after part of the quest's place, or a place beside it in town, is that place — not a new world site.
 const townMap = { locations: {
@@ -172,9 +174,43 @@ async function main(): Promise<void> {
   assert.strictEqual((await readQuest(SLUG, 'the-cellar'))?.status, 'undiscovered', 'the giver keeps theirs');
   const own = await readQuest(SLUG, 'clear-the-cellar');
   assert.deepStrictEqual([own?.status, own?.relatedNpc], ['open', 'reeve-maud'], 'the one offering it gets a quest of their own');
-  await writeManifest(SLUG, { ...emptyManifest(), currentLocation: 'the-plough', npcs: ['old-oren'], conversation: { npc: 'old-oren' } });
+  await turn('[[QUEST_ADD:the-cellar|Clear the Cellar|Deal with what moves in the cellar.]]');
+  assert.strictEqual((await readQuest(SLUG, 'clear-the-cellar-2')), null, 'taken up again from the same person: no second copy');
+  // Its notice taken while talking with someone else: still its giver's (the effect names them), no copy.
+  await applyEffects(SLUG, [{ type: 'quest_add', id: 'the-cellar', name: 'The Cellar', description: 'My bells shook.', relatedNpc: 'old-oren' }], 'all');
+  assert.strictEqual((await readQuest(SLUG, 'the-cellar'))?.status, 'open', 'a notice stays with its poster, whoever is being talked with');
+  await writeManifest(SLUG, { ...emptyManifest(), currentLocation: 'the-plough', npcs: ['old-oren'], conversation: { npc: 'Old Oren' } }); // the talk holds the name as said
   await turn('[[QUEST_ADD:the-cellar|The Cellar|My bells shook.]]');
   assert.strictEqual((await readQuest(SLUG, 'the-cellar'))?.status, 'open', 'its giver offers it as ever');
+
+  // ── The resolver is here when they're the one being talked with — the talk holds the name as said ──
+  const owed = { id: 'ql-x', name: 'X', status: 'complete', goals: [], questIds: [], resolver: { kind: 'npc', id: 'reeve-maud' } } as unknown as Questline;
+  assert.ok(resolverHere(owed, { ...emptyManifest(), npcs: [], conversation: { npc: 'Reeve Maud' } }), 'talking with them by name');
+  assert.ok(!resolverHere(owed, { ...emptyManifest(), npcs: [], conversation: { npc: 'Old Oren' } }), 'someone else');
+
+  // ── Backup: coin from the one a finished job is owed by is its hand-in, paid once, the line resolved ──
+  await upsertQuestlines(SLUG, [{ id: 'ql-roof', name: 'The Roof', status: 'complete', goals: [], questIds: [], resolver: { kind: 'npc', id: 'reeve-maud' }, reward: { text: '4 gp', coin: { denom: 'gold', amount: 4 } } } as unknown as Questline]);
+  await writeManifest(SLUG, { ...emptyManifest(), currentLocation: 'the-plough', npcs: [], conversation: { npc: 'Reeve Maud' } });
+  const purse = async () => (await Promise.all(['fixture-aria', 'fixture-bex'].map(async id => ((await getCharacter(SLUG, id)) as { gold?: number } | null)?.gold ?? 0))).reduce((a, b) => a + b, 0);
+  const goldBefore = await purse();
+  await applyEffects(SLUG, [{ type: 'currency_add', player: 'Aria', denom: 'gold', amount: 4 }], 'all');
+  const roof = await readQuestline(SLUG, 'ql-roof');
+  assert.deepStrictEqual([roof?.status, roof?.reward?.paid], ['resolved', true], 'the narrator\'s coin became the hand-in');
+  assert.strictEqual(await purse() - goldBefore, 4, 'paid once, split by the hand-in');
+
+  // ── Backup: asking the one a finished job is owed by for the pay hands it in ──
+  await upsertQuestlines(SLUG, [{ id: 'ql-gate', name: 'The Gate', status: 'complete', goals: [], questIds: [], resolver: { kind: 'npc', id: 'gate-warden' }, reward: { text: '3 gp', coin: { denom: 'gold', amount: 3 } } } as unknown as Questline]);
+  await writeManifest(SLUG, { ...emptyManifest(), currentLocation: 'the-plough', npcs: ['gate-warden'] });
+  assert.deepStrictEqual(await handInFromAsk(SLUG, "Warden, the gate's fixed — may I have the gold you promised?", [], null), { type: 'quest_handin', id: 'ql-gate' });
+  assert.strictEqual(await handInFromAsk(SLUG, 'Nice weather today.', [], null), null, 'no ask, no hand-in');
+
+  // ── Backup: a price the giver says aloud is the open quest's agreed pay; the player's counter-offer isn't ──
+  await upsertQuests(SLUG, [{ id: 'mend-nets', name: 'Mend the Nets', description: 'Mend them.', status: 'open', log: [], addedAt: today, relatedNpc: 'tam-holt' }]);
+  await writeManifest(SLUG, { ...emptyManifest(), currentLocation: 'the-plough', npcs: [], conversation: { npc: 'Tam Holt' } });
+  const priced = await rewardFromSpeech(SLUG, [], [{ speaker: 'Aria', text: '"Eighty gold, or no deal."' }, { speaker: 'Tam Holt', text: '"I can pay you fifty gold pieces, no more."' }], null);
+  assert.deepStrictEqual(priced, { type: 'quest_reward', id: 'mend-nets', reward: '50gp' }, 'the price the giver said');
+  assert.strictEqual(await rewardFromSpeech(SLUG, [{ type: 'quest_reward', id: 'mend-nets', reward: '9gp' }], [{ speaker: 'Tam Holt', text: '"Fifty gold."' }], null), null, 'a tagged reward stands');
+  assert.strictEqual(await rewardFromSpeech(SLUG, [], [{ speaker: 'Tam Holt', text: '"The nets are torn."' }], null), null, 'no price said, nothing set');
 
   // ── A one-off nobody planned: its quest done is the job done ──
   await upsertQuests(SLUG, [{ id: 'stray-cat', name: 'The Stray Cat', description: 'Find the cat.', status: 'open', log: [], addedAt: today, relatedNpc: 'reeve-maud' }]);

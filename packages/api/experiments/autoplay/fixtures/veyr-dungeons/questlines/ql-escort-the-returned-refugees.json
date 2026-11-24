@@ -1,0 +1,14 @@
+{
+  "id": "ql-escort-the-returned-refugees",
+  "name": "Escort the Returned Refugees",
+  "status": "dormant",
+  "goals": [],
+  "questIds": [
+    "escort-the-returned-refugees"
+  ],
+  "source": "generated",
+  "resolver": {
+    "kind": "npc",
+    "id": "commander-rella-dane"
+  }
+}

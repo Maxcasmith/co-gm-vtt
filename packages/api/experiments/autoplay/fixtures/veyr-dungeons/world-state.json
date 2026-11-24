@@ -1,0 +1,30 @@
+{
+  "dayNumber": 1,
+  "totalHoursElapsed": 0,
+  "actors": [
+    {
+      "id": "osket",
+      "name": "Osket",
+      "type": "bbeg",
+      "goalId": "0ae0552a-628b-406a-b5bf-3c7c73f4b964",
+      "currentStatus": "Osket remains bound inside Cairnminster's cathedral behind a beeswax candle circle whose existing fuel runs out at 14:00 tomorrow unless replacement wax arrives or the six prison panes return.",
+      "status": "active"
+    },
+    {
+      "id": "house-varn",
+      "name": "House Varn",
+      "type": "faction",
+      "goalId": "06347206-e869-4086-92f7-eb1b21dbd8e3",
+      "currentStatus": "At 18:00 in Bellcross, Captain Edrin Pell's six guards seize twenty-four ten-pound wax blocks for cathedral delivery by noon tomorrow, including eight blocks already purchased for shelters that need them by 20:00 tonight.",
+      "status": "active"
+    },
+    {
+      "id": "selwick-council",
+      "name": "Selwick Council",
+      "type": "faction",
+      "goalId": "f59698ad-c9d3-45e8-aa84-a0422768a957",
+      "currentStatus": "The council withholds village wax export permits while approving royal purchases, demanding compensation for seized cargo, and barring refugees at southern roads and forest paths.",
+      "status": "active"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "ql-open-the-reserve-frames",
+  "name": "End the Night Hunter",
+  "status": "active",
+  "goals": [
+    {
+      "id": "lg1",
+      "text": "The Night Hunter no longer attacks anyone in the lanes at night",
+      "status": "open"
+    },
+    {
+      "id": "lg2",
+      "text": "Bell-keepers are able to rest without alarm bells ringing",
+      "status": "open"
+    }
+  ],
+  "questIds": [
+    "open-the-reserve-frames"
+  ],
+  "source": "generated",
+  "resolver": {
+    "kind": "npc",
+    "id": "oren-beck"
+  },
+  "reward": {
+    "text": "40 gold",
+    "coin": {
+      "denom": "gold",
+      "amount": 40
+    }
+  },
+  "canPay": {
+    "denom": "gold",
+    "amount": 80
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "ql-defend-the-shelter-claim",
+  "name": "Defend the Shelter Claim",
+  "status": "dormant",
+  "goals": [],
+  "questIds": [
+    "defend-the-shelter-claim"
+  ],
+  "source": "generated",
+  "resolver": {
+    "kind": "npc",
+    "id": "mara-doss"
+  }
+}

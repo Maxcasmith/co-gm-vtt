@@ -1,0 +1,12 @@
+{
+  "id": "scale-house-protection",
+  "name": "Scale House Protection",
+  "description": "Keep the armed enforcers away from me and these eight blocks at the Public Scale House until 10:00 tomorrow while I argue for a village permit. I'll pay for your protection and hire the loaders myself, but I can't fight the enforcers.",
+  "status": "undiscovered",
+  "log": [],
+  "addedAt": "2026-11-15",
+  "relatedNpc": "lina-voss",
+  "relatedLocation": "public-scale-house",
+  "questlineId": "ql-scale-house-protection",
+  "goals": []
+}

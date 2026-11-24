@@ -4,6 +4,7 @@ import type { StoryProviderAdapter } from './providers/index.ts';
 import { logError, logTagDebug } from './logger.ts';
 import { toSlug } from './combat/dice.ts';
 import { tierDc } from './inferDifficulty.ts';
+import { parseLlmJson } from './utils/llmJson.ts';
 
 export type AcquiredItem = Item | Weapon | Consumable | Ammunition;
 
@@ -210,6 +211,29 @@ Text: ${text}`;
     return { type: 'inventory_add', player: parsed.player, items };
   } catch (err) {
     logError('tag-processor:repairMissedPickup', err);
+    return null;
+  }
+}
+
+/** Words that fix a time in a reply — a clock time, or a time of day tied to "at/by/until/after/before/tonight". */
+export const FIXES_TIME = /\b(?:at|by|until|till|after|before|around|come)\s+(?:noon|midnight|dawn|dusk|sunset|sunrise|nightfall|first light|(?:\d{1,2}(?::\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*(?:o['’]?clock|am|pm|bells?|tonight|tomorrow)?)\b|\b(?:tonight|tomorrow) at\b/i;
+
+/** Backup for EVENT_ADD: a reply where someone fixes a time ("I'll be free at dusk — meet me by the gate") with no event
+ * tag (autoplay 2026-11-24). One narrow pass: the time, the day, where or who, and what happens — or nothing. A time
+ * only mentioned ("the shops shut at dusk") is not an arrangement and comes back as nothing. */
+export async function repairMissedEvent(text: string, playerLine: string, adapter: StoryProviderAdapter): Promise<TagEffect | null> {
+  const prompt = `In a tabletop RPG, read the player's line and the game master's reply. Did someone in the story agree or set a definite time for something to happen later — a meeting, an arrival, a deadline the party must meet?
+Return ONLY JSON: {"time": "HH:MM" (24-hour; dusk 19:00, dawn 06:00, noon 12:00, midnight 00:00), "day": 0 for today or tonight, 1 for tomorrow, "where": "the place or person it happens at or with", "what": "one sentence: what will be true there then"} — or {"time": null} when no time was set for anything (a time only mentioned in passing is not one).
+
+Player: ${playerLine}
+Game master: ${text}`;
+  try {
+    const got = parseLlmJson<{ time?: string | null; day?: number; where?: string; what?: string }>(await adapter.complete(prompt));
+    if (!got.time || !/^\d{1,2}:\d{2}$/.test(got.time) || !got.where?.trim() || !got.what?.trim()) return null;
+    console.log(`[tag-repair] recovered missed event: ${got.time} +${got.day ?? 0}d — ${got.where}`);
+    return { type: 'event_add', time: got.time, days: Number(got.day) || 0, entity: got.where.trim(), note: got.what.trim() };
+  } catch (err) {
+    logError('tag-processor:repairMissedEvent', err);
     return null;
   }
 }

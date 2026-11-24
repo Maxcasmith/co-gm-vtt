@@ -1,5 +1,6 @@
 import path from 'path';
 import { conversationOf } from './dungeon/runtime.ts';
+import { handInFromAsk, rewardFromSpeech } from './quests/effects.ts';
 import { sendSpeech } from './speech.ts';
 import { rememberCheckRequests } from './rollDcs.ts';
 import { SKILL_ABILITY, trackOf, stripDmTags, type ChatPayload, type CheckRequest, type GroupColor, type RecordedFact } from 'shared';
@@ -11,8 +12,9 @@ import { directDungeon } from './session-processor/director.ts';
 import { buildRecapPrompt, buildDungeonRecapPrompt, buildDungeonEpiloguePrompt, hailWorldLine } from './session-processor/prompts.ts';
 import { processSession, getDMResponse, getDungeonNarrationResponse, isDmSender } from './session-processor/index.ts';
 import { describeDungeonState, describeDungeonGroundTruth, describeCombatLocation } from './dungeon/index.ts';
-import { processVdmResponse, repairMissedPickup, type TagEffect } from './tag-processor.ts';
-import { logError } from './logger.ts';
+import { FIXES_TIME, processVdmResponse, repairMissedEvent, repairMissedPickup, type TagEffect } from './tag-processor.ts';
+import { logError, logTagDebug } from './logger.ts';
+import { arrivedAt } from './townDirections.ts';
 import { withUsageTags } from './usage.ts';
 import { io, campaignRoom, activeSessions, dungeonsIn, dungeonOf, connected, dmQueue, dmBatch, fightOf, toFight, occupantsOf, type Audience } from './state.ts';
 import { batchWindow } from './utils/batchWindow.ts';
@@ -704,6 +706,28 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
           });
         }
       }
+
+      // A time fixed with no EVENT_ADD ("meet me at dusk"): one narrow pass for the event, so the world keeps the
+      // appointment instead of forgetting it (tag-processor.ts repairMissedEvent).
+      if (!effects.some(e => e.type === 'event_add') && FIXES_TIME.test(cleanResponse) && hasFeatureProvider(config, 'tagEffectProcessing')) {
+        void repairMissedEvent(cleanResponse, said?.said ?? '', getFeatureProvider(config, 'tagEffectProcessing')).then(event => {
+          if (event) void applyEffects(cid, [event], audience);
+        });
+      }
+
+      // Narration that walked the party to a place of their town with no TRAVEL moves them there (townDirections.ts arrivedAt).
+      if (!effects.some(e => e.type === 'travel' || e.type === 'leave' || e.type === 'dungeon_gen' || e.type === 'scene_build')) {
+        const reached = await arrivedAt(cid, tracks, cleanResponse).catch(err => { logError('session:arrivedAt', err); return null; });
+        if (reached) { logTagDebug(`travel backup — the narration brought the party to ${reached}`); await applyEffects(cid, [{ type: 'travel', locationName: reached }], audience); }
+      }
+
+      // A price the giver named aloud with no QUEST_REWARD is the quest's agreed pay (quests/effects.ts rewardFromSpeech).
+      const talker = voice ?? (await conversationOf(cid, [], tracks))?.npc;
+      const priced = await rewardFromSpeech(cid, effects, [...recentLog.slice(-12), { speaker: talker, text: taggedResponse }], tracks).catch(err => { logError('session:rewardFromSpeech', err); return null; });
+      if (priced) await applyEffects(cid, [priced], audience);
+      // Asked for the pay for a finished job and the reply handed nothing in (quests/effects.ts handInFromAsk).
+      const handedIn = await handInFromAsk(cid, said?.said ?? '', effects, tracks).catch(err => { logError('session:handInFromAsk', err); return null; });
+      if (handedIn) await applyEffects(cid, [handedIn], audience);
 
       const missedChecks = detectMissedSkillCheck(recentLog, checkRequests);
       const finalCheckRequests = [...checkRequests, ...missedChecks];

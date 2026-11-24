@@ -1,0 +1,14 @@
+{
+  "id": "ql-rescue-ista-from-the-toll-shed",
+  "name": "Rescue Ista from the Toll Shed",
+  "status": "dormant",
+  "goals": [],
+  "questIds": [
+    "rescue-ista-from-the-toll-shed"
+  ],
+  "source": "generated",
+  "resolver": {
+    "kind": "npc",
+    "id": "beren-holt"
+  }
+}

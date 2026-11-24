@@ -1,0 +1,371 @@
+{
+  "world": {
+    "name": "Veyr, the Kingdom Beneath the Pall",
+    "overview": "Veyr occupies the western interior of Ordel, one of six continents; the other five lie across the sea. Motionless black cloud covers the kingdom's feudal counties. Farmers work drowned wheat fields beside leaning bell towers, while cathedral windows hold daylight captured before the Pall formed. Demons inhabit shadows and attack people who enter unlit spaces. Direct daylight drives demons out, and an unbroken circle of burning beeswax candles prevents demons from crossing it. People sew warning bells into their clothes because a demon moving through someone's shadow makes those bells shake.\n\nQueen Nera has ordered thirty daylight panes removed from Merrow County's cathedral in Cairnminster and installed in royal grain stores. Six of those panes illuminated the chamber containing the bound demon Osket. Countess Dena Varn carried out the order, but the cathedral's keepers now burn beeswax around Osket without stopping. The countess is taking village candle stocks to maintain that barrier. Rural households are losing their protection so the royal grain stores and the cathedral prison can remain secure.\n\nThe first confiscations have reached the market town of Bellcross. Residents have hidden wax beneath floorboards, the countess's guards are searching houses, and grain merchants still receive protected passage along the county roads. Travellers can earn money carrying supplies or checking abandoned buildings, but helping one settlement can leave another without enough candles.",
+    "currentState": "At 18:00 in Bellcross, Captain Edrin Pell's six guards seize a wagon carrying twenty-four ten-pound blocks of beeswax outside the Weigh House. Reeve Mara Doss has already paid for eight of those blocks for the town's public shelters. Shelter Ration: when Mara meets the party, Mara asks them to secure eight blocks for Bellcross by 20:00 tonight; without those blocks, forty residents must leave the two guarded shelters and find private households willing to admit them. Permanent Shelter Lighting: four daylight panes installed in those shelters would end their dependence on candles, and Countess Dena Varn can authorize their release from the county reserve. Prison Delivery: when Edrin meets the party, Edrin asks them to escort all twenty-four blocks to Cairnminster by 12:00 tomorrow; the cathedral's remaining wax will last only until 14:00 tomorrow. Restored Prison Wards: returning the six confiscated prison panes would end the cathedral's emergency wax consumption, and Queen Nera can authorize their removal from the royal grain stores.",
+    "hooks": [
+      "At Bellcross's Weigh House, a guard cuts open a sack marked as flour and finds six stolen candles inside. The sack belongs to baker Tessa Rill, whose cellar shelters three children with no surviving relatives.",
+      "At the leaning bell tower in Fenward, north-west of Cairnminster by 4 leagues, a demon reaches through the shadow beneath the locked door whenever someone steps onto the threshold. Two living bell-ringers are trapped on the upper floor.",
+      "In Bellcross's Candle Court, royal granary clerk Sella Dorn secretly pays cathedral keeper Bran Voss to shelter Sella's father. Edrin's guards arrest Bran for keeping confiscated wax, while Sella holds the signed inventory proving that royal officials took the six prison panes."
+    ]
+  },
+  "startSlug": "bellcross",
+  "regionCount": 2,
+  "continents": [
+    {
+      "id": "c0",
+      "name": "Ordel",
+      "hook": "Play begins in Merrow County, in the kingdom of Veyr in Ordel’s western interior, where demons attack people in unlit places beneath motionless black cloud. Beyond Veyr, rival kingdoms and coastal republics sell beeswax to the queen while refusing passage to refugees."
+    },
+    {
+      "id": "c1",
+      "name": "Talassar",
+      "hook": "Across Talassar’s dry interior, independent towns share underground reservoirs built by a fallen empire, and each town controls the water beneath its own streets. Travellers can earn a town’s water allowance by clearing blocked tunnels, but armed crews from neighbouring towns often claim the same reservoirs."
+    },
+    {
+      "id": "c2",
+      "name": "Istrava",
+      "hook": "Istrava’s northern kingdoms evacuate their inland settlements each winter, when vast herds of antlered animals descend from the ice fields and break through fences and wooden houses. Coastal ports hire travellers to retrieve supplies and search for people who missed the last evacuation."
+    },
+    {
+      "id": "c3",
+      "name": "Kharun",
+      "hook": "Kharun’s rival mountain states build their foundries beside active volcanoes and force conquered communities to mine the surrounding slopes. Foreign crews can buy cheap steel at southern ports, but escaped miners offer stolen survey maps in exchange for passage overseas."
+    },
+    {
+      "id": "c4",
+      "name": "Pelorat",
+      "hook": "Across Pelorat’s forested lowlands, human towns occupy the upper floors of enormous stone buildings whose lower chambers remain sealed. Several inland kingdoms now pay explorers to open those chambers, despite survivors reporting pale, armed people living below."
+    },
+    {
+      "id": "c5",
+      "name": "Sundrel",
+      "hook": "Sundrel’s river kingdoms signed a treaty banning armies from crossing their borders after a century of destructive wars. Their rulers now hire small foreign crews to steal cargo, free prisoners and wreck rival irrigation works without sending soldiers."
+    }
+  ],
+  "cells": [
+    {
+      "col": 2,
+      "row": 1,
+      "hex": {
+        "q": 0,
+        "r": 0
+      },
+      "coast": false,
+      "ground": "plains, with mountains",
+      "start": true
+    },
+    {
+      "col": 2,
+      "row": 0,
+      "hex": {
+        "q": 15,
+        "r": -30
+      },
+      "coast": true,
+      "ground": "forest"
+    }
+  ],
+  "test": true,
+  "startGate": 3,
+  "regions": [
+    {
+      "slug": "merrow-county",
+      "name": "Merrow County",
+      "description": "Merrow County occupies a broad inland plain below the low Bracken Mountains, whose nearest slopes rise 9 leagues north-east of Cairnminster. Tenant farmers raise wheat on drained strips beside the River Renn, and beekeepers maintain hives under sheltered stone roofs. The county is known for beeswax, flood-damaged grain and the daylight windows of Cairnminster.",
+      "grid": {
+        "col": 2,
+        "row": 1
+      },
+      "known": true,
+      "capital": "Cairnminster",
+      "tension": "Upstream in neighbouring Rusk County, Count Halven has closed the Renn's drainage sluice during a boundary dispute. Water now backs into Merrow's wheat fields. Sluice Trial: Halven's posted terms demand forty silver marks by noon tomorrow for a two-day opening; Halven's toll clerk presents that demand to anyone travelling through the boundary checkpoint, 8 leagues east of Cairnminster. Binding Drainage Settlement: a royal ruling assigning sluice access and maintenance duties would end the repeated closures, and Queen Nera can issue that ruling.",
+      "faction": {
+        "slug": "house-varn",
+        "name": "House Varn",
+        "description": "Countess Dena Varn governs Merrow County from Cairnminster, at the region's heart. House Varn's bailiffs collect rents, maintain the raised roads and command the county guards.",
+        "goals": "Emergency Wax Levy: House Varn is collecting twenty-four ten-pound blocks of beeswax for delivery to Cairnminster by 12:00 tomorrow; Captain Edrin Pell asks the party to escort that shipment when they meet. Restored Prison Wards: the countess is petitioning Queen Nera to return the six prison panes permanently, which would end this levy. The countess also continues enforcing the queen's grain-store order, despite the danger that order has created.",
+        "methods": "Bailiffs issue written seizure orders, guards search carts at raised-road checkpoints, and clerks give owners receipts redeemable against next year's rent. Guards protect grain shipments even when nearby households have no candles."
+      },
+      "settlements": [
+        {
+          "slug": "bellcross",
+          "name": "Bellcross",
+          "tier": "town",
+          "type": "town",
+          "hint": "south-west, 3 leagues",
+          "terrain": "plains",
+          "known": false,
+          "brief": {
+            "character": "Bellcross is an inland market town where beekeepers sell wax and farmers transfer grain onto wagons bound for Cairnminster.",
+            "defences": "A ditch and timber palisade surround Bellcross, and twelve town watchkeepers maintain beeswax candle circles inside both gates and around two public shelters.",
+            "economy": "Bellcross presses beeswax, repairs grain wagons and sells flour to Cairnminster; merchants bring salt, iron tools and lamp oil from the capital, but lamp oil cannot maintain a barrier against demons.",
+            "tension": "Reeve Mara Doss has paid for eight blocks on the seized wax wagon, but Captain Edrin Pell's warrant assigns the entire twenty-four-block load to the cathedral prison; both officials have valid documents bearing Countess Dena Varn's seal.",
+            "notable": [
+              "The Weigh House: Mara Doss checks market weights here, and Edrin Pell's guards hold the seized wax wagon in its enclosed yard.",
+              "Candle Court: Forty residents sleep inside two adjoining stone shelters whose doorways are enclosed by circles of beeswax candles.",
+              "The Split Bell: Watchkeeper Oren Beck rings this cracked bronze bell from a timber platform whenever guards close a gate or someone reports a demon."
+            ]
+          },
+          "cast": [
+            {
+              "secret": "Four daylight panes from the county reserve are stored in shuttered transport frames in the Weigh House cellar. County instructions allocate them to a proposed protected lodging house for grain merchants in Cairnminster, not to an existing emergency. Countess Dena Varn can reassign them to Bellcross's shelters. Mara Doss knows their location and intended use but has concealed both because the countess threatened dismissal for interference with reserve property. A demon now occupies an unlit aisle between the cellar entrance and the crates.",
+              "role": "Reeve Mara Doss, keeper of the Weigh House",
+              "knowledge": "knows",
+              "knows": "Mara accepted the four reserve panes into storage and read the allocation order. Mara knows the panes could replace the shelters' candle barriers if the countess authorized installation. Mara has heard movement in the cellar but hasn't identified its source.",
+              "silence": "Mara fears dismissal and replacement by an official who would surrender the town's hidden wax. Mara is trying to recover the eight purchased blocks without admitting that permanent protection is already stored downstairs.",
+              "talks": "Mara reveals the crates if the party offers to confront Edrin alongside Mara, rather than leaving Mara alone to challenge the reserve order. Evidence that Oren already knows also makes continued concealment pointless.",
+              "quest": {
+                "id": "defend-the-shelter-claim",
+                "name": "Defend the Shelter Claim",
+                "description": "Stand with me in the Weigh House yard and stop Edrin's guards from taking Bellcross's eight paid-for blocks before 20:00 tonight. If Edrin won't release them, help me confront Edrin over the reserve panes downstairs; I can't challenge the captain and protect the town's claim alone."
+              }
+            },
+            {
+              "secret": "Four daylight panes from the county reserve are stored in shuttered transport frames in the Weigh House cellar. County instructions allocate them to a proposed protected lodging house for grain merchants in Cairnminster, not to an existing emergency. Countess Dena Varn can reassign them to Bellcross's shelters. Mara Doss knows their location and intended use but has concealed both because the countess threatened dismissal for interference with reserve property. A demon now occupies an unlit aisle between the cellar entrance and the crates.",
+              "role": "Watchkeeper Oren Beck, keeper of the Split Bell",
+              "knowledge": "suspects",
+              "knows": "Oren saw daylight escape from one shuttered frame when workers moved four matching crates into the Weigh House cellar. Oren doesn't know their allocation or whether Mara can release them. Oren's warning bells shook beside the cellar hatch, and Oren heard something move behind the door.",
+              "silence": "Oren won't send shelter residents into a cellar that may contain a demon. Oren has quietly checked the yard hatch and is looking for people capable of reaching the crates safely.",
+              "talks": "Oren shares the suspected location with anyone willing to investigate without sending unarmed residents downstairs. Oren names Mara as the person who supervised the original unloading.",
+              "quest": {
+                "id": "open-the-reserve-frames",
+                "name": "Open the Reserve Frames",
+                "description": "Get into the Weigh House cellar and open the shutters on the four pane frames by 19:30 tonight without breaking the glass. Something downstairs shook my warning bells; I can't face a demon alone."
+              }
+            }
+          ]
+        },
+        {
+          "slug": "cairnminster",
+          "name": "Cairnminster",
+          "tier": "capital",
+          "type": "city",
+          "hint": "heart",
+          "terrain": "plains",
+          "water": "river",
+          "known": true,
+          "brief": {
+            "character": "Cairnminster is a crowded cathedral city on the River Renn where House Varn collects county rents and merchants store grain above the flooded fields.",
+            "defences": "House Varn's guards patrol the walls and raised streets, cathedral keepers maintain burning beeswax circles around public refuges, and surviving daylight windows drive demons out of the rooms they illuminate.",
+            "economy": "Cairnminster mills wheat, casts beeswax candles and sells both to county settlements; river merchants bring timber and salt from Selwick Coast, but the mills need dry grain.",
+            "tension": "Countess Dena Varn's guards are taking village candle stocks to supply the cathedral prison, where the keepers have only enough wax to contain Osket until 14:00 tomorrow.",
+            "notable": [
+              "Cairnminster Cathedral: Keepers burn an unbroken circle of beeswax candles around Osket after Queen Nera ordered the prison's six daylight panes transferred to royal grain stores.",
+              "Varn Hall: Countess Dena Varn receives petitions here and can authorize the release of four county reserve daylight panes to protect Bellcross's two public shelters.",
+              "Tern Granary: Factor Lessa Dorn pays crews to carry wet grain upstairs before rising river water reaches the ground-floor sacks."
+            ]
+          },
+          "cast": [
+            {
+              "secret": "Dena has secretly pledged all four county reserve daylight panes as security for merchant loans used to pay House Varn's guards. The panes remain county property in storage, and Dena can authorize their release, but releasing them without an agreement would breach the loan terms. Dena is withholding the panes partly to preserve access to credit, not because the prison requires those four panes.",
+              "role": "Countess Dena Varn",
+              "knowledge": "knows",
+              "knows": "Dena knows the loan terms, which merchants hold the agreement and when the next guard wages fall due. Dena knows that the lenders have no authority to countermand a county release order, but could refuse further loans after a breach.",
+              "silence": "Dena fears that public knowledge would undermine both the confiscations and confidence among unpaid guards. Dena keeps the agreement out of public petition records and meets the lenders privately at Varn Hall.",
+              "talks": "Dena discusses the agreement if the party presents evidence of the pledge or offers a credible way to release the panes without losing the next wage loan. In private, Dena admits that releasing the panes remains a choice.",
+              "quest": {
+                "id": "defend-the-prison-wagon",
+                "name": "Defend the Prison Wagon",
+                "description": "Defend Edrin's twenty-four-block wax wagon against demons on the county road and get the wagon crew to Cairnminster by noon tomorrow. Edrin's guards and the wagon crew handle the cargo; Dena needs additional fighters because the road escort cannot safely cover every dark approach."
+              }
+            },
+            {
+              "secret": "Dena has secretly pledged all four county reserve daylight panes as security for merchant loans used to pay House Varn's guards. The panes remain county property in storage, and Dena can authorize their release, but releasing them without an agreement would breach the loan terms. Dena is withholding the panes partly to preserve access to credit, not because the prison requires those four panes.",
+              "role": "Factor Lessa Dorn of Tern Granary",
+              "knowledge": "suspects",
+              "knows": "Lessa knows that merchants advanced money shortly before the guards received their last wages. One lender refused Lessa's proposed loan against grain and said that Dena had offered better security: four daylight panes. Lessa suspects these are the county reserve panes but hasn't seen the agreement.",
+              "silence": "Lessa still needs those merchants to finance grain purchases and dry storage. Lessa quietly learns their meeting times rather than make an accusation the lenders could deny.",
+              "talks": "Lessa shares the lender's words if the party agrees to investigate without falsely claiming to represent Tern Granary. Evidence that the reserve panes are pledged would make Lessa willing to challenge Dena publicly.",
+              "quest": {
+                "id": "inside-the-lenders-meeting",
+                "name": "Inside the Lenders' Meeting",
+                "description": "Get past the private guards outside the lenders' closed meeting at Varn Hall and listen until you learn whether the four reserve panes secure Dena's loan; the meeting ends at 21:00 tonight. The lenders know Lessa and would stop the discussion if Lessa appeared."
+              }
+            }
+          ]
+        }
+      ],
+      "sites": [
+        {
+          "slug": "splitcap-cave",
+          "name": "Splitcap Cave",
+          "type": "cave",
+          "hint": "north-east, 9 leagues",
+          "terrain": "mountain",
+          "brief": "Behind loose stones at the foot of a Bracken Mountains cliff, beekeeper Torra Venn guards three hidden ten-pound beeswax blocks inside a burning candle circle; a demon waits outside the circle, and Torra offers one block to anyone who gets Torra and the remaining wax safely to Cairnminster."
+        }
+      ]
+    },
+    {
+      "slug": "selwick-coast",
+      "name": "Selwick Coast",
+      "description": "The Selwick Coast is an independent coastal republic north of Merrow County, with dense forests extending from Veyr's border to sheltered sea inlets. Foresters cut timber inland, while coastal households keep bees in woodland clearings and ship beeswax from the capital, Selwick. The republic sells candles to Veyr but keeps its border gates closed to refugees fleeing the Pall.",
+      "grid": {
+        "col": 2,
+        "row": 0
+      },
+      "known": true,
+      "capital": "Selwick",
+      "tension": "Countess Dena Varn of neighbouring Merrow County claims authority to seize imported beeswax once merchants enter the county. The Selwick Council has stopped issuing permits for deliveries to Merrow's villages until the countess pays for earlier seizures, but continues approving shipments purchased for Queen Nera's royal grain stores.",
+      "faction": {
+        "slug": "selwick-council",
+        "name": "Selwick Council",
+        "description": "Selwick's wealthiest timber merchants and beeswax exporters govern the republic through a council whose members own most warehouses and coastal ships.",
+        "goals": "The council is reserving beeswax shipments for Queen Nera's buyers while demanding compensation for cargo that Countess Dena Varn's guards confiscated in Merrow County. The council is also barring refugees from entering through the southern forest roads.",
+        "methods": "Council officers issue export permits, escort approved wagons to the border and confiscate goods from merchants who trade without permission. Paid guards check travellers at road gates and patrol the forest paths between them."
+      },
+      "settlements": [
+        {
+          "slug": "selwick",
+          "name": "Selwick",
+          "tier": "capital",
+          "type": "port",
+          "hint": "heart",
+          "terrain": "forest",
+          "water": "coast",
+          "known": true,
+          "brief": {
+            "character": "Selwick's timber yards, wax warehouses and council offices surround a sheltered inlet where exporters load ships bound for Veyr.",
+            "defences": "Harbour Captain Tessa Brin commands forty guards who patrol the waterfront, inspect incoming ships and close the timber gates across the inland roads each night.",
+            "economy": "Selwick exports timber, beeswax and candles to Veyr and other coastal buyers, and imports grain, iron tools and salt.",
+            "tension": "Council exporter Oren Vale has booked every guarded wagon for Queen Nera's purchases, while candle maker Lina Voss wants permission to carry eight blocks of beeswax to Bellcross despite the council's ban on village deliveries.",
+            "notable": [
+              "Permit Hall: Council clerks issue export permits here, and clerk Bera Noll keeps receipts proving that Countess Dena Varn hasn't paid for three seized shipments.",
+              "North Loading Quay: Oren Vale's workers load royal beeswax aboard a coaster here; a locked crate contains the brass seals used to identify approved royal cargo.",
+              "Public Scale House: Lina Voss stores eight ten-pound blocks of beeswax here and offers payment to anyone who can secure a village delivery permit."
+            ]
+          },
+          "cast": [
+            {
+              "secret": "Oren Vale privately signed an agreement with Queen Nera's purchasing agents. Royal grain sellers will reserve three incoming grain cargoes for Oren at a fixed price, but Oren must keep village wax permits suspended even if Dena pays for the three seized shipments. Oren cannot legally bind the council, so the agreement depends on Oren securing repeated council votes. Two warehouse workers read the agreement while preparing the coaster's freight compartment. The royal purchasing agents have confined those workers aboard the ship until it leaves Selwick. Oren accepted the grain terms but didn't authorize the confinement.",
+              "role": "Oren Vale, council exporter and signatory to the private grain agreement",
+              "knowledge": "knows",
+              "knows": "Oren knows the grain price, the three-cargo commitment and the clause requiring continued opposition to village permits. Oren also knows that the two workers are locked aboard the royal coaster because they read the agreement.",
+              "silence": "Oren has borrowed against the expected grain sales. Disclosure could cost Oren the agreement, the council seat and the business. Oren is quietly seeking outsiders to release the workers because an open demand would expose Oren's connection to their confinement.",
+              "talks": "Oren will explain the agreement if the party offers a credible way to release both workers without allowing the purchasing agents to take them out of Selwick. If the party already has evidence of the clause, Oren admits the terms and argues that stable grain imports protect local households.",
+              "quest": {
+                "id": "release-the-coaster-workers",
+                "name": "Release the Coaster Workers",
+                "description": "Two of my warehouse workers are locked aboard the royal coaster at North Loading Quay. Get both workers off the ship before 08:00 tomorrow; the purchasing agents have armed officers aboard, and I can pay for their release but can't order those officers to obey me."
+              }
+            },
+            {
+              "secret": "Oren Vale privately signed an agreement with Queen Nera's purchasing agents. Royal grain sellers will reserve three incoming grain cargoes for Oren at a fixed price, but Oren must keep village wax permits suspended even if Dena pays for the three seized shipments. Oren cannot legally bind the council, so the agreement depends on Oren securing repeated council votes. Two warehouse workers read the agreement while preparing the coaster's freight compartment. The royal purchasing agents have confined those workers aboard the ship until it leaves Selwick. Oren accepted the grain terms but didn't authorize the confinement.",
+              "role": "Bera Noll, export clerk at Permit Hall",
+              "knowledge": "suspects",
+              "knows": "Bera knows that Dena hasn't paid for three seized shipments. Bera has also seen an attachment reference linking Oren's grain reservations to repeated reviews of the village ban. Bera suspects that the ban now secures a private benefit, but hasn't seen the full agreement or learned about the confined workers.",
+              "silence": "Bera expects dismissal if the accusation fails. Bera has arranged a public challenge to the ban rather than making an accusation alone in a closed office. Exporters' hired enforcers have threatened to drag Bera out before the hearing.",
+              "talks": "Bera shares the receipts and attachment reference with anyone willing to remain beside Bera during the hearing. Evidence from the coaster would let Bera ask direct questions about the agreement instead of relying on the reference alone.",
+              "quest": {
+                "id": "protect-the-permit-challenge",
+                "name": "Protect the Permit Challenge",
+                "description": "Stay with me at Permit Hall from 09:00 until the council finishes tomorrow's hearing, and stop anyone from removing me by force. I'll present the receipts and question the grain agreement myself, but I can't fight the exporters' enforcers."
+              }
+            }
+          ]
+        },
+        {
+          "slug": "alderbar",
+          "name": "Alderbar",
+          "tier": "town",
+          "type": "fort",
+          "hint": "south, 6 leagues",
+          "terrain": "forest",
+          "known": false,
+          "brief": {
+            "character": "Alderbar houses border guards, timber cutters and beekeepers beside the only wagon gate on the forest road into Merrow County.",
+            "defences": "Commander Rella Dane leads twenty guards behind a timber palisade, checks export permits and refuses entry to refugees from Veyr.",
+            "economy": "Alderbar sends logs and beeswax to Selwick, repairs merchants' wagons and buys grain and iron fittings from the capital.",
+            "tension": "Rella Dane has detained beekeeper Joss Fen for hiding three refugees beneath an empty wagon, and Joss's neighbours refuse to supply the fort with firewood until Rella releases all four prisoners.",
+            "notable": [
+              "South Wagon Gate: Guards search outbound loads for unlicensed wax and keep refugees outside the republic's border.",
+              "Fort Storehouse: Rella Dane holds Joss Fen and the three refugees in separate locked rooms here before their hearing tomorrow.",
+              "Clearing Hives: Beekeeper Nemi Pell maintains sixty hives outside the palisade and knows an unguarded footpath around the border gate."
+            ]
+          },
+          "cast": [
+            {
+              "secret": "Rella has twelve ten-pound blocks of beeswax locked in the Fort Storehouse. Guards confiscated the wax from refugees during earlier border searches, and Rella assigned it to a royal purchase without paying the owners. Rella hasn't reported the stock's origin to the Selwick Council. Some of that wax belonged to the three current prisoners. Rella could return enough wax to protect those prisoners after their removal, but doing so would expose the confiscations and delay the royal allocation.",
+              "role": "Commander Rella Dane, commander of Alderbar's border guards",
+              "knowledge": "knows",
+              "knows": "Rella knows where all twelve blocks came from, which royal allocation now includes them, and which three blocks belong to the current prisoners. Rella knows the council authorized export searches but didn't authorize taking refugees' personal wax without payment.",
+              "silence": "Rella keeps the wax under a royal allocation label and forbids guards from discussing individual confiscations. Rella expects the royal buyer's receipt to make a later investigation less likely.",
+              "talks": "Rella admits the confiscations if the party identifies a prisoner's ownership mark on one of the blocks or obtains testimony from that prisoner and a guard. Rella negotiates privately before allowing the accusation to reach the council.",
+              "quest": {
+                "id": "escort-the-returned-refugees",
+                "name": "Escort the Returned Refugees",
+                "description": "Keep the three refugees alive outside Selwick from their removal at 18:00 tomorrow until 06:00 the following morning. My guards must hold the gate, and the local suppliers won't provide an escort."
+              }
+            },
+            {
+              "secret": "Rella has twelve ten-pound blocks of beeswax locked in the Fort Storehouse. Guards confiscated the wax from refugees during earlier border searches, and Rella assigned it to a royal purchase without paying the owners. Rella hasn't reported the stock's origin to the Selwick Council. Some of that wax belonged to the three current prisoners. Rella could return enough wax to protect those prisoners after their removal, but doing so would expose the confiscations and delay the royal allocation.",
+              "role": "Nemi Pell, beekeeper at Clearing Hives",
+              "knowledge": "suspects",
+              "knows": "Nemi saw guards take wax from one of the current prisoners at the gate. Nemi later saw the same marked wrapping around blocks being moved into the Fort Storehouse, despite a guard's claim that the fort had bought the stock from a merchant.",
+              "silence": "Nemi has told Joss's neighbours about the suspicious wrapping but hasn't accused Rella publicly. Nemi fears that a search of Clearing Hives would reveal the footpath and expose refugees who have used it.",
+              "talks": "Nemi describes the wrapping and the route around the gate once the party agrees not to identify local helpers to Rella. Nemi also warns that releasing Joss alone won't satisfy the neighbours supplying the firewood boycott.",
+              "quest": {
+                "id": "free-the-four-prisoners",
+                "name": "Free the Four Prisoners",
+                "description": "Get Joss Fen and all three refugees released before their hearing at 10:00 tomorrow, with permission for the refugees to stay inside Alderbar. Rella can have me searched or detained if I confront the guards myself; outsiders have a better chance of challenging the arrests without exposing everyone who's helped."
+              }
+            }
+          ]
+        }
+      ],
+      "sites": [
+        {
+          "slug": "badger-shelf-cave",
+          "name": "Badger Shelf Cave",
+          "type": "cave",
+          "hint": "south-west, 7 leagues",
+          "terrain": "forest",
+          "brief": "Behind a fallen beech, ferryman Davet Orr shelters six refugees in a dry cave; Davet needs food and a boat before border guards follow the refugees' tracks from the road."
+        }
+      ]
+    }
+  ],
+  "pass1": {
+    "stocked": true,
+    "finished": true,
+    "seal": "At 17:45, a guard saw a demon enter the shadow beneath Bellcross's west gate. Edrin Pell has forbidden anyone to leave until two watch teams finish inspecting the gates and the ground outside the palisade under portable daylight glass; the teams began at 18:00 and will finish at 08:00 tomorrow, when Edrin's written closure expires.",
+    "worldTimeSecs": 64800,
+    "startLocation": "the-weigh-house"
+  },
+  "pass15": {
+    "frame": true,
+    "regions": [
+      "selwick-coast",
+      "merrow-county"
+    ],
+    "map": true
+  },
+  "pass2": {
+    "regions": [
+      "merrow-county",
+      "selwick-coast"
+    ],
+    "settlements": [
+      "bellcross",
+      "alderbar",
+      "selwick",
+      "cairnminster"
+    ],
+    "world": true,
+    "worldState": true
+  },
+  "pass3": {
+    "settlements": [
+      "selwick",
+      "cairnminster",
+      "alderbar"
+    ],
+    "sites": [
+      "merrow-county",
+      "selwick-coast"
+    ]
+  },
+  "failures": [],
+  "done": true
+}

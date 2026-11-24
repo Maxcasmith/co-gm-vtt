@@ -1,0 +1,12 @@
+{
+  "id": "rescue-the-sacristy-mason",
+  "name": "Rescue the Sacristy Mason",
+  "description": "Tavia asks you to rescue a mason sheltering inside a small candle circle in the disused sacristy before the candles burn out. A demon attacks anyone entering through the unlit passage, but Tavia can show you a ceiling hatch above the mason's position.",
+  "status": "undiscovered",
+  "log": [],
+  "addedAt": "2026-11-15",
+  "relatedNpc": "tavia-morn",
+  "relatedLocation": "cairnminster-cathedral",
+  "questlineId": "ql-rescue-the-sacristy-mason",
+  "goals": []
+}

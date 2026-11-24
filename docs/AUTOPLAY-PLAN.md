@@ -139,3 +139,122 @@ a fight where allies narrated as present never acted, a combat line naming a spe
 
 Add an entry when phase 2 lands: the bot is a weak player (finds mechanical breaks, misses taste), the judge is
 noisy, and every run is on 20b, so a finding may not reproduce on the paid chain (and vice versa).
+
+---
+
+# Phase 4 — scenario suite, backups, dungeon-quest loop (blueprint, 2026-11-23, awaiting Max's approval)
+
+## Scoping (approved 2026-11-23)
+
+Scripted e2e scenarios on 20b. Each gives the bot a goal and checks the chain that should follow — classifier
+command → narrator tag → effect applied → end state — naming the link that broke and whether it's a **game** or
+**harness** problem. Game bugs are fixed at the root; critical paths also get a **backup** so a missed tag can't break
+the game. Then the same scenario re-runs, the bot steered down that path, until it passes **3 runs in a row**.
+Plus one dungeon-quest loop: collect → haggle → investigate to the site → world-map travel → stubbed dungeon → back →
+reward paid, quest passed.
+
+Decided (Max: "use your recommendations"):
+- The dungeon copy of Veyr is a **fixture under `experiments/autoplay/fixtures/`**, never a saved adventure in the UI.
+- **Consistent = 3 passes in a row** per scenario, after its fix, with the bot steered down that path.
+- **I fix game bugs and add backups on my own** under the repo rules (no overtrained prompts, engine checks before
+  prompt lines, nothing committed), checking in after each scenario group passes; I stop only for design calls.
+- **Backup order:** EVENT_ADD → QUEST_ADD/MISSIVE_TAKE → QUEST_HANDIN + payout → RUMOR → QUEST_REWARD.
+
+## The loop
+
+Run scenario → read the report and the transcript → label each finding game or harness (no invented findings) →
+fix game bugs at the root (+ backup where the path is critical), harness bugs in the runner → re-run the same
+scenario, same character, same seed adventure → 3 passes in a row → next scenario. Each fix and its re-runs go in
+the Laterbase autoplay log.
+
+## Blueprint
+
+All new files under `packages/api/experiments/autoplay/` unless a `src/` path is named.
+
+**4.1 `findings.ts` — MUTATING.** `Finding.source: 'game' | 'harness'`. Detectors and the judge set `game`; runner
+crashes, bot loops and timeouts the bot caused set `harness`. The report groups by source. Out of scope: re-labelling
+old ledger entries. Accept: the report shows two sections; the selfcheck asserts a detector finding is `game`.
+
+**4.2 `bot.ts` — MUTATING.** Loop limit: when the bot's last 3 lines ask the same thing (word overlap ≥ 0.6, the
+`repeatedReply` measure) the next prompt says that approach failed and to drop it; a 4th repeat is a `harness`
+finding and the step moves on. Accept: a canned 4-line repeat in a selfcheck trips it.
+
+**4.3 `scenarios/types.ts` — CREATING.** `Scenario { name, adventure, char, persona?, setup?(cid), steps: Step[] }`;
+`Step { goal (one instruction to the bot), maxTurns, done(view), expect: Expectation[] }`;
+`Expectation { name, chain: Link[] }`; `Link { stage: 'classifier' | 'tag' | 'apply' | 'state' | 'event', test(view) }`.
+`View` = the live chat, the day-log lines since the run began, and storage reads (quests, `events.json`, the world map,
+the character). An expectation reports the first link that failed. Pattern: the detectors' log parsing. Accept: types
+compile; one scenario uses every stage.
+
+**4.4 `play.ts` → `runner.ts` + thin `play.ts` — MUTATING (split).** The socket/bot loop moves into `runner.ts`
+(`runGame(opts)`), used by free play (`play.ts`, as today) and scenarios. Scenario mode puts the current step's goal
+in the bot's prompt, checks `done` after each settled DM reply, and moves on at `done` or `maxTurns` (a miss is a
+failed expectation). **HARD** (turn timing already bit twice) — recommend Opus. Accept: free play behaves as before
+(stub dry run); a stub scenario walks its steps.
+
+**4.5 Scenarios — CREATING**, one file each under `scenarios/`, rotating the four sample characters:
+- `board-read` — read the board → `read` command → overlay sent; narration never calls the board empty or quotes it.
+- `missive-take` — take a notice → `accept` (or MISSIVE_TAKE) → quest open once, poster created.
+- `find-poster` — ask around for the poster → RUMOR → address revealed → walk there → talk → the poster's own reply.
+- `job-in-talk` — an NPC offers work, the bot agrees → quest open once (QUEST_ADD or accept), giver = that NPC.
+- `haggle` — push the fee → QUEST_REWARD applied, amount moved, capped at `canPay`; no CURRENCY_ADD on a promise.
+- `hand-in` — `setup` seeds a resolved quest with an agreed reward → the bot reports back to the giver →
+  QUEST_HANDIN → coin paid equals the reward, once.
+- `meet-at-time` — an NPC sets a time ("come back at midnight") → EVENT_ADD pending → the bot waits (`wait`) → the
+  event is DEPLOYED at that time.
+- `directions` — ask the way to a named person → `directions` → the answer names the right town and street.
+- `recruit` — ask someone to come along → `recruit` → roll → ally joined or refused by the rules.
+- `items` — give a named item, use a potion → `give` / `use` → inventories change; nothing unnamed moves.
+
+**4.6 `suite.ts` — CREATING.** Runs chosen scenarios × `REPEAT` (default 3), writes
+`storage/autoplay/suite-<stamp>/summary.md`: per scenario, per expectation, pass/fail per run, first broken link.
+Accept: a stub suite run writes it.
+
+**4.7 Backups — MUTATING `src/`, each with a selfcheck.** Built when its scenario first fails without one, in the
+agreed order. **HARD** (design per path) — recommend Opus. Shapes proposed (each confirmed in the loop, not assumed):
+- *EVENT_ADD*: a fixed time in an NPC's quoted speech with no EVENT_ADD that reply → one narrow extraction pass (the
+  `repairMissedPickup` pattern in `tag-processor.ts`) that returns an EVENT_ADD or nothing.
+- *QUEST_ADD / MISSIVE_TAKE*: the player agreed to work offered in the reply before, and no quest opened → a narrow
+  pass that names the job or nothing.
+- *QUEST_HANDIN*: talking with the resolver of a resolved questline whose reward isn't paid → the engine hands it in.
+  No model.
+- *RUMOR*: DM narration names a concealed map place → the engine reveals it. No model.
+- *QUEST_REWARD*: the giver's quoted speech names a coin sum for an open quest and no QUEST_REWARD → a narrow pass.
+
+**4.8 Known game bugs from runs 1–5 — MUTATING `src/` as each scenario reaches them:** the narrator calling the board
+empty and reading notices out; Perception rolled for a physical struggle and the DM asking out of character what the
+roll was for; the DM repeating an out-of-character question. Root-caused when their scenario fails, not guessed now.
+
+**4.9 Dungeon-quest loop — CREATING.** **HARD** (fixture + travel + stub) — recommend Opus.
+- `fixtures/buildVeyrDungeons.ts`: copies `veyr`, opens two of its quests, runs the real planner on 20b until each
+  plan has a `site` (retry, then fail loudly), puts the quests back to undiscovered, and snapshots the campaign (no
+  cover art) into `fixtures/veyr-dungeons/`. Run once; the scenario copies the snapshot, so every run starts the same.
+- Dungeon stub (`src/effects.ts`, the existing `AUTOPLAY_NO_FIGHTS` branch): a DUNGEON_GEN at an open quest's plan
+  site ends that quest through the real `onDungeonEnded` with a one-strand stand-in dungeon, so hand-in and pay run
+  the real path.
+- Travel helper (runner): leave town through chat, then `map:travel` along `findRoute` (shared `worldMap.ts`) from
+  the group's hex to the revealed site, and back.
+- `scenarios/dungeon-quest.ts`: the 7 steps as expectations — quest open; reward set by haggling; site revealed by a
+  RUMOR from a lead; arrived at the site hex; dungeon stub ran and the quest resolved; back with the giver; reward paid
+  once and questline resolved.
+
+**4.10 Docs — MUTATING.** This file's status block, the Laterbase autoplay entry, `CLAUDE-README.md` only if Max
+confirms something intended along the way.
+
+Out of scope: fights and real dungeons (stubbed by design), the judge's accuracy, multi-player parties.
+
+## Next run (paused 2026-11-24)
+
+Game is playable: every touched selfcheck passes and the new backups are type-clean. Not yet re-proven on 20b:
+
+1. Selfcheck the `COMMITS` QUEST_ADD backup in `actions.integration.selfcheck.ts` ("I'll take thirty gold" / "deal"
+   accept; "I'll need more details" / "I'll think about it" don't).
+2. Harness: the recruit step's `done` must wait for the System roll/verdict line; the meet-at-time wait goal must tell
+   the bot to end the conversation first (wait is out of the schema mid-talk by design).
+3. Re-run the failing scenarios, then loop fix → re-run until each is 3/3:
+   `REPEAT=1 npx tsx experiments/autoplay/suite.ts haggle meet-at-time recruit items dungeon-quest find-poster`
+   (from `packages/api`, 20b on localhost:8008, always as a background job — never `&`).
+4. Watch in dungeon-quest: the party not reaching Candle Court (now covered by `arrivedAt`), and the DM inventing a
+   keeper there.
+5. RUMOR backup (narration names a concealed place → reveal it) — last of the planned backups.
+6. Unfixed narrator misses: board called empty / notices read aloud; Perception for a physical struggle; OOC questions.

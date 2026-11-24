@@ -3,7 +3,7 @@
 // then the parts of the adventure written from it — then the engine places what they named: leads and the site go
 // on the map hidden until someone tells the party (RUMOR), new people get a profile and what they know.
 // Structure is the engine's (size, twist, which sites are near); the model only writes what fills it.
-import type { GroupColor, Quest, Questline, QuestReward } from 'shared';
+import type { GroupColor, Hex, Quest, Questline, QuestReward } from 'shared';
 import { isDungeonQuest, trackTown } from 'shared';
 import { getConfig, listCharacters, listEntitySlugs, readCampaignFile, readEntity, readQuestline, readQuestsById, readWorldMap, resolveLocationSlug, updateEntityPart, updateWorldMap, upsertQuestlines, upsertQuests, writeCampaignFile, writeEntityPart } from '@/storage.ts';
 import { emitQuests } from '@/quests/questLog.ts';
@@ -19,7 +19,7 @@ import { logDebug, logError } from '@/logger.ts';
 import { toSlug } from '@/combat/dice.ts';
 import { goalJudgePrompt, goalsPrompt, premisePrompt, phasesPrompt, type GoalsInput, type PhasesInput } from './planPrompts.ts';
 import { goalGaps, readGoal } from './goalRules.ts';
-import { LEAD_KINDS, PAY_CAP_GP_PER_LEVEL, QUEST_NEEDS, QUEST_SHAPES, type QuestNeeds, type QuestShape, candidateSites, coinCp, sizeFor, twistFor, type Coin, type LeadKind, type QuestLead, type QuestPlan, type QuestSize } from './planTypes.ts';
+import { LEAD_KINDS, PAY_CAP_GP_PER_LEVEL, QUEST_NEEDS, QUEST_SHAPES, type QuestNeeds, type QuestShape, candidateSites, coinCp, ownSiteOf, sizeFor, twistFor, type Coin, type LeadKind, type QuestLead, type QuestPlan, type QuestSize } from './planTypes.ts';
 
 const planFile = (id: string) => `quest-plans/${id}.json`;
 
@@ -125,7 +125,7 @@ export function checkJudge(raw: unknown, goals: string[]): string[] | string {
 export interface Premise { truth: string; giverBelieves: string; twistWho?: string; twist?: string; stakes: string; wants: string; offer: Coin; canPay: Coin; site?: { name: string; brief: string; hint: string }; villain?: QuestPlan['villain'] }
 
 /** The truth pass, checked: a real truth, a reward the giver could pay, a site for a large quest. Gaps come back as one string. */
-export function checkPremise(raw: unknown, o: { size: QuestSize; shape: QuestShape; payCapGp: number; promised?: Coin; twist?: boolean; giverName?: string }): Premise | string {
+export function checkPremise(raw: unknown, o: { size: QuestSize; shape: QuestShape; payCapGp: number; promised?: Coin; twist?: boolean; giverName?: string; ownSite?: string }): Premise | string {
   const r = (raw ?? {}) as Record<string, unknown>;
   const gaps: string[] = [];
   const truth = str(r.truth), stakes = str(r.stakes), wants = str(r.wants);
@@ -154,6 +154,9 @@ export function checkPremise(raw: unknown, o: { size: QuestSize; shape: QuestSha
   const s = (r.site ?? null) as Record<string, unknown> | null;
   const site = s && str(s.name) ? { name: str(s.name), brief: str(s.brief), hint: str(s.hint) } : undefined;
   if (o.size === 'large' && !site) gaps.push('A large quest needs "site": where it comes to a head.');
+  // A quest tied to a wilderness site is large because of it: that's where it comes to a head (autoplay 2026-11-23: the
+  // model made up a building in town instead, and the site the quest was tied to went unused).
+  if (site && o.ownSite && nameKey(site.name) !== nameKey(o.ownSite)) gaps.push(`This quest comes to a head at ${o.ownSite}: "site" is that place, by that name.`);
   if (site && believes && nameKey(believes).includes(nameKey(site.name))) gaps.push(`The giver must not know where it comes to a head — "giverBelieves" names ${site.name}.`);
   const v = (r.villain ?? null) as Record<string, unknown> | null;
   const villain = v && str(v.name) ? { name: str(v.name), what: str(v.what), canFight: v.canFight !== false } : undefined;
@@ -259,14 +262,15 @@ export function checkPhases(raw: unknown, p: PhaseRules): Phases | string {
 /** The site and every lead's place onto the map — an existing place by name, a new one hidden (lit only when someone
  * tells the party, RUMOR) inside the town or out along its hint — and every witness and informant into an NPC who
  * knows their piece. Mutates `plan` with the slugs. */
-async function placePlan(cid: string, plan: QuestPlan, phases: Phases, site: Premise['site'], town: string | undefined, questName: string): Promise<void> {
+async function placePlan(cid: string, plan: QuestPlan, phases: Phases, site: Premise['site'], town: string | undefined, questName: string, near?: Hex): Promise<void> {
   const newProfiles: Array<[string, string]> = [];
   const placeOf = await (async () => {
     const names = [...new Set([...(site ? [site.name] : []), ...phases.leads.map(l => l.where)])];
     return new Map(await Promise.all(names.map(async n => [n, await resolveLocationSlug(cid, n)] as const)));
   })();
   await updateWorldMap(cid, map => {
-    const from = (town && map.locations[town]?.hex) || { q: 0, r: 0 };
+    // No town (a quest taken out in the wilds): around the quest's own place, never the map's origin (autoplay 2026-11-23).
+    const from = (town && map.locations[town]?.hex) || near || { q: 0, r: 0 };
     const hidden = (slug: string, name: string, hint: string) => {
       map.locations[slug] = { name, hex: hintedHex(map, from, hint || undefined, slug), kind: 'site', known: false, revealed: false, concealed: true, addedInPlay: true, aliases: [] };
     };
@@ -302,6 +306,8 @@ export interface PassInput {
   quest: Pick<Quest, 'name' | 'description'>;
   giver: string; town: string; townName: string; known: string[];
   sites: Array<{ name: string; brief: string }>;
+  /** The wilderness site the quest is tied to, by name — its site has to be that place (planTypes.ts ownSiteOf). */
+  ownSite?: string;
   size: QuestSize; twist: boolean; level: number;
   shape: QuestShape; goals: string[]; questlineGoals: string[];
   /** The questline's quests before this one, and how each went. */
@@ -319,7 +325,7 @@ export async function writePasses(a: StoryProviderAdapter, i: PassInput): Promis
     quest: { name: i.quest.name, description: i.quest.description, ...(i.promised ? { reward: i.promised.text } : {}) },
     giver: i.giver, town: i.town, size: i.size, twist: i.twist, level: i.level, sites: i.sites, payCapGp,
     shape: i.shape, goals: i.goals, questlineGoals: i.questlineGoals, ...(i.earlier ? { earlier: i.earlier } : {}),
-  }), raw => checkPremise(raw, { size: i.size, shape: i.shape, payCapGp, twist: i.twist, giverName, ...(i.promised?.coin ? { promised: i.promised.coin } : {}) }), 3);
+  }), raw => checkPremise(raw, { size: i.size, shape: i.shape, payCapGp, twist: i.twist, giverName, ...(i.promised?.coin ? { promised: i.promised.coin } : {}), ...(i.ownSite ? { ownSite: i.ownSite } : {}) }), 3);
   if (!premise) return null;
   const input: PhasesInput = {
     quest: i.quest, townName: i.townName, known: i.known, giverName, goals: i.goals,
@@ -397,8 +403,10 @@ async function writeQuestPlan(cid: string, questId: string, tracks: GroupColor[]
     if (!goals) return null;
     const size = sizeFor(quest, g.map, goals.needs), twist = twistFor(size, key);
     const questlineGoals = goals.questline?.goals ?? line?.goals.map(x => x.text) ?? [];
+    const own = ownSiteOf(quest, g.map);
     const passes = await writePasses(a, {
       quest, giver: g.giver, town: g.townMd, townName: g.townName, known: g.known, sites: g.sites, size, twist, level: g.level,
+      ...(own && g.map ? { ownSite: g.map.locations[own]!.name } : {}),
       shape: goals.shape, goals: goals.goals, questlineGoals,
       ...(before.length ? { earlier: before.map(q => `- ${q.name} (${q.status}): ${q.how}`).join('\n') } : {}),
       ...(line?.reward ? { promised: line.reward } : {}),
@@ -411,7 +419,7 @@ async function writeQuestPlan(cid: string, questId: string, tracks: GroupColor[]
       ...(premise.villain ? { villain: premise.villain } : {}), leads: [], ...(phases.setback ? { setback: phases.setback } : {}),
       resolution: phases.resolution, stage: size === 'small' ? 'resolution' : 'investigation',
     };
-    await placePlan(cid, plan, phases, premise.site, g.town, quest.name);
+    await placePlan(cid, plan, phases, premise.site, g.town, quest.name, quest.relatedLocation ? g.map?.locations[quest.relatedLocation]?.hex : undefined);
     // A site the party already knows is a quest already past its investigation.
     const map = await readWorldMap(cid);
     if (plan.site && map?.locations[plan.site.slug]?.revealed) plan.stage = 'climax';

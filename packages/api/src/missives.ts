@@ -6,7 +6,7 @@
 // lit by RUMOR). Once the quest is planned, the Planning VDM writes who the poster really is, from the plan.
 import type { BoardView, CurrencyDenomination, GroupColor, MissivePaper, QuestReward, WorldMapState } from 'shared';
 import { trackTown } from 'shared';
-import { appendEntityNotes, getConfig, readEntity, readQuest, readQuests, readWorldMap, resolveLocationSlug, updateWorldMap, writeEntityPart } from './storage.ts';
+import { appendEntityNotes, getConfig, listEntitySlugs, readEntity, readQuest, readQuests, readWorldMap, resolveLocationSlug, updateWorldMap, writeEntityPart } from './storage.ts';
 import { entityField, hubOf, townHubs } from './townMap.ts';
 import { streetPart } from './townAddresses.ts';
 import { townStreetsContext } from './townStreets.ts';
@@ -57,6 +57,37 @@ export function parseReward(text: string): QuestReward {
   return { text: text.trim(), ...(coin && coin.amount > 0 ? { coin } : {}) };
 }
 
+const UNITS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, a: 1, an: 1 };
+const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const DENOM: Record<string, CurrencyDenomination> = { gold: 'gold', gp: 'gold', silver: 'silver', sp: 'silver', copper: 'bronze', cp: 'bronze', bronze: 'bronze', platinum: 'platinum', pp: 'platinum', electrum: 'electrum', ep: 'electrum' };
+
+/** "fifty", "thirty-five", "a hundred", "two hundred and ten", "40" as a number; NaN when it isn't one. */
+function amountOf(words: string): number {
+  if (/^\d+$/.test(words)) return Number(words);
+  let total = 0, part = 0;
+  for (const w of words.toLowerCase().split(/[\s-]+/).filter(x => x && x !== 'and')) {
+    if (w in UNITS) part += UNITS[w]!;
+    else if (w in TENS) part += TENS[w]!;
+    else if (w === 'hundred') part = (part || 1) * 100;
+    else if (w === 'thousand') { total += (part || 1) * 1000; part = 0; }
+    else return NaN;
+  }
+  return total + part;
+}
+
+/** The last sum of coin a line of speech names ("fifty gold pieces", "thirty-five gold", "20 gp"), or null. Bare
+ * numbers and coin without an amount ("some silver") are not a price. */
+export function spokenCoin(text: string): { denom: CurrencyDenomination; amount: number } | null {
+  const NUMBER = '\\d+|(?:(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|and)[\\s-]*)+';
+  const re = new RegExp(`\\b(${NUMBER})\\s*(gold|silver|copper|bronze|platinum|electrum|gp|sp|cp|pp|ep)\\b`, 'gi');
+  let last: { denom: CurrencyDenomination; amount: number } | null = null;
+  for (const m of text.matchAll(re)) {
+    const amount = amountOf(m[1]!.trim().replace(/\s+and$/i, ''));
+    if (Number.isFinite(amount) && amount > 0) last = { denom: DENOM[m[2]!.toLowerCase()]!, amount };
+  }
+  return last;
+}
+
 /** An even split of `amount` over `n` people, the remainder to the first. */
 export function rewardShares(amount: number, n: number): number[] {
   if (n <= 0) return [];
@@ -85,10 +116,22 @@ export async function ensureBoard(cid: string, map: WorldMapState, settlement: s
   return pick;
 }
 
+/** Every board in the campaign put in today's shape — at session start, before the recap describes anyone's place. */
+export async function healBoards(cid: string): Promise<void> {
+  for (const slug of await listEntitySlugs(cid, 'location')) {
+    const md = await readBoardMd(cid, slug);
+    if (md && md.trim() !== renderBoard(parseBoard(md)).trim()) await writeBoard(cid, slug, parseBoard(md));
+  }
+}
+
 /** Clears a stale board before the DM reads the place, so the next read improvises fresh notices. */
 export async function expireBoard(cid: string, slug: string, now: number): Promise<void> {
   const md = await readBoardMd(cid, slug);
   if (md && isStale(parseBoard(md), now)) await writeBoard(cid, slug, { postedAt: null, missives: [] });
+  // A board written in an older shape is put in today's before the DM reads it: a bare board stored as "(Nothing posted —
+  // on a read, improvise fresh notices.)" (saved adventures, older campaigns) had the narrator call it empty and make up
+  // notices (autoplay 2026-11-23).
+  else if (md && md.trim() !== renderBoard(parseBoard(md)).trim()) await writeBoard(cid, slug, parseBoard(md));
 }
 
 /** The group's town and its board place — null out in the world. */

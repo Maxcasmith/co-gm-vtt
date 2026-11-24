@@ -5,6 +5,7 @@ import assert from 'node:assert';
 import { buildDMSystemPrompt, buildDungeonNarrationPrompt, withGameResults, withTurnNote, NO_FACTS, type DmFacts, type DmMode } from './prompts.ts';
 import { buildRecapPrompt, buildDungeonRecapPrompt, buildDungeonEpiloguePrompt, buildSplitBranchSummaryPrompt } from './promptsDungeon.ts';
 import { LIGHTING, lightLeak } from '@/clearProse.ts';
+import { notesLeak, withoutNotes } from './index.ts';
 import { landingPrompt } from '@/combat/battlefield.ts';
 
 const world = (mode: DmMode, facts: Partial<DmFacts> = {}) =>
@@ -26,7 +27,7 @@ has(explore, '## World events', '[[EVENT_ADD:', '[[EVENT_CANCEL:', '[[EVENT_LEAR
 
 // Conversation: memory, allies, rumours and missives; leaving the scene is one line each.
 const talk = world('conversation', { conversationWith: 'Obed Marsh' });
-has(talk, '[[ITEM_REMOVE:', 'The party is talking with Obed Marsh.', '[[CONVERSATION:LEAVE]]', '[[NPC_REL:', '## Joining the party', '[[RUMOR:', '[[MISSIVE_TAKE:', '[[QUEST_REWARD:', 'NPCs have their own agenda', '[[LEAVE:Town Name]]', '[[TRAVEL:Place Name]]', '[[DUNGEON_GEN:Location Name:genre]]', '[[PICKED_UP_', '[[CLOCK:');
+has(talk, '**Only the poster deals.**', '[[ITEM_REMOVE:', 'The party is talking with Obed Marsh.', '[[CONVERSATION:LEAVE]]', '[[NPC_REL:', '## Joining the party', '[[RUMOR:', '[[MISSIVE_TAKE:', '[[QUEST_REWARD:', 'NPCs have their own agenda', '[[LEAVE:Town Name]]', '[[TRAVEL:Place Name]]', '[[DUNGEON_GEN:Location Name:genre]]', '[[PICKED_UP_', '[[CLOCK:');
 lacks(talk, '[[PARTY_JOIN:', '[[CONVERSATION:ENTER|NPC Name]] in that response', '[[SCENE_BUILD:', '## Missive board', '[[MISSIVE:', '[[DUNGEON_EXIT]]', '## Dungeon generation tag', '[[NPC_MET:');
 
 // Open-world combat: narrate the fight, roll and keep time — nothing else.
@@ -126,5 +127,9 @@ console.log('prompts selfcheck OK');
   // A reply that names the lights is caught (narrate, room entry, aftermath ask again); plain English is not.
   for (const t of ['The spotlight falls on a crack.', 'Prose.\nPractical: a coal fire', 'Prose.\n• **Spotlight** – the bowl', 'x\n- **Edge** – a draught']) assert(lightLeak(t).length, `leak not caught: ${t}`);
   for (const t of ['A practical man fills a cup at the edge of the well.', 'Fill the bowl, she says.']) assert(!lightLeak(t).length, `false leak: ${t}`);
+  // The narrator's working notes in its prose (session-processor/index.ts notesLeak).
+  for (const t of ['Need one sentence of narration then the NPC speech. Use SPEAKING_AS tag. Ensure no other tags.', 'Include clock tag. The bell rings.', 'We should give the check: You examine the latch.', 'We need to output narrative plus check tag and clock. Ensure correct syntax.']) assert(notesLeak(t).length, `notes leak not caught: ${t}`);
+  assert.strictEqual(withoutNotes('We need to output narrative plus check tag and clock. Ensure correct syntax.You stare Mara hard. [[REQUEST_CHECK:Bull|Charisma|medium]] [[CLOCK:20]]'), 'You stare Mara hard. [[REQUEST_CHECK:Bull|Charisma|medium]] [[CLOCK:20]]', 'notes cut, prose and tags kept');
+  for (const t of ['The tag on the crate reads "salt".', 'She ties a red tag to the door and leaves.', 'The guard nods.', '"We should go," she says.']) assert(!notesLeak(t).length, `false notes leak: ${t}`);
   console.log('lighting: every player-facing prompt carries it');
 }

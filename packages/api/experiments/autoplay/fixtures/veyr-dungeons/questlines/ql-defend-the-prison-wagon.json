@@ -1,0 +1,14 @@
+{
+  "id": "ql-defend-the-prison-wagon",
+  "name": "Defend the Prison Wagon",
+  "status": "dormant",
+  "goals": [],
+  "questIds": [
+    "defend-the-prison-wagon"
+  ],
+  "source": "generated",
+  "resolver": {
+    "kind": "npc",
+    "id": "countess-dena-varn"
+  }
+}

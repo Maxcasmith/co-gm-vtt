@@ -1,0 +1,86 @@
+{
+  "questId": "rescue-above-the-washroom",
+  "size": "large",
+  "shape": "rescue",
+  "twist": false,
+  "level": 1,
+  "town": "bellcross",
+  "giver": "tessa-brant",
+  "truth": "Torra Venn, a rogue beekeeper who has turned his shop into a candle circle in Splitcap Cave, lured the lamplighter past the town ditch by offering a bright lantern and then trapped him inside a cage near three beeswax blocks. Torra intends to use the lamp’s flame to fuel a demon‑summoning ritual that could spill darkness over Bellcross. The lamplighter was taken from the reeds beside the ditch and hidden in the cave at the foot of Bracken Mountains, where he remains captive. If left unchecked, the demon may be released into Candle Court, endangering all its residents.",
+  "giverBelieves": "Tessa thinks the lamplighter simply wandered off past the ditch and got lost among the reeds.",
+  "hook": "The lamplighter’s lantern lies abandoned on the town ditch, its flame still smoldering as if it had never been lit again.",
+  "stakes": "If the lamplighter is not returned, he may be sacrificed to a demon that could spread darkness over Bellcross.",
+  "wants": "The party must find the lamplighter in Splitcap Cave and bring him back alive to Candle Court.",
+  "offer": {
+    "denom": "gold",
+    "amount": 15
+  },
+  "canPay": {
+    "denom": "gold",
+    "amount": 30
+  },
+  "villain": {
+    "name": "Torra Venn",
+    "what": "A rogue beekeeper turned cultist who wants to summon a demon using the lamp’s flame.",
+    "canFight": true
+  },
+  "leads": [
+    {
+      "kind": "trace",
+      "who": "a broken lantern",
+      "where": "the edge of the town ditch by the reeds",
+      "tells": "The lamplighter’s lantern was found cracked on the shore of the reeds beside the town ditch, indicating he left there and vanished into something beyond.",
+      "place": "the-edge-of-the-town-ditch-by-the-reeds"
+    },
+    {
+      "kind": "witness",
+      "who": "Oren Beck",
+      "where": "The Split Bell",
+      "tells": "Oren Beck says he saw a hooded figure drag a burning lantern from the town ditch toward the Bracken Mountains and into Splitcap Cave.",
+      "place": "the-split-bell",
+      "npc": "oren-beck"
+    },
+    {
+      "kind": "informant",
+      "who": "Mara Doss",
+      "where": "Candle Court",
+      "tells": "Mara Doss knows that Torra Venn keeps a candle circle in Splitcap Cave and will pay a coin for anyone who brings back the lamplighter alive.",
+      "place": "candle-court",
+      "npc": "mara-doss"
+    }
+  ],
+  "setback": {
+    "choice": {
+      "question": "Do you try to free the lamplighter right away, risking the demon’s release; or do you negotiate with Torra Venn by offering something else for his safety; or do you take the lamp’s flame and leave the lamplighter behind?",
+      "options": [
+        {
+          "choice": "Free the lamplighter immediately",
+          "cost": "High chance of unleashing the demon if Torra fails to control it, leading to a dangerous battle and possible damage to the party"
+        },
+        {
+          "choice": "Negotiate with Torra Venn",
+          "cost": "Lose Tessa Brant’s reward and trust, risk that the negotiation breaks down and the lamplighter remains trapped or is sacrificed"
+        },
+        {
+          "choice": "Take the lamp's flame and leave the lamplighter behind",
+          "cost": "The lamplighter will likely die or be sacrificed; you lose moral standing and may face backlash from Candle Court and its residents"
+        }
+      ]
+    }
+  },
+  "resolution": {
+    "remembered": "Candle Court now has a protective sigil etched on its gates to prevent future demon rituals.",
+    "looseEnd": {
+      "name": "Sethir the Whisperer",
+      "description": "Torra Venn's co-conspirator hid a cursed scroll in the caves; if Torra escapes, Sethir will seek it to power his own dark rites.",
+      "needsVillainFree": true
+    }
+  },
+  "stage": "investigation",
+  "site": {
+    "slug": "splitcap-cave",
+    "name": "Splitcap Cave",
+    "brief": "A shallow cave at the foot of Bracken Mountains, lined with beeswax blocks and burning candles. Torra Venn crouches beside three blocks in an unbroken circle, holding the lamplighter captive."
+  },
+  "eventsWritten": true
+}

@@ -1,0 +1,14 @@
+{
+  "id": "ql-inside-the-lenders-meeting",
+  "name": "Inside the Lenders' Meeting",
+  "status": "dormant",
+  "goals": [],
+  "questIds": [
+    "inside-the-lenders-meeting"
+  ],
+  "source": "generated",
+  "resolver": {
+    "kind": "npc",
+    "id": "factor-lessa-dorn"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "ql-release-the-coaster-workers",
+  "name": "Release the Coaster Workers",
+  "status": "dormant",
+  "goals": [],
+  "questIds": [
+    "release-the-coaster-workers"
+  ],
+  "source": "generated",
+  "resolver": {
+    "kind": "npc",
+    "id": "oren-vale"
+  }
+}

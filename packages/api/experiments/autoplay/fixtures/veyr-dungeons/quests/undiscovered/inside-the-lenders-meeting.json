@@ -1,0 +1,12 @@
+{
+  "id": "inside-the-lenders-meeting",
+  "name": "Inside the Lenders' Meeting",
+  "description": "Get past the private guards outside the lenders' closed meeting at Varn Hall and listen until you learn whether the four reserve panes secure Dena's loan; the meeting ends at 21:00 tonight. The lenders know Lessa and would stop the discussion if Lessa appeared.",
+  "status": "undiscovered",
+  "log": [],
+  "addedAt": "2026-11-15",
+  "relatedNpc": "factor-lessa-dorn",
+  "relatedLocation": "tern-granary",
+  "questlineId": "ql-inside-the-lenders-meeting",
+  "goals": []
+}

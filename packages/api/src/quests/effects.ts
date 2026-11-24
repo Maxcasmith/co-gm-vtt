@@ -2,13 +2,14 @@
 // QUEST_ADD opens a quest, and it's planned (quests/plan.ts). QUEST_RESOLVE: its goals are met — its XP is paid and the
 // checker decides what its questline does next (quests/checker.ts); QUEST_FAIL the same, failed. QUEST_REWARD haggles
 // the questline's pay; QUEST_HANDIN pays it, once the questline is complete and its resolver is here.
+import { toSlug } from '@/combat/dice.ts';
 import type { GroupColor, Quest, Questline } from 'shared';
 import { isDungeonQuest, isOpenLine } from 'shared';
 import { dungeonsIn } from '@/state.ts';
-import { readManifest, readQuestline, readQuests, readQuestsById, newQuest, upsertQuestlines, upsertQuests, updateWorldMap, readWorldMap, VISIBLE_QUEST_STATUSES } from '@/storage.ts';
+import { readManifest, readQuestline, readQuestlines, readQuests, readQuestsById, newQuest, upsertQuestlines, upsertQuests, updateWorldMap, readWorldMap, VISIBLE_QUEST_STATUSES } from '@/storage.ts';
 import type { TagEffect } from '@/tag-processor.ts';
 import { logTagDebug } from '@/logger.ts';
-import { parseReward } from '@/missives.ts';
+import { parseReward, spokenCoin } from '@/missives.ts';
 import { broadcastWorldMap } from '@/socketHandlers/worldMap.ts';
 import { groupTrack, sceneFor } from '@/partyGroups.ts';
 import { planQuest } from './plan.ts';
@@ -63,11 +64,24 @@ export async function applyQuestEffects(cid: string, effects: QuestEffect[], tra
       let existing = quests.find(q => q.id === add.id);
       // A hidden quest is its giver's to offer. Someone else offering it (veyr-c1 2026-11-21: Mara handed out Oren's cellar
       // job, so Oren would have paid for it again) gets a quest of their own instead, and the giver keeps theirs.
-      const speaker = scene?.conversation?.npc;
+      // As a slug, like relatedNpc: the talk holds the name as said ("Oren Beck"), and a giver offering their own job
+      // read as someone else's made them a copy of it (autoplay 2026-11-23).
+      // Who offers it: the giver the effect names (a notice's poster, the one the DM spoke as), else the one being talked
+      // with — a notice taken while chatting to a clerk is still its poster's (autoplay 2026-11-23).
+      const speaker = add.relatedNpc ? toSlug(add.relatedNpc) : scene?.conversation?.npc ? toSlug(scene.conversation.npc) : undefined;
       if (existing?.status === 'undiscovered' && existing.relatedNpc && speaker && speaker !== existing.relatedNpc) {
-        logTagDebug(`quest_add "${effect.id}" is ${existing.relatedNpc}'s — ${speaker} gets a quest of their own`);
-        add = { type: 'quest_add', id: await freshId(cid, effect.name), name: effect.name, description: effect.description, relatedNpc: speaker, ...(effect.reward ? { reward: effect.reward } : {}) };
-        existing = undefined;
+        // Taken up again from the same person (autoplay 2026-11-22: three "I'll do it"s made three copies): the copy
+        // they already gave is the one, not another.
+        const theirs = quests.find(q => q.status === 'open' && q.relatedNpc === speaker && q.name.toLowerCase() === effect.name.toLowerCase());
+        if (theirs) {
+          logTagDebug(`quest_add "${effect.id}" — ${speaker} already gave "${theirs.id}"`);
+          add = { ...effect, id: theirs.id };
+          existing = theirs;
+        } else {
+          logTagDebug(`quest_add "${effect.id}" is ${existing.relatedNpc}'s — ${speaker} gets a quest of their own`);
+          add = { type: 'quest_add', id: await freshId(cid, effect.name), name: effect.name, description: effect.description, relatedNpc: speaker, ...(effect.reward ? { reward: effect.reward } : {}) };
+          existing = undefined;
+        }
       }
       const relatedNpc = existing?.relatedNpc ?? add.relatedNpc;
       const hookSite = existing || add.relatedLocation ? undefined : await takeEventHook(cid, tracks);
@@ -150,4 +164,48 @@ export async function applyQuestEffects(cid: string, effects: QuestEffect[], tra
   }
   await emitQuests(cid, newQuests);
   return payouts;
+}
+
+const ABBR = { platinum: 'pp', gold: 'gp', electrum: 'ep', silver: 'sp', bronze: 'cp' } as const;
+
+/** Backup for QUEST_REWARD: in a talk with the giver of an open quest, the price they last said out loud is its agreed
+ * pay — when the quest has none yet, or this reply names a new one (autoplay 2026-11-24: "you can get fifty gold
+ * pieces", haggled, never tagged). `lines` are the recent chat and this reply, each with who spoke it. Null when a
+ * QUEST_REWARD came with the reply, the giver named no price, or it's already the agreed one. */
+export async function rewardFromSpeech(cid: string, effects: TagEffect[], lines: Array<{ speaker?: string | undefined; text: string }>, tracks: GroupColor[] | null): Promise<TagEffect | null> {
+  if (effects.some(e => e.type === 'quest_reward')) return null;
+  const manifest = await readManifest(cid);
+  const giver = manifest && (await sceneFor(cid, manifest, tracks)).conversation?.npc;
+  if (!giver) return null;
+  const theirs = (await readQuests(cid, ['open'])).filter(q => q.relatedNpc === toSlug(giver));
+  if (theirs.length !== 1) return null; // none, or which one isn't clear
+  const quest = theirs[0]!, line = await readQuestline(cid, quest.questlineId);
+  if (line?.reward?.paid) return null;
+  // Their own words only: what they say aloud, not the player's counter-offer.
+  const said = lines.map((l, i) => ({ i, coin: l.speaker && toSlug(l.speaker) === toSlug(giver) ? spokenCoin([...l.text.matchAll(/["“]([^"”]+)["”]/g)].map(m => m[1]).join(' ') || l.text.replace(/\[\[[^\]]*\]\]/g, '')) : null }))
+    .filter((x): x is { i: number; coin: NonNullable<ReturnType<typeof spokenCoin>> } => !!x.coin);
+  const last = said.at(-1);
+  if (!last) return null;
+  const agreed = line?.reward?.coin;
+  if (agreed && agreed.denom === last.coin.denom && agreed.amount === last.coin.amount) return null;
+  if (agreed && last.i !== lines.length - 1) return null; // a new price only when this reply names it
+  logTagDebug(`quest_reward backup — ${giver} said ${last.coin.amount} ${last.coin.denom} for "${quest.name}"`);
+  return { type: 'quest_reward', id: quest.id, reward: `${last.coin.amount}${ABBR[last.coin.denom]}` };
+}
+
+/** A line that says the job is done and asks for the pay ("the roof's mended — may I have the 12 gold you promised?"). */
+const ASKS_PAY = /\b(?:pay|payment|paid|reward|gold|silver|coins?|owe|owed|promised|fee|wages?)\b/i;
+const SAYS_DONE = /\b(?:done|finished|mended|fixed|repaired|complete|completed|dealt with|taken care of|back|did it|handled|cleared|found)\b/i;
+
+/** Backup for QUEST_HANDIN: the player tells the one a finished job is owed by that it's done and asks for the pay, and
+ * the reply handed nothing in (autoplay 2026-11-24: "Mara, the roof's mended — the 12 gold you promised?" answered with
+ * a nod). The hand-in pays the agreed reward. Null unless exactly one such job is owed by someone here. */
+export async function handInFromAsk(cid: string, said: string, effects: TagEffect[], tracks: GroupColor[] | null): Promise<TagEffect | null> {
+  if (!said || effects.some(e => e.type === 'quest_handin') || !ASKS_PAY.test(said) || !SAYS_DONE.test(said)) return null;
+  const manifest = await readManifest(cid);
+  const scene = manifest ? await sceneFor(cid, manifest, tracks) : null;
+  const owed = (await readQuestlines(cid, ['complete'])).filter(l => !l.reward?.paid && l.resolver?.kind === 'npc' && resolverHere(l, scene));
+  if (owed.length !== 1) return null;
+  logTagDebug(`quest_handin backup — the player asked ${owed[0]!.resolver!.id} for the pay for "${owed[0]!.name}"`);
+  return { type: 'quest_handin', id: owed[0]!.id };
 }

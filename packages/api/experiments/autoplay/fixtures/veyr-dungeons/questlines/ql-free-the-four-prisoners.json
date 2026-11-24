@@ -1,0 +1,14 @@
+{
+  "id": "ql-free-the-four-prisoners",
+  "name": "Free the Four Prisoners",
+  "status": "dormant",
+  "goals": [],
+  "questIds": [
+    "free-the-four-prisoners"
+  ],
+  "source": "generated",
+  "resolver": {
+    "kind": "npc",
+    "id": "nemi-pell"
+  }
+}

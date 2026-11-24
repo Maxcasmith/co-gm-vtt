@@ -80,7 +80,9 @@ export const unappliedTag: Detector = ctx => {
 };
 
 /** The tag processor logged an effect it dropped (a reward for a quest that doesn't exist, …). */
-export const droppedEffect: Detector = ctx => ctx.log.filter(l => /\[tag\] DROPPED/.test(l.line)).map(l => {
+// Coin "paid to" an NPC is a no-op by design (only party members hold coin): the payer's REMOVE is the whole of it.
+const BENIGN_DROP = /DROPPED currency_add — no character/;
+export const droppedEffect: Detector = ctx => ctx.log.filter(l => /\[tag\] DROPPED/.test(l.line) && !BENIGN_DROP.test(l.line)).map(l => {
   const what = l.line.replace(/^.*\[tag\] DROPPED\s*/, '');
   return { detector: 'droppedEffect', severity: 'bug', signature: `droppedEffect:${ctx.key}:${norm(what)}`, summary: `effect dropped: ${clip(what)}`, evidence: l.line };
 });
@@ -133,7 +135,8 @@ export const nameBeforeIntro: Detector = ctx => {
     // A name said aloud in quoted speech is the party hearing it; only the narration's own use of it can come too early.
     const narration = words(text.replace(QUOTED, ' '));
     for (const npc of ctx.npcs) {
-      const tokens = npc.name.split(/\s+/).filter(t => t.length > 2);
+      // Proper names only: a role built on the spot ("cart driver", "clerk") is no name to hear first.
+      const tokens = npc.name.split(/\s+/).filter(t => t.length > 2 && /^[A-Z]/.test(t));
       if (DM(m) && !present.has(npc.name.toLowerCase())) {
         for (const t of tokens) {
           if (!narration.has(t) || heard.has(t)) continue;
@@ -206,6 +209,96 @@ export const boardNotMentioned: Detector = ctx => {
   return out;
 };
 
-export const DETECTORS: Detector[] = [unappliedTag, droppedEffect, errorLine, timeWithoutEvent, nameBeforeIntro, rosterNameClash, deadlineLapsed, boardNotMentioned];
+/** The same quest open more than once (an accept that fired again and made a copy). */
+export const duplicateQuest: Detector = ctx => {
+  const open = ctx.quests.filter(q => q.status !== 'undiscovered');
+  const byName = new Map<string, AuditQuest[]>();
+  for (const q of open) byName.set(q.name.toLowerCase(), [...(byName.get(q.name.toLowerCase()) ?? []), q]);
+  return [...byName.values()].filter(l => l.length > 1).map(l => ({
+    detector: 'duplicateQuest', severity: 'bug' as const, signature: `duplicateQuest:${ctx.key}:${norm(l[0]!.name)}`,
+    summary: `"${l[0]!.name}" is in the quest log ${l.length} times`, evidence: l.map(q => q.id).join(', '),
+  }));
+};
 
-export const runDetectors = (ctx: AuditContext): Finding[] => DETECTORS.flatMap(d => d(ctx));
+export const wordSet = (s: string) => new Set(s.toLowerCase().match(/[a-z']{4,}/g) ?? []);
+export const overlap = (a: Set<string>, b: Set<string>) => { let n = 0; for (const w of a) if (b.has(w)) n++; return n / Math.max(1, Math.min(a.size, b.size)); };
+
+/** A DM reply that mostly restates one of the last few — the scene is looping instead of moving. One finding per loop. */
+export const repeatedReply: Detector = ctx => {
+  const out: Finding[] = [];
+  // Out-of-character asides count too: the DM asking the same OOC question over and over is a loop.
+  const dm = ctx.chat.map((m, i) => ({ i, words: wordSet(visible(m.text)), m })).filter(({ m, words }) => DM(m) && words.size >= 8);
+  let streak = 0, first = -1;
+  const flush = () => { if (streak >= 2) out.push({ detector: 'repeatedReply', severity: 'bug', msgIndex: first, signature: `repeatedReply:${ctx.key}:${first}`, summary: `the DM restated an earlier reply ${streak} times in a row from here — the scene isn't moving`, evidence: clip(visible(ctx.chat[first]!.text), 200) }); streak = 0; };
+  dm.forEach((d, k) => {
+    const same = dm.slice(Math.max(0, k - 4), k).some(p => overlap(d.words, p.words) >= 0.6);
+    if (same) { if (!streak) first = d.i; streak++; } else flush();
+  });
+  flush();
+  return out;
+};
+
+const PAYS_YOU = /\b(?:pays?|paid|hands?|gives?|tosses?|counts? out)\s+you\s+(?:[\w‑'-]+\s+){0,3}?(?:gold|silver|copper|coins?|gp|sp|cp|amount|sum|fee|wages?)\b|\byour (?:pay|fee|wages?)\b/i;
+
+/** Coin taken from a player in a reply whose own words say they're being paid — the tags run against the story. */
+export const coinWrongWay: Detector = ctx => ctx.chat.flatMap((m, i) => {
+  if (!DM(m)) return [];
+  const taken = [...m.text.matchAll(/\[\[CURRENCY_REMOVE:([^:\]]+):/g)].map(x => x[1]!.trim()).filter(n => ctx.chat.some(c => c.senderName === n));
+  if (!taken.length || !PAYS_YOU.test(visible(m.text))) return [];
+  return [{ detector: 'coinWrongWay', severity: 'bug' as const, msgIndex: i, signature: `coinWrongWay:${ctx.key}:${i}`, summary: `coin taken from ${taken.join(', ')} in a reply that says they're being paid`, evidence: clip(m.text, 260) }];
+});
+
+const PROMISED = /\b(?:i['’]?ll|i will|we['’]?ll)\s+pay\b|\bonce (?:you|the|it)\b|\bwhen (?:you|the job|it['’]?s)\b|\bafter (?:you|delivery|the)\b|\bon delivery\b|\bcan['’]?t (?:give|hand|pay)\b/i;
+// Coin changing hands now — third person, as narration says it ("pays you", not "I'll pay you").
+const HANDED = /\b(?:hands|gives|pays|paid|tosses|counts out|presses|slides|drops)\s+(?:you|it|the coins?|the purse|[\w‑'’-]+\s+(?:gold|silver|coins?))\b/i;
+
+/** Coin given to a player in a reply whose words only promise it (pay on delivery) — the tag ran ahead of the story. */
+export const coinTooSoon: Detector = ctx => ctx.chat.flatMap((m, i) => {
+  if (!DM(m)) return [];
+  const got = [...m.text.matchAll(/\[\[CURRENCY_ADD:([^:\]]+):/g)].map(x => x[1]!.trim()).filter(n => ctx.chat.some(c => c.senderName === n));
+  const words = visible(m.text);
+  if (!got.length || !PROMISED.test(words) || HANDED.test(words)) return [];
+  return [{ detector: 'coinTooSoon', severity: 'bug' as const, msgIndex: i, signature: `coinTooSoon:${ctx.key}:${i}`, summary: `coin given to ${got.join(', ')} in a reply that only promises payment`, evidence: clip(m.text, 260) }];
+});
+
+/** The action classifier (two-pass log line) accepted a quest or notice nobody had mentioned, or gave away an item the
+ * player's line never named. */
+export const unseenCommand: Detector = ctx => {
+  const out: Finding[] = [];
+  ctx.log.forEach((l, k) => {
+    if (!l.line.includes('[two-pass]')) return;
+    const joined = [l.line, ...ctx.log.slice(k + 1, k + 4).map(x => x.line)].join('\n');
+    const json = joined.match(/→ (\[.*\])/)?.[1];
+    if (!json) return;
+    let cmds: { cmd?: string; offer?: string; item?: string; to?: string }[];
+    try { cmds = JSON.parse(json) as typeof cmds; } catch { return; }
+    // The log cuts the line at 80 characters: read the player's whole line off the chat instead.
+    const who = joined.match(/\[two-pass\] ([^:]+):/)?.[1];
+    const said = visible([...ctx.chat].reverse().find(m => m.senderName === who && m.timestamp <= l.at + 1000)?.text ?? '').toLowerCase();
+    const seen = ctx.chat.filter(m => m.timestamp <= l.at + 1000).map(m => visible(m.text).toLowerCase()).join('\n');
+    for (const c of cmds) {
+      if (c.cmd === 'accept' && c.offer) {
+        const poster = c.offer.startsWith('notice:') ? c.offer.slice(7) : undefined;
+        const quest = poster ? undefined : ctx.quests.find(q => q.id === c.offer);
+        // Whole words only, four letters up: "old" in a poster's name must not match "gold".
+        const names = poster ? poster.split('-').filter(w => w.length > 3) : (quest?.name.toLowerCase().match(/[a-z]{4,}/g) ?? []);
+        const has = (w: string) => new RegExp(`\\b${w}\\b`).test(seen);
+        const mentioned = poster ? names.some(has) : names.filter(has).length >= Math.min(2, names.length);
+        if (!mentioned) out.push({ detector: 'unseenCommand', severity: 'bug', signature: `unseenCommand:${ctx.key}:accept:${c.offer}`, summary: `classifier accepted ${poster ? `${poster}'s notice` : `"${quest?.name ?? c.offer}"`}, which nobody had mentioned`, evidence: clip(said, 200) });
+      }
+      if (c.cmd === 'give' && c.item) {
+        const words = c.item.split('-').filter(w => w.length > 3);
+        if (!words.some(w => said.includes(w))) out.push({ detector: 'unseenCommand', severity: 'bug', signature: `unseenCommand:${ctx.key}:give:${c.item}`, summary: `classifier gave away ${c.item}${c.to ? ` to ${c.to}` : ''}, which the player's line never named`, evidence: clip(said, 200) });
+      }
+    }
+  });
+  return out;
+};
+
+export const DETECTORS: Detector[] = [unappliedTag, droppedEffect, errorLine, timeWithoutEvent, nameBeforeIntro, rosterNameClash, deadlineLapsed, boardNotMentioned, duplicateQuest, repeatedReply, coinWrongWay, coinTooSoon, unseenCommand];
+
+/** Every detector's findings, one per signature (a command logged twice is one finding). */
+export const runDetectors = (ctx: AuditContext): Finding[] => {
+  const seen = new Set<string>();
+  return DETECTORS.flatMap(d => d(ctx)).filter(f => !seen.has(f.signature) && !!seen.add(f.signature));
+};

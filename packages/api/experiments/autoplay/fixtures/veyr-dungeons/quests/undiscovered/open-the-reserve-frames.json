@@ -1,0 +1,25 @@
+{
+  "id": "open-the-reserve-frames",
+  "name": "End the Night Hunter",
+  "description": "Something hunts the lanes at night and my warning bells ring every time it passes. Find where it lairs outside town and end it, so the bell-keepers can sleep. I can pay you from the watch fund.",
+  "status": "undiscovered",
+  "log": [],
+  "addedAt": "2026-11-15",
+  "relatedNpc": "oren-beck",
+  "relatedLocation": "badger-shelf-cave",
+  "questlineId": "ql-open-the-reserve-frames",
+  "goals": [
+    {
+      "id": "g1",
+      "text": "The Night Hunter no longer attacks anyone in the lanes at night",
+      "task": "End the Night Hunter",
+      "status": "open"
+    },
+    {
+      "id": "g2",
+      "text": "Bell-keepers are able to rest without alarm bells ringing",
+      "task": "Allow bell‑keepers to sleep",
+      "status": "open"
+    }
+  ]
+}

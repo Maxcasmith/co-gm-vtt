@@ -53,4 +53,26 @@ assert.deepStrictEqual(fired(base(bad, log, { quests: [{ id: 'mend-the-dam', nam
 // Two roster NPCs sharing a surname is a clash on its own.
 assert.deepStrictEqual(fired(base([], [], { npcs: [{ slug: 'a', name: 'Cass Reed' }, { slug: 'b', name: 'Tom Reed' }], quests: [] })), ['rosterNameClash']);
 
+// A quest open twice; a reply restated three times; coin taken while the words pay the player; a classifier accept of
+// something never mentioned and a give of an item the line never named.
+const offer = 'The keeper nods slowly and repeats that the lantern watch pays well, that the shift ends at the bell, and that the post is by the gate.';
+const loop = [pc('I take the job.'), dm(offer), pc('Fine.'), dm(offer), pc('Sure.'), dm(offer), pc('Okay.'), dm(offer)];
+assert.deepStrictEqual(fired(base(loop, [], { quests: [{ id: 'q', name: 'Lantern Watch', description: '', status: 'open' }, { id: 'q-2', name: 'Lantern Watch', description: '', status: 'open' }] })), ['duplicateQuest', 'repeatedReply']);
+const paid = [pc('Deal.'), dm('The keeper counts out and pays you five gold for the watch. [[CURRENCY_REMOVE:Aria:5:gold]]')];
+assert.deepStrictEqual(fired(base(paid, [], { quests: [] })), ['coinWrongWay']);
+assert.deepStrictEqual(fired(base([pc('I hand over the coin.'), dm('He takes it. [[CURRENCY_REMOVE:Aria:5:gold]]')], [], { quests: [] })), [], 'a player paying is not coin the wrong way');
+const said = pc('I will watch the gate until the bell.');
+const cmdLog = [{ at: T, line: `[DEBUG 12:00:00] [two-pass] Aria: "I will watch the gate until the bell." → [{"cmd":"accept","offer":"notice:hale-orrin"},{"cmd":"give","item":"potion-of-healing","to":"keeper"}]` }];
+assert.deepStrictEqual(fired(base([said], cmdLog, { quests: [] })), ['unseenCommand', 'unseenCommand']);
+assert.deepStrictEqual(fired(base([dm('"Hale Orrin posted a notice," the keeper says.'), pc('I hand him my potion of healing and take Hale\'s notice.')], [{ at: T, line: cmdLog[0]!.line.replace('I will watch the gate until the bell.', "I hand him my potion of healing and take Hale's notice.") }], { quests: [] })), [], 'a mentioned notice and a named item are fine');
+
+// A poster's short name word inside another word ("old" in "gold") isn't a mention.
+const gold = [pc('I want ten gold for it.')];
+const goldLog = [{ at: T, line: '[DEBUG 12:00:00] [two-pass] Aria: "I want ten gold for it." → [{"cmd":"accept","offer":"notice:old-ferryman-tobe"}]' }];
+assert.deepStrictEqual(fired(base(gold, goldLog, { quests: [] })), ['unseenCommand']);
+
+// Coin given on a promise; coin handed over now is fine.
+assert.deepStrictEqual(fired(base([pc('Deal.'), dm(`"I'll pay you ten gold once the cart is home," the keeper says. [[CURRENCY_ADD:Aria:10:gold]]`)], [], { quests: [] })), ['coinTooSoon']);
+assert.deepStrictEqual(fired(base([pc('Deal.'), dm('The keeper hands you ten gold. [[CURRENCY_ADD:Aria:10:gold]]')], [], { quests: [] })), []);
+
 console.log('autoplay detectors selfcheck: OK');

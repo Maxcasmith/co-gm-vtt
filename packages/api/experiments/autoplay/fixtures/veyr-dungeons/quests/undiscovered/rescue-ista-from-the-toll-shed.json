@@ -1,0 +1,12 @@
+{
+  "id": "rescue-ista-from-the-toll-shed",
+  "name": "Rescue Ista from the Toll Shed",
+  "description": "My sister Ista took shelter in an abandoned toll shed two miles into Merrow after her cart broke, and another crew saw her inside a candle circle this afternoon. Get Ista back through this gate; I can't walk that far on my injured leg, and the guards won't leave their posts.",
+  "status": "undiscovered",
+  "log": [],
+  "addedAt": "2026-11-15",
+  "relatedNpc": "beren-holt",
+  "relatedLocation": "south-wagon-gate",
+  "questlineId": "ql-rescue-ista-from-the-toll-shed",
+  "goals": []
+}

@@ -1,0 +1,12 @@
+{
+  "id": "defend-the-prison-wagon",
+  "name": "Defend the Prison Wagon",
+  "description": "Defend Edrin's twenty-four-block wax wagon against demons on the county road and get the wagon crew to Cairnminster by noon tomorrow. Edrin's guards and the wagon crew handle the cargo; Dena needs additional fighters because the road escort cannot safely cover every dark approach.",
+  "status": "undiscovered",
+  "log": [],
+  "addedAt": "2026-11-15",
+  "relatedNpc": "countess-dena-varn",
+  "relatedLocation": "varn-hall",
+  "questlineId": "ql-defend-the-prison-wagon",
+  "goals": []
+}

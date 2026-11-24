@@ -2,7 +2,7 @@
 // time ("come back at midnight" made real), EVENT_CANCEL drops events the party stopped. The richer shapes (windows,
 // areas, chains) are the Planning VDM's — a tag with that much JSON in it breaks on small models.
 import type { EntityRef } from 'shared';
-import { readEntity, readWorldMap } from '@/storage.ts';
+import { readEntity, readManifest, readWorldMap } from '@/storage.ts';
 import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
 import type { TagEffect } from '@/tag-processor.ts';
 import { toSlug } from '@/combat/dice.ts';
@@ -28,7 +28,11 @@ export async function applyEventTags(cid: string, tags: EventTag[]): Promise<voi
   const now = await getWorldTimeSecs(cid);
   for (const [i, t] of tags.entries()) {
     if (t.type !== 'event_add') continue;
-    const at = clockSecs(t.time), entity = await entityNamed(cid, t.entity);
+    const at = clockSecs(t.time);
+    // Named for something the world doesn't hold ("the weighing room", "the guards"): where it was arranged — the
+    // group's place — rather than no appointment at all (autoplay 2026-11-24).
+    const here = (await readManifest(cid))?.currentLocation;
+    const entity = await entityNamed(cid, t.entity) ?? (here ? { kind: 'location' as const, slug: here } : null);
     if (at === null || !entity || !t.note) { logTagDebug(`DROPPED event_add — ${at === null ? `bad time "${t.time}"` : `no place or person "${t.entity}"`}`); continue; }
     const when = windowOn(now, at, at, t.days).from;
     await addEvents(cid, [{ id: `dm-${now}-${i}`, source: 'dm', triggers: [{ world_time_reached: when }], effects: [{ type: 'notes:add', entity, body: t.note }] }]);

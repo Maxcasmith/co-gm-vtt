@@ -1,0 +1,12 @@
+{
+  "id": "protect-the-permit-challenge",
+  "name": "Protect the Permit Challenge",
+  "description": "Stay with me at Permit Hall from 09:00 until the council finishes tomorrow's hearing, and stop anyone from removing me by force. I'll present the receipts and question the grain agreement myself, but I can't fight the exporters' enforcers.",
+  "status": "undiscovered",
+  "log": [],
+  "addedAt": "2026-11-15",
+  "relatedNpc": "bera-noll",
+  "relatedLocation": "permit-hall",
+  "questlineId": "ql-protect-the-permit-challenge",
+  "goals": []
+}

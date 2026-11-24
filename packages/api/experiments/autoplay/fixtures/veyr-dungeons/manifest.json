@@ -1,0 +1,15 @@
+{
+  "currentLocation": "the-weigh-house",
+  "npcs": [],
+  "factions": [],
+  "connectedZones": [],
+  "updatedAt": "2026-11-15T11:18:40.328Z",
+  "act": 1,
+  "worldTimeSecs": 64800,
+  "calendar": {
+    "system": "common",
+    "year": 518,
+    "dayOfYear": 53
+  },
+  "sessionsPlayed": 0
+}

@@ -24,7 +24,9 @@ import { shopTrades } from '@/shops/state.ts';
 
 export type SceneThing =
   | { kind: 'container'; id: string; name: string; contents?: string[] }   // contents listed once known
-  | { kind: 'object' | 'board' | 'exit' | 'place' | 'offer' | 'quest' | 'obstacle'; id: string; name: string }
+  | { kind: 'object' | 'board' | 'exit' | 'place' | 'quest' | 'obstacle'; id: string; name: string }
+  /** A job or posted notice; `giver` is who offers it (an NPC slug — a quest's relatedNpc, a notice's poster). */
+  | { kind: 'offer'; id: string; name: string; giver?: string }
   /** Someone travelling with the party who isn't a player (a recruited NPC): the one `dismiss` may name. */
   | { kind: 'ally'; id: string; name: string }
   | { kind: 'person'; id: string; name: string; party?: true };
@@ -394,18 +396,130 @@ export function waitTarget(until: string, now: number): number | null {
 /** The answer back to game commands: a roll is a check, a notice taken off a board is accepted, a read of the
  * missive board is the game's (its overlay), any other read goes to the DM. Ids that aren't in the scene (a provider that couldn't force
  * the schema) make it "other", and so does travel to a listed place the player's words (`said`) don't name. */
-export function fromClassifier(scene: ClassifierScene, answer: { intent?: string; commands?: ActionCommand[] }, said?: string): ActionVerdict {
+/** The one chat line a board read posts (actions.ts) — what tells a notice taken just after reading from one nobody read. */
+export const boardReadLine = (n: number) => `You see a wooden board with ${n ? n : 'no'} missive${n === 1 ? '' : 's'} pinned to it.`;
+const BOARD_READ = /You see a wooden board with (?:\d+|no) missives? pinned to it\./;
+/** Words about a board and what's posted on it. */
+const BOARD_WORDS = /\b(?:board|notices?|missives?|postings?|posted|pinned|flyers?|leaflets?|bills?|listings?)\b/i;
+/** Words about what's posted — a look at those is reading the board, never a roll ("examine it for recent postings"). */
+const POSTINGS = /\b(?:notices|missives|postings?|posted|pinned|flyers?|leaflets?|bills|listings?|what'?s (?:on|up on) (?:it|the board))\b/i;
+/** Reading, in a player's words: what a look over a board is. */
+const READS = /\b(?:read(?:s|ing)?|scan(?:s|ning)?|skim(?:s|ming)?|look(?:s|ing)? (?:over|at|through)|peer(?:s|ing)? at|study|studies|go(?:es)? over|check(?:s)? (?:the|what))\b/i;
+/** Someone here a line speaks to by name — "Mara, the roof's done", "I tell Mara …", a shout of "Mara!" — or undefined.
+ * Their first name is enough; naming someone in passing ("I ask the guard about Mara") isn't speaking to them. */
+export function addressed(scene: ClassifierScene, said: string): string | undefined {
+  for (const t of scene.here) {
+    if (t.kind !== 'person' || t.party) continue;
+    const first = t.name.split(/\s+/)[0]!.replace(/[^\w'’-]/g, '');
+    if (first.length < 3 || !/^[A-Z]/.test(first)) continue;
+    const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const n = `(?:${esc(first)}|${esc(t.name)})`;
+    const speaks = new RegExp(`(?:^|["“]\\s*)${n}\\b\\s*[,!?]|,\\s*${n}\\s*[.!?,]|\\b${n}\\s*[,!?]["”]?(?:\\s|$)|\\b(?:say|says|ask|asks|tell|tells|call|calls|shout|shouts)\\s+(?:to\\s+)?${n}\\b(?!\\s+about)`, 'i');
+    if (speaks.test(said)) return t.name;
+  }
+  return undefined;
+}
+
+/** Striking a deal, in a player's words: agreeing to do the job, not just "I'll" anything. */
+const COMMITS = /\b(?:deal|it['’]?s a deal|you have a deal|agreed|i accept|count me in|i['’]?m in|i['’]?ll (?:take|do|handle|accept) (?:it|that|this|the job|the work|you up on|on)|i['’]?ll take (?:the|your|\d+|\w+ (?:gold|silver|coins?))|i['’]?ll do (?:the|this|that|it)|i['’]?ll help (?:you|with))\b/i;
+
+/** What a line asks the way to, when it plainly asks and names someone or somewhere ("where can I find Beryl Finch?",
+ * "point me to the Split Bell") — the name as said, else undefined. */
+export function whereTo(said: string): string | undefined {
+  const m = said.match(/\bwhere (?:can (?:i|we) find|might (?:i|we) find|would (?:i|we) find|do (?:i|we) find|is|are|does|do)\s+([^?.!,;"“”]+)|\b(?:point|direct) (?:me|us) (?:toward|towards|to)\s+([^?.!,;"“”]+)|\bthe way to\s+([^?.!,;"“”]+)/i);
+  const named = said.match(/\bwhere\s+(?:(?:someone|a (?:man|woman|person)|the one) (?:named|called)\s+)?((?:[A-Z][\w'’-]*\s+){0,3}[A-Z][\w'’-]*)\s+(?:lives?|works?|is|stays?|can be found|keeps|hangs out|spends|might be|would be)\b/);
+  const target = (m?.[1] ?? m?.[2] ?? m?.[3] ?? named?.[1])?.replace(/\s+(?:live|lives|work|works|stay|stays|be found|located)\b.*$/i, '').trim();
+  return target && /\b[A-Z][a-z]{2,}/.test(target) && !/^(?:he|she|they|it|this|that|there|here)\b/i.test(target) ? target : undefined;
+}
+
+/** Taking a job on, in a player's words: "I'll do it", "I take this one", pulling or pocketing the notice. */
+const TAKES_ON = /\b(?:i['’]?ll\b|i will\b|i can (?:do|handle|help)|i['’]?m (?:on it|in)|take (?:it|this|that|the|on)|(?:take|takes|took|pull|pulls|pulled|slide|slides|slid|lift|lifts|remove|removes|unpin|unpins|pry|pries|pluck|plucks)\b(?:[^.!?]{0,30}?)\b(?:notice|missive|posting|flyer|parchment|paper)\b|taking (?:it|this|that|the)|accept|pull(?:s|ed)? (?:it |the )?(?:down|off)|tear(?:s)? (?:it |the )?(?:down|off)|rip(?:s|ped)? (?:it |the )?(?:down|off)|pocket|tuck|stash)/i;
+
+/** The notice a line names: its title ("the 'Heirloom Retrieval' notice") or its poster counts most, then the longer words
+ * it shares with the notice's text. Only a clear winner — common words ("I'll need…") run through every notice. */
+function noticeNamed(scene: ClassifierScene, said: string): string | undefined {
+  const heard = new Set(nameWords(said));
+  const scored = scene.here.filter(t => t.kind === 'offer' && t.id.startsWith('notice:')).map(t => {
+    const text = t.name.replace(/^notice by [^:]+:\s*/, '').replace(/\([^)]*\)\s*$/, '');
+    const title = nameWords(text.split(/\s+[—–-]\s+/)[0] ?? '');
+    const poster = nameWords(t.id.slice('notice:'.length).replace(/-/g, ' '));
+    const named = (title.length && title.every(w => heard.has(w)) ? 10 : 0) + (poster.some(w => heard.has(w)) ? 10 : 0);
+    return { id: t.id, score: named + new Set(nameWords(text).filter(w => w.length > 4 && heard.has(w))).size };
+  }).sort((a, b) => b.score - a.score);
+  const [best, next] = scored;
+  return best && best.score >= 2 && best.score >= (next?.score ?? 0) + 2 ? best.id : undefined;
+}
+
+const namesThing = (text: string, name: string) => { const heard = new Set(nameWords(text)); return nameWords(name).some(w => heard.has(w)); };
+
+/** Whether an accept or a give is something the moment holds. Every listed job reads as "the job" to the classifier, and
+ * "take my coin" as handing over whatever is carried (autoplay 2026-11-22: a clerk's guard job taken as someone else's
+ * quest, a notice nobody read taken, a potion given for a fee). A job counts when the one offering it is the one being
+ * talked with, or its name was heard in the recent chat; a notice when the board was just read or its poster named; a
+ * give when the player's words name the item. Without `said`/`recent` (a probe) nothing is held back. */
+export function putToParty(scene: ClassifierScene, c: ActionCommand, said?: string, recent?: string): boolean {
+  if ((c.cmd === 'give' || c.cmd === 'use') && said !== undefined) return namesThing(said, (scene.carries[c.item ?? ''] ?? c.item ?? '').replace(/ ×\d+$/, ''));
+  // A board read is the player's words about the board ("keep watch until 8" came back as a read, autoplay 2026-11-23).
+  if (c.cmd === 'read' && said !== undefined && scene.here.some(t => t.id === c.target && t.kind === 'board')) return BOARD_WORDS.test(said);
+  if (c.cmd !== 'accept' || recent === undefined) return true;
+  const offer = scene.here.find((t): t is Extract<SceneThing, { kind: 'offer' }> => t.kind === 'offer' && t.id === c.offer);
+  if (!offer) return true; // an unknown id is the validity check's
+  const heard = `${recent}\n${said ?? ''}`;
+  if (offer.giver && scene.talkingWith && toSlug(scene.talkingWith) === offer.giver) return true;
+  // The game's own read line, not the word "missive": a place's description names its board (autoplay 2026-11-23).
+  // A notice is taken by naming it — its poster, or words of its text — once the board's been read ("Julian nods, tying
+  // the rope tighter" came back as taking a notice nobody named, autoplay 2026-11-23).
+  // The poster named in the player's own line, never just in the recent chat: a poster the DM keeps naming made every
+  // "I'll head down that street" a take of their notice (autoplay 2026-11-24).
+  if (offer.id.startsWith('notice:')) return (said !== undefined && namesThing(said, (offer.giver ?? offer.id.slice('notice:'.length)).replace(/-/g, ' '))) || (BOARD_READ.test(recent) && said !== undefined && noticeNamed(scene, said) === offer.id); // its text, only as the clear winner
+  return namesThing(heard, offer.name.split(':')[0]!);
+}
+
+export function fromClassifier(scene: ClassifierScene, answer: { intent?: string; commands?: ActionCommand[] }, said?: string, recent?: string): ActionVerdict {
   const offers = new Set(scene.here.filter(t => t.kind === 'offer').map(t => t.id));
+  const boardHere = scene.here.find(t => t.kind === 'board');
   const known = new Set([...scene.here.map(t => t.id), ...Object.keys(scene.carries), 'area', 'self']);
   // Providers that don't enforce the schema (DeepSeek's plain JSON mode) aren't held to its maxItems.
   // Talking again to the one they're already talking with is no new talk: dropped, the rest of the turn kept.
   const commands = (answer.commands ?? []).slice(0, MAX_COMMANDS).map((c): ActionCommand =>
     c.cmd === 'roll' ? { ...c, cmd: 'check' }
     : c.cmd === 'take' && offers.has(c.from ?? '') ? { cmd: 'accept', offer: c.from! } : c)
-    .filter(c => c.cmd !== 'talk' || !scene.talkingWith || scene.nearby || !namesPlace(c.to ?? '', scene.talkingWith));
+    // Looking a board over for what's posted is the game's read, though the words say "examine" or "search".
+    .map((c): ActionCommand => (c.cmd === 'check' && (c.skill === 'Investigation' || c.skill === 'Perception') && boardHere && said !== undefined && POSTINGS.test(said)) ? { cmd: 'read', target: boardHere.id } : c)
+    .filter(c => c.cmd !== 'talk' || !scene.talkingWith || scene.nearby || !namesPlace(c.to ?? '', scene.talkingWith))
+    // A job, notice or item the moment doesn't hold is dropped, the rest of the turn kept.
+    .filter(c => putToParty(scene, c, said, recent))
+    // The same command twice is one: two takes of one notice ran at once, and the second raced the first's writes (its
+    // poster's address never reached the map — autoplay 2026-11-23).
+    .filter((c, i, all) => all.findIndex(d => JSON.stringify(d) === JSON.stringify(c)) === i);
+  // Backup for taking a notice (MISSIVE_TAKE): right after a board read, a line that names one notice and takes it on
+  // takes it, whatever the classifier called it ("I read the notice for X and say I'll do it" came back as another read,
+  // "I tuck the notice into my pouch" as other — autoplay 2026-11-23).
+  const notice = said !== undefined && recent !== undefined && BOARD_READ.test(recent) && TAKES_ON.test(said) && !commands.some(c => c.cmd === 'accept') ? noticeNamed(scene, said) : undefined;
+  if (notice) return { act: true, commands: [{ cmd: 'accept', offer: notice }] };
+  // Backup for taking a job in talk (QUEST_ADD): a deal struck with the one offering it ("I'll take thirty gold",
+  // "deal", "I'll do it") takes their job — the only one they offer — whatever the classifier called it (autoplay
+  // 2026-11-24: the price agreed, the job never opened).
+  const theirs = scene.talkingWith && said !== undefined && !commands.some(c => c.cmd === 'accept') && COMMITS.test(said)
+    ? scene.here.filter(t => t.kind === 'offer' && t.giver === toSlug(scene.talkingWith!)) : [];
+  if (theirs.length === 1) {
+    if (answer.intent !== 'act' || !commands.length) return { act: true, commands: [{ cmd: 'accept', offer: theirs[0]!.id }] };
+    commands.push({ cmd: 'accept', offer: theirs[0]!.id });
+  }
+  // Backup for asking the way: "where can I find Beryl Finch?" with no directions command left the DM to make up
+  // where she was (autoplay 2026-11-24). Only a target with a proper name — "where she sells honey" is the DM's.
+  // Backup for starting a talk: a line that speaks to someone here by name ("Mara, …", "I say to Mara …") talks with
+  // them — never started, recruiting and handing in had nobody to happen with (autoplay 2026-11-24).
+  const to = said !== undefined && !commands.some(c => c.cmd === 'talk') ? addressed(scene, said) : undefined;
+  if (to && (!scene.talkingWith || toSlug(scene.talkingWith) !== toSlug(to))) commands.unshift({ cmd: 'talk', to });
+  const asked = scene.town && said !== undefined && !commands.some(c => c.cmd === 'directions') ? whereTo(said) : undefined;
+  if (asked) {
+    if (answer.intent !== 'act' || !commands.length) return { act: true, commands: [{ cmd: 'directions', to: asked }] };
+    commands.push({ cmd: 'directions', to: asked });
+  }
   const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'spell' ? (scene.spells ?? []).includes(v) : k === 'until' ? waitTarget(v, 0) !== null : k === 'thing' || k === 'into' || k === 'answer' || (k === 'to' && (c.cmd === 'talk' || c.cmd === 'directions')) ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
     && (c.cmd !== 'check' || SKILLS.includes(c.skill ?? '')) && (c.cmd !== 'use' || scene.usable.includes(c.item ?? ''))
-    && (c.cmd !== 'recruit' || (!!scene.talkingWith && APPROACHES.includes(c.approach as Approach)))
+    && (c.cmd !== 'recruit' || ((!!scene.talkingWith || commands.some(x => x.cmd === 'talk')) && APPROACHES.includes(c.approach as Approach)))
     && (c.cmd !== 'travel' || !talking(scene))
     && (c.cmd !== 'wait' || (!scene.dungeon && !talking(scene)))
     && (c.cmd !== 'travel' || said === undefined || !scene.here.some(t => t.id === c.to && t.kind === 'place') || namesPlace(said, scene.here.find(t => t.id === c.to)!.name))
@@ -425,12 +539,17 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
   // Asking the way is the game's to answer even when the classifier calls it a question — mid-talk gpt-oss-20b says
   // "ask" for "where does … live?" most runs (experiments/town-explore, 2026-11-20).
   const way = commands.filter(c => c.cmd === 'directions');
+  // Reading the board with a question on the end ("I skim the notices — what can I do?") still reads it: called a
+  // question, the board never opened and the DM read out notices it made up (autoplay 2026-11-24).
+  if (answer.intent !== 'act' && boardHere && said !== undefined && BOARD_WORDS.test(said) && READS.test(said) && !commands.length) return { act: true, commands: [{ cmd: 'read', target: boardHere.id }] };
   if (answer.intent === 'ask' && scene.town && way.length && valid) return { act: true, commands: way };
   if (answer.intent === 'ask' && talking(scene)) return { act: false, commands: [] };
   if (answer.intent === 'ask') return { act: false, commands: [], question: true, note: `${scene.speaker} is asking, not acting: answer the question from what is plainly there and what has happened — no roll, and nothing new found.` };
   const board = commands.find(c => c.cmd === 'read' && scene.here.some(t => t.id === c.target && t.kind === 'board'));
   // The game shows the board itself (actions.ts): the overlay opens for the reader, the chat gets one line.
-  if (board && valid) return { act: true, commands: [board] };
+  // Asking the way in the same breath still gets the way — first, since the board read ends the turn's commands
+  // ("where is the House of Stout? I glance over the board again" lost its directions, autoplay 2026-11-23).
+  if (board && valid) return { act: true, commands: [...commands.filter(c => c.cmd === 'directions'), board] };
   // Going there is travel: "is there a smithy? I go in" asks nothing of anyone.
   const going = commands.some(c => ['travel', 'leave', 'explore'].includes(c.cmd));
   const run = going ? commands.filter(c => c.cmd !== 'directions') : commands;
@@ -446,7 +565,7 @@ export async function classifyAction(provider: StoryProviderAdapter, scene: Clas
       const raw = await provider.chat(classifierPrompt(scene), messages, { name: 'action', schema: classifierSchema(scene) });
       // Providers that can't force the schema may still wrap the object in a fence or a sentence.
       const json = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
-      return fromClassifier(scene, JSON.parse(json) as { intent?: string; commands?: ActionCommand[] }, said);
+      return fromClassifier(scene, JSON.parse(json) as { intent?: string; commands?: ActionCommand[] }, said, recent);
     } catch (err) {
       if (attempt === 2) logError('actionClassifier:classifyAction', err);
     }
@@ -531,7 +650,7 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
     if (board) {
       if (board === placeSlug) here.push({ kind: 'board', id: `board:${board}`, name: 'the missive board' });
       for (const m of parseBoard(await readEntity(cid, 'location', board, ['missive-board'])).missives) {
-        here.push({ kind: 'offer', id: `notice:${toSlug(m.poster)}`, name: `notice by ${m.poster}: ${m.text} (${m.reward})` });
+        here.push({ kind: 'offer', id: `notice:${toSlug(m.poster)}`, name: `notice by ${m.poster}: ${m.text} (${m.reward})`, giver: toSlug(m.poster) });
       }
     }
   }
@@ -539,7 +658,7 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
   if (placeSlug) {
     const ids = (await Promise.all([readEntityQuestIds(cid, 'location', placeSlug), ...(scene?.npcs ?? []).map(n => readEntityQuestIds(cid, 'npc', n))])).flat();
     for (const q of await readQuestsById(cid, ids)) {
-      if (q.status === 'undiscovered') here.push({ kind: 'offer', id: q.id, name: `${q.name}: ${q.description}` });
+      if (q.status === 'undiscovered') here.push({ kind: 'offer', id: q.id, name: `${q.name}: ${q.description}`, ...(q.relatedNpc ? { giver: q.relatedNpc } : {}) });
     }
   }
   here.push(...await alliesWith(cid, [me?.id, ...here.filter(t => t.kind === 'person' && t.party).map(t => t.id)]));

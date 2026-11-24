@@ -5,7 +5,7 @@
 // throwaway campaign is deleted whether the checks pass or throw.
 import assert from 'node:assert';
 import type { ChatPayload, Dungeon } from 'shared';
-import { deleteCampaign, getCharacter, loadPartyAllies, readQuests, savePartyAllies, upsertQuests, writeCharacter } from './storage.ts';
+import { deleteCampaign, emptyManifest, getCharacter, loadPartyAllies, readQuests, savePartyAllies, upsertQuests, writeCharacter, writeEntityPart, writeManifest } from './storage.ts';
 import { buildClassifierScene, classifierPrompt, classifierSchema, fromClassifier, MAX_COMMANDS, TALK_RULES, WAIT_FOR_EVENT_SECS, waitTarget, type ClassifierScene } from './session-processor/actionClassifier.ts';
 import { dropRepeats, playerTurn, runActions, type TwoPassTurn } from './actions.ts';
 import { stubAdapter } from './providers/stub.ts';
@@ -43,6 +43,43 @@ function pure() {
   // The answer's slots back to game commands.
   assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'roll', skill: 'Investigation', target: 'area' }] }).commands, [{ cmd: 'check', skill: 'Investigation', target: 'area' }]);
   assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'take', from: 'notice:alda-trout' }] }).commands, [{ cmd: 'accept', offer: 'notice:alda-trout' }]);
+  // Only what the moment holds: a job named in the talk or offered by the one talking, a notice off a board just read,
+  // an item the player named. The rest of the turn is kept.
+  const giving = { ...scene, here: [...scene.here.filter(t => t.id !== 'find-tam'), { kind: 'offer' as const, id: 'find-tam', name: 'The Missing Brother: find Tam', giver: 'old-hesk' }] };
+  const accept = (recent: string, said: string, talkingWith?: string) => fromClassifier({ ...giving, ...(talkingWith ? { talkingWith } : {}) }, { intent: 'act', commands: [{ cmd: 'accept', offer: 'find-tam' }] }, said, recent).act;
+  assert.strictEqual(accept('Groom: We could use a hand with the horses, pays well.', "I'll do it."), false, 'a job nobody named is not the listed one');
+  assert.strictEqual(accept('Groom: My brother went missing on the moor.', "I'll find him."), true, 'its name heard');
+  assert.strictEqual(accept('Hesk: Help me.', 'Fine.', 'Old Hesk'), true, 'its giver asking');
+  const notice = (recent: string, said = 'I take the LOST one.') => fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'accept', offer: 'notice:alda-trout' }] }, said, recent).act;
+  const boardRead = 'System: You see a wooden board with 3 missives pinned to it.';
+  assert.strictEqual(notice('Groom: Nice weather.'), false, 'no board read, no notice');
+  assert.strictEqual(notice('Virtual DM: A missive board hangs by the door.'), false, 'the board described is not the board read');
+  assert.strictEqual(notice(boardRead), true, 'right after reading the board, named by its text');
+  assert.strictEqual(notice(boardRead, 'I nod and tie the rope tighter.'), false, 'a line that names no notice takes none');
+  assert.strictEqual(notice('Groom: Hm.', "I'll do Alda's job."), true, 'its poster named');
+  assert.strictEqual(notice('Virtual DM: Alda Trout waves from her stall.', "Thanks! I'll head down that street."), false, 'the poster named only in the recent chat takes nothing');
+  // A board read is words about the board; a look over its postings is a read, not a roll.
+  const verdict = (said: string, commands: NonNullable<Parameters<typeof fromClassifier>[1]['commands']>) => fromClassifier(scene, { intent: 'act', commands }, said, '').commands;
+  assert.deepStrictEqual(verdict('I keep watch by the wagon until 8.', [{ cmd: 'read', target: 'board:yard' }]), [], 'a read the words never asked for');
+  assert.deepStrictEqual(verdict('I examine the board for recent postings.', [{ cmd: 'check', skill: 'Investigation', target: 'area' }]), [{ cmd: 'read', target: 'board:yard' }]);
+  assert.deepStrictEqual(verdict('I search the stable for tracks.', [{ cmd: 'check', skill: 'Investigation', target: 'area' }]), [{ cmd: 'check', skill: 'Investigation', target: 'area' }], 'any other search stays a roll');
+  assert.deepStrictEqual(verdict('I thank him and knot the rope.', [{ cmd: 'use', item: 'potion-of-healing', on: 'self' }]), [], 'an item never named is not used');
+  assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'accept', offer: 'find-tam' }, { cmd: 'accept', offer: 'find-tam' }] }).commands, [{ cmd: 'accept', offer: 'find-tam' }], 'the same command twice is one');
+  assert.deepStrictEqual(fromClassifier({ ...scene, town: true }, { intent: 'act', commands: [{ cmd: 'read', target: 'board:yard' }, { cmd: 'directions', to: 'the Smithy' }] }, 'Where is the smithy? I glance at the board.').commands.map(c => c.cmd), ['directions', 'read'], 'a read keeps the way asked for');
+  // Taking a notice by name right after the board was read is taking it, whatever the classifier said.
+  const after = (said: string, answer: Parameters<typeof fromClassifier>[1]) => fromClassifier(scene, answer, said, boardRead).commands;
+  assert.deepStrictEqual(after("I read Alda Trout's notice and say I'll find it.", { intent: 'act', commands: [{ cmd: 'read', target: 'board:yard' }] }), [{ cmd: 'accept', offer: 'notice:alda-trout' }]);
+  assert.deepStrictEqual(after('I tuck the LOST notice into my pouch.', { intent: 'other', commands: [] }), [{ cmd: 'accept', offer: 'notice:alda-trout' }]);
+  assert.deepStrictEqual(after('I look the LOST notice over again.', { intent: 'act', commands: [{ cmd: 'read', target: 'board:yard' }] }), [{ cmd: 'read', target: 'board:yard' }], 'reading it again is still a read');
+  assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'check', skill: 'Perception', target: 'area' }] }, 'I scan each flyer on the board.', '').commands, [{ cmd: 'read', target: 'board:yard' }], 'flyers are postings');
+  assert.deepStrictEqual(fromClassifier(scene, { intent: 'ask', commands: [] }, 'I skim the notices on the board. What can I do next?', '').commands, [{ cmd: 'read', target: 'board:yard' }], 'a read with a question on the end');
+  assert.deepStrictEqual(fromClassifier(scene, { intent: 'ask', commands: [] }, 'Who put up this board?', '').act, false, 'a question about the board is still a question');
+  assert.deepStrictEqual(fromClassifier({ ...scene, town: true }, { intent: 'other', commands: [] }, 'Where can I find Alda Trout?', '').commands, [{ cmd: 'directions', to: 'Alda Trout' }], 'asking where someone named is gets the way');
+  assert.strictEqual(fromClassifier({ ...scene, town: true }, { intent: 'other', commands: [] }, 'Do you know where she sells her honey?', '').act, false, 'no name, no directions');
+  assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'read', target: 'board:yard' }] }, 'I pull the LOST notice from the board.', boardRead).commands, [{ cmd: 'accept', offer: 'notice:alda-trout' }], 'pulling a notice from the board takes it');
+  const give = (said: string) => fromClassifier({ ...scene, here: [...scene.here, { kind: 'person', id: 'groom', name: 'Groom' }] }, { intent: 'act', commands: [{ cmd: 'give', item: 'potion-of-healing', to: 'groom' }, { cmd: 'check', skill: 'Insight', target: 'area' }] }, said, '').commands.map(c => c.cmd);
+  assert.deepStrictEqual(give('Take my coin and tell me the truth.'), ['check'], 'an item never named is not handed over');
+  assert.deepStrictEqual(give('I hand him a healing potion.'), ['give', 'check']);
   // A wait: to a time (the next one), for a length, or for something to come — anything else isn't a wait.
   const H = 3600, DAY = 86400;
   assert.strictEqual(waitTarget('00:00', 18 * H), DAY, 'until midnight: tonight\'s');
@@ -59,7 +96,7 @@ function pure() {
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'take', from: 'nowhere' }] }).act, false, 'an id not in the scene is "other"');
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'roll', skill: 'Juggling', target: 'area' }] }).act, false, 'an unknown skill is "other"');
   assert.strictEqual(fromClassifier(scene, { intent: 'other', commands: [] }).act, false);
-  const six = Array.from({ length: 6 }, () => ({ cmd: 'roll', skill: 'Perception', target: 'area' }));
+  const six = ['Perception', 'Investigation', 'Insight', 'Arcana', 'History', 'Religion'].map(skill => ({ cmd: 'roll', skill, target: 'area' }));
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: six }).commands.length, MAX_COMMANDS, 'held to MAX_COMMANDS where the schema isn\'t enforced');
   assert.strictEqual(fromClassifier(scene, { intent: 'ask', commands: [] }).question, true);
   const talkingNell = { ...scene, talkingWith: 'Nell' };
@@ -127,6 +164,9 @@ function pure() {
   ], [{ player: 'Fixture Vance', skill: 'Perception', type: 'check' }, { player: 'Fixture Vega', skill: 'Insight', type: 'check' }]);
   assert.deepStrictEqual(kept.effects.map(e => e.type), ['item_remove', 'clock']);
   assert.deepStrictEqual(kept.checkRequests.map(r => r.player), ['Fixture Vega']);
+  // A potion the game spent on a use isn't taken again by the narrator's ITEM_REMOVE for it.
+  const sip = dropRepeats({ ...turn, commands: [{ cmd: 'use', item: 'potion-of-healing', on: 'self' }] }, [{ type: 'item_remove', holder: 'Fixture Vance', itemName: 'Potion of Healing', quantity: 1 }], []);
+  assert.deepStrictEqual(sip.effects, [], 'one sip spends one potion');
 }
 
 async function engine() {
@@ -217,6 +257,11 @@ async function engine() {
   const twice = await runActions(SLUG, 'all', scene, [{ cmd: 'check', skill: 'Perception', target: 'area' }, { cmd: 'check', skill: 'Investigation', target: 'area' }], stubAdapter, dungeon);
   assert.strictEqual(twice.checkRequests.length, 1, 'one roll button, the first');
   assert.ok(twice.results.some(r => r.startsWith('stopped at the roll')));
+  // Talking to someone the world knows, whose home is elsewhere, doesn't bring them here.
+  await writeManifest(SLUG, { ...emptyManifest(), currentLocation: 'the-stables' });
+  await writeEntityPart(SLUG, 'npc', 'hilda-far', 'profile', '# Hilda Far\n**Found at:** [[the-far-mill]]\n');
+  const away = await runActions(SLUG, 'all', { ...scene, here: scene.here.filter(t => t.kind !== 'person') }, [{ cmd: 'talk', to: 'Hilda Far' }], stubAdapter);
+  assert.ok(away.results.some(r => r.includes("isn't here")), 'an absent NPC is not conjured');
 
   // A typed cast (Castle Black 2026-10-19, Luna): refused before the narration with sword and shield in hand — nothing
   // spent — then, with a hand free, Magic Initiate's charge pays for it and the temp HP land.

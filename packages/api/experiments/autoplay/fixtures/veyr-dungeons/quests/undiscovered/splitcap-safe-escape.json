@@ -1,0 +1,11 @@
+{
+  "id": "splitcap-safe-escape",
+  "name": "Get Torra Out",
+  "description": "Torra asks, \"Can you get me past this demon and protect me on the road to Cairnminster? I'll carry the wax, and you can have one block when we arrive.\"",
+  "status": "undiscovered",
+  "log": [],
+  "addedAt": "2026-11-15",
+  "relatedLocation": "splitcap-cave",
+  "questlineId": "ql-splitcap-safe-escape",
+  "goals": []
+}

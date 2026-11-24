@@ -79,6 +79,29 @@ const someoneDied = (log: ChatPayload[]) => log.some(m => m.senderName === 'Comb
  * (crown-faith: an OOC question went unanswered, then the next map event answered it instead) — so
  * an empty reply is asked for once more, then thrown for dispatchToTracks to show as a DM error
  * rather than leaving the player waiting on nothing. */
+/** The model's own working notes left in the prose — a tag's name said as a word, or orders about tags and sentences
+ * ("Need one sentence of narration then the NPC speech. Use SPEAKING_AS tag. Ensure no other tags." — autoplay
+ * 2026-11-23, gpt-oss-20b). Players must never read them. */
+export function notesLeak(prose: string): string[] {
+  const hits = [...prose.matchAll(/\b[A-Z]{3,}(?:_[A-Z]+)+\b|\b(?:use|include|ensure|add|output|no other)\b[^.]{0,30}\btags?\b|\bone sentence of narration\b|\bthe NPC speech\b|\bwe need to (?:output|write|give|include|add|answer)\b|\b(?:check )?tag and (?:the )?clock\b|\bcorrect (?:tag )?syntax\b/gi)].map(m => m[0]);
+  // A reply that opens by planning itself ("We should give the check: …").
+  const plan = prose.trim().match(/^(?:we|i) (?:should|need to|must)\b[^.:]{0,80}:|^(?:need to|let['’]s)\b[^.:]{0,80}:/i)?.[0];
+  if (plan) hits.push(plan);
+  return [...new Set(hits)];
+}
+
+/** `reply` with every sentence of the model's notes taken out — tags kept wherever they sat. */
+export function withoutNotes(reply: string): string {
+  // Tags masked while splitting, so a sentence break is never found inside one ("[[REQUEST_CHECK:Bull|…]]").
+  const tags: string[] = [];
+  const masked = reply.replace(/\[\[[^\]]*\]\]/g, t => `\u0000${tags.push(t) - 1}\u0000`);
+  const unmask = (s: string) => s.replace(/\u0000(\d+)\u0000/g, (_, i: string) => tags[Number(i)]!);
+  return masked.split(/(?<=[.!?:])\s*(?=[A-Z"“\u0000])/)
+    .map(unmask)
+    .map(s => notesLeak(stripDmTags(s)).length ? (s.match(/\[\[[^\]]*\]\]/g) ?? []).join(' ') : s)
+    .join(' ').replace(/\s+/g, ' ').trim();
+}
+
 /** Past this many words a player, a narrator reply is a wall of text (both narrators ask ~40, a scene opening ~50). */
 const WORDS_PER_SPEAKER = 60;
 
@@ -89,11 +112,13 @@ export async function narrate(provider: StoryProviderAdapter, system: string, me
     if (!(fallback === undefined ? reply : stripDmTags(reply)).trim()) { console.warn(`[dm] empty narrator reply (attempt ${attempt} of 2)`); continue; }
     // A reply that names the lights themselves (clearProse.ts LIGHTING) is asked once more, named — appended, so the
     // cached prefix holds. A second leak is kept: a word too many beats no reply.
-    const prose = stripDmTags(reply), leaked = lightLeak(prose);
+    const prose = stripDmTags(reply), leaked = [...lightLeak(prose), ...notesLeak(prose)];
     // A wall of text is asked once more, cut to its spotlight (clearProse.ts LIGHTING: shorter beats longer). The cap
     // is per player speaking this turn — several players' lines arrive together and each is answered.
     const speakers = new Set([...(messages.at(-1)?.content ?? '').matchAll(/^\[([^\]]+)\]:/gm)].map(m => m[1])).size || 1;
     const words = prose.split(/\s+/).filter(Boolean).length, long = words > WORDS_PER_SPEAKER * speakers;
+    // A second reply still carrying the model's notes has those sentences cut: players never read them.
+    if (attempt === 2 && notesLeak(prose).length) return withoutNotes(reply);
     if ((!leaked.length && !long) || attempt === 2) return reply;
     console.warn(`[dm] narrator reply ${leaked.length ? `named the lights ("${leaked.join('", "')}")` : `ran ${words} words`} — asking again`);
     system = `${system}\n\n${leaked.length

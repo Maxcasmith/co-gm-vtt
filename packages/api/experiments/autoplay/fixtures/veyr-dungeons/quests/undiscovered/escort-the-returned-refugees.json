@@ -1,0 +1,12 @@
+{
+  "id": "escort-the-returned-refugees",
+  "name": "Escort the Returned Refugees",
+  "description": "Keep the three refugees alive outside Selwick from their removal at 18:00 tomorrow until 06:00 the following morning. My guards must hold the gate, and the local suppliers won't provide an escort.",
+  "status": "undiscovered",
+  "log": [],
+  "addedAt": "2026-11-15",
+  "relatedNpc": "commander-rella-dane",
+  "relatedLocation": "fort-storehouse",
+  "questlineId": "ql-escort-the-returned-refugees",
+  "goals": []
+}

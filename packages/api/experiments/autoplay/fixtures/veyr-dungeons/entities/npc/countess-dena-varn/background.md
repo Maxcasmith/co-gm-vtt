@@ -1,0 +1,5 @@
+## What they know
+**Secret:** Dena has secretly pledged all four county reserve daylight panes as security for merchant loans used to pay House Varn's guards. The panes remain county property in storage, and Dena can authorize their release, but releasing them without an agreement would breach the loan terms. Dena is withholding the panes partly to preserve access to credit, not because the prison requires those four panes.
+**Knowledge:** knows — Dena knows the loan terms, which merchants hold the agreement and when the next guard wages fall due. Dena knows that the lenders have no authority to countermand a county release order, but could refuse further loans after a breach.
+**Why they keep quiet:** Dena fears that public knowledge would undermine both the confiscations and confidence among unpaid guards. Dena keeps the agreement out of public petition records and meets the lenders privately at Varn Hall.
+**What would make them talk:** Dena discusses the agreement if the party presents evidence of the pledge or offers a credible way to release the panes without losing the next wage loan. In private, Dena admits that releasing the panes remains a choice.

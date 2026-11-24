@@ -1,0 +1,24 @@
+[
+  {
+    "act": 1,
+    "conditions": [
+      "At 20:00, Mara opens Bellcross's shelters with enough wax to keep all forty residents, or Mara closes the shelters to those residents and begins arranging admission to private homes.",
+      "The seized wagon leaves Bellcross under an identified escort, or its blocks are unloaded and counted at named destinations. Mara and Edrin can each state how many blocks their charges actually received."
+    ]
+  },
+  {
+    "act": 2,
+    "conditions": [
+      "At 14:00 tomorrow, the cathedral keepers maintain Osket's barrier with delivered wax or restored panes, or the candle circle breaks and witnesses report where Osket went.",
+      "A guarded royal wax convoy passes through Alderbar while guards turn away a village buyer, or the council issues a village permit and an authorized carrier loads that buyer's wax. The difference between royal and village access is visible at the border."
+    ]
+  },
+  {
+    "act": 3,
+    "conditions": [
+      "Cairnminster's keepers demonstrate an intact barrier around Osket, or county officials evacuate buildings that Osket can enter because nobody has restored containment.",
+      "A fresh delivery round reaches Bellcross and the cathedral under the policy that now governs distribution. Officials either supply both sites, install the panes that remove their wax dependence, or record which shelters they close to preserve the prison barrier.",
+      "At Alderbar, guards enforce the resulting trade arrangement on actual cargo: they admit protected village deliveries, continue admitting only royal purchases, or stop deliveries because no authority can pay and protect the carriers."
+    ]
+  }
+]

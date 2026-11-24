@@ -1,0 +1,11 @@
+{
+  "id": "badger-shelf-cave-evacuation",
+  "name": "Cave Evacuation",
+  "description": "Davet Orr asks you to protect six refugees during an escape from Badger Shelf Cave within twenty-four hours, getting everyone past the border patrols without abandoning anyone to arrest. Davet can pilot the escape boat, but the group needs a vessel with room for everyone and eighteen person-days of food before leaving.",
+  "status": "undiscovered",
+  "log": [],
+  "addedAt": "2026-11-15",
+  "relatedLocation": "badger-shelf-cave",
+  "questlineId": "ql-badger-shelf-cave-evacuation",
+  "goals": []
+}

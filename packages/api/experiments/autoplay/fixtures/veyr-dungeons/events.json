@@ -1,0 +1,98 @@
+[
+  {
+    "id": "open-the-reserve-frames-bellcross-arrive",
+    "linkedQuest": "open-the-reserve-frames",
+    "source": "plan",
+    "triggers": [
+      {
+        "entered_area": {
+          "map": "world",
+          "anchor": "bellcross",
+          "radius": 1
+        }
+      }
+    ],
+    "effects": [
+      {
+        "type": "notes:add",
+        "entity": {
+          "kind": "location",
+          "slug": "bellcross"
+        },
+        "body": "The bell rings as the Night Hunter passes through the lane outside Bellcross."
+      }
+    ],
+    "status": "PENDING",
+    "createdAt": "2026-11-23T14:02:21.594Z",
+    "createdWorld": 64800
+  },
+  {
+    "id": "open-the-reserve-frames-64800-start",
+    "linkedQuest": "open-the-reserve-frames",
+    "source": "plan",
+    "triggers": [
+      {
+        "world_time_reached": 64800
+      }
+    ],
+    "effects": [
+      {
+        "type": "notes:add",
+        "entity": {
+          "kind": "location",
+          "slug": "badger-shelf-cave"
+        },
+        "body": "The Night Hunter stalks and terrorizes travelers inside Badger Shelf Cave."
+      }
+    ],
+    "status": "PENDING",
+    "createdAt": "2026-11-23T14:02:21.594Z",
+    "createdWorld": 64800
+  },
+  {
+    "id": "open-the-reserve-frames-64800-end",
+    "linkedQuest": "open-the-reserve-frames",
+    "source": "plan",
+    "triggers": [
+      {
+        "world_time_reached": 86340
+      }
+    ],
+    "effects": [
+      {
+        "type": "notes:strike",
+        "entity": {
+          "kind": "location",
+          "slug": "badger-shelf-cave"
+        },
+        "event": "open-the-reserve-frames-64800-start"
+      },
+      {
+        "type": "notes:add",
+        "entity": {
+          "kind": "location",
+          "slug": "badger-shelf-cave"
+        },
+        "body": "The Night Hunter is slain, leaving no further attacks."
+      },
+      {
+        "type": "consequence",
+        "quest": "open-the-reserve-frames",
+        "missed": "The Night Hunter is slain, leaving no further attacks.",
+        "repeat": {
+          "entity": {
+            "kind": "location",
+            "slug": "badger-shelf-cave"
+          },
+          "from": 64800,
+          "to": 86340,
+          "happens": "The Night Hunter stalks and terrorizes travelers inside Badger Shelf Cave.",
+          "missed": "The Night Hunter is slain, leaving no further attacks."
+        }
+      }
+    ],
+    "status": "PENDING",
+    "createdAt": "2026-11-23T14:02:21.594Z",
+    "createdWorld": 64800
+  }
+]

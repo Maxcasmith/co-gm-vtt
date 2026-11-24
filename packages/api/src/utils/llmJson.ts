@@ -6,7 +6,17 @@ import { logDebug } from '../logger.ts';
 // (e.g. `"factionAffiliation": null"`) — jsonrepair can't infer intent there, so strip it first.
 export function parseLlmJson<T>(raw: string): T {
   const desanitized = raw.replace(/(:\s*(?:true|false|null))"(?=\s*[,}])/g, '$1');
-  return JSON.parse(jsonrepair(desanitized)) as T;
+  try {
+    return JSON.parse(jsonrepair(desanitized)) as T;
+  } catch (err) {
+    // The answer wrapped in prose ("I’m going to rate them: {…}. Hope that helps.") — jsonrepair stops at the prose
+    // (autoplay 2026-11-22: npcMemory digest, recruit temperament). Only on failure: the first object or array to its
+    // last closing bracket. Prose with no JSON in it still throws.
+    const start = desanitized.search(/[{[]/);
+    const end = Math.max(desanitized.lastIndexOf('}'), desanitized.lastIndexOf(']'));
+    if (start < 0 || end <= start || (start === 0 && end === desanitized.length - 1)) throw err;
+    return JSON.parse(jsonrepair(desanitized.slice(start, end + 1))) as T;
+  }
 }
 
 /**

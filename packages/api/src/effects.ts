@@ -1,7 +1,7 @@
 import type { AppConfig, Character, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
 import { addCurrency, castableSlotLevels, daylightAt, heldWeaponBlocker, castingBlocker, removeCurrency, stampScroll, stampWeaponKind, trackOf, trackTown } from 'shared';
 import { randomUUID } from 'crypto';
-import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readCampaignFile, writeCampaignFile, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
+import { updateCharacter, listCharacters, readEntity, readQuestlines, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readCampaignFile, writeCampaignFile, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
 import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from './providers/index.ts';
 import { directDungeon } from './session-processor/director.ts';
 import { generateDungeon, toClientDungeon, broadcastDungeon, roomAt } from './dungeon/index.ts';
@@ -41,7 +41,7 @@ import { noteItemGone, noteItemsHeld } from './dungeon/facts.ts';
 import { broadcastWorldMap } from './socketHandlers/worldMap.ts';
 import { leaveTown, placeAtGroup, rumor, settlementOf, trackHex, travelTo } from './worldMap.ts';
 import { applyQuestEffects, isQuestEffect, type QuestEffect } from '@/quests/effects.ts';
-import { linkedQuestFor, questContextFor } from '@/quests/progress.ts';
+import { linkedQuestFor, onDungeonEnded, questContextFor, resolverHere } from '@/quests/progress.ts';
 import { namePlace } from './establishments/place.ts';
 import { clearTownTokens, walkGroupTo } from './townZones.ts';
 import { takeMissive } from './missives.ts';
@@ -220,6 +220,26 @@ async function generateDungeonForTracks(
 export async function applyEffects(cid: string, effects: TagEffect[], audience: ChatAudience): Promise<void> {
   const consolidated = consolidateEffects(effects);
   for (const effect of consolidated) logTagDebug(`apply ${cid} audience=${audience === 'all' ? 'all' : audience.join(',')} ${JSON.stringify(effect)}`);
+  // Autoplay plays exploration and talk only (experiments/autoplay/play.ts, Max 2026-11-23): a fight or a dungeon is
+  // skipped as won, and the table is told so the story carries on past it. Never set outside that runner.
+  if (process.env.AUTOPLAY_NO_FIGHTS === '1') {
+    const skipped: TagEffect[] = consolidated.filter(e => e.type === 'combat_init' || e.type === 'dungeon_gen');
+    if (skipped.length) {
+      consolidated.splice(0, consolidated.length, ...consolidated.filter(e => !skipped.includes(e)));
+      for (const e of skipped) logTagDebug(`SKIPPED ${e.type} — autoplay runs without fights or dungeons`);
+      // A delve into a quest's site ends that quest the way a real dungeon would (onDungeonEnded), so the checker,
+      // hand-in and pay all run their real path after it.
+      for (const e of skipped) if (e.type === 'dungeon_gen') {
+        const quest = await linkedQuestFor(cid, await resolveLocationSlug(cid, e.name));
+        if (!quest) continue;
+        const stub = { id: `autoplay-stub-${quest.id}`, name: e.name, questlines: [{ id: 'stub', name: quest.name, status: 'complete', outcome: `Cleared ${e.name}.`, parentQuestId: quest.id }] } as unknown as Dungeon;
+        logTagDebug(`SKIPPED dungeon_gen — "${quest.id}" ended through a stand-in dungeon`);
+        await onDungeonEnded(cid, quest, stub);
+        await emitQuests(cid);
+      }
+      await postChat(cid, { text: '(Test run: the fight or delve is skipped — the party came through it unhurt. Carry on from just after it.)', senderName: 'System', timestamp: Date.now() }, audience);
+    }
+  }
   const missiveEffects = consolidated.filter(isMissiveEffect);
   const mapEffects = consolidated.filter(isMapEffect);
   // PLACE_NAME first: a same-turn SCENE_BUILD uses the new name, and racing it below made a second place by that name
@@ -233,6 +253,22 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
 
   // Before the map effects: a take needs the group still in the town whose board it's on.
   const questEffects = [...consolidated.filter(isQuestEffect), ...missiveEffects.length ? await applyMissiveEffects(cid, missiveEffects, tracks) : []];
+  // Backup for the hand-in (QUEST_HANDIN): coin handed to a hero by the one a finished job is owed by is that job's
+  // pay — the narrator paid it as CURRENCY_ADD and the job stayed open to be paid again (autoplay 2026-11-24). The
+  // hand-in pays the agreed reward; the narrator's coin is dropped as the same payment (below).
+  if (otherEffects.some(e => e.type === 'currency_add') && !questEffects.some(e => e.type === 'quest_handin')) {
+    const manifest = await readManifest(cid);
+    const scene = manifest ? await sceneFor(cid, manifest, tracks) : null;
+    const owed = (await readQuestlines(cid, ['complete'])).filter(l => !l.reward?.paid && l.resolver?.kind === 'npc' && resolverHere(l, scene));
+    const coin = otherEffects.filter((e): e is Extract<TagEffect, { type: 'currency_add' }> => e.type === 'currency_add');
+    // More than one job owed by them: the one whose agreed pay is the coin given — otherwise it isn't clear which.
+    const line = owed.length === 1 ? owed[0] : owed.find(l => coin.some(c => c.denom === l.reward?.coin?.denom && c.amount === l.reward?.coin?.amount));
+    if (line) {
+      logTagDebug(`quest_handin backup — coin from ${line.resolver!.id} for "${line.name}" is its hand-in`);
+      questEffects.push({ type: 'quest_handin', id: line.id });
+      for (let i = otherEffects.length - 1; i >= 0; i--) if (otherEffects[i]!.type === 'currency_add') otherEffects.splice(i, 1);
+    }
+  }
   // Quest effects read-modify-write the same quests — run them as one sequential
   // batch (single read, single write) instead of racing inside the Promise.all below, where
   // two quest tags from the same DM turn could otherwise clobber each other's write.

@@ -1,0 +1,10 @@
+{
+  "id": "ql-splitcap-safe-escape",
+  "name": "Get Torra Out",
+  "status": "dormant",
+  "goals": [],
+  "questIds": [
+    "splitcap-safe-escape"
+  ],
+  "source": "generated"
+}

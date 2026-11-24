@@ -1,0 +1,101 @@
+[
+  {
+    "id": "0ae0552a-628b-406a-b5bf-3c7c73f4b964",
+    "ownerType": "bbeg",
+    "ownerId": "osket",
+    "tier": "long",
+    "description": "Escape the cathedral prison and prey on people in Cairnminster's unlit spaces.",
+    "status": "active",
+    "milestones": [
+      {
+        "id": "959b2ece-9593-4160-89be-9b71830f34b9",
+        "description": "If the candle barrier fails and the prison panes remain absent, escape confinement and establish a hiding place in Cairnminster's unlit spaces.",
+        "completed": false,
+        "day": 7
+      },
+      {
+        "id": "75680e8e-2528-4fca-be44-7cc343926b5f",
+        "description": "If free, exploit gaps in household candle protection to attack residents beyond the cathedral.",
+        "completed": false,
+        "day": 14
+      },
+      {
+        "id": "88a7059d-eb9d-49d3-b394-40c96fdf7bde",
+        "description": "If unchecked, extend attacks into additional unlit buildings as residents exhaust or lose their protective wax.",
+        "completed": false,
+        "day": 21
+      },
+      {
+        "id": "40a637f7-b9a8-485a-8b87-edcef6caec1f",
+        "description": "If still free, establish a persistent hunting ground among Cairnminster's abandoned and unprotected buildings.",
+        "completed": false,
+        "day": 28
+      }
+    ],
+    "totalDays": 30,
+    "daysElapsed": 0,
+    "createdAt": "2026-11-15T11:23:21.992Z"
+  },
+  {
+    "id": "06347206-e869-4086-92f7-eb1b21dbd8e3",
+    "ownerType": "faction",
+    "ownerId": "house-varn",
+    "tier": "long",
+    "description": "Maintain Merrow County's administration and royal grain protection while securing the permanent return of the six prison panes to end the cathedral's emergency wax levy.",
+    "status": "active",
+    "milestones": [
+      {
+        "id": "3960fbdf-762a-44ec-ada7-8e9748ff41e6",
+        "description": "Following the emergency shipment due at noon tomorrow, establish recurring cathedral wax deliveries while the prison remains dependent on candles.",
+        "completed": false,
+        "day": 10
+      },
+      {
+        "id": "74131ac7-5b9e-4bbd-aa13-699860137491",
+        "description": "Present Queen Nera with a formal petition documenting the wax emergency and requesting permanent return of the six prison panes.",
+        "completed": false,
+        "day": 20
+      },
+      {
+        "id": "3bf00f46-614d-45c8-b8c0-2f03779a24bc",
+        "description": "Secure royal authorization and reinstall the six prison panes, ending the emergency levy while continuing to enforce the remaining grain-store order.",
+        "completed": false,
+        "day": 30
+      }
+    ],
+    "totalDays": 30,
+    "daysElapsed": 0,
+    "createdAt": "2026-11-15T11:23:21.992Z"
+  },
+  {
+    "id": "f59698ad-c9d3-45e8-aa84-a0422768a957",
+    "ownerType": "faction",
+    "ownerId": "selwick-council",
+    "tier": "long",
+    "description": "Obtain compensation for confiscated cargo, preserve privileged beeswax trade with Queen Nera's buyers, and prevent refugees from entering through the southern forest roads.",
+    "status": "active",
+    "milestones": [
+      {
+        "id": "2fb54219-0270-4343-a500-638a8a8cf259",
+        "description": "Consolidate exporters' claims for wax confiscated in Merrow and deliver a compensation demand to House Varn while maintaining royal export permits.",
+        "completed": false,
+        "day": 10
+      },
+      {
+        "id": "d11971bf-5dd6-47c0-b200-60f8279b4ef8",
+        "description": "Tighten warehouse and border inspections to block unlicensed village wax shipments while escorting approved royal purchases.",
+        "completed": false,
+        "day": 20
+      },
+      {
+        "id": "20cec79a-a005-4927-8a6e-7d44b62bba9c",
+        "description": "Secure a compensation agreement backed by continued village permit restrictions, and maintain guarded gates and forest patrols to bar refugees.",
+        "completed": false,
+        "day": 30
+      }
+    ],
+    "totalDays": 30,
+    "daysElapsed": 0,
+    "createdAt": "2026-11-15T11:23:21.992Z"
+  }
+]

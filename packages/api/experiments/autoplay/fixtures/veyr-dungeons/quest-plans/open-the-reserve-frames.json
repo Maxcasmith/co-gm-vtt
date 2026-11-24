@@ -1,0 +1,89 @@
+{
+  "questId": "open-the-reserve-frames",
+  "size": "large",
+  "shape": "hunt",
+  "twist": true,
+  "level": 1,
+  "town": "bellcross",
+  "giver": "oren-beck",
+  "truth": "Oren Beck heard the bell ring every night when a strange creature passed through the lane outside Bellcross, and he saw workers move four daylight panes into shuttered frames inside the Weigh House cellar under Reeve Mara Doss's supervision. Oren suspects those panes were used to summon a demon that now stalks the lanes at night. The creature hides in Badger Shelf Cave on the edge of the town ditch and continues to terrorize travelers each evening. If the party does nothing, the bell‑keepers will never be able to rest and more townsfolk will fall victim to the nightly hunts.",
+  "giverBelieves": "Oren thinks a wandering thief or some unknown menace is responsible for the night attacks, not realizing it’s a creature he helped create.",
+  "hook": "The alarm bell at the Split Bell rings on its own, even though no one is in the tower.",
+  "stakes": "If nothing is done, the Night Hunter will keep killing people on the lanes and the bell‑keepers will never sleep.",
+  "wants": "Find the Night Hunter in Badger Shelf Cave and end its attacks.",
+  "offer": {
+    "denom": "gold",
+    "amount": 40
+  },
+  "canPay": {
+    "denom": "gold",
+    "amount": 80
+  },
+  "villain": {
+    "name": "Night Hunter",
+    "what": "a demon summoned from daylight panes that stalks lanes at night, feeding on fear and killing travelers",
+    "canFight": true
+  },
+  "leads": [
+    {
+      "kind": "trace",
+      "who": "bloodstain",
+      "where": "outside the lane near the town ditch",
+      "tells": "The bloodstain marks a path that leads toward Badger Shelf Cave at the edge of the town ditch.",
+      "place": "outside-the-lane-near-the-town-ditch"
+    },
+    {
+      "kind": "witness",
+      "who": "Tessa Brant",
+      "where": "Candle Court",
+      "tells": "I saw a shadowy figure flee into Badger Shelf Cave just beyond the lane after it crossed the street.",
+      "place": "candle-court",
+      "npc": "tessa-brant"
+    },
+    {
+      "kind": "informant",
+      "who": "Mara Doss",
+      "where": "Weigh House cellar",
+      "tells": "I used daylight panes in the cellar for weighings, and they were kept under Reeve Mara Doss's supervision.",
+      "place": "weigh-house-cellar",
+      "npc": "mara-doss"
+    }
+  ],
+  "setback": {
+    "twistWho": "Mara Doss",
+    "twist": "She secretly used the daylight panes in the Weigh House cellar to summon a demon that now hunts the lanes at night.",
+    "clue": "In the cellar beneath the Weigh House you find a single daylight pane hanging from its frame. On its underside is a faint, almost invisible mark—a stylized 'M' surrounded by a circle—etched in dark ink.",
+    "choice": {
+      "question": "Do you confront Mara Doss directly, demand she ends the demon’s hunt, risk a violent showdown that could harm the town? Or do you bring evidence of her role to the town council, exposing her but destabilizing local trade and possibly inciting a vendetta among weigh‑house patrons? Or keep the secret and try to defeat the Night Hunter alone, leaving more people vulnerable?",
+      "options": [
+        {
+          "choice": "Confront Mara directly",
+          "cost": "Risk of violent retaliation that could harm the town"
+        },
+        {
+          "choice": "Expose her to the town council",
+          "cost": "Destabilize local trade and incite a vendetta among weigh‑house patrons"
+        },
+        {
+          "choice": "Keep the secret and fight alone",
+          "cost": "Continued threat to travelers; possible loss of lives"
+        }
+      ]
+    }
+  },
+  "resolution": {
+    "remembered": "The town council now bans daylight panes from all public buildings after the Night Hunter was defeated.",
+    "looseEnd": {
+      "name": "Elias Marrow",
+      "description": "Elias Marrow, former clerk of the Weigh House, hid a second daylight pane in the town vault to summon another demon for his own gain.",
+      "needsVillainFree": true
+    }
+  },
+  "stage": "investigation",
+  "site": {
+    "slug": "badger-shelf-cave",
+    "name": "Badger Shelf Cave",
+    "brief": "A small, moss‑covered cave on the edge of the town ditch, with damp air and faint footprints from an unseen creature."
+  },
+  "eventsWritten": true
+}

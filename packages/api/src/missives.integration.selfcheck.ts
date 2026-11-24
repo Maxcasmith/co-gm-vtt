@@ -16,7 +16,7 @@ import { applyEffects } from './effects.ts';
 import { processVdmResponse } from './tag-processor.ts';
 import { stubAdapter } from './providers/stub.ts';
 import { addPlacesInside, buildWorldMap, travelTo } from './worldMap.ts';
-import { BOARD_TTL_SECS, expireBoard, parseBoard, pinnedBoard, readBoard, renderBoard, stockBoard } from './missives.ts';
+import { BOARD_TTL_SECS, expireBoard, healBoards, parseBoard, pinnedBoard, readBoard, renderBoard, stockBoard } from './missives.ts';
 import { buildEntitySummaries } from './session-processor/index.ts';
 
 if (!LLM_STUB) throw new Error('run with LLM_STUB=1 — this check must never call a real model');
@@ -143,6 +143,14 @@ async function main(): Promise<void> {
   assert.strictEqual((await board()).missives.length, 1, 'not yet');
   await expireBoard(SLUG, 'the-hope-and-anchor', NOW + BOARD_TTL_SECS);
   assert.deepStrictEqual(await board(), { postedAt: null, missives: [] }, 'stale board cleared');
+  // A bare board stored in an older shape is rewritten before the DM reads it — never "Nothing posted".
+  await writeEntityPart(SLUG, 'location', 'the-hope-and-anchor', 'missive-board', '## Missive Board\nA missive board hangs here — mention it among what\'s here when describing the place.\n(Nothing posted — on a read, improvise fresh notices.)\n');
+  await expireBoard(SLUG, 'the-hope-and-anchor', NOW);
+  const healed = (await readEntity(SLUG, 'location', 'the-hope-and-anchor', ['missive-board'])) ?? '';
+  assert.ok(healed.includes('Covered in notices') && !healed.includes('Nothing posted'), 'an old bare board reads as covered');
+  await writeEntityPart(SLUG, 'location', 'the-hope-and-anchor', 'missive-board', '## Missive Board\nA missive board hangs here.\n(Nothing posted — on a read, improvise fresh notices.)\n');
+  await healBoards(SLUG);
+  assert.ok(((await readEntity(SLUG, 'location', 'the-hope-and-anchor', ['missive-board'])) ?? '').includes('Covered in notices'), 'healed at session start too');
 
   // In town, a bare board is stocked in the background — once, however many ask at the same time; a ready one needs nothing.
   const town = (await readWorldMap(SLUG))!;

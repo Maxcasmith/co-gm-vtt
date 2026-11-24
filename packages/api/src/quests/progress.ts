@@ -172,7 +172,8 @@ export async function rewardPayouts(cid: string, tracks: GroupColor[] | null, co
 export function resolverHere(line: Questline, scene: Pick<SessionManifest, 'npcs' | 'currentLocation' | 'conversation'> | null): boolean {
   if (!line.resolver) return true;
   if (!scene) return false;
-  return line.resolver.kind === 'npc' ? scene.npcs.includes(line.resolver.id) || scene.conversation?.npc === line.resolver.id : scene.currentLocation === line.resolver.id;
+  // The talk holds the name as said ("Mara Doss"); the resolver is a slug.
+  return line.resolver.kind === 'npc' ? scene.npcs.includes(line.resolver.id) || (!!scene.conversation && toSlug(scene.conversation.npc) === line.resolver.id) : scene.currentLocation === line.resolver.id;
 }
 
 /** The hand-in: a complete questline, its resolver here, pays — the coin to the group, the giver's warmth and memory,

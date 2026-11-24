@@ -1,0 +1,14 @@
+{
+  "id": "ql-protect-the-permit-challenge",
+  "name": "Protect the Permit Challenge",
+  "status": "dormant",
+  "goals": [],
+  "questIds": [
+    "protect-the-permit-challenge"
+  ],
+  "source": "generated",
+  "resolver": {
+    "kind": "npc",
+    "id": "bera-noll"
+  }
+}

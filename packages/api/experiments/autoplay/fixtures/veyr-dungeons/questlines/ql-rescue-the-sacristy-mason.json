@@ -1,0 +1,14 @@
+{
+  "id": "ql-rescue-the-sacristy-mason",
+  "name": "Rescue the Sacristy Mason",
+  "status": "dormant",
+  "goals": [],
+  "questIds": [
+    "rescue-the-sacristy-mason"
+  ],
+  "source": "generated",
+  "resolver": {
+    "kind": "npc",
+    "id": "tavia-morn"
+  }
+}

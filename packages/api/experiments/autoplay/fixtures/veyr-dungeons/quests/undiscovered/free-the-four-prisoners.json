@@ -1,0 +1,12 @@
+{
+  "id": "free-the-four-prisoners",
+  "name": "Free the Four Prisoners",
+  "description": "Get Joss Fen and all three refugees released before their hearing at 10:00 tomorrow, with permission for the refugees to stay inside Alderbar. Rella can have me searched or detained if I confront the guards myself; outsiders have a better chance of challenging the arrests without exposing everyone who's helped.",
+  "status": "undiscovered",
+  "log": [],
+  "addedAt": "2026-11-15",
+  "relatedNpc": "nemi-pell",
+  "relatedLocation": "clearing-hives",
+  "questlineId": "ql-free-the-four-prisoners",
+  "goals": []
+}

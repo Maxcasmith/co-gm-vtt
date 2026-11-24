@@ -1,0 +1,381 @@
+{
+  "seed": "daf97545-5e3d-4628-b385-05556cadc3fa",
+  "locations": {
+    "merrow-county": {
+      "name": "Merrow County",
+      "hex": {
+        "q": 0,
+        "r": 0
+      },
+      "kind": "region",
+      "known": true,
+      "revealed": true,
+      "aliases": []
+    },
+    "bellcross": {
+      "name": "Bellcross",
+      "hex": {
+        "q": -3,
+        "r": 2
+      },
+      "kind": "settlement",
+      "type": "town",
+      "parent": "merrow-county",
+      "known": false,
+      "terrain": "plains",
+      "revealed": true,
+      "aliases": [],
+      "visitedAt": 64800
+    },
+    "cairnminster": {
+      "name": "Cairnminster",
+      "hex": {
+        "q": -4,
+        "r": -3
+      },
+      "kind": "settlement",
+      "type": "city",
+      "parent": "merrow-county",
+      "known": true,
+      "water": "river",
+      "terrain": "plains",
+      "revealed": true,
+      "aliases": [],
+      "airport": true
+    },
+    "splitcap-cave": {
+      "name": "Splitcap Cave",
+      "hex": {
+        "q": 10,
+        "r": -7
+      },
+      "kind": "site",
+      "type": "cave",
+      "parent": "merrow-county",
+      "known": false,
+      "terrain": "mountain",
+      "revealed": false,
+      "aliases": []
+    },
+    "selwick-coast": {
+      "name": "Selwick Coast",
+      "hex": {
+        "q": 15,
+        "r": -30
+      },
+      "kind": "region",
+      "known": true,
+      "revealed": true,
+      "aliases": []
+    },
+    "selwick": {
+      "name": "Selwick",
+      "hex": {
+        "q": 18,
+        "r": -33
+      },
+      "kind": "settlement",
+      "type": "port",
+      "parent": "selwick-coast",
+      "known": true,
+      "water": "coast",
+      "terrain": "forest",
+      "revealed": true,
+      "aliases": [],
+      "airport": true
+    },
+    "alderbar": {
+      "name": "Alderbar",
+      "hex": {
+        "q": 11,
+        "r": -23
+      },
+      "kind": "settlement",
+      "type": "fort",
+      "parent": "selwick-coast",
+      "known": false,
+      "terrain": "forest",
+      "revealed": false,
+      "aliases": []
+    },
+    "badger-shelf-cave": {
+      "name": "Badger Shelf Cave",
+      "hex": {
+        "q": 7,
+        "r": -24
+      },
+      "kind": "site",
+      "type": "cave",
+      "parent": "selwick-coast",
+      "known": false,
+      "terrain": "forest",
+      "revealed": false,
+      "aliases": []
+    },
+    "the-weigh-house": {
+      "name": "The Weigh House",
+      "hex": {
+        "q": -3,
+        "r": 2
+      },
+      "kind": "site",
+      "parent": "bellcross",
+      "known": false,
+      "revealed": true,
+      "aliases": [],
+      "visitedAt": 64800
+    },
+    "candle-court": {
+      "name": "Candle Court",
+      "hex": {
+        "q": -3,
+        "r": 2
+      },
+      "kind": "site",
+      "parent": "bellcross",
+      "known": false,
+      "revealed": true,
+      "aliases": [],
+      "visitedAt": 64800
+    },
+    "the-split-bell": {
+      "name": "The Split Bell",
+      "hex": {
+        "q": -3,
+        "r": 2
+      },
+      "kind": "site",
+      "parent": "bellcross",
+      "known": false,
+      "revealed": true,
+      "aliases": [],
+      "visitedAt": 64800
+    },
+    "permit-hall": {
+      "name": "Permit Hall",
+      "hex": {
+        "q": 18,
+        "r": -33
+      },
+      "kind": "site",
+      "parent": "selwick",
+      "known": false,
+      "revealed": false,
+      "aliases": []
+    },
+    "north-loading-quay": {
+      "name": "North Loading Quay",
+      "hex": {
+        "q": 18,
+        "r": -33
+      },
+      "kind": "site",
+      "parent": "selwick",
+      "known": false,
+      "revealed": false,
+      "aliases": []
+    },
+    "public-scale-house": {
+      "name": "Public Scale House",
+      "hex": {
+        "q": 18,
+        "r": -33
+      },
+      "kind": "site",
+      "parent": "selwick",
+      "known": false,
+      "revealed": false,
+      "aliases": []
+    },
+    "varn-hall": {
+      "name": "Varn Hall",
+      "hex": {
+        "q": -4,
+        "r": -3
+      },
+      "kind": "site",
+      "parent": "cairnminster",
+      "known": false,
+      "revealed": false,
+      "aliases": []
+    },
+    "tern-granary": {
+      "name": "Tern Granary",
+      "hex": {
+        "q": -4,
+        "r": -3
+      },
+      "kind": "site",
+      "parent": "cairnminster",
+      "known": false,
+      "revealed": false,
+      "aliases": []
+    },
+    "cairnminster-cathedral": {
+      "name": "Cairnminster Cathedral",
+      "hex": {
+        "q": -4,
+        "r": -3
+      },
+      "kind": "site",
+      "parent": "cairnminster",
+      "known": false,
+      "revealed": false,
+      "aliases": []
+    },
+    "south-wagon-gate": {
+      "name": "South Wagon Gate",
+      "hex": {
+        "q": 11,
+        "r": -23
+      },
+      "kind": "site",
+      "parent": "alderbar",
+      "known": false,
+      "revealed": false,
+      "aliases": []
+    },
+    "fort-storehouse": {
+      "name": "Fort Storehouse",
+      "hex": {
+        "q": 11,
+        "r": -23
+      },
+      "kind": "site",
+      "parent": "alderbar",
+      "known": false,
+      "revealed": false,
+      "aliases": []
+    },
+    "clearing-hives": {
+      "name": "Clearing Hives",
+      "hex": {
+        "q": 11,
+        "r": -23
+      },
+      "kind": "site",
+      "parent": "alderbar",
+      "known": false,
+      "revealed": false,
+      "aliases": []
+    },
+    "the-edge-of-the-town-ditch-by-the-reeds": {
+      "name": "the edge of the town ditch by the reeds",
+      "hex": {
+        "q": -4,
+        "r": 2
+      },
+      "kind": "site",
+      "known": false,
+      "revealed": false,
+      "concealed": true,
+      "addedInPlay": true,
+      "aliases": []
+    },
+    "outside-the-lane-near-the-town-ditch": {
+      "name": "outside the lane near the town ditch",
+      "hex": {
+        "q": -4,
+        "r": 3
+      },
+      "kind": "site",
+      "known": false,
+      "revealed": false,
+      "concealed": true,
+      "addedInPlay": true,
+      "aliases": []
+    },
+    "weigh-house-cellar": {
+      "name": "Weigh House cellar",
+      "hex": {
+        "q": -3,
+        "r": 2
+      },
+      "kind": "site",
+      "parent": "bellcross",
+      "known": false,
+      "revealed": true,
+      "aliases": [],
+      "visitedAt": 64800
+    }
+  },
+  "groupHexes": {
+    "blue": {
+      "q": -3,
+      "r": 2
+    }
+  },
+  "roads": [
+    "-4,2",
+    "-4,1",
+    "-4,0",
+    "-4,-1",
+    "-4,-2",
+    "-4,-4",
+    "-4,-5",
+    "-4,-6",
+    "-3,-7",
+    "-2,-8",
+    "-2,-9",
+    "-1,-10",
+    "0,-11",
+    "1,-12",
+    "2,-13",
+    "3,-14",
+    "4,-15",
+    "5,-16",
+    "6,-17",
+    "7,-18",
+    "8,-19",
+    "8,-20",
+    "9,-21",
+    "10,-22",
+    "12,-24",
+    "13,-25",
+    "14,-26",
+    "15,-27",
+    "16,-28",
+    "17,-29",
+    "18,-30",
+    "18,-31",
+    "18,-32"
+  ],
+  "world": {
+    "name": "Veyr, the Kingdom Beneath the Pall",
+    "continents": [
+      {
+        "id": "c0",
+        "name": "Ordel",
+        "hook": "Play begins in Merrow County, in the kingdom of Veyr in Ordel’s western interior, where demons attack people in unlit places beneath motionless black cloud. Beyond Veyr, rival kingdoms and coastal republics sell beeswax to the queen while refusing passage to refugees."
+      },
+      {
+        "id": "c1",
+        "name": "Talassar",
+        "hook": "Across Talassar’s dry interior, independent towns share underground reservoirs built by a fallen empire, and each town controls the water beneath its own streets. Travellers can earn a town’s water allowance by clearing blocked tunnels, but armed crews from neighbouring towns often claim the same reservoirs."
+      },
+      {
+        "id": "c2",
+        "name": "Istrava",
+        "hook": "Istrava’s northern kingdoms evacuate their inland settlements each winter, when vast herds of antlered animals descend from the ice fields and break through fences and wooden houses. Coastal ports hire travellers to retrieve supplies and search for people who missed the last evacuation."
+      },
+      {
+        "id": "c3",
+        "name": "Kharun",
+        "hook": "Kharun’s rival mountain states build their foundries beside active volcanoes and force conquered communities to mine the surrounding slopes. Foreign crews can buy cheap steel at southern ports, but escaped miners offer stolen survey maps in exchange for passage overseas."
+      },
+      {
+        "id": "c4",
+        "name": "Pelorat",
+        "hook": "Across Pelorat’s forested lowlands, human towns occupy the upper floors of enormous stone buildings whose lower chambers remain sealed. Several inland kingdoms now pay explorers to open those chambers, despite survivors reporting pale, armed people living below."
+      },
+      {
+        "id": "c5",
+        "name": "Sundrel",
+        "hook": "Sundrel’s river kingdoms signed a treaty banning armies from crossing their borders after a century of destructive wars. Their rulers now hire small foreign crews to steal cargo, free prisoners and wreck rival irrigation works without sending soldiers."
+      }
+    ]
+  },
+  "towns": {
+    "blue": "bellcross"
+  }
+}

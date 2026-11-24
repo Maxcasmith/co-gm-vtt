@@ -4,14 +4,15 @@
 import type { BoardView, ChatPayload, CheckRequest, Dungeon } from 'shared';
 import { formatClockTime, stripDmTags, trackOf, trackTown } from 'shared';
 import { getFeatureProvider, getFeatureProviderOr, type StoryProviderAdapter } from './providers/index.ts';
-import { buildClassifierScene, classifyAction, namesPlace, recentChat, waitTarget, type ActionCommand, type ClassifierScene } from './session-processor/actionClassifier.ts';
+import { boardReadLine, buildClassifierScene, classifyAction, namesPlace, recentChat, waitTarget, type ActionCommand, type ClassifierScene } from './session-processor/actionClassifier.ts';
 import { nextFire } from './storyEvents/engine.ts';
 import { getWorldTimeSecs } from './combat/runtime/environment.ts';
 import type { TagEffect } from './tag-processor.ts';
 import { coinPickup, structureItems } from './tag-processor.ts';
 import { applyEffects, claimTurnTime, resolveSpellCast, triesToLeaveSealedTown } from './effects.ts';
 import { findSpell } from './routes/spells.ts';
-import { getConfig, listCharacters, readManifest, readQuestsById, readWorldMap, removePartyAlly, saveDungeon } from './storage.ts';
+import { getConfig, listCharacters, readEntity, readManifest, readQuestsById, readWorldMap, removePartyAlly, saveDungeon } from './storage.ts';
+import { toSlug } from './combat/dice.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
 import { recordFact, sameItem, takeFromLoot } from './dungeon/facts.ts';
 import { stampKeys, stampDocuments, openWithCarriedKey } from './dungeon/runtime.ts';
@@ -21,7 +22,7 @@ import { dropObstacleCheck, forcesWith, holdObstacleCheck } from './dungeon/obst
 import { offerHelp } from './help.ts';
 import { allyWaits, attemptRecruit } from './recruit.ts';
 import type { Approach } from './combat/parley.ts';
-import { NON_PLAYER_SENDERS, audienceTracks, getPartyGroups, groupTrack, readChatContext, type ChatAudience } from './partyGroups.ts';
+import { NON_PLAYER_SENDERS, audienceTracks, getPartyGroups, groupTrack, readChatContext, sceneFor, type ChatAudience } from './partyGroups.ts';
 import { io, occupantsOf, playerSocketIds } from './state.ts';
 import { exitBlockedFor, leaveVote } from './dungeon/exitRoute.ts';
 import { enter, explore, frontageNote } from './establishments/place.ts';
@@ -78,7 +79,8 @@ export function dropRepeats(turn: TwoPassTurn, effects: TagEffect[], checkReques
     ((did.has('take') || did.has('grab')) && (e.type === 'inventory_add' || e.type === 'currency_add') && is(e.player))
     || (did.has('break') && e.type === 'item_remove' && is(e.holder))
     || (did.has('give') && ((e.type === 'item_remove' && is(e.holder)) || (e.type === 'inventory_add' && e.items.some(i => given.includes(i.name.toLowerCase())))))
-    || (did.has('use') && ((e.type === 'item_used' && is(e.characterName)) || (e.type === 'spell_cast' && is(e.player))))
+    // The narrator's ITEM_REMOVE for the potion the game already spent is the same potion (autoplay 2026-11-24: one sip took two).
+    || (did.has('use') && ((e.type === 'item_used' && is(e.characterName)) || (e.type === 'item_remove' && is(e.holder)) || (e.type === 'spell_cast' && is(e.player))))
     || (did.has('cast') && e.type === 'spell_cast' && is(e.player))
     || (did.has('travel') && (e.type === 'travel' || e.type === 'leave' || e.type === 'dungeon_gen'))
     || (did.has('leave') && (e.type === 'leave' || e.type === 'dungeon_exit'))
@@ -88,6 +90,19 @@ export function dropRepeats(turn: TwoPassTurn, effects: TagEffect[], checkReques
     effects: effects.filter(e => !repeats(e)),
     checkRequests: did.has('check') || did.has('recruit') || did.has('help') ? checkRequests.filter(r => !is(r.player)) : checkRequests,
   };
+}
+
+/** A known NPC addressed by name whose home ("Found at") is another place than the group's — or null when they could
+ * be here (no notes, no home, or home is here or inside here). */
+async function awayNpc(cid: string, said: string, audience: ChatAudience): Promise<{ name: string; at: string } | null> {
+  const md = await readEntity(cid, 'npc', toSlug(said.replace(/^the\s+/i, '')), ['profile']);
+  const home = md?.match(/\*\*Found at:\*\*\s*\[\[([^\]]+)\]\]/)?.[1];
+  const manifest = await readManifest(cid);
+  if (!md || !home || !manifest) return null;
+  const at = (await sceneFor(cid, manifest, await audienceTracks(cid, audience))).currentLocation;
+  const map = await readWorldMap(cid);
+  if (!at || home === at || map?.locations[home]?.parent === at) return null;
+  return { name: md.match(/^# (.+)$/m)?.[1]?.trim() ?? said, at: map?.locations[home]?.name ?? home };
 }
 
 /** Things picked up, built into items as a pickup is. A coin line the parse missed comes back from the model as
@@ -150,7 +165,7 @@ export async function runActions(
       } catch (err) { if (sid) io.to(sid).emit('board:close'); throw err; }
       if (board && sid) io.to(sid).emit('board:open', board);
       const n = board?.missives.length ?? 0;
-      out.ooc = `You see a wooden board with ${n ? n : 'no'} missive${n === 1 ? '' : 's'} pinned to it.`;
+      out.ooc = boardReadLine(n);
       break;
     }
     if (c.cmd === 'wait') {
@@ -318,6 +333,12 @@ export async function runActions(
       // turn out of character rather than rolling a house for it (Max 2026-11-20).
       const named = await travelTarget(cid, await audienceTracks(cid, audience), c.into);
       if (named && 'ooc' in named) { out.ooc = named.ooc; break; }
+      if (named && 'street' in named) {
+        const tracks = await audienceTracks(cid, audience);
+        out.results.push((await townDirectionsFor(cid, tracks, speaker, named.street)).line);
+        say(`${speaker} heads for ${named.street}.`);
+        continue;
+      }
       if (named) {
         await applyEffects(cid, [{ type: 'travel', locationName: named.go }], audience);
         out.results.push(`moved the party to ${named.go}`);
@@ -362,8 +383,12 @@ export async function runActions(
       // A conversation with someone not in the party: a listed person by their own name, else as the player put it
       // ("the stable hand") — someone from now on, built on the spot if nobody knew them; one the world's notes describe
       // is talked with by the notes' name, with a profile from them (firstMeeting.ts).
-      const who = scene.here.find(t => t.kind === 'person' && !t.party && namesPlace(c.to!, t.name))?.name
-        ?? await firstMeeting(cid, c.to!.trim(), await audienceTracks(cid, audience), audience);
+      const here = scene.here.find(t => t.kind === 'person' && !t.party && namesPlace(c.to!, t.name))?.name;
+      // Someone the world knows, whose home is elsewhere, isn't conjured into the scene by being addressed ("Hilda, I'll
+      // find your bell" said at the board brought the notice's poster to the party — autoplay 2026-11-23).
+      const away = here ? null : await awayNpc(cid, c.to!, audience);
+      if (away) { out.results.push(`${speaker} spoke to ${away.name}, who isn't here — ${away.name} is found at ${away.at}; nobody here answers for them`); continue; }
+      const who = here ?? await firstMeeting(cid, c.to!.trim(), await audienceTracks(cid, audience), audience);
       await applyEffects(cid, [{ type: 'conversation_enter', npcName: who }], audience);
       scene.talkingWith = who;
       delete scene.nearby;

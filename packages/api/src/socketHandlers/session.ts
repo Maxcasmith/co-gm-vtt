@@ -1,4 +1,5 @@
 import { getConfig, getWorldMeta, readWorldStatus, writeWorldMeta } from '../storage.ts';
+import { healBoards } from '@/missives.ts';
 import { postChat } from '../partyGroups.ts';
 import { ensureSessionQuests } from '../session-processor/index.ts';
 import { randomUUID } from 'node:crypto';
@@ -56,6 +57,8 @@ export function registerSessionHandlers(ctx: JoinContext): void {
         await ensureSessionQuests(cid);
         // Before the DM's first word: the starting town's seal note is there and current.
         await confirmSealNote(cid);
+        // Boards stored in an older shape read as bare to the recap (missives.ts healBoards).
+        await healBoards(cid);
         await emitQuests(cid);
 
         const { text } = await runRecap(cid);

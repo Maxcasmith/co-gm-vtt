@@ -221,7 +221,7 @@ export async function townDirectionsFor(cid: string, tracks: GroupColor[] | null
   if (!way) return { line: `${speaker} asked the way to ${what}. The game found no way through the streets to it — whoever they asked points vaguely and admits they're not sure; nothing invented, no [[RUMOR]]` };
   const light = target.kind !== 'street' && !isVisibleLocation(map.locations[target.place]!) ? map.locations[target.place]!.name : undefined;
   return {
-    line: `${speaker} asked the way to ${what}. Whoever answers knows it and gives these directions in their own voice — the game's, true to the town map: round them off if they like, but never change a street, a turn, the side or the house, and add no street or landmark of their own. ${way.text} About ${walkMinutes(way.metres)} minute${walkMinutes(way.metres) === 1 ? '' : 's'}' walk.${light ? ` ${light} is now on the party's town map — no [[RUMOR]] for it.` : ''}`,
+    line: `${speaker} asked the way to ${what}, here in ${townName}. Whoever answers knows it and gives these directions in their own voice — the game's, true to the town map: round them off if they like, but never change a street, a turn, the side or the house, and add no street or landmark of their own. ${way.text} About ${walkMinutes(way.metres)} minute${walkMinutes(way.metres) === 1 ? '' : 's'}' walk.${light ? ` ${light} is now on the party's town map — no [[RUMOR]] for it.` : ''}`,
     ...(light ? { light } : {}),
   };
 }
@@ -235,7 +235,7 @@ export function namedWords(into: string): string[] {
   return [...new Set([...caps, ...owners.map(w => w[0]!.toUpperCase() + w.slice(1).toLowerCase())])];
 }
 
-export type TravelTarget = { go: string } | { ooc: string } | null;
+export type TravelTarget = { go: string } | { ooc: string } | { street: string } | null;
 
 /** travel `into` something the party names: a place they know, or the home of someone they know, is where they go; a
  * name the game has never given them — or one it has, without saying where — is answered out of character, so nothing
@@ -249,7 +249,10 @@ export async function travelTarget(cid: string, tracks: GroupColor[] | null, int
   const lit = (slug: string) => !!map.locations[slug] && isVisibleLocation(map.locations[slug]!);
   const candidates = await candidatesIn(cid, map, settlement, into);
   const target = resolveTarget(town, candidates, into);
-  if (target && target.kind !== 'street') {
+  // A street of the town by name is walked to, never a building rolled for it ("Old Water Mews" read as a stable —
+  // a mews is one — and the party was put in a made-up stable, autoplay 2026-11-23).
+  if (target?.kind === 'street') return { street: town.ways![target.way]!.name };
+  if (target) {
     if (lit(target.place)) return { go: map.locations[target.place]!.name };
     return { ooc: target.kind === 'person' && target.met
       ? `(Out of character: you don't know where ${target.name} lives yet — ask someone the way.)`
@@ -262,4 +265,27 @@ export async function travelTarget(cid: string, tracks: GroupColor[] | null, int
   if (!unknown.length) return null;
   const what = into.trim().replace(/^(the|a|an)\s+/i, '');
   return { ooc: `(Out of character: where are you trying to go? I haven't mentioned ${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what}.)` };
+}
+
+/** Arriving, in narration: the party reaching, entering or standing at a place. */
+const ARRIVES = /\b(?:reach|reaches|reached|arrive|arrives|arrived|step|steps|stepped|walk|walks|walked|come|comes|came|enter|enters|entered|push|pushes|pushed|stand|stands|standing|duck|ducks|ducked|find yourselves|find yourself)\b/i;
+
+/** Backup for TRAVEL: narration that brings the party to a place of their town by name ("you reach the stone archway of
+ * Candle Court") with no TRAVEL — the game still had them where they were, so the people there and the quests theirs
+ * weren't (autoplay 2026-11-24). The place's name when one the party knows is named within a clause of an arrival, and
+ * it isn't where they already are; else null. */
+export async function arrivedAt(cid: string, tracks: GroupColor[] | null, narration: string): Promise<string | null> {
+  const [map, manifest, track] = await Promise.all([readWorldMap(cid), readManifest(cid), groupTrack(cid, tracks)]);
+  const settlement = map && trackTown(map, track);
+  if (!map || !settlement || !manifest) return null;
+  const here = (await sceneFor(cid, manifest, tracks)).currentLocation;
+  const prose = narration.replace(/\[\[[^\]]*\]\]/g, '');
+  for (const slug of townHubs(map, settlement)) {
+    const loc = map.locations[slug];
+    if (!loc || slug === here || !isVisibleLocation(loc)) continue;
+    const name = loc.name.replace(/^the\s+/i, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const named = new RegExp(`\\b${name}\\b`, 'i');
+    for (const clause of prose.split(/[.;!?]/)) if (ARRIVES.test(clause) && named.test(clause)) return loc.name;
+  }
+  return null;
 }

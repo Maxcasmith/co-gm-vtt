@@ -101,9 +101,13 @@ const SIZE_OF: Record<QuestNeeds, QuestSize> = { 'a scene': 'small', 'a trail': 
 /** How big a quest is: what its goals need (Max, 2026-11-09 — size comes from the goals, never a dice roll). A quest
  * tied to a wilderness site is always large: it's a dungeon waiting. */
 export function sizeFor(quest: Quest, map: WorldMapState | null, needs: QuestNeeds): QuestSize {
+  return ownSiteOf(quest, map) ? 'large' : SIZE_OF[needs];
+}
+
+/** The wilderness site a quest is tied to — where it comes to a head (its dungeon), when it has one. */
+export function ownSiteOf(quest: Quest, map: WorldMapState | null): string | undefined {
   const at = quest.relatedLocation ? map?.locations[quest.relatedLocation] : undefined;
-  if (at?.kind === 'site' && !inTown(map!, at) && !at.concealed) return 'large';
-  return SIZE_OF[needs];
+  return at?.kind === 'site' && !inTown(map!, at) && !at.concealed ? quest.relatedLocation : undefined;
 }
 
 /** Half of medium and large quests turn on a twist — rolled, so players can't learn to expect one. */

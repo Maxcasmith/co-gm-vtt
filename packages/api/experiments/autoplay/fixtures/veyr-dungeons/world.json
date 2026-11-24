@@ -1,0 +1,18 @@
+{
+  "id": "7f2531e1-f902-4353-b1cc-31123d52259a",
+  "name": "Veyr — dungeon quests",
+  "campaignDir": "__fixture-veyr-dungeons",
+  "type": "campaign",
+  "concept": {
+    "name": "Veyr, the Kingdom Beneath the Pall",
+    "description": "Beneath a motionless canopy of black cloud, Veyr’s feudal counties lie among drowned wheat fields, leaning bell towers, and cathedral-cities whose stained glass glows with captive daylight. Shadows belong to the demons that inhabit them, so peasants stitch tiny bells into their hems, nobles dine inside circles of beeswax candles, and every unlit doorway is treated as foreign soil."
+  },
+  "puzzleDifficulty": "medium",
+  "testWorld": true,
+  "genre": {
+    "setting": "fantasy",
+    "tone": "horror"
+  },
+  "cover": true,
+  "originalName": "Veyr"
+}

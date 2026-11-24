@@ -1,0 +1,12 @@
+{
+  "id": "defend-the-shelter-claim",
+  "name": "Defend the Shelter Claim",
+  "description": "Stand with me in the Weigh House yard and stop Edrin's guards from taking Bellcross's eight paid-for blocks before 20:00 tonight. If Edrin won't release them, help me confront Edrin over the reserve panes downstairs; I can't challenge the captain and protect the town's claim alone.",
+  "status": "undiscovered",
+  "log": [],
+  "addedAt": "2026-11-15",
+  "relatedNpc": "mara-doss",
+  "relatedLocation": "the-weigh-house",
+  "questlineId": "ql-defend-the-shelter-claim",
+  "goals": []
+}
