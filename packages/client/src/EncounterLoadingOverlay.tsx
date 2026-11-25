@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { on } from './events.ts';
+import LoadingShowcase from './LoadingShowcase.tsx';
 
 interface Props {
   /** Raised while this overlay is up, so GamePage can hold the party's inputs for exactly as long
@@ -96,6 +97,7 @@ export default function EncounterLoadingOverlay({ onActiveChange }: Props) {
         <div className="encounter-spinner" />
         <p className="encounter-stage">{stage}</p>
         <progress className="encounter-progress" value={progress} max={100} />
+        <LoadingShowcase kind="combat" />
       </div>
     </div>
   );

@@ -24,6 +24,9 @@
   align-items: center;
   gap: 20px;
   width: 320px;
+  /* Above .loading-slides, which fills the overlay behind it. */
+  position: relative;
+  z-index: 1;
 }
 
 .encounter-spinner {
@@ -60,3 +63,50 @@
 .encounter-progress::-webkit-progress-value { background: var(--gold, #c8a84b); border-radius: 3px; transition: width 0.4s ease; }
 .encounter-progress::-moz-progress-bar { background: var(--gold, #c8a84b); border-radius: 3px; transition: width 0.4s ease; }
 
+
+/* ── Loading showcase (LoadingShowcase.tsx): art slideshow + rotating tip ──── */
+
+.loading-slides { position: absolute; inset: 0; overflow: hidden; }
+
+.loading-slides::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  /* Keeps the centred text readable over any art. */
+  background: radial-gradient(ellipse at center, rgba(8, 8, 18, 0.55) 0%, rgba(8, 8, 18, 0.92) 75%);
+}
+
+.loading-slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 1.5s ease;
+}
+
+.loading-slide--on { opacity: 1; animation: loading-slide-drift 9s ease-out both; }
+
+@keyframes loading-slide-drift { from { transform: scale(1); } to { transform: scale(1.08); } }
+
+.loading-tip {
+  font-family: 'Cinzel', serif;
+  font-style: italic;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted, #b8b8c8);
+  text-align: center;
+  margin: 0;
+  width: 420px;
+  max-width: 90vw;
+  min-height: 3em;
+  animation: loading-tip-in 0.6s ease both;
+}
+
+@keyframes loading-tip-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-slide { transition: none; }
+  .loading-slide--on, .loading-tip { animation: none; }
+}

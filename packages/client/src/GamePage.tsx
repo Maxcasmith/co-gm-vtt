@@ -8,6 +8,7 @@ import type { Login } from './login.ts';
 import Canvas from './Canvas.tsx';
 import EncounterLoadingOverlay from './EncounterLoadingOverlay.tsx';
 import DungeonLoadingOverlay from './DungeonLoadingOverlay.tsx';
+import StageTransition from './StageTransition.tsx';
 import StoryboardOverlay from './StoryboardOverlay.tsx';
 import IntroCurtain from './IntroCurtain.tsx';
 import PartyMemberOverlay from './PartyMemberOverlay.tsx';
@@ -835,6 +836,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <EncounterLoadingOverlay onActiveChange={setCombatLoading} />
       <DungeonLoadingOverlay visible={mapLoading} generating={dungeonGenerating} />
       <DungeonLoadingOverlay visible={climaxPending} message="The story builds to its peak…" />
+      <StageTransition stage={mapLoading || climaxPending ? 'loading' : combatActive ? 'combat' : 'explore'} />
       {firstSession && !curtainUp && <IntroCurtain sessionActive={sessionActive} lifting={introDone && !storyboardQueue} onLifted={() => setCurtainUp(true)} worldMap={hasWorldMap} />}
       {storyboardQueue && <StoryboardOverlay queue={storyboardQueue} onDone={() => { setStoryboardQueue(null); setIntroDone(true); }} skippable={false} />}
       <PartyMemberOverlay characterId={viewingMemberId} campaignId={character.campaignId} onClose={() => setViewingMemberId(null)} />

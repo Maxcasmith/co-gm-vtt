@@ -26,6 +26,7 @@
 @import './styles/inventory.css';
 @import './styles/item-page.css';
 @import './styles/encounter-loading.css';
+@import './styles/stage-transition.css';
 @import './styles/storyboard.css';
 @import './styles/admin.css';
 @import './styles/combat-dock.css';

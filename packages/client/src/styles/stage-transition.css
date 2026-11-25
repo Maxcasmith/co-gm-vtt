@@ -1,0 +1,70 @@
+/* ── Stage transition (StageTransition.tsx) ─────────────────────────────────
+   One effect for every exploration / combat / loading change. 900ms total, kept in step with
+   DURATION_MS there: flash, bars slam shut (0–360ms), hold, bars pull away (540–900ms). */
+
+.stage-transition {
+  position: fixed;
+  inset: 0;
+  /* Above the loading overlays (9600) so they appear behind the bars; below toasts (99999). */
+  z-index: 9700;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.stage-transition-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #fff;
+  animation: stage-flash 0.9s ease-out both;
+}
+
+.stage-transition-bar {
+  flex: 1;
+  /* Overlap by a pixel so no seam shows between bars at fractional heights. */
+  margin-bottom: -1px;
+  background: #07070d;
+  border-top: 1px solid rgba(200, 168, 75, 0.35);
+  animation: 0.9s cubic-bezier(0.7, 0, 0.3, 1) both;
+}
+
+.stage-transition-bar--left  { animation-name: stage-bar-left; }
+.stage-transition-bar--right { animation-name: stage-bar-right; }
+
+/* Stagger top to bottom so the screen shutters rather than snaps. */
+.stage-transition-bar:nth-child(3) { animation-delay: 0.03s; }
+.stage-transition-bar:nth-child(4) { animation-delay: 0.06s; }
+.stage-transition-bar:nth-child(5) { animation-delay: 0.09s; }
+.stage-transition-bar:nth-child(6) { animation-delay: 0.12s; }
+.stage-transition-bar:nth-child(7) { animation-delay: 0.15s; }
+
+@keyframes stage-flash {
+  0%   { opacity: 0; }
+  8%   { opacity: 0.85; }
+  30%  { opacity: 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes stage-bar-left {
+  0%        { transform: translateX(-101%); }
+  40%, 60%  { transform: translateX(0); }
+  100%      { transform: translateX(101%); }
+}
+
+@keyframes stage-bar-right {
+  0%        { transform: translateX(101%); }
+  40%, 60%  { transform: translateX(0); }
+  100%      { transform: translateX(-101%); }
+}
+
+@keyframes stage-fade {
+  0%, 100% { opacity: 0; }
+  50%      { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-transition-flash { display: none; }
+  .stage-transition-bar { animation: stage-fade 0.9s ease both; }
+}

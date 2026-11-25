@@ -1,3 +1,5 @@
+import LoadingShowcase from './LoadingShowcase.tsx';
+
 interface Props {
   visible: boolean;
   generating?: boolean;
@@ -15,6 +17,7 @@ export default function DungeonLoadingOverlay({ visible, generating, message }: 
       <div className="encounter-overlay-content">
         <div className="encounter-spinner" />
         <p className="encounter-stage">{message ?? (generating ? 'Generating dungeon…' : 'Loading dungeon…')}</p>
+        <LoadingShowcase kind="dungeon" />
       </div>
     </div>
   );
