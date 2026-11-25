@@ -206,6 +206,9 @@ export async function rewardFromSpeech(cid: string, effects: TagEffect[], lines:
 
 /** A line that says the job is done and asks for the pay ("the roof's mended — may I have the 12 gold you promised?"). */
 const ASKS_PAY = /\b(?:pay|payment|paid|reward|gold|silver|coins?|owe|owed|promised|fee|wages?)\b/i;
+/** A line that only asks — what the job is, what it pays — and takes nothing on: no job opens on it, whatever the
+ * narration tagged (narrator-probe: "what's the job, and what does it pay?" opened it 2 runs in 5). */
+export const onlyAsks = (said: string) => said.includes('?') && !/\b(?:i['’]?ll|i will|i can|i['’]?m in|we['’]?ll|we will|count me in|deal|agreed|yes|sure|happy to|glad to|accept)\b/i.test(said);
 const SAYS_DONE = /\b(?:done|finished|mended|fixed|repaired|complete|completed|dealt with|taken care of|back|did it|handled|cleared|found)\b/i;
 
 /** Backup for QUEST_HANDIN: the player tells the one a finished job is owed by that it's done and asks for the pay, and
@@ -241,9 +244,15 @@ export async function coinFromGiver(cid: string, otherEffects: TagEffect[], ques
     return;
   }
   const giver = scene?.conversation?.npc;
-  // Their open jobs with coin pay still owed: one, or which one it's on isn't clear.
-  const theirs = giver ? (await readQuests(cid, ['open'])).filter(q => q.relatedNpc === toSlug(giver) && q.questlineId) : [];
-  const unpaid = (await Promise.all(theirs.map(q => readQuestline(cid, q.questlineId!)))).filter((l): l is Questline => !!l?.reward?.coin && !l.reward.paid && l.status !== 'complete');
+  // Their open jobs with coin pay still owed: one, or which one it's on isn't clear. None open, the one they're offering
+  // and haven't handed over yet (planned, its pay set) — coin paid at the offer is that job's advance too
+  // (narrator-probe: "what's the job?" got five gold, and the hand-in would have paid the whole fee again).
+  const unpaidOf = async (status: 'open' | 'undiscovered') => {
+    const theirs = giver ? (await readQuests(cid, [status])).filter(q => q.relatedNpc === toSlug(giver) && q.questlineId) : [];
+    return (await Promise.all(theirs.map(q => readQuestline(cid, q.questlineId!)))).filter((l): l is Questline => !!l?.reward?.coin && !l.reward.paid && l.status !== 'complete');
+  };
+  const open = await unpaidOf('open');
+  const unpaid = open.length ? open : await unpaidOf('undiscovered');
   const job = unpaid.length === 1 ? unpaid[0]! : null;
   if (!job) return;
   // Net of coin taken back in the same reply ("[[CURRENCY_REMOVE:15]] [[CURRENCY_ADD:15]]" handed nothing over).

@@ -23,13 +23,21 @@ async function entityNamed(cid: string, name: string): Promise<EntityRef | null>
   return await readEntity(cid, 'npc', toSlug(name), ['profile']) ? { kind: 'npc', slug: toSlug(name) } : null;
 }
 
+/** The hour an event tag means: a morning hour for today that has passed, still ahead as its pm hour, is the pm hour —
+ * "around six-thirty" said at five in the evening came back 06:30 (autoplay 2026-11-25). Seconds into the day, or null.
+ * shortcut: "at nine" said at 20:00 meaning tomorrow morning reads 21:00 tonight — the tag's days says tomorrow when it is. */
+export function meantHour(told: number | null, days: number, now: number): number | null {
+  const day = now % 86400;
+  return told !== null && days === 0 && told >= 3600 && told < 12 * 3600 && day > told && day < told + 12 * 3600 ? told + 12 * 3600 : told;
+}
+
 export async function applyEventTags(cid: string, tags: EventTag[], tracks: GroupColor[] | null = null): Promise<void> {
   const cancel = tags.flatMap(t => t.type === 'event_cancel' ? [t.id] : []);
   if (cancel.length) await cancelEvents(cid, { ids: cancel });
   const now = await getWorldTimeSecs(cid);
   for (const [i, t] of tags.entries()) {
     if (t.type !== 'event_add') continue;
-    const at = clockSecs(t.time);
+    const at = meantHour(clockSecs(t.time), t.days, now);
     // Named for something the world doesn't hold ("the weighing room", "the guards"): where it was arranged — the
     // group's place — rather than no appointment at all (autoplay 2026-11-24).
     const manifest = await readManifest(cid);

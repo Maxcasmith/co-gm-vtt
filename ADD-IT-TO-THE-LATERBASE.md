@@ -3749,6 +3749,9 @@ tuning any of it.
   says the recorded fee again. Noted, not fixed: Mara's first offer came with [[CURRENCY_ADD:10:silver]] before any
   quest existed — `coinFromGiver` only counts an advance on an open job, so that coin is paid outright and the hand-in
   would pay the 10 sp again. Revisit if a probe or play shows the narrator paying at the offer often.
+  Update 2026-11-25 (narrator probe): seen 1 run in 5 at Tessa's offer; now mitigated — `coinFromGiver` takes coin from
+  someone with no open job as an advance on their one planned job with set pay. Still paid outright when they have
+  none planned, or more than one.
 - 2026-11-25 (final `REPEAT=3`, `suite-20261125-135809`): 5/18 — recruit 2/3, items 2/3, haggle 1/3; find-poster and
   meet-at-time 0/3 each. Fixed since: the classifier scene listed only places *heard of* (`known`), not those shown on
   the town map (`revealed`) — "heading for the Split Bell", on the map from the start, had nowhere to go (find-poster

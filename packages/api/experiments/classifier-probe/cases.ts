@@ -61,6 +61,7 @@ export const CASES: Case[] = [
   { id: 'reread-talks', recent: BOARD_READ, said: 'I read the notice again, noting the pay. “Mara Doss, I saw your posting—tell me exactly what you need and when you’ll pay.”', want: [{ cmd: 'talk', to: 'Mara Doss' }], not: [{ cmd: 'read' }] },
   { id: 'board-look', said: 'I search the missive board, looking for any notice from Mara Doss.', want: [{ cmd: 'read', target: 'board:the-weigh-house' }] },
   { id: 'deal', talking: 'Mara Doss', said: '"Fine, five gold it is. Deal."', want: [{ cmd: 'accept', offer: 'defend-the-claim' }] },
+  { id: 'deal-it-is', talking: 'Mara Doss', said: '“Fifteen gold it is. I’ll find your lamplighter and bring him home.”', want: [{ cmd: 'accept', offer: 'defend-the-claim' }] },
   { id: 'deal-do-it', talking: 'Mara Doss', said: "Alright, I'll do it for thirty gold.", want: [{ cmd: 'accept', offer: 'defend-the-claim' }] },
   // Recruiting
   { id: 'recruit', talking: 'Mara Doss', said: 'I want you to come with me down to that cellar.', want: [{ cmd: 'recruit' }] },

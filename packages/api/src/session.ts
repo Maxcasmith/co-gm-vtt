@@ -1,6 +1,6 @@
 import path from 'path';
 import { conversationOf } from './dungeon/runtime.ts';
-import { handInFromAsk, rewardFromSpeech } from './quests/effects.ts';
+import { handInFromAsk, onlyAsks, rewardFromSpeech } from './quests/effects.ts';
 import { sendSpeech } from './speech.ts';
 import { rememberCheckRequests } from './rollDcs.ts';
 import { SKILL_ABILITY, trackOf, stripDmTags, type ChatPayload, type CheckRequest, type GroupColor, type RecordedFact } from 'shared';
@@ -649,6 +649,8 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       if (world) effects = effects.filter(e => WORLD_TURN_EFFECTS.has(e.type));
       // A question never triggers the asker's roll (the classifier's "ask"), whatever the narration tagged.
       if (verdict && 'question' in verdict) checkRequests = checkRequests.filter(r => r.player.trim().toLowerCase() !== verdict.speaker.trim().toLowerCase());
+      // Nor does asking about a job take it on (quests/effects.ts onlyAsks).
+      if (said?.said && onlyAsks(said.said)) effects = effects.filter(e => e.type !== 'quest_add');
       // A roll still to come decides the outcome, not this reply: test 4's narration jammed the chapel portcullis for good
       // (ROOM_DETAIL) ahead of the Athletics roll, and every later reply and quest repeated it.
       if (checkRequests.length) effects = effects.filter(e => e.type !== 'room_detail' && e.type !== 'door_unlock');

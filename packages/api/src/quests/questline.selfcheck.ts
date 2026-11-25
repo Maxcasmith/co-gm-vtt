@@ -12,7 +12,7 @@ import { applyEffects } from '@/effects.ts';
 import { processVdmResponse } from '@/tag-processor.ts';
 import { checkVerdict, partOfPlace, runChecker } from './checker.ts';
 import { resolveByHand, resolverHere } from './progress.ts';
-import { handInFromAsk, rewardFromSpeech } from './effects.ts';
+import { handInFromAsk, onlyAsks, rewardFromSpeech } from './effects.ts';
 import { questLogUpdate } from './questLog.ts';
 
 // A site named after part of the quest's place, or a place beside it in town, is that place — not a new world site.
@@ -219,6 +219,16 @@ async function main(): Promise<void> {
   await upsertQuestlines(SLUG, [{ ...(await readQuestline(SLUG, 'ql-well'))!, status: 'complete' }]);
   await applyEffects(SLUG, [{ type: 'quest_handin', id: 'ql-well' }], 'all');
   assert.strictEqual(await purse() - beforeAdvance, 10, 'four up front, six at the hand-in: ten in all');
+  // Asking about a job takes nothing on; agreeing, even with a question on the end, does.
+  assert.ok(onlyAsks('"I hear you need some help — what’s the job, and what does it pay?"'), 'a question only');
+  assert.ok(!onlyAsks('"Fifteen gold it is. I’ll find him — where was he last seen?"'), 'agreed, then asked');
+  assert.ok(!onlyAsks('I nod. "Deal."'), 'no question at all');
+  // Coin at the offer, the job not taken yet (planned, its pay set): the advance waits on that job.
+  await upsertQuests(SLUG, [{ id: 'fetch-bell', name: 'Fetch the Bell', description: 'Fetch it.', status: 'undiscovered', log: [], addedAt: today, relatedNpc: 'olm-tarr', questlineId: 'ql-bell' } as never]);
+  await upsertQuestlines(SLUG, [{ id: 'ql-bell', name: 'Fetch the Bell', status: 'active', goals: [], questIds: ['fetch-bell'], resolver: { kind: 'npc', id: 'olm-tarr' }, reward: { text: '8 gp', coin: { denom: 'gold', amount: 8 } } } as unknown as Questline]);
+  await writeManifest(SLUG, { ...emptyManifest(), currentLocation: 'the-plough', npcs: [], conversation: { npc: 'Olm Tarr' } });
+  await applyEffects(SLUG, [{ type: 'currency_add', player: 'Aria', denom: 'gold', amount: 3 }], 'all');
+  assert.strictEqual((await readQuestline(SLUG, 'ql-bell'))?.reward?.advanceCp, 300, 'coin at the offer is that job\'s advance');
 
   // ── Backup: asking the one a finished job is owed by for the pay hands it in ──
   await upsertQuestlines(SLUG, [{ id: 'ql-gate', name: 'The Gate', status: 'complete', goals: [], questIds: [], resolver: { kind: 'npc', id: 'gate-warden' }, reward: { text: '3 gp', coin: { denom: 'gold', amount: 3 } } } as unknown as Questline]);

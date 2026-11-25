@@ -275,7 +275,14 @@ Splitcap Cave every time but never tags RUMOR (the game's `heardOf` backup would
 the after-reply backups yet); ask-is-not-agree 2/5 — coin paid at the offer once, the quest opened on a question twice;
 quest-on-agree 4/5; evening-time 1/5 — the time is said ("the guards leave at ten") with no EVENT_ADD (the
 missed-event repair would run in play). Next: run the game's after-reply backups (session.ts — heardOf,
-repairMissedEvent, rewardFromSpeech) in the probe too and report both rates, the narrator's alone and with them.
+repairMissedEvent, rewardFromSpeech) in the probe too and report both rates, the narrator's alone and with them. Done
+(`asTheGameTakesIt`), with three game fixes for what the first run found, not yet run on 20b: an event hour for today
+that has passed and is still ahead as its pm hour is the pm hour (`meantHour`, storyEvents/tags.ts — "06:30" said at
+17:00 is 18:30); a line that only asks about a job opens no quest whatever the narration tags (`onlyAsks`, applied in
+session.ts); coin from someone whose job isn't open yet is an advance on their planned job (`coinFromGiver` looks at
+their undiscovered jobs with set pay when none is open). Second run on 20b: narrator alone 7/20 (unchanged — no prompt was touched), with
+the game's handling 19/20, 3/4 cases every run. Left: quest-on-agree 4/5, the narrator's — in play the classifier
+takes the deal, and its backup now reads "fifteen gold it is" too (classifier-probe deal cases 20/20).
 
 ## Next run (paused 2026-11-24)
 

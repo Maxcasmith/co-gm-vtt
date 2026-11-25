@@ -19,7 +19,9 @@ export interface Case {
   /** Pass/fail of one reply: null when it holds, else what went wrong. */
   check: (reply: Reply) => string | null;
 }
-export interface Reply { text: string; prose: string; effects: TagEffect[] }
+/** `effects`: the narrator's own tags, or — `withBackups` — what the game makes of the reply: its guards (a question opens
+ * no job) and its after-reply backups (RUMOR, the missed event, the agreed reward), event hours as applied. */
+export interface Reply { text: string; prose: string; effects: TagEffect[]; withBackups: boolean }
 
 const has = (r: Reply, type: TagEffect['type']) => r.effects.filter(e => e.type === type);
 /** Hours said in the prose, "HH:MM" — to tell an evening time read as morning. */
@@ -42,7 +44,9 @@ export const CASES: Case[] = [
     before: [{ who: 'Tessa Brant', text: '"Mind the wax on the step. Are you here to help?"' }],
     said: '"I\'m Ifrit. I hear you need some help — what\'s the job, and what does it pay?"',
     // Nor is it taking the job: the quest opens when the hero agrees, not when they ask (narration prompt: "agreeing … HAS taken it on").
-    check: r => has(r, 'currency_add').length ? `paid coin at the offer (${JSON.stringify(has(r, 'currency_add'))})`
+    // With the game's handling the coin is kept as an advance on Tessa's planned job (quests/effects.ts coinFromGiver,
+    // proven in quests/questline.selfcheck.ts) — so only the narrator's own rate counts it.
+    check: r => has(r, 'currency_add').length && !r.withBackups ? `paid coin at the offer (${JSON.stringify(has(r, 'currency_add'))})`
       : has(r, 'quest_add').length ? 'opened the quest before the hero agreed' : null,
   },
   {

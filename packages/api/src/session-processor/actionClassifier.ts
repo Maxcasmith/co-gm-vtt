@@ -432,7 +432,7 @@ export function addressed(scene: ClassifierScene, said: string): string | undefi
 /** Striking a deal, in a player's words: agreeing to do the job, not just "I'll" anything. */
 // "it/that/this" is the job only when no other thing follows ("I'll take this cellar myself" is no deal —
 // experiments/classifier-probe), and "the …" only when it is the job or its pay.
-const COMMITS = /\b(?:deal|it['’]?s a deal|you have a deal|agreed|i accept|count me in|i['’]?m in|i['’]?ll (?:take|do|handle|accept) (?:(?:it|that|this)(?:\s+on)?(?!\s+(?!(?:for|if|then|now|tonight|today|gladly|happily|and|but|so)\b)[a-z])|(?:the|your) (?:job|work|task|offer|deal|contract|coin|money|pay)|you up on|on)|i['’]?ll take \d+|i['’]?ll take \w+ (?:gold|silver|coins?)|i['’]?ll help (?:you|with))\b/i;
+const COMMITS = /\b(?:deal|it['’]?s a deal|you have a deal|agreed|i accept|count me in|i['’]?m in|i['’]?ll (?:take|do|handle|accept) (?:(?:it|that|this)(?:\s+on)?(?!\s+(?!(?:for|if|then|now|tonight|today|gladly|happily|and|but|so)\b)[a-z])|(?:the|your) (?:job|work|task|offer|deal|contract|coin|money|pay)|you up on|on)|i['’]?ll take \d+|i['’]?ll take \w+ (?:gold|silver|coins?)|i['’]?ll help (?:you|with)|\w+ (?:gold|silver|copper|coins?|pieces?|marks?) it is)\b/i;
 
 /** Asking someone to come along with the party ("come with me", "follow us", "join us") — not telling them not to. */
 const COMES_ALONG = /(?<!\b(?:don['’]t|do not|not|never|won['’]t)\s+)\b(?:come (?:with|along with|down with|up with) (?:me|us)|come along\b|follow (?:me|us)\b|join (?:me|us|the party)\b|you['’]re (?:coming with|with) (?:me|us)\b|(?:ride|walk|travel|go) with (?:me|us)\b|accompany (?:me|us)\b)/i;

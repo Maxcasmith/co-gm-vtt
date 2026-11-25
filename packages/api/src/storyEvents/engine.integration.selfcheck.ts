@@ -117,6 +117,12 @@ async function main(): Promise<void> {
   assert.deepStrictEqual(dmEvents[1]?.effects.map(f => (f as { entity?: unknown }).entity), [{ kind: 'location', slug: 'the-mill' }], 'it lands where the group is — where it was arranged');
   await applyEffects(SLUG, [{ type: 'event_add', time: '12:00', days: 1, entity: 'The Mill', note: 'The buyer, again.' }], 'all');
   assert.strictEqual((await readEvents(SLUG)).filter(e => e.source === 'dm').length, 2, 'the same appointment told again is the one kept');
+  // An evening hour written as morning ("06:30" said at 17:00) is the evening's; one still ahead stays as told.
+  const day0 = Math.floor((await clock()) / DAY) * DAY;
+  await writeManifest(SLUG, { ...(await readManifest(SLUG))!, worldTimeSecs: day0 + 17 * H });
+  await applyEffects(SLUG, [{ type: 'event_add', time: '06:30', days: 0, entity: 'The Mill', note: 'Meet at half six.' }, { type: 'event_add', time: '01:00', days: 0, entity: 'The Mill', note: 'Meet at one.' }], 'all');
+  const told = (await readEvents(SLUG)).filter(e => e.source === 'dm').slice(-2).map(e => (e.triggers[0] as { world_time_reached: number }).world_time_reached);
+  assert.deepStrictEqual(told, [day0 + 18.5 * H, day0 + DAY + H], 'half six said in the evening is 18:30; one in the morning stays tomorrow 01:00');
 }
 
 main()
