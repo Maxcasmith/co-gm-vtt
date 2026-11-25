@@ -17,12 +17,12 @@ export function playerQuest(q: Quest): Quest {
 /** `newQuests`: quests this update brought in — the client toasts them. */
 export async function questLogUpdate(cid: string, newQuests?: QuestLogUpdate['newQuests']): Promise<QuestLogUpdate> {
   const [quests, manifest] = await Promise.all([readQuests(cid, VISIBLE_QUEST_STATUSES), readManifest(cid)]);
-  const questlines = await Promise.all((await readQuestlinesById(cid, quests.map(q => q.questlineId))).map(async ({ id, name, status, resolver }) => {
+  const questlines = await Promise.all((await readQuestlinesById(cid, quests.map(q => q.questlineId))).map(async ({ id, name, status, resolver, reward }) => {
     // A complete questline tells the party who to go back to: its resolver's name, from their notes.
     const returnTo = status === 'complete' && resolver
       ? (await readEntity(cid, resolver.kind === 'npc' ? 'npc' : 'location', resolver.id, ['profile']))?.match(/^#\s*(.+)$/m)?.[1]?.trim() ?? resolver.id.replace(/-/g, ' ')
       : undefined;
-    return { id, name, status, ...(returnTo ? { returnTo } : {}) };
+    return { id, name, status, ...(returnTo ? { returnTo } : {}), ...(reward?.text?.trim() ? { reward: reward.text.trim() } : {}) };
   }));
   // A dungeon's strands live in its dungeon (DungeonQuestline) — named in the log the same way.
   const strands = dungeonsIn(cid).flatMap(d => (d.questlines ?? []).map(l => ({ id: dungeonQuestlineId(d.id, l.id), name: l.name, status: l.status })))

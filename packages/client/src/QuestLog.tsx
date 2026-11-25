@@ -9,6 +9,8 @@ interface Props {
   /** The questlines those quests belong to — names and states only. */
   questlines: QuestlineSummary[];
   act: number;
+  /** The backup for a quest end the narrator missed: marks an open quest done, paying nothing. */
+  onResolve: (questId: string) => void;
 }
 
 const SECTIONS: Array<{ status: Quest['status']; heading: string }> = [
@@ -35,8 +37,9 @@ function descriptionBullets(description: string): string[] | null {
 
 // The quest log as an open book: the left page is the contents (open quests, then completed ones), the right page
 // is the chosen quest written out. Arrow keys and the page corners turn to the next or previous quest.
-export default function QuestLog({ open, onClose, quests, questlines, act }: Props) {
+export default function QuestLog({ open, onClose, quests, questlines, act, onResolve }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
 
   const pages = SECTIONS.flatMap(s => quests.filter(q => q.status === s.status));
   // A questline is named in the log once it holds more than one quest the party has seen; a one-off is just its quest.
@@ -51,7 +54,7 @@ export default function QuestLog({ open, onClose, quests, questlines, act }: Pro
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+      if (e.key === 'Escape') { e.preventDefault(); if (confirming) setConfirming(null); else onClose(); }
       if (e.key === 'ArrowRight') turn(1);
       if (e.key === 'ArrowLeft') turn(-1);
     }
@@ -106,7 +109,9 @@ export default function QuestLog({ open, onClose, quests, questlines, act }: Pro
 
   const bullets = current && descriptionBullets(current.description);
   const currentLine = current && lineOf(current);
-  const returnTo = current && questlines.find(l => l.id === current.questlineId)?.returnTo;
+  const summary = current && questlines.find(l => l.id === current.questlineId);
+  const returnTo = summary?.returnTo;
+  const reward = current?.status === 'open' ? summary?.reward : undefined;
 
   return (
     <div className="journal-scrim quest-book-scrim" onClick={onClose}>
@@ -154,7 +159,22 @@ export default function QuestLog({ open, onClose, quests, questlines, act }: Pro
                 </ul>
               )}
               {current.when && current.status === 'open' && <p className="quest-book-when"><span className="quest-book-when-label">When</span> {current.when}</p>}
+              {reward && <p className="quest-book-when"><span className="quest-book-when-label">Reward</span> {reward}</p>}
               {returnTo && <p className="quest-book-return">Return to {returnTo} — the job is done.</p>}
+              {current.status === 'open' && (confirming === current.id ? (
+                <div className="quest-book-resolve-confirm" role="alertdialog" aria-labelledby="quest-resolve-title" aria-describedby="quest-resolve-text">
+                  <p id="quest-resolve-title" className="quest-book-resolve-title">Mark "{current.name}" as done?</p>
+                  <p id="quest-resolve-text" className="quest-book-resolve-text">
+                    This is a backup for when the game master misses that a quest is finished. It gives no reward: if you are still owed one, ask for it in play. If the quest is not really finished, marking it done may lock you out of the rest of it.
+                  </p>
+                  <div className="quest-book-resolve-actions">
+                    <Button variant="ghost" onClick={() => setConfirming(null)}>Cancel</Button>
+                    <Button variant="fill" color="danger" onClick={() => { onResolve(current.id); setConfirming(null); }}>Mark as done</Button>
+                  </div>
+                </div>
+              ) : (
+                <Button variant="ghost" className="quest-book-resolve" onClick={() => setConfirming(current.id)}>Mark as done…</Button>
+              ))}
               {current.log.length > 0 && (
                 <>
                   <h3 className="quest-book-notes-heading">Notes</h3>

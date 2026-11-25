@@ -150,6 +150,14 @@ export function gate(d: Dungeon, commands: DirectorCommand[], ctx: GateContext):
   return { kept: kept.filter(c => !shows(c)), refused };
 }
 
+/** An authored story trigger's commands ran (session.ts story_triggers): they start their cooldowns like the Director's,
+ * so what the story just did isn't undone at once (veyr-c3 2026-11-24: a setback brought the demon to the drain, and the
+ * Director walked it off again 46 seconds later). */
+export function noteStoryUsed(d: Dungeon, commands: DirectorCommand[], now: number): void {
+  const p = pacingAt(d, now);
+  for (const c of commands) if (COOLDOWN_MINS[c.cmd] !== undefined && (c.cmd !== 'STANCE' || pressure(c))) p.used[c.cmd] = now;
+}
+
 /** The pacing as the Director's prompt tells it: what it can't use now and why, and the threat it has left. */
 export function pacingLine(d: Dungeon, ctx: GateContext): string {
   const locked = locks(d, ctx);

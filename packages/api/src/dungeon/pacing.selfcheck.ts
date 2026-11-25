@@ -4,7 +4,7 @@
 // party's room. Fleeing is never held back.
 import assert from 'node:assert';
 import type { DirectorCommand, Dungeon } from 'shared';
-import { gate, locks, noteDown, noteFightOver, noteHit, pacingLine, PEAK_INTENSITY } from './pacing.ts';
+import { gate, locks, noteDown, noteFightOver, noteHit, noteStoryUsed, pacingLine, PEAK_INTENSITY } from './pacing.ts';
 
 const MIN = 60;
 const attendant = (targetCr = 1): DirectorCommand => ({ cmd: 'SPAWN', roomId: 'hall', stance: 'hostile', concept: { name: 'Butler Wight', creatureType: 'Undead', size: 'Medium', targetCr, role: 'Infantry', appearance: '' } });
@@ -55,4 +55,10 @@ assert.strictEqual(gate(d, [attendant()], ctx(40 * MIN)).kept.length, 1, 'decaye
 // A harder fight leaves a longer breather.
 d = dungeon(); noteHit(d, 0, 10, 20); noteFightOver(d, 0);
 assert.strictEqual(d.pacing!.relaxUntil, 15 * MIN, '10 min + 1 per 10 intensity');
+// What a story trigger moved stays put its cooldown out: the Director can't pull it straight back (veyr-c3 2026-11-24:
+// the setback brought the demon to the drain, and the Director walked it off again 46 seconds later).
+d = dungeon();
+noteStoryUsed(d, [{ cmd: 'MOVE', entityId: 'pa1', roomId: 'drain' }], 0);
+assert(/cooldown/.test(gate(d, [{ cmd: 'MOVE', entityId: 'pa1', roomId: 'hall' }], ctx(1 * MIN)).refused[0]?.why ?? ''), "a trigger's MOVE starts the cooldown");
+assert.strictEqual(gate(d, [{ cmd: 'MOVE', entityId: 'pa1', roomId: 'hall' }], ctx(11 * MIN)).kept.length, 1, 'and it runs out');
 console.log('pacing selfcheck: ok');

@@ -3,14 +3,14 @@
 // dungeon it was carried into over, each sending it to the checker (quests/checker.ts) — and what is paid: XP for each
 // quest done, then the coin, the giver's memory, the town's and the loose end at the hand-in.
 import type { Dungeon, GroupColor, Quest, Questline, QuestGoal, QuestReward, SessionManifest } from 'shared';
-import { COIN_VALUE_CP, XP_THRESHOLDS, haggleDc, isDungeonQuest, trackOf } from 'shared';
+import { COIN_VALUE_CP, XP_THRESHOLDS, haggleDc, isDungeonQuest, isOpenLine, trackOf } from 'shared';
 import { appendEntityNotes, listCharacters, readQuest, readQuests, readQuestsById, readWorldMap, updateCharacter, upsertQuestlines, upsertQuests } from '@/storage.ts';
 import type { StoryProviderAdapter } from '@/providers/index.ts';
 import type { TagEffect } from '@/tag-processor.ts';
 import { getPartyGroups, postChat } from '@/partyGroups.ts';
 import { rewardShares } from '@/missives.ts';
 import { applyNpcRel } from '@/session-processor/npcMemory.ts';
-import { io, playerSocketIds } from '@/state.ts';
+import { dungeonsIn, io, playerSocketIds } from '@/state.ts';
 import { logError } from '@/logger.ts';
 import { toSlug } from '@/combat/dice.ts';
 import { emitQuests } from '@/quests/questLog.ts';
@@ -104,11 +104,14 @@ export async function onSitesRevealed(cid: string): Promise<void> {
 
 /** The open quest a dungeon at `site` is for: the one planned to come to a head there, else one tied to that place.
  * Null — the dungeon writes its own quest, as it always has. */
-export async function linkedQuestFor(cid: string, site: string): Promise<Quest | null> {
+export async function linkedQuestFor(cid: string, site: string, here?: string | null): Promise<Quest | null> {
   const open = (await readQuests(cid, ['open'])).filter(q => !isDungeonQuest(q) && !q.sourceDungeonId);
+  // The dungeon's own place, or the place the party opened it from: "the Weigh House cellar" has its own slug, but it is
+  // the quest's site when they walked down into it from there (veyr-c3 2026-11-24).
+  const at = new Set([site, ...(here ? [here] : [])]);
   for (const q of open) {
     const plan = await readPlan(cid, q.id);
-    if (plan?.site?.slug === site && plan.stage !== 'resolution') return q;
+    if (plan?.site?.slug && at.has(plan.site.slug) && plan.stage !== 'resolution') return q;
   }
   return open.find(q => q.relatedLocation === site) ?? null;
 }
@@ -206,4 +209,22 @@ export async function handIn(cid: string, line: Questline, tracks: GroupColor[] 
   } catch (err) { logError('quests/progress:handIn', err); }
   if (heroes.length) await postChat(cid, { text: `"${line.name}" is handed in.`, senderName: 'System', timestamp: Date.now() }, heroes.map(c => c.name));
   return payouts;
+}
+
+/** The quest log's backup for a resolve the narrator missed (Max, veyr-c3 2026-11-25): an open quest the players mark
+ * done is done — its questline's checker reads how it went — but it pays nothing, XP or coin; whoever owes the reward
+ * still settles it in play. Not a dungeon's quest, nor one whose dungeon strand is still open (those end on their own
+ * facts). False when there's no such open quest. */
+export async function resolveByHand(cid: string, questId: string): Promise<boolean> {
+  const q = await readQuest(cid, questId);
+  if (!q || q.status !== 'open' || isDungeonQuest(q) || dungeonsIn(cid).some(d => d.questlines?.some(l => l.parentQuestId === q.id && isOpenLine(l)))) return false;
+  q.status = 'resolved';
+  delete q.posted;
+  const how = 'Marked done by hand from the quest log — no reward from that; whoever owes it still pays in play.';
+  q.log.push({ date: new Date().toISOString().slice(0, 10), text: how });
+  await upsertQuests(cid, [q]);
+  void runChecker(cid, q.id, { failed: false, how: 'The players marked it done.' });
+  void onQuestSettled(cid, q.id);
+  await emitQuests(cid);
+  return true;
 }

@@ -62,7 +62,8 @@ export interface Questline {
 }
 
 /** What players are sent of a questline — never its goals. `returnTo`: the resolver's name, while it is complete. */
-export type QuestlineSummary = Pick<Questline, "id" | "name" | "status"> & { returnTo?: string };
+/** `reward`: what the job pays, as agreed (its questline's reward text) — the log shows it, so a payout is never news. */
+export type QuestlineSummary = Pick<Questline, "id" | "name" | "status"> & { returnTo?: string; reward?: string };
 
 /** A questline that has had this many quests must be settled: complete or lost. */
 export const MAX_QUESTS_PER_QUESTLINE = 6;

@@ -27,7 +27,7 @@ export function DevResolvePanel({ campaignId }: { campaignId: string }) {
       <span className="settings-toggle-desc">Each hero's hidden meter: full means Heroic Inspiration is ready. Players never see it.</span>
       {data?.party.map(p => (
         <details key={p.id}>
-          <summary>{p.name}: {Math.floor(p.resolve)} / {data.max}{p.resolve >= data.max ? ' — Heroic Inspiration ready' : ''}</summary>
+          <summary className="settings-toggle-label">{p.name}: {Math.floor(p.resolve)} / {data.max}{p.resolve >= data.max ? ' — Heroic Inspiration ready' : ''}</summary>
           <progress className="sheet-xp-bar" max={data.max} value={p.resolve} />
           <span className="settings-toggle-desc">
             {Object.entries(p.tally).sort(([, a], [, b]) => b - a).map(([mode, n]) => `${mode} ${Math.round(n)}`).join(' · ') || 'Nothing earned since the server started.'}

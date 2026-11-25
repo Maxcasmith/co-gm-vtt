@@ -15,6 +15,7 @@ import { dispatchDMResponse } from '../session.ts';
 import { resolveSpellCast, claimTurnTime } from '../effects.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
+import { logError } from '../logger.ts';
 import { runRoll } from '../combat/runtime/rollPipeline.ts';
 import { checkDcs, dcOutcome, saveDcs } from '../rollDcs.ts';
 import { auraSaveLines } from '@/combat/runtime/auras.ts';
@@ -25,6 +26,8 @@ export function registerRollHandlers(ctx: JoinContext): void {
   socket.on('roll:check', ({ campaignId, characterId, stat, skill, useLuckPoint }) => {
     if (campaignId !== ctx.campaignId || characterId !== ctx.charId) return;
     if (!inSession(ctx)) return;
+    // Once the roll is in chat the DM answers it, even if what follows throws — else the turn just stops (veyr-c3).
+    let rolled: string | null = null;
     void (async () => {
       const char = await getCharacter(campaignId, characterId);
       // At 0 HP there are no checks to make, until a party member heals them.
@@ -55,6 +58,7 @@ export function registerRollHandlers(ctx: JoinContext): void {
           const checkResult = { characterName: char.name, rollType: 'check' as const, stat: stat.toUpperCase(), d20, modifier: final.total - d20, total: final.total, description: `${char.name} rolls ${label}: ${final.total}${outcome ? ` — ${outcome}` : ''}`, breakdown: final };
           await postChat(campaignId, { text: checkResult.description, senderName: 'System', timestamp: Date.now(), breakdown: final }, [char.name],
             (to, tags) => to.emit('roll:result', { ...checkResult, ...tags }));
+          rolled = char.name;
         });
       const roll = keptDie(breakdown);
       const { total } = breakdown;
@@ -93,7 +97,7 @@ export function registerRollHandlers(ctx: JoinContext): void {
         }
       }
       dispatchDMResponse(campaignId, [char.name]);
-    })();
+    })().catch(err => { logError('roll:check', err); if (rolled) dispatchDMResponse(campaignId, [rolled]); });
   });
 
   socket.on('roll:save', ({ campaignId, characterId, stat, useLuckPoint }) => {

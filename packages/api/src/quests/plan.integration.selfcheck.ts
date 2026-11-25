@@ -147,6 +147,10 @@ async function main(): Promise<void> {
   assert.strictEqual((await linkedQuestFor(SLUG, 'the-sunken-barrow'))?.id, 'the-lost-herd', 'linked by its plan');
   assert.match(await questContextFor(SLUG, quest), /cattle thief named Garrow/, 'and the dungeon is built on its truth');
   assert.strictEqual(await linkedQuestFor(SLUG, 'nowhere'), null, 'no quest, no link');
+  // A dungeon named for a part of the site ("… cellar", its own slug) opened where the party stands at the site is the
+  // quest's too (veyr-c3 2026-11-24: the Weigh House cellar wrote its own copy of Oren's job, and his hand-in dropped).
+  assert.strictEqual((await linkedQuestFor(SLUG, 'the-sunken-barrow-crypt', 'the-sunken-barrow'))?.id, 'the-lost-herd', 'linked by where the party stands');
+  assert.strictEqual(await linkedQuestFor(SLUG, 'the-sunken-barrow-crypt', 'nowhere'), null, 'standing elsewhere, no link');
   // Inside, its strand open: the dungeon's to end.
   const strand = (id: string, name: string, extra: Record<string, unknown>) => ({ id, name, premise: '', stakes: '', revealed: true, source: 'dungeon', questIds: [], goals: [], ...extra });
   const inside = { id: 'd1', name: 'The Sunken Barrow', questlines: [strand('main', 'The Lost Herd', { parentQuestId: 'the-lost-herd', status: 'active' })] } as unknown as Dungeon;

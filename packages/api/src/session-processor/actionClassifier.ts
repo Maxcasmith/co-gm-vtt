@@ -511,7 +511,12 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
   // Backup for starting a talk: a line that speaks to someone here by name ("Mara, …", "I say to Mara …") talks with
   // them — never started, recruiting and handing in had nobody to happen with (autoplay 2026-11-24).
   const to = said !== undefined && !commands.some(c => c.cmd === 'talk') ? addressed(scene, said) : undefined;
-  if (to && (!scene.talkingWith || toSlug(scene.talkingWith) !== toSlug(to))) commands.unshift({ cmd: 'talk', to });
+  if (to && (!scene.talkingWith || toSlug(scene.talkingWith) !== toSlug(to))) {
+    // Called plain talk, it is still the talk moving to them (veyr-c3 2026-11-25: "I say to Mara …" left the talk on
+    // Edrin, and "shall we go together?" recruited him).
+    if ((answer.intent !== 'act' || !commands.length) && !scene.dungeon && !talksToParty(scene, to)) return { act: true, commands: [{ cmd: 'talk', to }] };
+    commands.unshift({ cmd: 'talk', to });
+  }
   const asked = scene.town && said !== undefined && !commands.some(c => c.cmd === 'directions') ? whereTo(said) : undefined;
   if (asked) {
     if (answer.intent !== 'act' || !commands.length) return { act: true, commands: [{ cmd: 'directions', to: asked }] };

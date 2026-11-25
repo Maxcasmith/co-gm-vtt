@@ -11,8 +11,9 @@ import { deleteCampaign, emptyManifest, getCharacter, readQuest, readQuests, rea
 import { applyEffects } from '@/effects.ts';
 import { processVdmResponse } from '@/tag-processor.ts';
 import { checkVerdict, partOfPlace, runChecker } from './checker.ts';
-import { resolverHere } from './progress.ts';
+import { resolveByHand, resolverHere } from './progress.ts';
 import { handInFromAsk, rewardFromSpeech } from './effects.ts';
+import { questLogUpdate } from './questLog.ts';
 
 // A site named after part of the quest's place, or a place beside it in town, is that place — not a new world site.
 const townMap = { locations: {
@@ -176,6 +177,14 @@ async function main(): Promise<void> {
   assert.deepStrictEqual([own?.status, own?.relatedNpc], ['open', 'reeve-maud'], 'the one offering it gets a quest of their own');
   await turn('[[QUEST_ADD:the-cellar|Clear the Cellar|Deal with what moves in the cellar.]]');
   assert.strictEqual((await readQuest(SLUG, 'clear-the-cellar-2')), null, 'taken up again from the same person: no second copy');
+  // The giver's hidden job when they already gave it under another name (its notice, its headline in front): the one
+  // they gave, not a second quest of the same words (veyr-c3 2026-11-24: Defend the Shelter Claim beside Mara's notice).
+  await upsertQuests(SLUG, [
+    { id: 'hold-the-gate', name: 'Hold the Gate', description: 'Keep the gate shut until dawn.', status: 'undiscovered', log: [], addedAt: today, relatedNpc: 'reeve-maud', relatedLocation: 'the-plough' },
+    { id: 'reeve-maud-notice', name: "Reeve Maud's notice", description: 'GATE — Keep the gate shut until dawn.', status: 'open', log: [], addedAt: today, relatedNpc: 'reeve-maud', relatedLocation: 'the-plough' },
+  ]);
+  await turn('[[QUEST_ADD:hold-the-gate|Hold the Gate|Keep the gate shut until dawn.]]');
+  assert.deepStrictEqual([(await readQuest(SLUG, 'hold-the-gate'))?.status, (await readQuest(SLUG, 'reeve-maud-notice'))?.status], ['undiscovered', 'open'], 'the job they already gave stands; no copy opens');
   // Its notice taken while talking with someone else: still its giver's (the effect names them), no copy.
   await applyEffects(SLUG, [{ type: 'quest_add', id: 'the-cellar', name: 'The Cellar', description: 'My bells shook.', relatedNpc: 'old-oren' }], 'all');
   assert.strictEqual((await readQuest(SLUG, 'the-cellar'))?.status, 'open', 'a notice stays with its poster, whoever is being talked with');
@@ -217,6 +226,21 @@ async function main(): Promise<void> {
   await turn('[[QUEST_RESOLVE:stray-cat]]');
   await runChecker(SLUG, 'stray-cat', { failed: false, how: '' });
   assert.strictEqual((await line('ql-stray-cat')).status, 'complete', 'an unplanned one-off is complete when its quest is done');
+
+  // ── The quest log shows what the job pays, so a payout is never news (veyr-c3 2026-11-25: Mara's 12 gp, never said) ──
+  await questline('ql-paid-job', 'A paid job', ['The job is done'], { id: 'paid-job', name: 'Paid Job', goals: ['x is true'] });
+  await upsertQuestlines(SLUG, [{ ...(await line('ql-paid-job')), reward: { text: '12 gp', coin: { denom: 'gold', amount: 12 } } }]);
+  assert.strictEqual((await questLogUpdate(SLUG)).questlines.find(l => l.id === 'ql-paid-job')?.reward, '12 gp', 'the agreed reward is in the log');
+
+  // ── Marked done by hand (the quest log's backup for a resolve the narrator missed): done, no XP, no coin ──
+  await upsertQuests(SLUG, [{ id: 'lost-goat', name: 'The Lost Goat', description: 'Find the goat.', status: 'open', log: [], addedAt: today, relatedNpc: 'reeve-maud' }]);
+  const before = await getCharacter(SLUG, 'fixture-aria');
+  assert.strictEqual(await resolveByHand(SLUG, 'lost-goat'), true);
+  const goat = await readQuest(SLUG, 'lost-goat');
+  assert.deepStrictEqual([goat?.status, /by hand/i.test(goat?.log.at(-1)?.text ?? '')], ['resolved', true], 'done, and the log says how');
+  const after = await getCharacter(SLUG, 'fixture-aria');
+  assert.deepStrictEqual([after?.xp, (after as { gold?: number } | null)?.gold], [before?.xp, (before as { gold?: number } | null)?.gold], 'no XP, no coin');
+  assert.strictEqual(await resolveByHand(SLUG, 'lost-goat'), false, 'only an open quest');
 }
 
 main()

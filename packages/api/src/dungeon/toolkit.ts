@@ -253,6 +253,9 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
     case 'REVEAL': {
       const e = entityOf(d, c.entityId);
       if (!e || e.discovered) return null;
+      // Out of the party's sight it stays where it is, heard and not seen — its token shows once someone sees it (veyr-c3
+      // 2026-11-24: revealed in the room under the stairs, narrated stepping into the aisle, and no token on the map).
+      if (!seenByAnyone(cid, d, e.x, e.y)) return `${e.name} stirs in ${placeLabel(d, e.x, e.y)}, out of sight of the party: they hear it, never see it, and it stays there`;
       e.discovered = true;
       await recordFact(cid, d, { kind: 'entity_discovered', entityId: e.id });
       return `${e.name} is revealed at ${placeLabel(d, e.x, e.y)}`;

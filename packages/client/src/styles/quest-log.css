@@ -591,3 +591,9 @@
 /* When and where its story event is, once the party has found out (api storyEvents/, Quest.when). */
 .quest-book-when { margin: 0 0 16px; font-size: 16px; color: var(--ink); }
 .quest-book-when-label { margin-right: 6px; font-variant: small-caps; letter-spacing: 0.08em; color: var(--rubric); }
+/* The backup for a quest end the narrator missed (QuestLog onResolve): a quiet link, then a confirm on the page. */
+.quest-book-resolve { margin: 0 0 16px; font-size: 14px; color: var(--rubric); }
+.quest-book-resolve-confirm { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--rubric); border-radius: 4px; }
+.quest-book-resolve-title { margin: 0 0 6px; font-weight: 600; color: var(--ink); }
+.quest-book-resolve-text { margin: 0 0 10px; font-size: 14px; color: var(--ink); }
+.quest-book-resolve-actions { display: flex; gap: 8px; justify-content: flex-end; }

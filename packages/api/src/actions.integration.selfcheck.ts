@@ -35,6 +35,11 @@ function pure() {
   assert.strictEqual(fromClassifier(out, { intent: 'act', commands: [{ cmd: 'talk', to: 'Wren' }] }).act, false, 'nor one elsewhere');
   assert.strictEqual(fromClassifier({ ...out, dungeon: true }, { intent: 'act', commands: [{ cmd: 'talk', to: 'the ferryman' }] }).act, false, 'not in a dungeon');
   assert.strictEqual(fromClassifier({ ...out, talkingWith: 'the ferryman' }, { intent: 'act', commands: [{ cmd: 'talk', to: 'ferryman' }] }).act, false, 'already talking with them');
+  // Mid-talk, a line said by name to another one here moves the talk to them, though the classifier called it plain
+  // talk — else the next "shall we go together?" recruits the old one (veyr-c3 2026-11-25: Edrin, not Mara).
+  const yard = { ...out, talkingWith: 'Captain Edrin Pell', here: [...out.here, { kind: 'person' as const, id: 'captain-edrin-pell', name: 'Captain Edrin Pell' }, { kind: 'person' as const, id: 'mara-doss', name: 'Mara Doss' }] };
+  assert.deepStrictEqual(fromClassifier(yard, { intent: 'other', commands: [] }, 'I say to Mara "Did we win? Is that what you wanted?"', ''), { act: true, commands: [{ cmd: 'talk', to: 'Mara Doss' }] }, 'said to Mara: the talk is hers');
+  assert.strictEqual(fromClassifier(yard, { intent: 'other', commands: [] }, 'I tell Edrin he is wrong.', '').act, false, 'said to the one already talked with: plain talk');
   // Leaving: a dungeon's command only.
   assert.deepStrictEqual(fromClassifier({ ...scene, dungeon: true }, { intent: 'act', commands: [{ cmd: 'leave' }] }).commands, [{ cmd: 'leave' }]);
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'leave' }] }).act, false);

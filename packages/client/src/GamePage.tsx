@@ -849,7 +849,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         canTrade={tradePartners.length > 0}
       />
       <JournalOverlay open={journalOpen} variant={journalVariant} onClose={() => setJournalOpen(false)} character={character} sessionActive={sessionActive} dead={selfDead} down={(playerHpState?.current ?? character.currentHp ?? 1) <= 0} dmThinking={dmThinking} typers={typers} liveSplitId={partyGroups ? activeSplit(partyGroups)?.id : undefined} />
-      <QuestLog open={questLogOpen} onClose={() => setQuestLogOpen(false)} quests={quests} questlines={questlines} act={act} />
+      <QuestLog open={questLogOpen} onClose={() => setQuestLogOpen(false)} quests={quests} questlines={questlines} act={act} onResolve={questId => socketRef.current?.emit('quest:resolve', { questId })} />
       <PartyOverlay open={partyOpen} onClose={() => setPartyOpen(false)} allies={allies} roster={Object.keys(partyCharacterIds)} portraitUrls={portraitUrls} dead={deadPlayerNames} self={character.name} tradePartners={tradePartners} tradeOff={tradeOff} />
       <CombatLogOverlay open={combatLogOpen} onClose={() => setCombatLogOpen(false)} showText={combatLogText} />
       <NotesOverlay open={notesOpen} onClose={() => setNotesOpen(false)} character={character} />

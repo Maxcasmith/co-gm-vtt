@@ -180,7 +180,7 @@ ${quests.map(q => `- ${q.id}: ${q.name} — ${q.description} (giver: ${q.giver},
 
 A notice may post one of these as it is: signed by its giver, at their place, asking for what it says — set its "quest" to the id. At most ${MAX_TOWN_NOTICES} do; at least two notices are troubles of your own. Every other notice is a trouble of its own: never one of these told differently, and never signed by one of their givers.
 ` : ''}
-Write 3–5 notices from this town — its trades, troubles, factions and people — each a line or two in the poster's own voice, signed with a name and an address, with a reward. Petty and odd sit beside urgent; not every notice is what it seems. ${PARTY_JOB}
+Write 3–5 notices from this town — its trades, troubles, factions and people — each a line or two in the poster's own voice, signed with a name and an address, with a reward. Petty and odd sit beside urgent; not every notice is what it seems. Each notice of your own is a different kind of job from every other notice on the board, the troubles above included: never two about the same sort of trouble, creature or spot — the town's dangers show in one notice at most, and the rest are its other business. ${PARTY_JOB}
 
 At most one notice of your own may be a cover, and only when its poster could not post the real job in public — it is against the law, shameful, or would warn the one it is against. The notice is then what they would admit to: true as far as it goes, and enough to bring a stranger to their door. The job they will really ask for once the party is with them goes in "real" — the game keeps it from the players. Most boards have no cover; every other notice has "real": null.
 
@@ -294,6 +294,13 @@ export async function takeMissive(cid: string, tracks: GroupColor[] | null, post
       writeBoard(cid, town.board, { ...board, missives: board.missives.filter(m => m !== missive) }),
     ]);
     return { id: posted.id, name: posted.name, description: posted.description, relatedNpc: posted.relatedNpc, relatedLocation: posted.relatedLocation, reward: parseReward(missive.reward) };
+  }
+  // Its job already taken (in talk, say) or over: the notice just comes down — never a second quest of the same words
+  // (veyr-c3 2026-11-24: "Mara Doss's notice" beside her Defend the Shelter Claim).
+  if (posted) {
+    await writeBoard(cid, town.board, { ...board, missives: board.missives.filter(m => m !== missive) });
+    logTagDebug(`DROPPED missive take — "${posted.id}" is already ${posted.status}; its notice comes down`);
+    return null;
   }
 
   const npc = toSlug(missive.poster);

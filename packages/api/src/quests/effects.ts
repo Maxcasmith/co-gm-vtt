@@ -83,6 +83,11 @@ export async function applyQuestEffects(cid: string, effects: QuestEffect[], tra
           existing = undefined;
         }
       }
+      // The giver's hidden job when they already gave it under another name — its notice, the headline in front — is the
+      // one they gave (veyr-c3 2026-11-24: Defend the Shelter Claim opened beside Mara's notice, the same words twice).
+      const hidden = existing?.status === 'undiscovered' ? existing : undefined;
+      const given = hidden && quests.find(q => q.status === 'open' && q.id !== hidden.id && q.relatedNpc === hidden.relatedNpc && sameJob(q.description, hidden.description));
+      if (given) { logTagDebug(`quest_add "${hidden.id}" — ${given.relatedNpc} already gave it as "${given.id}"`); add = { ...add, id: given.id }; existing = given; }
       const relatedNpc = existing?.relatedNpc ?? add.relatedNpc;
       const hookSite = existing || add.relatedLocation ? undefined : await takeEventHook(cid, tracks);
       const relatedLocation = existing?.relatedLocation ?? add.relatedLocation ?? hookSite ?? scene?.currentLocation ?? undefined;
@@ -165,6 +170,12 @@ export async function applyQuestEffects(cid: string, effects: QuestEffect[], tra
   await emitQuests(cid, newQuests);
   return payouts;
 }
+
+/** Two quest texts for one job: the same words once a notice's headline ("GATE — ") is off the front. */
+const sameJob = (a: string, b: string) => {
+  const words = (d: string) => d.replace(/^[^a-z—]{2,40}—\s*/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return words(a) === words(b);
+};
 
 const ABBR = { platinum: 'pp', gold: 'gp', electrum: 'ep', silver: 'sp', bronze: 'cp' } as const;
 

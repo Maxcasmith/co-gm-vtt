@@ -24,7 +24,7 @@ import authRouter from './presentation/routes/AuthRoutes.ts';
 import userRouter from './presentation/routes/UserRoutes.ts';
 import { app, httpServer } from './state.ts';
 import { registerSocketHandlers } from './socketHandlers/index.ts';
-import { logError } from './logger.ts';
+import { installCrashLog, logError } from './logger.ts';
 import { LLM_STUB } from './providers/stub.ts';
 import { resumeWorldGen } from './worldGen.ts';
 import { resumeContinents } from './continentGen.ts';
@@ -56,6 +56,7 @@ app.use('/api/npc-faces', npcFacesRouter);
 app.use('/api', authRouter);
 app.use('/api', userRouter);
 
+installCrashLog();
 registerSocketHandlers();
 
 const PORT = 3001;

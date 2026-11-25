@@ -162,7 +162,8 @@ async function generateDungeonForTracks(
     const dungeonId = randomUUID();
     // The quest the party came here for, when there is one (quests/progress.ts): it opens the main thread, and the
     // dungeon is built around its truth — no second quest written for the same errand.
-    const linked = await linkedQuestFor(cid, await resolveLocationSlug(cid, effect.name));
+    const location = (await sceneFor(cid, await readManifest(cid) ?? emptyManifest(), tracks)).currentLocation;
+    const linked = await linkedQuestFor(cid, await resolveLocationSlug(cid, effect.name), location);
     if (linked) storyContext = `${storyContext}\n\n${await questContextFor(cid, linked)}`;
     const predefinedQuests = linked ? [] : await generateDungeonQuests(cid, dungeonId, effect.name, effect.dungeonType, storyContext, config);
     if (predefinedQuests.length) {
@@ -174,7 +175,6 @@ async function generateDungeonForTracks(
     const worldMeta = await getWorldMeta(cid);
     // The site's own lore, from the campaign's (dungeon/lore.ts): what kind of place, who made it, why it's here. Its
     // rooms and story are built from it with the world's digest — before, only the last ten chat lines reached it.
-    const location = (await sceneFor(cid, await readManifest(cid) ?? emptyManifest(), tracks)).currentLocation;
     const digest = [
       (await readCampaignFile(cid, 'world.md'))?.slice(0, 1500),
       (await factionsDigest(cid)).slice(0, 1500),

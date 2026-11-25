@@ -24,6 +24,8 @@ import { dropRepeats, playerTurn, twoPassAction } from './actions.ts';
 import { accountForTurn } from './dungeon/facts.ts';
 import { adaptDungeon, isPivotal } from './session-processor/adaptation.ts';
 import { ABANDONED, runDirectorCommands } from './dungeon/toolkit.ts';
+import { noteStoryUsed } from './dungeon/pacing.ts';
+import { getWorldTimeSecs } from './combat/runtime/environment.ts';
 import { conversationTurn, lockedDoorNear, roomTold, scoreTalkLine } from './dungeon/runtime.ts';
 import { dungeonEvents, reacting } from './dungeon/events.ts';
 import { pendingOf } from './dungeon/narrateEvents.ts';
@@ -33,6 +35,7 @@ import { awaitingRecruitRoll, dropRecruitRoll } from './recruit.ts';
 import { beginClimax, draftClimax, draftIsStale, waitForClimax } from '@/dungeon/climax.ts';
 import { advancePhase, phaseOf } from '@/dungeon/phase.ts';
 import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, postChat, sceneFor, type ChatAudience } from './partyGroups.ts';
+import { oocFacts, whereFacts } from './oocFacts.ts';
 import { judgeWandTurn } from '@/wandJudge.ts';
 import { onDungeonEnded } from '@/quests/progress.ts';
 import { isPlaceholder, namePlaceholder } from '@/session-processor/npcNaming.ts';
@@ -218,7 +221,10 @@ dungeonEvents.on('story_triggers', ({ cid, dungeon, triggers }) => {
     const config = await getConfig();
     const provider = getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse'));
     // Authored content, told like a turn's — whatever moved it.
-    const lines = await reacting.run('turn', () => runDirectorCommands(cid, dungeon, triggers.flatMap(t => t.then), provider));
+    const commands = triggers.flatMap(t => t.then);
+    // They start their cooldowns, so the Director can't undo them at once (dungeon/pacing.ts noteStoryUsed).
+    noteStoryUsed(dungeon, commands, await getWorldTimeSecs(cid));
+    const lines = await reacting.run('turn', () => runDirectorCommands(cid, dungeon, commands, provider));
     // A setback is a challenge, never a wall: told as one, so whatever the players try that fits the fiction can get them through.
     for (const t of triggers) if (t.setback) lines.push(`A setback: ${t.note}. It has no set answer — any way through that fits the fiction can work ("yes, and" / "no, but"); never a dead end.`);
     wakeDirector(cid, dungeon.id, lines);
@@ -728,6 +734,13 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       // Asked for the pay for a finished job and the reply handed nothing in (quests/effects.ts handInFromAsk).
       const handedIn = await handInFromAsk(cid, said?.said ?? '', effects, tracks).catch(err => { logError('session:handInFromAsk', err); return null; });
       if (handedIn) await applyEffects(cid, [handedIn], audience);
+      // An out-of-character answer about someone the player asked after, or where they stand, is written onto them (oocFacts.ts).
+      if (said && !dungeon) {
+        const here = await sceneFor(cid, await readManifest(cid) ?? emptyManifest(), tracks);
+        const people = [...new Set([...here.npcs.map(s => s.split('-').map(w => (w[0] ?? '').toUpperCase() + w.slice(1)).join(' ')), ...(here.conversation ? [here.conversation.npc] : [])])];
+        const settled = [...oocFacts(said.said, taggedResponse, people, effects), ...whereFacts(said.said, taggedResponse, people, effects)];
+        if (settled.length) { logTagDebug(`ooc/where backup — ${settled.map(e => e.type === 'npc_build' || e.type === 'npc_state' ? `${e.type} ${e.npcName}` : '').join(', ')}`); await applyEffects(cid, settled, audience); }
+      }
 
       const missedChecks = detectMissedSkillCheck(recentLog, checkRequests);
       const finalCheckRequests = [...checkRequests, ...missedChecks];

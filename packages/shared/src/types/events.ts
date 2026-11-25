@@ -790,6 +790,8 @@ export interface ClientToServerEvents {
   /** Explicit save, not live-as-you-type — nothing reaches goals.json until this fires. Omit `id` (or pass one this character doesn't already own) to create a new goal; a matching id updates it in place. */
   "goal:save": (payload: { characterId: string; id?: string; tier: GoalTier; description: string }) => void;
   "goal:delete": (payload: { characterId: string; id: string }) => void;
+  /** The quest log's backup when the narrator missed a quest's end: an open quest marked done, paying nothing (quests/progress.ts resolveByHand). */
+  "quest:resolve": (payload: { questId: string }) => void;
   /** Requests this character's goals via `goals:update` — the character sheet's Goals tab fetches on open rather than caching from join, since goals can change (session-end review) while the sheet is closed. */
   "goals:fetch": (payload: { characterId: string }) => void;
   /** Take one level in `className` with the level-up screen's picks (shared levelUpSections ids). The server validates and applies it, and rolls the HP. */

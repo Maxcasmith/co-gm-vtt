@@ -3,6 +3,8 @@ import { isGoalLocked, type Goal, type GoalTier } from 'shared';
 import { io, playerSocketIds } from '../state.ts';
 import { readGoals, writeGoals } from '../storage.ts';
 import type { JoinContext } from './context.ts';
+import { resolveByHand } from '../quests/progress.ts';
+import { logError } from '../logger.ts';
 
 /**
  * Pure upsert, no I/O — matches an existing goal by id (scoped to this character's own player
@@ -59,6 +61,12 @@ export function registerGoalHandlers(ctx: JoinContext): void {
       const sid = playerSocketIds.get(characterId);
       if (sid) io.to(sid).emit('goals:update', { characterId, goals: playerGoalsFor(goals, characterId) });
     })();
+  });
+
+  // The quest log's backup for a quest end the narrator missed: done, paying nothing (quests/progress.ts resolveByHand).
+  socket.on('quest:resolve', ({ questId }) => {
+    if (!ctx.charId) return;
+    void resolveByHand(campaignId, questId).catch(err => logError('quest:resolve', err));
   });
 
   socket.on('goal:delete', ({ characterId, id }) => {

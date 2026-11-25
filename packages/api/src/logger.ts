@@ -38,6 +38,15 @@ export async function timed<T>(label: string, work: Promise<T>): Promise<T> {
   }
 }
 
+/** A promise nobody caught (most socket handlers run as `void (async () => …)()`) is logged with its stack and the
+ * server stays up — Node's default kills the process, and its stderr never reaches storage/logs (veyr-c3 2026-11-25:
+ * an Athletics roll took the session down, nothing logged). A thrown exception is logged, then the process exits as
+ * Node would: its state can't be trusted after one. */
+export function installCrashLog(): void {
+  process.on('unhandledRejection', err => logError('unhandledRejection', err));
+  process.on('uncaughtException', err => { logError('uncaughtException', err); process.exit(1); });
+}
+
 // Tag audit trail — persisted to storage/logs only when DEBUG_MODE=true, since every DM turn with
 // tags writes several lines.
 export function logTagDebug(message: string): void {

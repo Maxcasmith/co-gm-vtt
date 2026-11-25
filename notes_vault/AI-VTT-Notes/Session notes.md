@@ -87,3 +87,34 @@ I offered to watch the wagon for the guard until noon, No world events added, No
 Pell came with me but didn't join the party
 
 There's no Oren? What does that mean? (I know what it means but the character and players wont)
+
+------------
+
+Coll said his name was Pell then said "No sorry that's confusing", followed by his name is Coll.
+I asked if he looks like part of the guards, The VDM said no. Then later I asked why he called himself Pell after he spoke about the guard captain and he said he serves under Pell. After that I challenged the VDM on this and it said "You're right". We could potentially have a triage call happen on batched messages every X minutes. or do a 2 pass in conversation to read responses and check there's something that could be added to entity files on the go so this doesn't happen.
+
+Mara asks for an uprising against Pell as he's there arguing with her. Then the VDM doubled back and said they were apart, then double backed again and said they were. Do we need positioning facts?
+
+My options for the Mara vs Edrin beeswax block quest feel like "FIGHT" or "GIVE UP". Saying "Nobody has clearance to allow us to give back the blocks" means I can't actually do anything but take it by force or say "Sorry Mara we can't do anything"
+
+Duplicate quests for wax claim
+
+Ifrit: 0 / 500 in black on resolve, use white text
+
+Lot's of Cellar based missive notices.
+
+I cast light using magic and got this "The light on your lamp flares up the aisle, and a tall, grey-skinned figure with long clawed hands steps out of the recess under the stairs into it. Its claws scrape the flagstones as it turns toward you, between you and the frames."
+
+I also noticed this "The grey figure takes another step into the aisle, its claws spread wide, and the lamp light catches on its knuckles as it edges between you and the frames. Behind it, the candles around the drain still burn in a full circle." But no such creature exists on the map
+
+I suspect the broken drain was supposed to summon the boss I defeated in the first instance but they were pulled out early for some reason
+
+Oren didn't give me the gold, I had to ask. It then gave me it when I explicitly asked which is good, if we can get it right the first time though then that's what we want
+
+I had to ask the DM to resolve a quest, that is one way to handle it for sure, if we can ensure this is automated that would be best. Maybe we can provide a button on quest to resolve. That way if the DM misses something we can manually resolve it. Show a modal confirmation on resolve so players know they may get locked out if they resolve an unresolved quest. We should inform the player why the button is there (back up in case the VDM misses the resolve que, It will not reward the players, they still need to talk to the VDM about it if the reward was missed)
+
+8pm came around, the event should have fired and since I'm in the right place the VDM should be moving the story forward, not the player
+
+Mara gave me 12 gp for standing with her? Double check that for me. I don't remember that being the arrangement
+
+Failing an athletics check crashed the session for some reason. Check the logs are still there. I assume this just doesn't log them against end of session. We need a fallback in case a crash happens again so a session isn't lost

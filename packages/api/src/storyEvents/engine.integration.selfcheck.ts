@@ -75,6 +75,7 @@ async function main(): Promise<void> {
   assert.ok(!(await readEvents(SLUG)).some(e => e.id.startsWith('q-')), 'nothing comes back');
 
   // Chained, gated and placed: one sets off another in the same pass; level and area conditions.
+  await applyEffects(SLUG, [{ type: 'scene_state', locationName: 'The Mill', state: 'Quiet; the miller grinding at the stones.' }], 'all');
   const t = await clock();
   await addEvents(SLUG, [
     { id: 'a', source: 'world', triggers: [{ world_time_reached: t + H }], effects: [{ type: 'notes:add', entity: mill, body: 'A bell rings.' }] },
@@ -87,6 +88,10 @@ async function main(): Promise<void> {
   await advanceClock(SLUG, 2 * H);
   assert.deepStrictEqual(await Promise.all(['a', 'b', 'here'].map(async id => (await archived(id))?.status)), ['DEPLOYED', 'DEPLOYED', 'DEPLOYED'], 'chained and placed ones fired');
   assert.ok((await notes()).includes('A bell rings.') && (await notes()).includes('Doors bang shut.'), 'both notes landed');
+  // The live state from before is out of date once something happens there: what happened goes onto it, newest last —
+  // else "Quiet" wins over the bell (veyr-c3 2026-11-24: the captain's 7:45 arrival lost to a state from before it).
+  const live = (await readEntity(SLUG, 'location', 'the-mill', ['current-state'])) ?? '';
+  assert.ok(/Quiet; the miller/.test(live) && /Since then[^\n]*A bell rings\./.test(live) && live.indexOf('A bell rings.') < live.indexOf('Doors bang shut.'), live);
   assert.ok(await pending('lvl') && await pending('there') && await pending('barrow'), 'level 3, not at the inn, not at the barrow: waiting');
   await updateWorldMap(SLUG, m => { m.groupHexes.blue = m.locations['old-barrow']!.hex; m.towns = {}; });
   await onStep(SLUG, 'blue');

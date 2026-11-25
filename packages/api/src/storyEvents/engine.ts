@@ -6,7 +6,7 @@
 // The world moves on while the party sleeps: nothing here waits for them (Max, 2026-11-20).
 import type { EntityRef, EventArea, EventEffect, EventTrigger, GroupColor, PartyGroups, SessionManifest, TownMap, WorldEvent, WorldMapState } from 'shared';
 import { formatWorldTime, hexDistance, townDistance, trackTown } from 'shared';
-import { appendEntityNotes, listCharacters, readManifest, readQuestsById, readTownMap, readWorldMap, updateEntityPart } from '@/storage.ts';
+import { appendEntityNotes, listCharacters, readEntity, readManifest, readQuestsById, readTownMap, readWorldMap, updateEntityPart, writeEntityPart } from '@/storage.ts';
 import { getPartyGroups, sceneFor } from '@/partyGroups.ts';
 import { hubOf } from '@/townMap.ts';
 import { gridOf } from '@/townZones.ts';
@@ -102,9 +102,15 @@ const noteTag = (id: string) => `[ev:${id}]`;
 async function runEffect(cid: string, e: WorldEvent, fx: EventEffect, at: number): Promise<void> {
   const { applyEffects } = await import('@/effects.ts');
   switch (fx.type) {
-    case 'notes:add':
+    case 'notes:add': {
       await appendEntityNotes(cid, fx.entity.kind, fx.entity.slug, `${formatWorldTime(at)} — ${fx.body} ${noteTag(e.id)}`, '## Notes');
+      // The live state from before is out of date once something happens there — the narrator reads it over the notes,
+      // so what happened goes onto it, newest last (veyr-c3 2026-11-24: Edrin's 7:45 arrival lost to a state from before).
+      // Not the DM's own appointments ("you will stand with her at eight"): those are reminders, not something happening.
+      const live = e.source === 'dm' ? null : await readEntity(cid, fx.entity.kind, fx.entity.slug, ['current-state']);
+      if (live?.trim()) await writeEntityPart(cid, fx.entity.kind, fx.entity.slug, 'current-state', `${live.trimEnd()}\nSince then (${formatWorldTime(at)}): ${fx.body}\n`);
       return;
+    }
     case 'notes:strike':
       await updateEntityPart(cid, fx.entity.kind, fx.entity.slug, 'notes', text => text.split('\n').map(l => {
         const m = l.match(/^- (.*)$/);

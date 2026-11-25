@@ -115,6 +115,11 @@ async function main(): Promise<void> {
   await writeEntityPart(SLUG, 'location', 'the-hope-and-anchor', 'missive-board', renderBoard({ postedAt: NOW, missives: [{ poster: 'Old Tam', address: 'The Smithy', reward: '3gp', text: 'BELL — Help me raise it.', quest: 'the-drowned-bell' }] }));
   await turn('[[MISSIVE_TAKE:Old Tam|old-tam-notice|Old Tam notice]]');
   assert.deepStrictEqual([(await readQuest(SLUG, 'the-drowned-bell'))?.status, await readQuest(SLUG, 'old-tam-notice')], ['open', null], 'the town quest opens; no second quest');
+  // Its notice still up after the job was taken in talk: taking it is the job already open, never a copy of it (veyr-c3
+  // 2026-11-24: "Mara Doss's notice" beside her Defend the Shelter Claim, the same words twice in the log).
+  await writeEntityPart(SLUG, 'location', 'the-hope-and-anchor', 'missive-board', renderBoard({ postedAt: NOW, missives: [{ poster: 'Old Tam', address: 'The Smithy', reward: '3gp', text: 'BELL — Help me raise it.', quest: 'the-drowned-bell' }] }));
+  await turn('[[MISSIVE_TAKE:Old Tam|old-tam-notice|Old Tam notice]]');
+  assert.deepStrictEqual([(await readQuest(SLUG, 'the-drowned-bell'))?.status, await readQuest(SLUG, 'old-tam-notice')], ['open', null], 'already open: no second quest');
 
   // Asking around lights it.
   await turn('"Copperdale Court? Behind the chandler\'s."[[RUMOR:1 Copperdale Court Road]]');
