@@ -42,8 +42,18 @@ export function resolveTarget(town: TownMap, candidates: Candidate[], said: stri
     .filter(c => c.score >= 0.5)
     .sort((a, b) => b.score - a.score)[0];
   if (best) return best;
-  return way !== undefined ? { kind: 'street', way } : null;
+  if (way !== undefined) return { kind: 'street', way };
+  // An address, "number nine on Fern Anvil Row": the place at that number, else the street — never a building rolled
+  // for the words (autoplay 2026-11-25: it made up "Stonehaven" for the Split Bell's own door).
+  const on = bare.match(/^(?:.*?\b(?:number|no\.?|#)\s*([a-z]+|\d+)\s+)?.*?\b(?:on|along|down|up|off)\s+(?:the\s+)?(.+)$/i);
+  const street = on ? wayNamed(town, on[2]!) : undefined;
+  if (street === undefined) return null;
+  const no = on![1] && (/^\d+$/.test(on![1]) ? Number(on![1]) : NUMBER_WORDS.indexOf(on![1].toLowerCase()) + 1);
+  const at = no ? town.buildings.find(b => b.way === street && b.no === no)?.place : undefined;
+  const there = at && candidates.find(c => c.kind === 'place' && c.place === at);
+  return there ? { ...there, score: 1 } : { kind: 'street', way: street };
 }
+const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 
 // ── The way there ────────────────────────────────────────────────────────────
 
@@ -279,13 +289,36 @@ export async function arrivedAt(cid: string, tracks: GroupColor[] | null, narrat
   const settlement = map && trackTown(map, track);
   if (!map || !settlement || !manifest) return null;
   const here = (await sceneFor(cid, manifest, tracks)).currentLocation;
-  const prose = narration.replace(/\[\[[^\]]*\]\]/g, '');
+  // Said aloud is directions, not where the party went (autoplay 2026-11-25: "until you reach the corner by The Split
+  // Bell" in a merchant's directions moved them there).
+  const prose = narration.replace(/\[\[[^\]]*\]\]/g, '').replace(/["“]([^"”]*)["”]/g, (_q, inner: string) => inner.trim().split(/\s+/).length > 4 ? ' ' : inner); // speech, not a sign's few words
+  const sentences = prose.split(/[.;!?]/);
   for (const slug of townHubs(map, settlement)) {
     const loc = map.locations[slug];
     if (!loc || slug === here || !isVisibleLocation(loc)) continue;
     const name = loc.name.replace(/^the\s+/i, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const named = new RegExp(`\\b${name}\\b`, 'i');
-    for (const clause of prose.split(/[.;!?]/)) if (ARRIVES.test(clause) && named.test(clause)) return loc.name;
+    // The party's own arrival, and the place named there or in the sentence after ("You turn onto West Fold Row. The
+    // first building is Stoneforge Cottage") — never one they pass or head for.
+    for (const [i, s] of sentences.entries()) {
+      if (!ARRIVES.test(s) || !/\byou\b/i.test(s)) continue;
+      const at = [s, sentences[i + 1] ?? ''].find(t => named.test(t));
+      // "You step out from the Weigh House yard onto …" is the place left, not reached (autoplay 2026-11-25).
+      if (at && !/\b(?:past|toward|towards|away from|leav\w*|behind|beyond|from|out of)\b/i.test(at)) return loc.name;
+    }
   }
   return null;
+}
+
+/** The RUMOR backup: a place of the world map the party hasn't heard of, named in full in the narration or an NPC's
+ * words ("into Splitcap Cave", said twice with no RUMOR — autoplay 2026-11-25). Its name, else null; one per reply.
+ * Matched as written (a proper name, case kept), so "a cave" is never a site. */
+export async function heardOf(cid: string, text: string): Promise<string | null> {
+  const map = await readWorldMap(cid);
+  if (!map) return null;
+  const plain = text.replace(/\[\[[^\]]*\]\]/g, ' ');
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hit = Object.values(map.locations).filter(l => !isVisibleLocation(l) && l.name.replace(/^the\s+/i, '').length >= 5)
+    .find(l => new RegExp(`\\b${esc(l.name.replace(/^the\s+/i, ''))}\\b`).test(plain));
+  return hit?.name ?? null;
 }

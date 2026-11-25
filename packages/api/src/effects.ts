@@ -1,7 +1,7 @@
 import type { AppConfig, Character, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
 import { addCurrency, castableSlotLevels, daylightAt, heldWeaponBlocker, castingBlocker, removeCurrency, stampScroll, stampWeaponKind, trackOf, trackTown } from 'shared';
 import { randomUUID } from 'crypto';
-import { updateCharacter, listCharacters, readEntity, readQuestlines, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readCampaignFile, writeCampaignFile, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
+import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readCampaignFile, writeCampaignFile, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
 import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from './providers/index.ts';
 import { directDungeon } from './session-processor/director.ts';
 import { generateDungeon, toClientDungeon, broadcastDungeon, roomAt } from './dungeon/index.ts';
@@ -40,8 +40,8 @@ import { endRecruiting } from './recruit.ts';
 import { noteItemGone, noteItemsHeld } from './dungeon/facts.ts';
 import { broadcastWorldMap } from './socketHandlers/worldMap.ts';
 import { leaveTown, placeAtGroup, rumor, settlementOf, trackHex, travelTo } from './worldMap.ts';
-import { applyQuestEffects, isQuestEffect, type QuestEffect } from '@/quests/effects.ts';
-import { linkedQuestFor, onDungeonEnded, questContextFor, resolverHere } from '@/quests/progress.ts';
+import { applyQuestEffects, coinFromGiver, isQuestEffect, type QuestEffect } from '@/quests/effects.ts';
+import { linkedQuestFor, onDungeonEnded, questContextFor } from '@/quests/progress.ts';
 import { namePlace } from './establishments/place.ts';
 import { clearTownTokens, walkGroupTo } from './townZones.ts';
 import { takeMissive } from './missives.ts';
@@ -248,27 +248,13 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
   const otherEffects: TagEffect[] = consolidated.filter(e => !isQuestEffect(e) && !isMapEffect(e) && !isMissiveEffect(e) && !isEventTag(e) && e.type !== 'place_name');
   // World events the DM scheduled or cancelled (storyEvents/tags.ts).
   const eventTags = consolidated.filter(isEventTag);
-  if (eventTags.length) await applyEventTags(cid, eventTags);
   const tracks = await audienceTracks(cid, audience);
+  if (eventTags.length) await applyEventTags(cid, eventTags, tracks);
 
   // Before the map effects: a take needs the group still in the town whose board it's on.
   const questEffects = [...consolidated.filter(isQuestEffect), ...missiveEffects.length ? await applyMissiveEffects(cid, missiveEffects, tracks) : []];
-  // Backup for the hand-in (QUEST_HANDIN): coin handed to a hero by the one a finished job is owed by is that job's
-  // pay — the narrator paid it as CURRENCY_ADD and the job stayed open to be paid again (autoplay 2026-11-24). The
-  // hand-in pays the agreed reward; the narrator's coin is dropped as the same payment (below).
-  if (otherEffects.some(e => e.type === 'currency_add') && !questEffects.some(e => e.type === 'quest_handin')) {
-    const manifest = await readManifest(cid);
-    const scene = manifest ? await sceneFor(cid, manifest, tracks) : null;
-    const owed = (await readQuestlines(cid, ['complete'])).filter(l => !l.reward?.paid && l.resolver?.kind === 'npc' && resolverHere(l, scene));
-    const coin = otherEffects.filter((e): e is Extract<TagEffect, { type: 'currency_add' }> => e.type === 'currency_add');
-    // More than one job owed by them: the one whose agreed pay is the coin given — otherwise it isn't clear which.
-    const line = owed.length === 1 ? owed[0] : owed.find(l => coin.some(c => c.denom === l.reward?.coin?.denom && c.amount === l.reward?.coin?.amount));
-    if (line) {
-      logTagDebug(`quest_handin backup — coin from ${line.resolver!.id} for "${line.name}" is its hand-in`);
-      questEffects.push({ type: 'quest_handin', id: line.id });
-      for (let i = otherEffects.length - 1; i >= 0; i--) if (otherEffects[i]!.type === 'currency_add') otherEffects.splice(i, 1);
-    }
-  }
+  // Coin from the one a job is tied to: a missed hand-in, or an advance on the pay (quests/effects.ts coinFromGiver).
+  await coinFromGiver(cid, otherEffects, questEffects, tracks);
   // Quest effects read-modify-write the same quests — run them as one sequential
   // batch (single read, single write) instead of racing inside the Promise.all below, where
   // two quest tags from the same DM turn could otherwise clobber each other's write.

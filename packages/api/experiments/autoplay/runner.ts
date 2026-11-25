@@ -176,11 +176,12 @@ export async function startGame(o: GameOptions) {
   const { loadLog } = mods.audit;
   const logLines = async () => (await loadLog(startedAt - 1000, Date.now() + 1000)).map(l => l.line);
 
-  /** Until the DM has gone quiet: not thinking, no encounter being built, nothing new for QUIET_MS. False on timeout. */
+  /** Until the DM has gone quiet: not thinking, no encounter being built, no repair pass still running (a missed event
+   * landed after the check and the scratch campaign was gone — autoplay 2026-11-25), nothing new for QUIET_MS. False on timeout. */
   async function settle(what: string, timeout = TURN_TIMEOUT): Promise<boolean> {
     const until = Date.now() + timeout;
     while (Date.now() < until) {
-      if (!thinking && !encounterPending && Date.now() - lastActivity > QUIET_MS) return true;
+      if (!thinking && !encounterPending && !mods.state.repairsInFlight.has(slug) && Date.now() - lastActivity > QUIET_MS) return true;
       await sleep(500);
     }
     extra.push({ detector: 'stalledTurn', severity: 'bug', msgIndex: chat.length - 1, signature: `stalledTurn:${slug}:${chat.length}`, summary: `no settled reply within ${timeout / 1000}s after ${what}` });

@@ -4,10 +4,10 @@
 // from real game state, so the engine acts on them directly (actions.ts). Tested against one pass in
 // experiments/jev-intent/compare.ts, which imports the rules, schema and mapping from this file.
 import type { ChatPayload, Dungeon } from 'shared';
-import { closedDoorCells, hasLineOfSight, isConsumable, trackOf, trackTown, inRoom } from 'shared';
+import { closedDoorCells, hasLineOfSight, isConsumable, isVisibleLocation, trackOf, trackTown, inRoom } from 'shared';
 import type { ChatMessage, StoryProviderAdapter } from '../providers/index.ts';
 import { getPartyGroups, sceneFor, audienceTracks, groupTrack, type ChatAudience } from '../partyGroups.ts';
-import { listCharacters, loadPartyAllies, readEntity, readEntityQuestIds, readManifest, readQuestsById, readWorldMap } from '../storage.ts';
+import { listCharacters, listEntitySlugs, loadPartyAllies, readEntity, readEntityQuestIds, readManifest, readQuestsById, readWorldMap } from '../storage.ts';
 import { roomAt } from '../dungeon/index.ts';
 import { obstacleBase } from '../dungeon/obstacle.ts';
 import { feetToEntity } from '../dungeon/runtime.ts';
@@ -15,6 +15,7 @@ import { puzzleBy } from '../dungeon/puzzle.ts';
 import { onPartySide } from '../dungeon/narrateEvents.ts';
 import { PLAYER_SIGHT_RADIUS } from '../state.ts';
 import { ensureBoard, parseBoard } from '../missives.ts';
+import { readEvents } from '@/storyEvents/store.ts';
 import { settlementOf } from '../worldMap.ts';
 import { toSlug } from '../combat/dice.ts';
 import { logError } from '../logger.ts';
@@ -57,6 +58,8 @@ export interface ClassifierScene {
   shop?: true;
   /** Every player character's name, wherever they are — `talk` never opens a conversation with one of them. */
   partyNames?: string[];
+  /** When the world events set for the next day come, "HH:MM" — what a wait to a half-said hour means (selfWaitUntil). */
+  pending?: string[];
 }
 
 export type ActionCommand = Record<string, string> & { cmd: string };
@@ -400,11 +403,13 @@ export function waitTarget(until: string, now: number): number | null {
 export const boardReadLine = (n: number) => `You see a wooden board with ${n ? n : 'no'} missive${n === 1 ? '' : 's'} pinned to it.`;
 const BOARD_READ = /You see a wooden board with (?:\d+|no) missives? pinned to it\./;
 /** Words about a board and what's posted on it. */
+/** The job itself in the words ("your notice", "the work you posted"). */
+const JOB_WORDS = /\b(?:notices?|missives?|postings?|posted|board|jobs?|work|task|bounty|request|offer)\b/i;
 const BOARD_WORDS = /\b(?:board|notices?|missives?|postings?|posted|pinned|flyers?|leaflets?|bills?|listings?)\b/i;
 /** Words about what's posted — a look at those is reading the board, never a roll ("examine it for recent postings"). */
-const POSTINGS = /\b(?:notices|missives|postings?|posted|pinned|flyers?|leaflets?|bills|listings?|what'?s (?:on|up on) (?:it|the board))\b/i;
+const POSTINGS = /\b(?:notices?|missives?|postings?|posted|pinned|flyers?|leaflets?|bills|listings?|what'?s (?:on|up on) (?:it|the board))\b/i;
 /** Reading, in a player's words: what a look over a board is. */
-const READS = /\b(?:read(?:s|ing)?|scan(?:s|ning)?|skim(?:s|ming)?|look(?:s|ing)? (?:over|at|through)|peer(?:s|ing)? at|study|studies|go(?:es)? over|check(?:s)? (?:the|what))\b/i;
+const READS = /\b(?:read(?:s|ing)?|scan(?:s|ning)?|search(?:es|ing)?|skim(?:s|ming)?|look(?:s|ing)? (?:over|at|through)|peer(?:s|ing)? at|study|studies|go(?:es)? over|check(?:s)? (?:the|what))\b/i;
 /** Someone here a line speaks to by name — "Mara, the roof's done", "I tell Mara …", a shout of "Mara!" — or undefined.
  * Their first name is enough; naming someone in passing ("I ask the guard about Mara") isn't speaking to them. */
 export function addressed(scene: ClassifierScene, said: string): string | undefined {
@@ -416,17 +421,127 @@ export function addressed(scene: ClassifierScene, said: string): string | undefi
     const n = `(?:${esc(first)}|${esc(t.name)})`;
     const speaks = new RegExp(`(?:^|["“]\\s*)${n}\\b\\s*[,!?]|,\\s*${n}\\s*[.!?,]|\\b${n}\\s*[,!?]["”]?(?:\\s|$)|\\b(?:say|says|ask|asks|tell|tells|call|calls|shout|shouts)\\s+(?:to\\s+)?${n}\\b(?!\\s+about)`, 'i');
     if (speaks.test(said)) return t.name;
+    // Going to someone standing right here by name is meeting them, not a search (autoplay 2026-11-25: "looking for
+    // Mara Doss" with her at the table rolled Perception to spot her, and a guard denied she was there).
+    const seeks = new RegExp(`\\b(?:look(?:s|ing)? (?:around )?for|search(?:es|ing)? for|seek(?:s|ing)? out|find|finds|approach(?:es|ing)?|(?:walk|walks|walking|go|goes|head|heads|step|steps|make (?:my|our) way) (?:over |up |across )?to(?:wards?)?)\\s+${n}\\b(?!['’]s)`, 'i');
+    if (seeks.test(said)) return t.name;
   }
   return undefined;
 }
 
 /** Striking a deal, in a player's words: agreeing to do the job, not just "I'll" anything. */
-const COMMITS = /\b(?:deal|it['’]?s a deal|you have a deal|agreed|i accept|count me in|i['’]?m in|i['’]?ll (?:take|do|handle|accept) (?:it|that|this|the job|the work|you up on|on)|i['’]?ll take (?:the|your|\d+|\w+ (?:gold|silver|coins?))|i['’]?ll do (?:the|this|that|it)|i['’]?ll help (?:you|with))\b/i;
+// "it/that/this" is the job only when no other thing follows ("I'll take this cellar myself" is no deal —
+// experiments/classifier-probe), and "the …" only when it is the job or its pay.
+const COMMITS = /\b(?:deal|it['’]?s a deal|you have a deal|agreed|i accept|count me in|i['’]?m in|i['’]?ll (?:take|do|handle|accept) (?:(?:it|that|this)(?:\s+on)?(?!\s+(?!(?:for|if|then|now|tonight|today|gladly|happily|and|but|so)\b)[a-z])|(?:the|your) (?:job|work|task|offer|deal|contract|coin|money|pay)|you up on|on)|i['’]?ll take \d+|i['’]?ll take \w+ (?:gold|silver|coins?)|i['’]?ll help (?:you|with))\b/i;
+
+/** Asking someone to come along with the party ("come with me", "follow us", "join us") — not telling them not to. */
+const COMES_ALONG = /(?<!\b(?:don['’]t|do not|not|never|won['’]t)\s+)\b(?:come (?:with|along with|down with|up with) (?:me|us)|come along\b|follow (?:me|us)\b|join (?:me|us|the party)\b|you['’]re (?:coming with|with) (?:me|us)\b|(?:ride|walk|travel|go) with (?:me|us)\b|accompany (?:me|us)\b)/i;
+/** Any words of asking someone along — looser than COMES_ALONG, the floor a classifier's own recruit must meet. */
+const ASKS_ALONG = /\b(?:with (?:me|us)|together|join|along|accompany|follow (?:me|us)|come|coming|help (?:me|us)|at my side|by my side|side by side|need you)\b/i;
+/** The speaker waiting on their own ("I'll wait", "we keep watch"). */
+export const SELF_WAIT = /\b(?:i|we)(?:['’]ll| will| shall)?\s+(?:(?:just|simply)\s+)?(?:wait|await|keep watch|stand watch|bide|be waiting)\b|\b(?:i|we)\s+(?:settle|sit|hunker|stay)(?:\s+(?:in|down|back|here))*\s+to\s+(?:wait|await)\b/i;
+/** Staying put till something ("I'll remain near the door until sunset", "I settle into the chair … until our meeting",
+ * "keep a watchful eye on the entrance until sunset") — a wait, though no "wait" is said (autoplay 2026-11-25).
+ * Never someone else told to ("I ask her to stay until dawn"). */
+const STAYS_UNTIL = /\b(?:i|we)\b(?:['’]ll| will| shall)?[^.!?]{0,60}?(?<!\bto\s)\b(?:remain|stay|linger|settle|keep (?:a |my )?(?:watch|watchful eye|eye|an eye))\b[^.!?]*\b(?:until|till)\b/i;
+const waitsSelf = (s: string) => SELF_WAIT.test(s) || STAYS_UNTIL.test(s);
+const CLOCK_SAID =/\b(?:at|until|till|after|around|by)\s+(?:(noon|midnight)|(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?m\.?\b)?)/i;
+const HOUR_WORDS = ['twelve', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven'];
+/** Hours a sentence says with no am/pm, as hour-of-twelve and minutes: "at 8", "until 8:30", "around eight thirty",
+ * "half past eight", "quarter to nine" (any dash between the words). */
+function halfSaidTimes(s: string): Array<{ h: number; m: number }> {
+  const W = '(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)', D = '[\\s\\-\\u2010-\\u2015]+';
+  const hour = (w: string) => /^\d+$/.test(w) ? Number(w) : HOUR_WORDS.indexOf(w.toLowerCase());
+  const out: Array<{ h: number; m: number }> = [];
+  for (const m of s.matchAll(new RegExp(`\\b(half|quarter)${D}(past|to)${D}${W}\\b`, 'gi'))) {
+    const back = m[2]!.toLowerCase() === 'to', min = m[1]!.toLowerCase() === 'half' ? 30 : 15;
+    out.push({ h: (((hour(m[3]!) - (back ? 1 : 0)) % 12) + 12) % 12, m: back ? 60 - min : min });
+  }
+  for (const m of s.matchAll(new RegExp(`\\b(?:at|until|till|after|around|by)\\s+${W}(?::(\\d{2})|${D}(thirty|fifteen|forty${D}?five))?\\b(?!\\s*[ap]\\.?m)`, 'gi'))) {
+    const h = hour(m[1]!);
+    if (h < 0 || h > 12 || m[1] === '0') continue; // "twelve" is 0
+    out.push({ h: h % 12, m: m[2] ? Number(m[2]) : !m[3] ? 0 : /^thirty/i.test(m[3]) ? 30 : /^fifteen/i.test(m[3]) ? 15 : 45 });
+  }
+  return out;
+}
+/** Waiting on something to come, not for a while ("when the shift ends", "until she comes", "for her"). */
+const WAITS_ON = /\b(?:when|until|till|for (?:her|him|them|you|the|my|our))\b/i;
+/** The clock time ("HH:MM") a line has the speaker waiting until, when it says one plainly: 24-hour, am/pm, noon or
+ * midnight. "until ten" is left to the classifier — morning or night is the scene's to say. Waiting on something with
+ * no time said ("I'll be waiting in the courtyard when the shift ends") is "event": till the next thing set to happen
+ * (autoplay 2026-11-25: the meeting was set for seven, and the wait never came). An hour said without am/pm ("until
+ * half-past eight") is the pending event's at that hour, when one is (`pending`, "HH:MM") — the meeting it means. */
+export function selfWaitUntil(said: string, pending: string[] = []): string | undefined {
+  for (const s of said.split(/(?<=[.!?])\s+/)) {
+    if (!waitsSelf(s)) continue;
+    const set = pending.find(t => halfSaidTimes(s).some(h => Number(t.slice(0, 2)) % 12 === h.h && Number(t.slice(3)) === h.m));
+    if (set) return set;
+    const m = s.match(CLOCK_SAID);
+    if (!m) continue;
+    if (m[1]) return m[1].toLowerCase() === 'noon' ? '12:00' : '00:00';
+    let h = Number(m[2]);
+    const min = m[3] ?? '00';
+    if (m[4]) { if (h < 1 || h > 12) continue; h = (h % 12) + (m[4].toLowerCase() === 'p' ? 12 : 0); }
+    else if (h > 0 && h < 13) continue;
+    if (h > 23 || Number(min) > 59) continue;
+    return `${String(h).padStart(2, '0')}:${min}`;
+  }
+  // A time half-said ("until ten") is no "something to come": the classifier's.
+  return said.split(/(?<=[.!?])\s+/).some(s => waitsSelf(s) && WAITS_ON.test(s) && !CLOCK_SAID.test(s) && !/\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i.test(s)) ? 'event' : undefined;
+}
+
+/** Setting off for somewhere, in a sentence of the speaker's own narration ("I nod, thank him, and head for …"). */
+const SETS_OFF = /\b(?:head|heads|walk|walks|go|goes|set off|make (?:my|our) way|hurry|stride|begin walking|start walking|step out|steps out)\s+(?:straight\s+|back\s+|on\s+)?(?:for|to|toward|towards|into|onto|over to|up|down|across|along)\b/i;
+const OWN_LINE = /^\s*(?:i|we)\b/i;
+const PASSES = /\b(?:past|away from|behind|beyond|leav\w*)\b/i;
+/** The listed place of the town a line has the speaker setting off for, named in full in the same sentence. */
+function placeGoneTo(scene: ClassifierScene, said: string): string | undefined {
+  const words = said.replace(/["“][^"”]{25,}["”]/g, ' '); // speech, not a sign's name
+  for (const s of words.split(/(?<=[.!?])\s+/)) {
+    if (!OWN_LINE.test(s) || !SETS_OFF.test(s) || PASSES.test(s)) continue;
+    const at = s.slice(s.search(SETS_OFF)).toLowerCase();
+    const hit = scene.here.filter(t => t.kind === 'place' && at.includes(t.name.toLowerCase().replace(/^the\s+/, '')));
+    if (hit.length === 1) return hit[0]!.id;
+  }
+  return undefined;
+}
+
+/** Holding something out to someone: "take this", "here,", "a gift", "it's yours". */
+const HANDS_OVER = /\b(?:take (?:this|it|my)\b|here(?:\s*[,—–-]| you go\b| it is\b)|gift|for you\b|it['’]s yours\b|keep it\b)/i;
+/** Someone here a line asks after by full name ("is there anyone named Mara Doss?", "have you seen Tessa Brant?",
+ * "where might Mara Doss be?") — the name as listed, or undefined. */
+function askedAfter(scene: ClassifierScene, said: string): string | undefined {
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return scene.here.find(t => t.kind === 'person' && !t.party && t.name.includes(' ')
+    && new RegExp(`\\b(?:named|called|by the name(?: of)?|seen|for|after|about|where(?:['’]s| is| might| can| could| would| do| does)?(?: (?:i|we) (?:find|meet))?)\\s+${esc(t.name)}\\b`, 'i').test(said))?.name;
+}
+/** A drink named only by its container ("I uncork a small vial and drink"), when the speaker carries one drinkable
+ * thing — it (autoplay 2026-11-25: the narrator called it a new "Small Vial" picked up, and the potion stayed unspent). */
+function onlyDraught(scene: ClassifierScene, said: string): string | undefined {
+  if (!/\b(?:vial|flask|bottle|phial|draught|potion|tonic|elixir)\b/i.test(said)) return undefined;
+  const drinks = scene.usable.filter(id => /\b(?:potion|elixir|draught|tonic|philter|philtre)\b/i.test(scene.carries[id] ?? ''));
+  return drinks.length === 1 ? drinks[0] : undefined;
+}
+/** Drinking or eating something oneself. */
+const CONSUMES = /\b(?:drink|drinks|drank|quaff|quaffs|gulp|gulps|swig|swigs|sip|sips|chug|chugs|uncork|uncorks|eat|eats|ate)\b/i;
+/** The carried item a name means (its id). */
+const carriedNamed = (scene: ClassifierScene, thing: string) => Object.entries(scene.carries).find(([, n]) => namesThing(thing, n.replace(/ ×\d+$/, '')))?.[0];
+/** Who a thing is handed to: the one being talked to this turn, or already, or named in the words. */
+function receiverOf(scene: ClassifierScene, commands: ActionCommand[], said: string): string | undefined {
+  // The first that is someone here: a talk "to anyone" names nobody (autoplay 2026-11-25).
+  for (const name of [commands.find(c => c.cmd === 'talk')?.to, scene.talkingWith, addressed(scene, said)]) {
+    const id = name && scene.here.find(t => t.kind === 'person' && !t.party && (toSlug(t.name) === toSlug(name) || t.id === toSlug(name)))?.id;
+    if (id) return id;
+  }
+  return undefined;
+}
+/** A threat in the asking: Intimidation. */
+const THREATENS = /\b(?:or else|otherwise|or I['’]ll|I['’]ll make (?:sure|you)|or you['’]ll|or we['’]ll)\b/i;
 
 /** What a line asks the way to, when it plainly asks and names someone or somewhere ("where can I find Beryl Finch?",
  * "point me to the Split Bell") — the name as said, else undefined. */
 export function whereTo(said: string): string | undefined {
-  const m = said.match(/\bwhere (?:can (?:i|we) find|might (?:i|we) find|would (?:i|we) find|do (?:i|we) find|is|are|does|do)\s+([^?.!,;"“”]+)|\b(?:point|direct) (?:me|us) (?:toward|towards|to)\s+([^?.!,;"“”]+)|\bthe way to\s+([^?.!,;"“”]+)/i);
+  const m = said.match(/\bwhere (?:(?:i|we) (?:can|could|might|would) find|can (?:i|we) find|might (?:i|we) find|would (?:i|we) find|do (?:i|we) find|is|are|does|do)\s+([^?.!,;"“”]+)|\b(?:point|direct) (?:me|us) (?:toward|towards|to)\s+([^?.!,;"“”]+)|\bthe way to\s+([^?.!,;"“”]+)/i);
   const named = said.match(/\bwhere\s+(?:(?:someone|a (?:man|woman|person)|the one) (?:named|called)\s+)?((?:[A-Z][\w'’-]*\s+){0,3}[A-Z][\w'’-]*)\s+(?:lives?|works?|is|stays?|can be found|keeps|hangs out|spends|might be|would be)\b/);
   const target = (m?.[1] ?? m?.[2] ?? m?.[3] ?? named?.[1])?.replace(/\s+(?:live|lives|work|works|stay|stays|be found|located)\b.*$/i, '').trim();
   return target && /\b[A-Z][a-z]{2,}/.test(target) && !/^(?:he|she|they|it|this|that|there|here)\b/i.test(target) ? target : undefined;
@@ -459,6 +574,9 @@ const namesThing = (text: string, name: string) => { const heard = new Set(nameW
  * give when the player's words name the item. Without `said`/`recent` (a probe) nothing is held back. */
 export function putToParty(scene: ClassifierScene, c: ActionCommand, said?: string, recent?: string): boolean {
   if ((c.cmd === 'give' || c.cmd === 'use') && said !== undefined) return namesThing(said, (scene.carries[c.item ?? ''] ?? c.item ?? '').replace(/ ×\d+$/, ''));
+  // A spell is cast in words that say so — its name, or casting at all (autoplay 2026-11-25: "I knock on the workshop
+  // door and wait" came back as Cure Wounds).
+  if (c.cmd === 'cast' && said !== undefined) return namesThing(said, c.spell ?? '') || /\b(?:cast|casts|casting|spell|incantation|cantrip)\b/i.test(said);
   // A board read is the player's words about the board ("keep watch until 8" came back as a read, autoplay 2026-11-23).
   if (c.cmd === 'read' && said !== undefined && scene.here.some(t => t.id === c.target && t.kind === 'board')) return BOARD_WORDS.test(said);
   if (c.cmd !== 'accept' || recent === undefined) return true;
@@ -471,7 +589,10 @@ export function putToParty(scene: ClassifierScene, c: ActionCommand, said?: stri
   // the rope tighter" came back as taking a notice nobody named, autoplay 2026-11-23).
   // The poster named in the player's own line, never just in the recent chat: a poster the DM keeps naming made every
   // "I'll head down that street" a take of their notice (autoplay 2026-11-24).
-  if (offer.id.startsWith('notice:')) return (said !== undefined && namesThing(said, (offer.giver ?? offer.id.slice('notice:'.length)).replace(/-/g, ' '))) || (BOARD_READ.test(recent) && said !== undefined && noticeNamed(scene, said) === offer.id); // its text, only as the clear winner
+  // Naming the poster takes their notice only with the job in the words (autoplay 2026-11-25: "I glare at Mara — I'll take
+  // this cellar myself" took her notice, and so did "Safe travels, Mara" just after a board read). Right after a read,
+  // the notice's own text names it (noticeNamed).
+  if (offer.id.startsWith('notice:')) return (said !== undefined && namesThing(said, (offer.giver ?? offer.id.slice('notice:'.length)).replace(/-/g, ' ')) && JOB_WORDS.test(said)) || (BOARD_READ.test(recent) && said !== undefined && TAKES_ON.test(said) && noticeNamed(scene, said) === offer.id); // its text, only as the clear winner
   return namesThing(heard, offer.name.split(':')[0]!);
 }
 
@@ -479,16 +600,32 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
   const offers = new Set(scene.here.filter(t => t.kind === 'offer').map(t => t.id));
   const boardHere = scene.here.find(t => t.kind === 'board');
   const known = new Set([...scene.here.map(t => t.id), ...Object.keys(scene.carries), 'area', 'self']);
+  const backups: ActionCommand[] = [];
+  const backed = <C extends ActionCommand>(c: C): C => { backups.push(c); return c; };
   // Providers that don't enforce the schema (DeepSeek's plain JSON mode) aren't held to its maxItems.
   // Talking again to the one they're already talking with is no new talk: dropped, the rest of the turn kept.
   const commands = (answer.commands ?? []).slice(0, MAX_COMMANDS).map((c): ActionCommand =>
     c.cmd === 'roll' ? { ...c, cmd: 'check' }
     : c.cmd === 'take' && offers.has(c.from ?? '') ? { cmd: 'accept', offer: c.from! } : c)
+    // In talk with a poster, a deal is the job they offer, not their notice on the board (classifier-probe: "Deal" took
+    // Mara's notice 2 runs in 5, her job the rest).
+    .map((c): ActionCommand => { const job = c.cmd === 'accept' && c.offer?.startsWith('notice:') && scene.talkingWith && c.offer === `notice:${toSlug(scene.talkingWith)}` ? scene.here.filter(t => t.kind === 'offer' && !t.id.startsWith('notice:') && t.giver === toSlug(scene.talkingWith!)) : []; return job.length === 1 ? { cmd: 'accept', offer: job[0]!.id } : c; })
     // Looking a board over for what's posted is the game's read, though the words say "examine" or "search".
     .map((c): ActionCommand => (c.cmd === 'check' && (c.skill === 'Investigation' || c.skill === 'Perception') && boardHere && said !== undefined && POSTINGS.test(said)) ? { cmd: 'read', target: boardHere.id } : c)
+    // A grab of what the speaker already carries, held out to someone ("Mara! Here, take this, it's a gift") is a give
+    // to them (autoplay 2026-11-25: the torch came back a grab, and Penny "took" her own torch).
+    .map((c): ActionCommand => { const item = c.cmd === 'grab' && said !== undefined && HANDS_OVER.test(said) ? carriedNamed(scene, c.thing ?? '') : undefined; const to = item && receiverOf(scene, answer.commands ?? [], said!); return item && to ? { cmd: 'give', item, to } : c; })
+    // Taking what is already in hand is no new pickup ("I take the brass key" just after it was handed over made two).
+    .filter(c => c.cmd !== 'grab' || said === undefined || !carriedNamed(scene, c.thing ?? '') || /\b(?:another|second|spare|extra|more|fresh)\b/i.test(said))
     .filter(c => c.cmd !== 'talk' || !scene.talkingWith || scene.nearby || !namesPlace(c.to ?? '', scene.talkingWith))
     // A job, notice or item the moment doesn't hold is dropped, the rest of the turn kept.
     .filter(c => putToParty(scene, c, said, recent))
+    // An accept of an offer nobody listed is no accept — dropped, so the backups below still take the one the words name
+    // (autoplay 2026-11-25: "I pull Oren Beck's notice free" came back as an accept of a made-up id, and the turn as other).
+    .filter(c => c.cmd !== 'accept' || offers.has(c.offer ?? ''))
+    // A recruit is an ask to come along, in some words of it (autoplay 2026-11-25: "I follow your lead, Mara" and "if you
+    // know a ranger, I'll pay them double" each recruited the one being talked with).
+    .filter(c => c.cmd !== 'recruit' || said === undefined || ASKS_ALONG.test(said))
     // The same command twice is one: two takes of one notice ran at once, and the second raced the first's writes (its
     // poster's address never reached the map — autoplay 2026-11-23).
     .filter((c, i, all) => all.findIndex(d => JSON.stringify(d) === JSON.stringify(c)) === i);
@@ -497,32 +634,110 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
   // "I tuck the notice into my pouch" as other — autoplay 2026-11-23).
   const notice = said !== undefined && recent !== undefined && BOARD_READ.test(recent) && TAKES_ON.test(said) && !commands.some(c => c.cmd === 'accept') ? noticeNamed(scene, said) : undefined;
   if (notice) return { act: true, commands: [{ cmd: 'accept', offer: notice }] };
+  // A backup the classifier didn't call an act takes the turn: the classifier's own commands go, and each backup after
+  // it adds its own ("Safe travels, Mara — I'll be waiting when the shift ends" got the talk backup alone, and the wait
+  // never ran — experiments/classifier-probe).
+  let forced = false;
+  const force = () => { if (!forced && (answer.intent !== 'act' || !commands.length)) { commands.length = 0; forced = true; } return forced; };
   // Backup for taking a job in talk (QUEST_ADD): a deal struck with the one offering it ("I'll take thirty gold",
   // "deal", "I'll do it") takes their job — the only one they offer — whatever the classifier called it (autoplay
   // 2026-11-24: the price agreed, the job never opened).
   const theirs = scene.talkingWith && said !== undefined && !commands.some(c => c.cmd === 'accept') && COMMITS.test(said)
     ? scene.here.filter(t => t.kind === 'offer' && t.giver === toSlug(scene.talkingWith!)) : [];
+  // Their job, not their notice on the board: in talk the deal is the job they're offering (the probe's "Deal" found both).
+  if (theirs.some(t => !t.id.startsWith('notice:'))) theirs.splice(0, theirs.length, ...theirs.filter(t => !t.id.startsWith('notice:')));
   if (theirs.length === 1) {
-    if (answer.intent !== 'act' || !commands.length) return { act: true, commands: [{ cmd: 'accept', offer: theirs[0]!.id }] };
-    commands.push({ cmd: 'accept', offer: theirs[0]!.id });
+    force();
+    commands.push(backed({ cmd: 'accept', offer: theirs[0]!.id }));
+  }
+  // Backup for recruiting: asking the one being talked with to come along runs the recruit rules, whatever the
+  // classifier called it (autoplay 2026-11-25: "I want you to come with me down to that cellar" came back as talk, and
+  // the DM walked her along with no roll and no party place). A threat in the ask is Intimidation, else Persuasion.
+  // Not talking yet, the ask names who ("Mara Doss? You're coming with me") — the talk starts with them and the ask is
+  // the recruit (autoplay 2026-11-25).
+  // Or the classifier's own talk this turn names them ("You're Mara Doss, right? I need you to come with me" came back as
+  // a talk alone, autoplay 2026-11-25).
+  const talkTo = commands.find(c => c.cmd === 'talk')?.to;
+  const named = said !== undefined && !scene.talkingWith && !scene.dungeon ? addressed(scene, said) ?? talkTo : undefined;
+  const along = said !== undefined && !commands.some(c => c.cmd === 'recruit' || c.cmd === 'dismiss') && COMES_ALONG.test(said)
+    && (scene.talkingWith ? [undefined, scene.talkingWith].includes(addressed(scene, said)) : !!named && !talksToParty(scene, named));
+  if (along) {
+    const recruit = { cmd: 'recruit', approach: THREATENS.test(said) ? 'Intimidation' : 'Persuasion' } as const;
+    const start = named ? [{ cmd: 'talk', to: named } as const] : [];
+    if (force()) commands.push(...start);
+    commands.push(backed(recruit)); start.forEach(backed); // the talk it needs stands with it
   }
   // Backup for asking the way: "where can I find Beryl Finch?" with no directions command left the DM to make up
   // where she was (autoplay 2026-11-24). Only a target with a proper name — "where she sells honey" is the DM's.
   // Backup for starting a talk: a line that speaks to someone here by name ("Mara, …", "I say to Mara …") talks with
   // them — never started, recruiting and handing in had nobody to happen with (autoplay 2026-11-24).
+  // Someone here, asked the way to or asked after, is met — the talk is with them, never a search or directions
+  // (autoplay 2026-11-25: at Mara's own Weigh House, "do you know where Mara Doss might be?" walked the party off to a
+  // stall that wasn't there, and "have you seen Tessa Brant?" at Candle Court bought word of her from an innkeeper).
+  const present = (name?: string) => name ? scene.here.find(t => t.kind === 'person' && !t.party && (toSlug(t.name) === toSlug(name) || t.id === toSlug(name))) : undefined;
+  const met = scene.dungeon ? undefined : commands.filter(c => c.cmd === 'directions').map(c => present(c.to)).find(Boolean) ?? (said !== undefined ? present(askedAfter(scene, said)) : undefined);
+  if (met && !talksToParty(scene, met.name) && (!scene.talkingWith || toSlug(scene.talkingWith) !== toSlug(met.name))) {
+    for (let i = commands.length; i--;) if ((commands[i]!.cmd === 'talk' || commands[i]!.cmd === 'directions') && !present(commands[i]!.to) || commands[i]!.cmd === 'directions') commands.splice(i, 1);
+    force();
+    if (!commands.some(c => c.cmd === 'talk')) commands.unshift(backed({ cmd: 'talk', to: met.name }));
+  }
   const to = said !== undefined && !commands.some(c => c.cmd === 'talk') ? addressed(scene, said) : undefined;
   if (to && (!scene.talkingWith || toSlug(scene.talkingWith) !== toSlug(to))) {
     // Called plain talk, it is still the talk moving to them (veyr-c3 2026-11-25: "I say to Mara …" left the talk on
     // Edrin, and "shall we go together?" recruited him).
-    if ((answer.intent !== 'act' || !commands.length) && !scene.dungeon && !talksToParty(scene, to)) return { act: true, commands: [{ cmd: 'talk', to }] };
-    commands.unshift({ cmd: 'talk', to });
+    if (!scene.dungeon && !talksToParty(scene, to)) force();
+    commands.unshift(backed({ cmd: 'talk', to }));
   }
-  const asked = scene.town && said !== undefined && !commands.some(c => c.cmd === 'directions') ? whereTo(said) : undefined;
+  // Backup for giving: a thing the speaker carries, named, held out to the one they talk with or name ("Here, take this as
+  // a gift" came back as a talk alone, autoplay 2026-11-25 — the narrator's tags moved it, the game's give never ran).
+  const held = said !== undefined ? Object.entries(scene.carries).find(([, n]) => namesThing(said, n.replace(/ ×\d+$/, '')))?.[0] : undefined;
+  const receiver = held && !commands.some(c => c.cmd === 'give') && HANDS_OVER.test(said!) ? receiverOf(scene, commands, said!) : undefined;
+  if (held && receiver) {
+    force();
+    commands.push(backed({ cmd: 'give', item: held, to: receiver }));
+  }
+  // Backup for drinking or eating one of their own usable things, named ("I uncork the Potion of Healing and take a sip"
+  // came back as other — the narrator spent it and nothing healed, autoplay 2026-11-25).
+  const drunk = said !== undefined && !receiver && !commands.some(c => c.cmd === 'use') && CONSUMES.test(said) ? scene.usable.find(id => namesThing(said, (scene.carries[id] ?? '').replace(/ ×\d+$/, ''))) ?? onlyDraught(scene, said) : undefined;
+  if (drunk) {
+    force();
+    commands.push(backed({ cmd: 'use', item: drunk, on: 'self' }));
+  }
+  // Backup for waiting: the speaker settling in till a plain clock time waits — a "keep watch" roll beside it is the
+  // wait (autoplay 2026-11-25: "I'll wait by the weigh table once the watch departs at 19:30" came back a Perception roll).
+  // A time the words make plain beats the classifier's own wait (classifier-probe: "until half-past eight" with the
+  // meeting at 20:30 came back a wait till 08:30 three runs in five).
+  // Waiting on "something to come" with nothing set to come is no wait — the DM's, not eight hours skipped (classifier-
+  // probe: "I knock on the door and wait for him to answer" came back a wait till the next event 2 runs in 5).
+  const said_ = !scene.dungeon && !talking(scene) && said !== undefined ? selfWaitUntil(said, scene.pending) : undefined;
+  const until = said_ === 'event' && !scene.pending?.length ? undefined : said_;
+  if (until && !commands.some(c => c.cmd === 'wait' && (c.until === until || until === 'event'))) {
+    for (let i = commands.length; i--;) if (commands[i]!.cmd === 'check' || commands[i]!.cmd === 'talk' || commands[i]!.cmd === 'wait') commands.splice(i, 1); // a word to them in passing
+    force();
+    commands.push(backed({ cmd: 'wait', until }));
+  }
+  // Backup for going somewhere: the speaker's own move to a place of the town listed here, by its name ("I thank him
+  // and head straight for the sign that reads 'Candle Court'" came back as other, autoplay 2026-11-25). Travel ends a talk.
+  // A building rolled for a kind word ("walk toward the inn") gives way to the listed place the same line sets off for
+  // by name (classifier-probe: "noting 'The Split Bell' … and walk toward the inn" made up an inn 2 runs in 5).
+  const rolled = commands.findIndex(c => c.cmd === 'travel' && !!c.into);
+  const dest = scene.town && said !== undefined && !commands.some((c, i) => i !== rolled && ['travel', 'leave', 'explore', 'wait'].includes(c.cmd)) ? placeGoneTo(scene, said) : undefined;
+  if (dest) {
+    if (rolled >= 0) commands.splice(rolled, 1);
+    force();
+    commands.push(backed({ cmd: 'travel', to: dest }));
+  }
+  const asked = scene.town && !met && said !== undefined && !commands.some(c => c.cmd === 'directions') ? whereTo(said) : undefined;
   if (asked) {
-    if (answer.intent !== 'act' || !commands.length) return { act: true, commands: [{ cmd: 'directions', to: asked }] };
-    commands.push({ cmd: 'directions', to: asked });
+    force();
+    commands.push(backed({ cmd: 'directions', to: asked }));
   }
-  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'spell' ? (scene.spells ?? []).includes(v) : k === 'until' ? waitTarget(v, 0) !== null : k === 'thing' || k === 'into' || k === 'answer' || (k === 'to' && (c.cmd === 'talk' || c.cmd === 'directions')) ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
+  if (forced) return { act: true, commands: [...commands.filter(c => c.cmd === 'talk').slice(0, 1), ...commands.filter(c => c.cmd !== 'talk')] };
+  const valid = commands.every(c => fits(c));
+  // A backup's own command stands when the classifier's beside it doesn't (autoplay 2026-11-25: "I'm going down — come
+  // with me" came back with a move that failed, and the recruit went with it). Backups only add what the words plainly say.
+  if (!valid && backups.length) return { act: true, commands: [...backups.filter(c => c.cmd === 'talk').slice(0, 1), ...backups.filter(c => c.cmd !== 'talk')] };
+  function fits(c: ActionCommand): boolean { return [c].every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'spell' ? (scene.spells ?? []).includes(v) : k === 'until' ? waitTarget(v, 0) !== null && (v !== 'event' || !!scene.pending?.length) : k === 'thing' || k === 'into' || k === 'answer' || (k === 'to' && (c.cmd === 'talk' || c.cmd === 'directions')) ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
     && (c.cmd !== 'check' || SKILLS.includes(c.skill ?? '')) && (c.cmd !== 'use' || scene.usable.includes(c.item ?? ''))
     && (c.cmd !== 'recruit' || ((!!scene.talkingWith || commands.some(x => x.cmd === 'talk')) && APPROACHES.includes(c.approach as Approach)))
     && (c.cmd !== 'travel' || !talking(scene))
@@ -538,7 +753,7 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
     && (!['answer', 'hint', 'reveal'].includes(c.cmd) || !!scene.puzzle)
     && ((c.cmd !== 'shop' && c.cmd !== 'commission') || !!scene.shop)
     && (c.cmd !== 'talk' || (!scene.dungeon && !talksToParty(scene, c.to ?? '')))
-    && (c.cmd !== 'cast' && c.cmd !== 'use' || !c.on || c.on === 'self' || scene.here.some(t => t.id === c.on && t.kind === 'person' && t.party)));
+    && (c.cmd !== 'cast' && c.cmd !== 'use' || !c.on || c.on === 'self' || scene.here.some(t => t.id === c.on && t.kind === 'person' && t.party))); }
   // Mid-talk a question is the NPC's to answer, not "nothing new found": gpt-oss-20b kept calling "do you know where the
   // key is?" to Nell an "ask" whatever the talk rules said (experiments/recruit-intent).
   // Asking the way is the game's to answer even when the classifier calls it a question — mid-talk gpt-oss-20b says
@@ -554,6 +769,17 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
   // The game shows the board itself (actions.ts): the overlay opens for the reader, the chat gets one line.
   // Asking the way in the same breath still gets the way — first, since the board read ends the turn's commands
   // ("where is the House of Stout? I glance over the board again" lost its directions, autoplay 2026-11-23).
+  // A notice taken in the same breath is the turn: taking it is past reading it (classifier-probe: "I pull Oren Beck's
+  // notice free from the board" came back read + accept, and the read ended the turn without the take).
+  const took = commands.filter(c => c.cmd === 'accept' && c.offer?.startsWith('notice:'));
+  if (board && valid && took.length) return { act: true, commands: took };
+  // Just read, a line that speaks to someone is the talk, not one more read (autoplay 2026-11-25: "I read the notice
+  // again… 'Mara Doss, I saw your posting — tell me what you need'" read the board a third time).
+  if (board && valid && recent !== undefined && BOARD_READ.test(recent) && commands.some(c => c.cmd === 'talk')) return { act: true, commands: commands.filter(c => c !== board) };
+  // So is setting off elsewhere: the board is left behind, not read (classifier-probe: "noting the notice … and walk
+  // toward" came back a read 3 runs in 5, and the read ended the turn where the walk was).
+  const goes = commands.filter(c => c.cmd === 'travel');
+  if (board && valid && goes.length) return { act: true, commands: goes };
   if (board && valid) return { act: true, commands: [...commands.filter(c => c.cmd === 'directions'), board] };
   // Going there is travel: "is there a smithy? I go in" asks nothing of anyone.
   const going = commands.some(c => ['travel', 'leave', 'explore'].includes(c.cmd));
@@ -575,7 +801,8 @@ export async function classifyAction(provider: StoryProviderAdapter, scene: Clas
       if (attempt === 2) logError('actionClassifier:classifyAction', err);
     }
   }
-  return { act: false, commands: [] };
+  // No answer at all is "other": the backups still read the words (classifier-probe: a failed call lost a plain wait).
+  return fromClassifier(scene, { intent: 'other', commands: [] }, said, recent);
 }
 
 /** The lines before the player's turn, as text to read rather than a conversation to join. */
@@ -644,12 +871,21 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
   const placeName = (placeSlug && map?.locations[placeSlug]?.name) ?? (placeSlug ? titleCase(placeSlug) : 'open country');
 
   for (const npc of scene?.npcs ?? []) here.push({ kind: 'person', id: npc, name: titleCase(npc) });
+  // Those whose home is this place are here to be spoken to, though the scene hasn't named them yet (autoplay
+  // 2026-11-25: "Mara Doss! Where are you?" at her own Weigh House was a search, and no talk ever opened with her).
+  if (placeSlug) for (const npc of await listEntitySlugs(cid, 'npc')) {
+    if (here.some(t => t.id === npc)) continue;
+    const md = await readEntity(cid, 'npc', npc, ['profile']);
+    if (md?.match(/\*\*Found at:\*\*\s*\[\[([^\]]+)\]\]/)?.[1] === placeSlug) here.push({ kind: 'person', id: npc, name: md.match(/^# (.+)$/m)?.[1]?.trim() ?? titleCase(npc) });
+  }
   for (const c of chars) if (c.name !== me?.name && trackOf(groups, c.name) === track) here.push({ kind: 'person', id: c.id, name: c.name, party: true });
 
   if (map) {
     const town = trackTown(map, track) ?? settlementOf(map, placeSlug);
     for (const [slug, loc] of Object.entries(map.locations)) {
-      if (slug !== placeSlug && loc.known && town && slug !== town && settlementOf(map, slug) === town) here.push({ kind: 'place', id: slug, name: loc.name });
+      // Any place of the town the party can see on its map — heard of (known) or shown (revealed): "heading for the Split
+      // Bell", on the town map from the start but never heard of, was no place to go (autoplay 2026-11-25).
+      if (slug !== placeSlug && isVisibleLocation(loc) && town && slug !== town && settlementOf(map, slug) === town) here.push({ kind: 'place', id: slug, name: loc.name });
     }
     const board = town ? await ensureBoard(cid, map, town) : null;
     if (board) {
@@ -669,5 +905,7 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
   here.push(...await alliesWith(cid, [me?.id, ...here.filter(t => t.kind === 'person' && t.party).map(t => t.id)]));
   const inTown = !!map && !!trackTown(map, track);
   const shop = !!placeSlug && !!(await shopTrades(cid, placeSlug)).length;
-  return { speaker, place: placeName, ...(scene?.conversation ? { talkingWith: scene.conversation.npc } : {}), here, carries, usable, spells, ...(inTown ? { town: true as const } : {}), ...(shop ? { shop: true as const } : {}), partyNames: chars.map(c => c.name) };
+  const now = manifest?.worldTimeSecs ?? 0, clock = (t: number) => `${String(Math.floor(t % 86400 / 3600)).padStart(2, '0')}:${String(Math.floor(t % 3600 / 60)).padStart(2, '0')}`;
+  const pending = (await readEvents(cid).catch(() => [])).filter(e => e.status === 'PENDING').flatMap(e => e.triggers.flatMap(t => t.world_time_reached !== undefined && t.world_time_reached > now && t.world_time_reached - now <= 86400 ? [clock(t.world_time_reached)] : []));
+  return { speaker, place: placeName, ...(scene?.conversation ? { talkingWith: scene.conversation.npc } : {}), here, carries, usable, spells, ...(inTown ? { town: true as const } : {}), ...(shop ? { shop: true as const } : {}), partyNames: chars.map(c => c.name), ...(pending.length ? { pending } : {}) };
 }

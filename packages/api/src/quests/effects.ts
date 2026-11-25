@@ -4,7 +4,7 @@
 // the questline's pay; QUEST_HANDIN pays it, once the questline is complete and its resolver is here.
 import { toSlug } from '@/combat/dice.ts';
 import type { GroupColor, Quest, Questline } from 'shared';
-import { isDungeonQuest, isOpenLine } from 'shared';
+import { COIN_VALUE_CP, isDungeonQuest, isOpenLine } from 'shared';
 import { dungeonsIn } from '@/state.ts';
 import { readManifest, readQuestline, readQuestlines, readQuests, readQuestsById, newQuest, upsertQuestlines, upsertQuests, updateWorldMap, readWorldMap, VISIBLE_QUEST_STATUSES } from '@/storage.ts';
 import type { TagEffect } from '@/tag-processor.ts';
@@ -219,4 +219,37 @@ export async function handInFromAsk(cid: string, said: string, effects: TagEffec
   if (owed.length !== 1) return null;
   logTagDebug(`quest_handin backup — the player asked ${owed[0]!.resolver!.id} for the pay for "${owed[0]!.name}"`);
   return { type: 'quest_handin', id: owed[0]!.id };
+}
+
+/** Coin the narrator handed a hero (CURRENCY_ADD) from someone a job is tied to. From the one a finished job is owed by,
+ * it is that job's hand-in (autoplay 2026-11-24: paid as CURRENCY_ADD, the job stayed open to be paid again) — the
+ * hand-in is pushed onto `questEffects` and the narrator's coin dropped from `otherEffects`, the hand-in paying it. From
+ * the giver of the one open job being talked over, unfinished, it is an advance on its pay: kept, and taken off what the
+ * hand-in pays (autoplay 2026-11-25: "two up front" paid in full, then the whole reward again at the end). */
+export async function coinFromGiver(cid: string, otherEffects: TagEffect[], questEffects: TagEffect[], tracks: GroupColor[] | null): Promise<void> {
+  if (!otherEffects.some(e => e.type === 'currency_add') || questEffects.some(e => e.type === 'quest_handin')) return;
+  const manifest = await readManifest(cid);
+  const scene = manifest ? await sceneFor(cid, manifest, tracks) : null;
+  const owed = (await readQuestlines(cid, ['complete'])).filter(l => !l.reward?.paid && l.resolver?.kind === 'npc' && resolverHere(l, scene));
+  const coin = otherEffects.filter((e): e is Extract<TagEffect, { type: 'currency_add' }> => e.type === 'currency_add');
+  // More than one job owed by them: the one whose agreed pay is the coin given — otherwise it isn't clear which.
+  const line = owed.length === 1 ? owed[0] : owed.find(l => coin.some(c => c.denom === l.reward?.coin?.denom && c.amount === l.reward?.coin?.amount));
+  if (line) {
+    logTagDebug(`quest_handin backup — coin from ${line.resolver!.id} for "${line.name}" is its hand-in`);
+    questEffects.push({ type: 'quest_handin', id: line.id });
+    for (let i = otherEffects.length - 1; i >= 0; i--) if (otherEffects[i]!.type === 'currency_add') otherEffects.splice(i, 1);
+    return;
+  }
+  const giver = scene?.conversation?.npc;
+  // Their open jobs with coin pay still owed: one, or which one it's on isn't clear.
+  const theirs = giver ? (await readQuests(cid, ['open'])).filter(q => q.relatedNpc === toSlug(giver) && q.questlineId) : [];
+  const unpaid = (await Promise.all(theirs.map(q => readQuestline(cid, q.questlineId!)))).filter((l): l is Questline => !!l?.reward?.coin && !l.reward.paid && l.status !== 'complete');
+  const job = unpaid.length === 1 ? unpaid[0]! : null;
+  if (!job) return;
+  // Net of coin taken back in the same reply ("[[CURRENCY_REMOVE:15]] [[CURRENCY_ADD:15]]" handed nothing over).
+  const cp = (e: { denom: keyof typeof COIN_VALUE_CP; amount: number }) => e.amount * COIN_VALUE_CP[e.denom];
+  const given = coin.reduce((n, e) => n + cp(e), 0) - otherEffects.reduce((n, e) => n + (e.type === 'currency_remove' && coin.some(c => c.player === e.player) ? cp(e) : 0), 0);
+  if (given <= 0) return;
+  logTagDebug(`advance — ${giver} paid ${given} cp up front on "${job.name}"`);
+  await upsertQuestlines(cid, [{ ...job, reward: { ...job.reward!, advanceCp: (job.reward!.advanceCp ?? 0) + given } }]);
 }

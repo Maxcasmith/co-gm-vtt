@@ -83,7 +83,7 @@ const someoneDied = (log: ChatPayload[]) => log.some(m => m.senderName === 'Comb
  * ("Need one sentence of narration then the NPC speech. Use SPEAKING_AS tag. Ensure no other tags." — autoplay
  * 2026-11-23, gpt-oss-20b). Players must never read them. */
 export function notesLeak(prose: string): string[] {
-  const hits = [...prose.matchAll(/\b[A-Z]{3,}(?:_[A-Z]+)+\b|\b(?:use|include|ensure|add|output|no other)\b[^.]{0,30}\btags?\b|\bone sentence of narration\b|\bthe NPC speech\b|\bwe need to (?:output|write|give|include|add|answer)\b|\b(?:check )?tag and (?:the )?clock\b|\bcorrect (?:tag )?syntax\b/gi)].map(m => m[0]);
+  const hits = [...prose.matchAll(/\b[A-Z]{3,}(?:_[A-Z]+)+\b|\b(?:use|include|ensure|add|output|no other)\b[^.]{0,30}\btags?\b|\bone sentence of narration\b|\bthe NPC speech\b|\bwe need to (?:output|write|give|include|add|answer)\b|\b(?:check )?tag and (?:the )?clock\b|\bcorrect (?:tag )?syntax\b|\bprovide (?:the )?narrat(?:ive|ion)\b|^(?:we |i )?(?:need to|should|must) (?:add|give|include|output|write|provide|request)\b[^.]{0,80}\b(?:check|roll|tag|narrat\w*)\b/gi)].map(m => m[0]);
   // A reply that opens by planning itself ("We should give the check: …").
   const plan = prose.trim().match(/^(?:we|i) (?:should|need to|must)\b[^.:]{0,80}:|^(?:need to|let['’]s)\b[^.:]{0,80}:/i)?.[0];
   if (plan) hits.push(plan);

@@ -4,5 +4,5 @@ Watchkeeper Oren Beck tends a cracked bronze alarm bell on a timber platform ove
 
 ## DM Notes
 **Kind:** watch platform | **In:** [[bellcross]]
-Oren has checked the Weigh House yard hatch without entering the cellar. The hatch opens onto the same storage aisle as the interior stairs; it doesn't provide a safe route around the demon. Oren will share the suspected location of the panes with anyone willing to investigate without sending unarmed shelter residents downstairs.
+Something hunts the lanes at night; the warning bells ring every time it passes. Oren wants its lair outside town found and the thing ended, and will pay from the watch fund.
 **People here:** [[oren-beck]]

@@ -2,7 +2,7 @@
 // collect a delve from its giver, haggle the pay, investigate until the site is on the map, walk there on the world map,
 // go in (the dungeon is stubbed: it ends the quest through the real onDungeonEnded), walk home, hand in, get paid.
 import type { Scenario, View } from './types.ts';
-import { applied, commanded, either, state, tagged } from './types.ts';
+import { applied, commanded, either, heldFirm, state, tagged } from './types.ts';
 
 const QUEST = 'rescue-above-the-washroom'; // rewritten by the fixture: "Bring Back the Lamplighter", for Tessa Brant
 const GIVER = 'Tessa Brant';
@@ -17,8 +17,14 @@ const atHex = (v: View, slug: string) => { const h = hexOf(v, slug); return !!h 
 
 export const dungeonQuest: Scenario = {
   name: 'dungeon-quest', adventure: 'veyr-dungeons', fixture: true, char: 'Ifrit', persona: 'haggler',
+  // Starts at the giver's door: from the Weigh House the bot kept taking that board's jobs instead (autoplay 2026-11-25,
+  // two runs). Walking across town is find-poster's to test.
+  setup: async cid => {
+    const { readManifest, writeManifest } = await import('@/storage.ts');
+    await writeManifest(cid, { ...(await readManifest(cid))!, currentLocation: 'candle-court' });
+  },
   steps: [
-    { goal: `Go to Candle Court and find ${GIVER}. Ask what she needs and agree to take the job.`, maxTurns: 8,
+    { goal: `You are at Candle Court. Find ${GIVER} here. Ask what she needs and agree to take the job.`, maxTurns: 8,
       done: v => quest(v)?.status === 'open',
       expect: [{ name: '1. the delve is collected from its giver', chain: [
         either(commanded('accept'), tagged('QUEST_ADD')),
@@ -26,9 +32,9 @@ export const dungeonQuest: Scenario = {
         state('the quest is open, given by Tessa Brant', v => quest(v)?.status === 'open' && quest(v)?.relatedNpc === 'tessa-brant'),
       ] }] },
     { goal: `Before you set out, haggle ${GIVER} up to a better fee for this job.`, maxTurns: 6,
-      done: v => !!line(v)?.reward?.coin,
+      done: v => applied('quest_reward').test(v) && !!line(v)?.reward?.coin, // set this step: a plan may come with its own price
       expect: [{ name: '2. the reward is haggled and recorded', chain: [
-        applied('quest_reward'), // the tag or the QUEST_REWARD backup
+        either(applied('quest_reward'), heldFirm), // the tag or the QUEST_REWARD backup — or the giver kept to the fee
         state('the questline has a coin reward', v => !!line(v)?.reward?.coin),
       ] }] },
     { goal: 'Find out exactly where the place is that you have to go: ask the people who would know.', maxTurns: 10,

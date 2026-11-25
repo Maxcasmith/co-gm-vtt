@@ -4,5 +4,5 @@ Forty residents sleep in two adjoining stone shelters managed by caretaker Tessa
 
 ## DM Notes
 **Kind:** public shelters | **In:** [[bellcross]]
-A resident checking the roof for leaks fell through rotten loft boards and is trapped above the washroom beneath a fallen beam. Tessa has cleared the room below, but shifting the beam without supporting the roof could bring down more timber. Several private households have offered spare floor space only if guests submit to searches and promise not to report hidden wax. Tessa hasn't accepted those conditions and hasn't told Mara how few unconditional places remain.
+The shelter's lamplighter went out past the town ditch three nights ago and never came back; his lantern was found in the reeds. Tessa wants him found and brought home, and will pay what the shelter can spare.
 **People here:** [[tessa-brant]]

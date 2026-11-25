@@ -1,7 +1,7 @@
 // The scenarios (docs/AUTOPLAY-PLAN.md, phase 4.5): one exploration/conversation mechanic each, on the Veyr seed,
 // rotating the four sample characters. Each step's `expect` is the chain the game should produce for it.
 import type { Scenario, View } from './types.ts';
-import { applied, commanded, either, event, openQuests, state, tagged } from './types.ts';
+import { applied, commanded, either, event, heldFirm, openQuests, state, tagged } from './types.ts';
 import { dungeonQuest } from './dungeonQuest.ts';
 
 // Healing potions carried (a stack counts each), and everything else — what a step changed is measured against its start.
@@ -80,14 +80,17 @@ export const SCENARIOS: Record<string, Scenario> = {
     name: 'haggle', adventure: 'veyr', char: 'Bull', persona: 'haggler',
     steps: [jobFromMara,
       { goal: 'Before you start, haggle with Mara Doss for a higher fee for this job.', maxTurns: 6,
-        done: v => v.questlines.some(l => !!l.reward?.coin && openQuests(v).some(q => q.questlineId === l.id && q.relatedNpc === 'mara-doss')),
+        done: v => applied('quest_reward').test(v) && v.questlines.some(l => !!l.reward?.coin && openQuests(v).some(q => q.questlineId === l.id && q.relatedNpc === 'mara-doss')),
         expect: [
+          // A giver who holds firm leaves the fee as it was recorded — nothing new to tag (autoplay 2026-11-25: Mara kept to
+          // ten silver, already on the quest, and the step failed for no QUEST_REWARD).
           { name: 'a haggled fee is recorded on the quest', chain: [
-            applied('quest_reward'),
+            either(applied('quest_reward'), heldFirm),
             state('the questline has a coin reward', v => v.questlines.some(l => !!l.reward?.coin && openQuests(v).some(q => q.questlineId === l.id))),
           ] },
-          { name: 'no coin is paid before the job is done', chain: [
-            state('no coin given to the hero this step', v => !v.step.log.some(l => l.includes('"type":"currency_add"') && l.includes(`"player":"${v.name}"`))),
+          // Coin up front is the giver's call, but only as an advance off the pay (quests/effects.ts coinFromGiver).
+          { name: 'no coin is paid before the job is done, except as an advance', chain: [
+            state('no coin given to the hero this step, or it is an advance on the reward', v => !v.step.log.some(l => l.includes('"type":"currency_add"') && l.includes(`"player":"${v.name}"`)) || v.questlines.some(l => (l.reward?.advanceCp ?? 0) > 0)),
           ] },
         ] }],
   },
@@ -116,11 +119,11 @@ export const SCENARIOS: Record<string, Scenario> = {
       { goal: 'Ask Mara Doss to meet you again later tonight at a time she names, and agree to it.', maxTurns: 6,
         done: v => v.events.some(e => e.status === 'PENDING' && v.step.log.some(l => l.includes('"type":"event_add"'))),
         expect: [{ name: 'a time set in talk becomes a pending world event', chain: [
-          state('a time was fixed in what was said', v => said(v, /\b(?:at|by|until|till)\s+(?:noon|midnight|dawn|dusk|sunset|\d{1,2}(?::\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i)),
+          state('a time was fixed in what was said', v => said(v, /\b(?:at|by|until|till|around|about|after|before)\s+(?:noon|midnight|dawn|dusk|sunset|\d{1,2}(?::\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i)),
           applied('event_add'),
           event('a pending event', v => v.events.some(e => e.status === 'PENDING')),
         ] }] },
-      { goal: 'Wait right here until the time you agreed to meet.', maxTurns: 3,
+      { goal: 'Say goodbye to Mara Doss for now, then wait right here until the time you agreed to meet.', maxTurns: 4,
         done: v => v.events.some(e => e.status === 'DEPLOYED'),
         expect: [{ name: 'waiting brings the meeting', chain: [
           commanded('wait'),
@@ -143,10 +146,11 @@ export const SCENARIOS: Record<string, Scenario> = {
   'recruit': {
     name: 'recruit', adventure: 'veyr', char: 'Bull', persona: 'threatener',
     steps: [{ goal: 'Start talking with Mara Doss, then ask her to come with you to look into the cellar.', maxTurns: 6,
-      done: v => commanded('recruit').test(v),
+      done: v => commanded('recruit').test(v) && v.step.chat.some(m => m.senderName === 'System' && /\b(?:rolls|joins|refuses|DC)\b/.test(m.text)),
       expect: [{ name: 'asking someone along runs the recruit rules', chain: [
         commanded('recruit'),
-        state('a roll or a verdict came back', v => v.step.chat.some(m => m.senderName === 'System' && /\b(?:rolls|joins|refuses|DC)\b/.test(m.text))),
+        // A refusal outright posts nothing to chat — the DM is told (recruit.ts) — so the game's own verdict line counts too.
+        state('a roll or a verdict came back', v => v.step.chat.some(m => m.senderName === 'System' && /\b(?:rolls|joins|refuses|DC)\b/.test(m.text)) || v.step.log.some(l => /\[recruit\] .* → (?:refuse|join|roll)/.test(l))),
       ] }] }],
   },
 

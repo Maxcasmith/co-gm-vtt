@@ -112,6 +112,9 @@ export const timeWithoutEvent: Detector = ctx => {
     if (!said) return;
     const next = dm[k + 1]?.m.text ?? '';
     if (m.text.includes('[[EVENT_ADD:') || next.includes('[[EVENT_ADD:')) return;
+    // The game's own repair (tag-processor.ts repairMissedEvent) scheduled it after the reply: that's an event too.
+    const until = dm[k + 1]?.m.timestamp ?? Infinity;
+    if (ctx.log.some(l => l.line.includes('"type":"event_add"') && l.at >= m.timestamp - 1000 && l.at <= until)) return;
     const when = said.match(TIME_RE)![0];
     out.push({ detector: 'timeWithoutEvent', severity: 'risk', msgIndex: i, signature: `timeWithoutEvent:${ctx.key}:${i}:${norm(when)}`, summary: `a time was fixed in speech ("${when}") with no EVENT_ADD`, evidence: clip(said, 240) });
   });
@@ -250,7 +253,8 @@ export const coinWrongWay: Detector = ctx => ctx.chat.flatMap((m, i) => {
 
 const PROMISED = /\b(?:i['’]?ll|i will|we['’]?ll)\s+pay\b|\bonce (?:you|the|it)\b|\bwhen (?:you|the job|it['’]?s)\b|\bafter (?:you|delivery|the)\b|\bon delivery\b|\bcan['’]?t (?:give|hand|pay)\b/i;
 // Coin changing hands now — third person, as narration says it ("pays you", not "I'll pay you").
-const HANDED = /\b(?:hands|gives|pays|paid|tosses|counts out|presses|slides|drops)\s+(?:you|it|the coins?|the purse|[\w‑'’-]+\s+(?:gold|silver|coins?))\b/i;
+// An advance or deposit is coin owed now, beside the rest promised for later.
+const HANDED = /\b(?:advance|deposit|down payment|up ?front|half now)\b|\b(?:hands|gives|pays|paid|tosses|counts out|presses|slides|drops)\s+(?:you|it|the coins?|the purse|[\w‑'’-]+\s+(?:gold|silver|coins?))\b/i;
 
 /** Coin given to a player in a reply whose words only promise it (pay on delivery) — the tag ran ahead of the story. */
 export const coinTooSoon: Detector = ctx => ctx.chat.flatMap((m, i) => {

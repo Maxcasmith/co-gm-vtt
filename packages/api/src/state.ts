@@ -47,6 +47,13 @@ export const connected = new Set<Player>();
 /** cid → the id of its running session: a new random id every session start, gone at session end.
  * No entry = no session running. Game actions are gated on it (socketHandlers/context.ts inSession). */
 export const activeSessions = new Map<string, string>();
+/** cid → narrow model passes still running after the DM's reply went out (a missed event or pickup being repaired).
+ * The reply is done before they land; whoever reads the turn's outcome waits on this (experiments/autoplay). */
+export const repairsInFlight = new Map<string, number>();
+export function inFlight<T>(cid: string, work: Promise<T>): Promise<T> {
+  repairsInFlight.set(cid, (repairsInFlight.get(cid) ?? 0) + 1);
+  return work.finally(() => { const n = (repairsInFlight.get(cid) ?? 1) - 1; if (n) repairsInFlight.set(cid, n); else repairsInFlight.delete(cid); });
+}
 // cid → fightId → Encounter. A campaign runs any number of independent fights at once (split
 // groups in different parts of a dungeon); every combatant is in at most one of them. Per-fight
 // state (scores, marks, readiness, …) lives on the Encounter itself.

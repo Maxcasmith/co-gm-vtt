@@ -243,6 +243,40 @@ confirms something intended along the way.
 
 Out of scope: fights and real dungeons (stubbed by design), the judge's accuracy, multi-player parties.
 
+## Run log 2026-11-25
+
+Round 2 (`suite-20261125-031308`): haggle 1/1; meet-at-time (wait refused mid-talk, no CONVERSATION:LEAVE), recruit
+("You're coming with me" before any talk), items (gift read as a grab), dungeon-quest (bot talked to a lurker in the
+opening, never went to Candle Court — player flake), find-poster (bot went to the wrong poster; the address made up a
+building) failed. Round 3 (`suite-20261125-050213`): haggle, items pass; recruit (a failed move took the recruit with it), meet-at-time (no wait for "I'll wait … at 19:30"), dungeon-quest (bot drifted again), find-poster (walk to Candle Court missed) failed. Fixes in the Laterbase autoplay entries for 2026-11-25. Round 4 (`suite-20261125-064105`): 0/6 — a harness race (event repair landing after the check) plus give/use/recruit/notice/arrival/rumor misses, fixed per the Laterbase entry. Round 5 (`suite-20261125-084353`): find-poster passes; up-front pay, waiting with no time said, unlisted residents and a poster-named notice fixed. Round 6 (`suite-20261125-102637`): haggle, recruit, find-poster pass; meeting someone who is already here fixed. Round 7 (`suite-20261125-114948`): recruit, items pass; made-up accept ids, stray notice takes and recruits, and half-said wait hours fixed. Round 8 running.
+
+**Classifier probe** (`experiments/classifier-probe/`, 2026-11-25): the lines autoplay caught the classifier or its backups
+getting wrong (`cases.ts`, one line per finding), run through the game's own `classifyAction` RUNS times each on the local
+model — minutes, against an autoplay round's 1h40 for one try of each. `STUB=1` answers "other" every time: what the
+backups alone catch (22/22 on first build). Run it after any classifier or backup change; add each new autoplay finding
+as a case. Autoplay stays the wiring check (races, scene lists, effect order), run `REPEAT=3` at the end rather than a
+round after every fix. Building it found the backups' early returns (the first backup to fire on an "other" turn ate
+the rest — now `force()` lets them add up) and a deal in talk finding both the giver's job and their notice.
+
+Probe on 20b, 5 runs: pass 1 17/22 cases (91/110 runs) — "I'll take this cellar myself" took the job 5/5 (COMMITS
+"take this"), a board read beside a notice take ended the turn without the take 5/5, "Deal" took the giver's notice
+2/5, the classifier's own wait to 08:30 blocked the backup's 20:30 3/5. Fixed; pass 2 23/23 (115/115). Seen, passing,
+not fixed: "toward the gate" left town 1/5 (walk-past); "I thank him and head for …" adds a stray talk beside the travel.
+Round 8 stopped after haggle; final check: `REPEAT=3` of the six scenarios. Final `REPEAT=3` (`suite-20261125-135809`): 5/18 — the town
+places shown on the map but never heard of were missing from the classifier scene (find-poster), plus more wait
+phrasings; fixed. Re-run of find-poster + meet-at-time: 0/3 each, on narration and the bot's own wording (Laterbase
+2026-11-25 entries). Next: a narrator probe in the same shape as the classifier probe — fixed context, one player line,
+N samples, check the tags — for the misses the classifier can't reach (an informant naming the site, coin with the
+first offer, QUEST_ADD late, arrival told in prose with no move).
+
+**Narrator probe** (`experiments/narrator-probe/`, 2026-11-25): `getDMResponse` on a copy of the veyr-dungeons fixture,
+set up per case, tags read and never applied. First run on 20b, 5 runs: 7/20. informant-names-site 0/5 — Oren names
+Splitcap Cave every time but never tags RUMOR (the game's `heardOf` backup would catch it in play; the probe doesn't run
+the after-reply backups yet); ask-is-not-agree 2/5 — coin paid at the offer once, the quest opened on a question twice;
+quest-on-agree 4/5; evening-time 1/5 — the time is said ("the guards leave at ten") with no EVENT_ADD (the
+missed-event repair would run in play). Next: run the game's after-reply backups (session.ts — heardOf,
+repairMissedEvent, rewardFromSpeech) in the probe too and report both rates, the narrator's alone and with them.
+
 ## Next run (paused 2026-11-24)
 
 Game is playable: every touched selfcheck passes and the new backups are type-clean. Not yet re-proven on 20b:

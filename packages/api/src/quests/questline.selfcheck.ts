@@ -207,6 +207,19 @@ async function main(): Promise<void> {
   assert.deepStrictEqual([roof?.status, roof?.reward?.paid], ['resolved', true], 'the narrator\'s coin became the hand-in');
   assert.strictEqual(await purse() - goldBefore, 4, 'paid once, split by the hand-in');
 
+  // ── Coin up front from the giver of the open job being talked over is an advance: kept, and off the hand-in ──
+  await upsertQuests(SLUG, [{ id: 'clear-well', name: 'Clear the Well', description: 'Clear it.', status: 'open', log: [], addedAt: today, relatedNpc: 'wren-ashby', questlineId: 'ql-well' } as never]);
+  await writeManifest(SLUG, { ...emptyManifest(), currentLocation: 'the-plough', npcs: [], conversation: { npc: 'Wren Ashby' } });
+  await upsertQuestlines(SLUG, [{ id: 'ql-well', name: 'Clear the Well', status: 'active', goals: [], questIds: ['clear-well'], resolver: { kind: 'npc', id: 'wren-ashby' }, reward: { text: '10 gp', coin: { denom: 'gold', amount: 10 } } } as unknown as Questline]);
+  const beforeAdvance = await purse();
+  await applyEffects(SLUG, [{ type: 'currency_add', player: 'Aria', denom: 'gold', amount: 4 }], 'all');
+  assert.strictEqual((await readQuestline(SLUG, 'ql-well'))?.reward?.advanceCp, 400, 'the advance is on the reward');
+  await applyEffects(SLUG, [{ type: 'currency_remove', player: 'Aria', denom: 'gold', amount: 2 }, { type: 'currency_add', player: 'Aria', denom: 'gold', amount: 2 }], 'all');
+  assert.strictEqual((await readQuestline(SLUG, 'ql-well'))?.reward?.advanceCp, 400, 'coin taken and given back is no advance');
+  await upsertQuestlines(SLUG, [{ ...(await readQuestline(SLUG, 'ql-well'))!, status: 'complete' }]);
+  await applyEffects(SLUG, [{ type: 'quest_handin', id: 'ql-well' }], 'all');
+  assert.strictEqual(await purse() - beforeAdvance, 10, 'four up front, six at the hand-in: ten in all');
+
   // ── Backup: asking the one a finished job is owed by for the pay hands it in ──
   await upsertQuestlines(SLUG, [{ id: 'ql-gate', name: 'The Gate', status: 'complete', goals: [], questIds: [], resolver: { kind: 'npc', id: 'gate-warden' }, reward: { text: '3 gp', coin: { denom: 'gold', amount: 3 } } } as unknown as Questline]);
   await writeManifest(SLUG, { ...emptyManifest(), currentLocation: 'the-plough', npcs: ['gate-warden'] });

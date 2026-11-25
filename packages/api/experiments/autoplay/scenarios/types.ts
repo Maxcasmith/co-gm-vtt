@@ -94,5 +94,14 @@ export const either = (a: Link, b: Link): Link => ({ stage: a.stage, what: `${a.
 export const state = (what: string, test: (v: View) => boolean): Link => ({ stage: 'state', what, test });
 export const event = (what: string, test: (v: View) => boolean): Link => ({ stage: 'event', what, test });
 
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+/** A giver who holds firm leaves the fee as recorded — nothing new to tag: the DM says the recorded fee again this step
+ * (autoplay 2026-11-25: Mara kept to ten silver, Tessa to ten gold, and both steps failed for no QUEST_REWARD). */
+export const heldFirm = state('the giver held to the fee already recorded', v => v.questlines.some(l => {
+  const coin = l.reward?.coin;
+  const said = v.step.chat.filter(isDm).map(m => m.text.replace(/\[\[[^\]]*\]\]/g, '')).join('\n');
+  return !!coin && new RegExp(`\\b(?:${coin.amount}|${NUMBER_WORDS[coin.amount] ?? '-'})\\s+${coin.denom}`, 'i').test(said);
+}));
+
 /** The quests opened since the run began that aren't the seed's own undiscovered ones. */
 export const openQuests = (v: View) => v.quests.filter(q => q.status === 'open');

@@ -3685,3 +3685,87 @@ tuning any of it.
   offer); TRAVEL backup (`arrivedAt` in `townDirections.ts` — narration that walks the party into a known lit place of
   their town by name moves them there; wired after effects in `session.ts`); a `use` no longer removes the item twice.
   All touched selfchecks pass. Next-run list in `docs/AUTOPLAY-PLAN.md` ("Next run").
+- 2026-11-25: rounds 1–2 on 20b. Round 1 0/6, round 2 haggle 1/1, the rest failing on new causes. Fixed since:
+  seeking a present NPC by name starts a talk (not a Perception roll); RECRUIT backup (`COMES_ALONG` — "come with
+  me", "you're coming with me"; threat = Intimidation; not yet talking, it starts the talk with the one named too);
+  invented skill names map to real ones (`realSkill`: "Lockpick" rolled NaN); event repair never from the opening
+  narration, "until about seven" read, a deadline told twice kept once; `arrivedAt` ignores quoted directions and
+  passing by, and reads the place named in the next sentence; `whereTo` reads "where I can find"; more DM notes
+  leaks caught; CONVERSATION:LEAVE backup (`partsFromTalk` in `actions.ts` — a goodbye, or the speaker waiting on
+  their own till a time, ends the talk before the line is read, so the wait runs); a grab of a carried item held out
+  to someone is a give, and a grab of what is already carried is dropped (two Brass Keys); an address ("number nine
+  on Fern Anvil Row") is the place at that number or the street, never a rolled building; EVENT_ADD's fallback place
+  reads the group's own scene while split. Harness: haggle/dungeon-quest wait for a reward set that step; the fixture
+  rewrites Candle Court's and the Split Bell's stale hooks; `timeWithoutEvent` counts the repair; `coinTooSoon`
+  allows an advance. Accepted: `partsFromTalk` ends a talk on any goodbye in the player's line, even one asked
+  about; a grab of a second identical item needs "another/spare/extra" in the words.
+- 2026-11-25 (round 3): haggle 1/1, items 1/1; meet-at-time, recruit, dungeon-quest, find-poster failed. Fixed since:
+  a backup's command stands when the classifier's own command beside it fails validation (it took the recruit with
+  it); WAIT backup (`selfWaitUntil` — "I'll wait … at 19:30 / 10 p.m. / until midnight" waits; "until ten" stays the
+  classifier's, morning or night being the scene's); "any notice" on the board is a read; TRAVEL classifier backup
+  (`placeGoneTo` — "I … head for <listed place>"); `arrivedAt` keeps a sign's few quoted words. Harness: dungeon-quest
+  starts at Candle Court (from the Weigh House the bot took that board's jobs twice). Accepted: backups skip
+  validation when they stand alone; a wait backup drops a talk or roll beside it.
+- 2026-11-25 (round 4, `suite-20261125-064105`): 0/6. Harness race found: the missed-event repair runs after the
+  reply, the runner checked first and deleted the scratch campaign, and the late event was dropped ("no place or
+  person") — repairs now count in `state.repairsInFlight` and `settle` waits on them. Game fixes: GIVE backup (a carried
+  thing named and held out, with no grab at all); USE backup (drinking/eating one's own usable thing by name — the
+  narrator's ITEM_REMOVE spent the potion with no healing); recruit names who from the classifier's own talk; a notice
+  taken by naming its poster away from the board needs the job in the words ("I glare at Mara" took her notice);
+  `arrivedAt` skips "out from X"; RUMOR backup (`heardOf` — a world-map place not yet heard of, named in full, case kept).
+  Noted, not fixed: the DM invents jobs with no giver (an unnamed guard's escort); Tessa paid the haggled 5 gp up
+  front (CURRENCY_ADD at the deal) — the hand-in may pay twice; "I'll go alone" accepted the talked-with giver's job;
+  "set off toward <street>" got directions + Perception and no move. Accepted: a give/use backup reads any word of
+  the item's name (a "coin" line against a carried "coin purse").
+- 2026-11-25 (round 5, `suite-20261125-084353`): find-poster 1/1; meet-at-time's event now lands (the race fix held).
+  Fixed since: coin up front from the giver of the one open, unpaid job being talked over is an ADVANCE
+  (`coinFromGiver` in quests/effects.ts, `QuestReward.advanceCp`) — kept, and taken off the hand-in; the haggle check
+  now allows coin up front only as a recorded advance. WAIT backup waits for the next event (`until: 'event'`) on "I'll
+  be waiting … when/until/for …" with no time; "safe travels" ends a talk. A notice taken by its poster's name needs the
+  job in the words even right after a board read ("Safe travels, Mara" took her notice). The classifier scene lists
+  the NPCs whose "Found at" is this place (the start scene names nobody, so "Mara Doss! Where are you?" at her own
+  Weigh House never opened a talk). A give's receiver skips a talk "to anyone". Accepted: every classifier turn now
+  reads every NPC profile in the campaign to find who lives here — fine at tens of NPCs, revisit when a campaign holds
+  hundreds (see the NPC/faction size entry). Noted: "I follow your lead, Mara" was the classifier's own recruit.
+- 2026-11-25 (round 6, `suite-20261125-102637`): haggle 1/1, recruit 1/1, find-poster 1/1 (2 in a row). Fixed since:
+  someone here (in the scene, or living at this place) asked the way to or asked after by full name is met — the
+  talk is with them, the directions and a stranger's talk dropped ("where might Mara Doss be?" at her own Weigh House
+  walked the party to a made-up stall). Harness: meet-at-time's "a time was fixed" check reads "around"/"after" too.
+  Noted, not fixed: the missed-event repair read "around six-thirty" said in the evening as 06:30 (a second repair
+  next turn set 18:30) — an hour with no am/pm is the model's guess; the meet-at-time bot said "I shall be ready …"
+  and never waited.
+- 2026-11-25 (round 7, `suite-20261125-114948`): recruit 1/1 (2 in a row), items 1/1; dungeon-quest reached step 3.
+  Fixed since: an accept of an offer id nobody listed is dropped, so the notice backup still takes the named one (20b
+  made up an id and "I pull Oren Beck's notice free" came back as other); a notice named only by words of its text
+  needs take-on words too ("I set myself down beside the beeswax wagon" took Mara's); a classifier recruit needs some
+  words of asking along (`ASKS_ALONG` — "I follow your lead" and "if you know a ranger, I'll pay them double" each
+  recruited the one talked with); WAIT backup: "I settle in to wait" waits, and an hour said without am/pm ("until
+  half‑past eight") is the pending event's at that hour (`ClassifierScene.pending`); FIXES_TIME reads "half‑past"
+  with any dash. Noted, not fixed: asked where the lamplighter went, Oren (a planned informant who knows Splitcap
+  Cave) whispered a made-up clearing — unclear whether his "What they know" notes were in the narrator's context
+  that turn; the haggle bot took an invented escort job from a nameless clerk.
+- 2026-11-25 (round 8, stopped after haggle — moved to the classifier probe, docs/AUTOPLAY-PLAN.md): haggle failed for
+  no QUEST_REWARD when Mara held firm at the fee already recorded — harness: the step now also passes when the giver
+  says the recorded fee again. Noted, not fixed: Mara's first offer came with [[CURRENCY_ADD:10:silver]] before any
+  quest existed — `coinFromGiver` only counts an advance on an open job, so that coin is paid outright and the hand-in
+  would pay the 10 sp again. Revisit if a probe or play shows the narrator paying at the offer often.
+- 2026-11-25 (final `REPEAT=3`, `suite-20261125-135809`): 5/18 — recruit 2/3, items 2/3, haggle 1/3; find-poster and
+  meet-at-time 0/3 each. Fixed since: the classifier scene listed only places *heard of* (`known`), not those shown on
+  the town map (`revealed`) — "heading for the Split Bell", on the map from the start, had nowhere to go (find-poster
+  0/3; rounds 5–6 passed only because their poster's place had been rumoured); WAIT backup reads staying put till
+  something ("I'll remain near the door until sunset", "I settle into the chair … until our meeting"); a drink named
+  only by its container is the one potion carried; just after a read, a line that speaks to someone is the talk, not
+  another read; a travel beside a board read wins. Harness: a recruit refused outright (no chat line, the DM is told)
+  counts by the game's own [recruit] log line; a giver who holds firm at the recorded fee passes the haggle steps
+  (`heldFirm`, haggle and dungeon-quest). Noted, not fixed: dungeon-quest — Tessa paid 10 sp with her first offer and
+  only tagged QUEST_ADD ten turns on; the site is still never named by an informant; the haggle bot dealt with a clerk
+  speaking for Mara; a bot said "walk toward the inn" for a watch platform (an inn was rolled, as the words said).
+- 2026-11-25 (re-run find-poster + meet-at-time `REPEAT=3`, `suite-20261125-154441`): 0/3 each, now on phrasing and
+  narration rather than mechanics. Fixed since: a failed classifier call (bad JSON twice) still runs the backups; a cast
+  needs its spell named or casting said ("I knock on the door and wait" was Cure Wounds); "step out onto/into" sets
+  off; a wait for "the next event" stands only when an event is pending (else it skipped up to 8h for "wait for him to
+  answer"). Not fixed, narration: the DM walks the party to an address in prose with no move ("heads toward number 1")
+  and the bot then knocks on the door; the arrival backup moved the party to Candle Court just after Stone's House; the
+  meet-at-time bot promises "I'll be here at seven" instead of waiting, and once waited at the Weigh House for a meeting
+  set at the Split Bell; the missed-event repair also made an event from the bot's own vigil ("stops keeping vigil at
+  19:30"). Probe on 20b before these: 27/29 cases, 143/145 runs.

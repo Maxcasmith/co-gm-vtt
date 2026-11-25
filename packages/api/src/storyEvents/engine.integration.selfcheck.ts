@@ -115,6 +115,8 @@ async function main(): Promise<void> {
   const dmEvents = (await readEvents(SLUG)).filter(e => e.source === 'dm');
   assert.strictEqual(dmEvents.length, 2, 'a bad time is dropped; an unknown place is not');
   assert.deepStrictEqual(dmEvents[1]?.effects.map(f => (f as { entity?: unknown }).entity), [{ kind: 'location', slug: 'the-mill' }], 'it lands where the group is — where it was arranged');
+  await applyEffects(SLUG, [{ type: 'event_add', time: '12:00', days: 1, entity: 'The Mill', note: 'The buyer, again.' }], 'all');
+  assert.strictEqual((await readEvents(SLUG)).filter(e => e.source === 'dm').length, 2, 'the same appointment told again is the one kept');
 }
 
 main()

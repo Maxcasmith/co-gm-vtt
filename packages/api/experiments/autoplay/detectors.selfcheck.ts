@@ -50,6 +50,12 @@ assert.deepStrictEqual(fired(base(bad, log, { quests: [{ id: 'mend-the-dam', nam
   ['boardNotMentioned', 'deadlineLapsed', 'droppedEffect', 'errorLine', 'nameBeforeIntro', 'nameBeforeIntro', 'rosterNameClash', 'timeWithoutEvent', 'unappliedTag'],
   'each problem raises its detector');
 
+// A time the game's repair scheduled is no missed event.
+assert.deepStrictEqual(fired(base([dm('"Meet me at nine," she says.')], [{ at: T + 500, line: '[DEBUG 12:00:00] [tag] apply x audience=Aria {"type":"event_add","time":"21:00"}' }], { quests: [] })), []);
+
+// An advance paid now, the rest when the job is done: no coin too soon.
+assert.deepStrictEqual(fired(base([pc('Deal.'), dm('Five silver as an advance; the rest when you bring them back. [[CURRENCY_ADD:Aria:5:silver]]')], [], { quests: [] })), []);
+
 // Two roster NPCs sharing a surname is a clash on its own.
 assert.deepStrictEqual(fired(base([], [], { npcs: [{ slug: 'a', name: 'Cass Reed' }, { slug: 'b', name: 'Tom Reed' }], quests: [] })), ['rosterNameClash']);
 

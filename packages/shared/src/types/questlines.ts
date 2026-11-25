@@ -36,7 +36,8 @@ export type QuestlineSource = "generated" | "plot-hook" | "loose-end" | "dungeon
 
 /** What the resolver pays on the hand-in — haggled with QUEST_REWARD. Only `coin` is paid automatically; anything else
  * is the DM's to hand over with item tags. */
-export interface QuestReward { text: string; coin?: { denom: CurrencyDenomination; amount: number }; paid?: boolean }
+/** `advanceCp`: coin the giver already handed over up front, in copper — the hand-in pays only the rest. */
+export interface QuestReward { text: string; coin?: { denom: CurrencyDenomination; amount: number }; paid?: boolean; advanceCp?: number }
 
 export interface Questline {
   id: string;

@@ -183,7 +183,9 @@ export function resolverHere(line: Questline, scene: Pick<SessionManifest, 'npcs
  * the town's memory of it, and the loose end its last quest left (only if the one behind it went free, when it needs
  * that). Resolved; never twice. Returns the coin to pay, as effects. */
 export async function handIn(cid: string, line: Questline, tracks: GroupColor[] | null): Promise<TagEffect[]> {
-  const payouts = line.reward?.coin && !line.reward.paid ? await rewardPayouts(cid, tracks, line.reward.coin) : [];
+  // What the giver paid up front comes off it (quests/effects.ts coinFromGiver), rounded in the party's favour.
+  const coin = line.reward?.coin && { ...line.reward.coin, amount: Math.max(0, line.reward.coin.amount - Math.floor((line.reward.advanceCp ?? 0) / COIN_VALUE_CP[line.reward.coin.denom])) };
+  const payouts = coin?.amount && !line.reward!.paid ? await rewardPayouts(cid, tracks, coin) : [];
   const heroes = await heroesOf(cid, tracks);
   await upsertQuestlines(cid, [{ ...line, status: 'resolved', ...(line.reward ? { reward: { ...line.reward, paid: true } } : {}) }]);
   try {

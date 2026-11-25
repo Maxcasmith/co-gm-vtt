@@ -14,9 +14,9 @@ import { processSession, getDMResponse, getDungeonNarrationResponse, isDmSender 
 import { describeDungeonState, describeDungeonGroundTruth, describeCombatLocation } from './dungeon/index.ts';
 import { FIXES_TIME, processVdmResponse, repairMissedEvent, repairMissedPickup, type TagEffect } from './tag-processor.ts';
 import { logError, logTagDebug } from './logger.ts';
-import { arrivedAt } from './townDirections.ts';
+import { arrivedAt, heardOf } from './townDirections.ts';
 import { withUsageTags } from './usage.ts';
-import { io, campaignRoom, activeSessions, dungeonsIn, dungeonOf, connected, dmQueue, dmBatch, fightOf, toFight, occupantsOf, type Audience } from './state.ts';
+import { io, campaignRoom, activeSessions, dungeonsIn, dungeonOf, connected, dmQueue, dmBatch, fightOf, toFight, occupantsOf, inFlight, type Audience } from './state.ts';
 import { batchWindow } from './utils/batchWindow.ts';
 import { endCombat } from './combat/runtime/lifecycle.ts';
 import { applyEffects, triesToLeaveSealedTown } from './effects.ts';
@@ -707,24 +707,29 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       if (!twoPass && !effects.some(e => e.type === 'inventory_add') && /\b(you (take|pick up|pocket|grab)|picks? up (a|an|the|some)|stashes? (it|them|the) (in|into)|slips? (it|them) into (your|his|her|their) (pack|pocket|bag))\b/i.test(cleanResponse)) {
         console.warn(`[dm] cid=${cid} narration reads like an item pickup but no PICKED_UP_* tag was emitted — attempting repair: "${cleanResponse.slice(0, 200)}"`);
         if (hasFeatureProvider(config, 'tagEffectProcessing')) {
-          void repairMissedPickup(cleanResponse, getFeatureProvider(config, 'tagEffectProcessing')).then(repaired => {
-            if (repaired) void applyEffects(cid, [repaired], audience);
-          });
+          void inFlight(cid, repairMissedPickup(cleanResponse, getFeatureProvider(config, 'tagEffectProcessing')).then(async repaired => {
+            if (repaired) await applyEffects(cid, [repaired], audience);
+          }));
         }
       }
 
       // A time fixed with no EVENT_ADD ("meet me at dusk"): one narrow pass for the event, so the world keeps the
       // appointment instead of forgetting it (tag-processor.ts repairMissedEvent).
-      if (!effects.some(e => e.type === 'event_add') && FIXES_TIME.test(cleanResponse) && hasFeatureProvider(config, 'tagEffectProcessing')) {
-        void repairMissedEvent(cleanResponse, said?.said ?? '', getFeatureProvider(config, 'tagEffectProcessing')).then(event => {
-          if (event) void applyEffects(cid, [event], audience);
-        });
+      if (said?.said?.trim() && !effects.some(e => e.type === 'event_add') && FIXES_TIME.test(cleanResponse) && hasFeatureProvider(config, 'tagEffectProcessing')) {
+        void inFlight(cid, repairMissedEvent(cleanResponse, said?.said ?? '', getFeatureProvider(config, 'tagEffectProcessing')).then(async event => {
+          if (event) await applyEffects(cid, [event], audience);
+        }));
       }
 
       // Narration that walked the party to a place of their town with no TRAVEL moves them there (townDirections.ts arrivedAt).
       if (!effects.some(e => e.type === 'travel' || e.type === 'leave' || e.type === 'dungeon_gen' || e.type === 'scene_build')) {
         const reached = await arrivedAt(cid, tracks, cleanResponse).catch(err => { logError('session:arrivedAt', err); return null; });
         if (reached) { logTagDebug(`travel backup — the narration brought the party to ${reached}`); await applyEffects(cid, [{ type: 'travel', locationName: reached }], audience); }
+      }
+      // A place of the world map the party hadn't heard of, named in the reply with no RUMOR, goes on their map (townDirections.ts heardOf).
+      if (!effects.some(e => e.type === 'rumor')) {
+        const heard = await heardOf(cid, cleanResponse).catch(err => { logError('session:heardOf', err); return null; });
+        if (heard) { logTagDebug(`rumor backup — the reply named ${heard}`); await applyEffects(cid, [{ type: 'rumor', locationName: heard }], audience); }
       }
 
       // A price the giver named aloud with no QUEST_REWARD is the quest's agreed pay (quests/effects.ts rewardFromSpeech).

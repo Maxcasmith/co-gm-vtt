@@ -1,5 +1,5 @@
 import type { Item, Weapon, Consumable, Ammunition, EnemyStatBlock, CheckRequest, CurrencyDenomination, QuestReward, HealingPotionTier } from 'shared';
-import { HEALING_POTION_TIERS, SRD_WEAPONS } from 'shared';
+import { HEALING_POTION_TIERS, SKILL_ABILITY, SRD_WEAPONS } from 'shared';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import { logError, logTagDebug } from './logger.ts';
 import { toSlug } from './combat/dice.ts';
@@ -216,7 +216,7 @@ Text: ${text}`;
 }
 
 /** Words that fix a time in a reply — a clock time, or a time of day tied to "at/by/until/after/before/tonight". */
-export const FIXES_TIME = /\b(?:at|by|until|till|after|before|around|come)\s+(?:noon|midnight|dawn|dusk|sunset|sunrise|nightfall|first light|(?:\d{1,2}(?::\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*(?:o['’]?clock|am|pm|bells?|tonight|tomorrow)?)\b|\b(?:tonight|tomorrow) at\b/i;
+export const FIXES_TIME = /\b(?:at|by|until|till|after|before|around|come)\s+(?:(?:about|around|roughly|(?:half|quarter)[\s\-‐-―](?:past|to))[\s\-‐-―]+)?(?:noon|midnight|dawn|dusk|sunset|sunrise|nightfall|first light|(?:\d{1,2}(?::\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*(?:o['’]?clock|am|pm|bells?|tonight|tomorrow)?)\b|\b(?:tonight|tomorrow) at\b/i;
 
 /** Backup for EVENT_ADD: a reply where someone fixes a time ("I'll be free at dusk — meet me by the gate") with no event
  * tag (autoplay 2026-11-24). One narrow pass: the time, the day, where or who, and what happens — or nothing. A time
@@ -605,5 +605,20 @@ export async function processVdmResponse(
 export function skillAndDcs(body: string): { skill: string; dcs?: number[] } {
   const [skill, dcText] = body.split('|');
   const dcs = [...new Set((dcText ?? '').split(/[,\s]+/).filter(Boolean).map(tierDc).filter((n): n is number => n !== undefined))].sort((a, b) => a - b);
-  return { skill: skill!.trim(), ...(dcs.length ? { dcs } : {}) };
+  return { skill: realSkill(skill!.trim()), ...(dcs.length ? { dcs } : {}) };
+}
+
+const ABILITIES = /^(?:str|dex|con|int|wis|cha)(?:ength|terity|stitution|elligence|dom|risma)?$/i;
+/** A named activity the narrator gave as the skill → the skill it is (the roll button reads its ability off the skill;
+ * "Lockpick" rolled NaN — autoplay 2026-11-25). */
+const ACTIVITY_SKILL: [RegExp, string][] = [
+  [/lock|pick|disarm|thieves|palm/i, 'Sleight of Hand'], [/climb|jump|swim|lift|forc|break|push|wrestl|grappl|strength/i, 'Athletics'],
+  [/search|spot|notice|listen|look/i, 'Perception'], [/sneak|hide|stealth/i, 'Stealth'], [/track|forag|navigat/i, 'Survival'],
+  [/persua|charm|barter|haggl|negotiat/i, 'Persuasion'], [/threat|menac|intimidat/i, 'Intimidation'], [/lie|bluff|disguis/i, 'Deception'],
+];
+export function realSkill(skill: string): string {
+  const known = Object.keys(SKILL_ABILITY).find(k => k.toLowerCase() === skill.toLowerCase());
+  if (known) return known;
+  if (ABILITIES.test(skill)) return skill;
+  return ACTIVITY_SKILL.find(([re]) => re.test(skill))?.[1] ?? skill;
 }

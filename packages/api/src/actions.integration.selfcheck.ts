@@ -7,7 +7,7 @@ import assert from 'node:assert';
 import type { ChatPayload, Dungeon } from 'shared';
 import { deleteCampaign, emptyManifest, getCharacter, loadPartyAllies, readQuests, savePartyAllies, upsertQuests, writeCharacter, writeEntityPart, writeManifest } from './storage.ts';
 import { buildClassifierScene, classifierPrompt, classifierSchema, fromClassifier, MAX_COMMANDS, TALK_RULES, WAIT_FOR_EVENT_SECS, waitTarget, type ClassifierScene } from './session-processor/actionClassifier.ts';
-import { dropRepeats, playerTurn, runActions, type TwoPassTurn } from './actions.ts';
+import { dropRepeats, partsFromTalk, playerTurn, runActions, type TwoPassTurn } from './actions.ts';
 import { stubAdapter } from './providers/stub.ts';
 import { registerDungeon, unregisterDungeon } from './state.ts';
 
@@ -40,6 +40,13 @@ function pure() {
   const yard = { ...out, talkingWith: 'Captain Edrin Pell', here: [...out.here, { kind: 'person' as const, id: 'captain-edrin-pell', name: 'Captain Edrin Pell' }, { kind: 'person' as const, id: 'mara-doss', name: 'Mara Doss' }] };
   assert.deepStrictEqual(fromClassifier(yard, { intent: 'other', commands: [] }, 'I say to Mara "Did we win? Is that what you wanted?"', ''), { act: true, commands: [{ cmd: 'talk', to: 'Mara Doss' }] }, 'said to Mara: the talk is hers');
   assert.strictEqual(fromClassifier(yard, { intent: 'other', commands: [] }, 'I tell Edrin he is wrong.', '').act, false, 'said to the one already talked with: plain talk');
+  assert.deepStrictEqual(fromClassifier({ ...out, here: yard.here }, { intent: 'other', commands: [] }, 'I scan the crowd, looking for Mara Doss.', '').commands, [{ cmd: 'talk', to: 'Mara Doss' }], 'seeking out someone here meets them');
+  // Someone here, asked the way to or asked after by name, is met: a talk with them, not directions or a stranger's talk.
+  const here2 = { ...out, town: true as const, here: yard.here };
+  assert.deepStrictEqual(fromClassifier(here2, { intent: 'act', commands: [{ cmd: 'talk', to: 'the clerk' }, { cmd: 'directions', to: 'Mara Doss' }] }, 'I ask the clerk, "Do you know where Mara Doss might be?"', '').commands, [{ cmd: 'talk', to: 'Mara Doss' }], 'the way to someone here: meet them');
+  assert.deepStrictEqual(fromClassifier(here2, { intent: 'other', commands: [] }, 'I ask the nearest guard: "Is there anyone named Mara Doss nearby?"', '').commands, [{ cmd: 'talk', to: 'Mara Doss' }], 'asked after by name: meet them');
+  assert.deepStrictEqual(fromClassifier(here2, { intent: 'act', commands: [{ cmd: 'directions', to: 'Beryl Finch' }] }, 'Where can I find Beryl Finch?', '').commands, [{ cmd: 'directions', to: 'Beryl Finch' }], 'someone not here: directions stand');
+  assert.deepStrictEqual(fromClassifier({ ...out, here: yard.here }, { intent: 'other', commands: [] }, "I look for Mara's cart.", '').commands, [], 'her things are not her');
   // Leaving: a dungeon's command only.
   assert.deepStrictEqual(fromClassifier({ ...scene, dungeon: true }, { intent: 'act', commands: [{ cmd: 'leave' }] }).commands, [{ cmd: 'leave' }]);
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'leave' }] }).act, false);
@@ -55,6 +62,36 @@ function pure() {
   assert.strictEqual(accept('Groom: We could use a hand with the horses, pays well.', "I'll do it."), false, 'a job nobody named is not the listed one');
   assert.strictEqual(accept('Groom: My brother went missing on the moor.', "I'll find him."), true, 'its name heard');
   assert.strictEqual(accept('Hesk: Help me.', 'Fine.', 'Old Hesk'), true, 'its giver asking');
+  // QUEST_ADD backup: a deal struck with the one offering it takes their only job, whatever the classifier said.
+  const deal = (said: string) => fromClassifier({ ...giving, talkingWith: 'Old Hesk' }, { intent: 'other', commands: [] }, said, '').commands;
+  for (const yes of ["I'll take thirty gold, then.", 'Deal.', "I'll do it."]) assert.deepStrictEqual(deal(yes), [{ cmd: 'accept', offer: 'find-tam' }], `"${yes}" takes the job`);
+  for (const no of ["I'll need more details first.", "I'll think about it."]) assert.deepStrictEqual(deal(no), [], `"${no}" doesn't`);
+  assert.deepStrictEqual(fromClassifier(giving, { intent: 'other', commands: [] }, 'Deal.', '').commands, [], 'nobody being talked to: no deal');
+  // Recruit backup: asking the one talked with to come along runs the recruit rules; a threat makes it Intimidation.
+  const along = (said: string) => fromClassifier({ ...scene, talkingWith: 'the ferryman' }, { intent: 'other', commands: [] }, said, '').commands;
+  assert.deepStrictEqual(along('I want you to come with me down to that cellar.'), [{ cmd: 'recruit', approach: 'Persuasion' }]);
+  assert.deepStrictEqual(along('Follow me, or else.'), [{ cmd: 'recruit', approach: 'Intimidation' }]);
+  assert.deepStrictEqual(along("Don't come with me, it's dangerous."), [], 'told not to come');
+  // Wait backup: the speaker settling in till a plain clock time waits; a keep-watch roll or a word to someone beside it goes.
+  const waits = (said: string) => fromClassifier({ ...scene, town: true, pending: ['19:00'], here: [...scene.here, { kind: 'person', id: 'mara-doss', name: 'Mara Doss' }] }, { intent: 'act', commands: [{ cmd: 'talk', to: 'mara-doss' }, { cmd: 'check', skill: 'Perception', target: 'area' }] }, said, '').commands;
+  assert.deepStrictEqual(waits('I nod to Mara Doss: "Thank you, I will wait by the table once the watch departs at 19:30."'), [{ cmd: 'wait', until: '19:30' }]);
+  assert.deepStrictEqual(waits('I shall await your return at 10 p.m.'), [{ cmd: 'wait', until: '22:00' }]);
+  assert.deepStrictEqual(waits('We keep watch until midnight.'), [{ cmd: 'wait', until: '00:00' }]);
+  assert.deepStrictEqual(waits('I will wait until ten.').map(c => c.cmd), ['talk', 'check'], 'morning or night is not plain: left to the classifier');
+  assert.deepStrictEqual(fromClassifier({ ...scene, town: true }, { intent: 'other', commands: [] }, "I'll be waiting in the courtyard when the shift ends.", '').act, false, 'nothing set to come: no wait');
+  assert.deepStrictEqual(waits("I settle onto the wall. I'll be waiting in the courtyard when the shift ends."), [{ cmd: 'wait', until: 'event' }], 'waiting on something, no time: till the next event');
+  // A half-said hour is the pending event's at that hour; settling in to wait is waiting.
+  const waitsSet = (said: string) => fromClassifier({ ...scene, town: true, pending: ['20:30'], here: [...scene.here, { kind: 'person', id: 'mara-doss', name: 'Mara Doss' }] }, { intent: 'other', commands: [] }, said, '').commands;
+  assert.deepStrictEqual(waitsSet('I step back into the yard as I settle in to wait until half‑past eight.'), [{ cmd: 'wait', until: '20:30' }], 'half-past eight: the meeting');
+  assert.deepStrictEqual(waitsSet("I'll wait until eight thirty."), [{ cmd: 'wait', until: '20:30' }], 'eight thirty: the meeting');
+  assert.deepStrictEqual(waitsSet("I'll wait until ten."), [], 'no event at ten: the classifier’s');
+  assert.deepStrictEqual(waits("I'll wait a moment and catch my breath.").map(c => c.cmd), ['talk', 'check'], 'a while, nothing waited on: left to the classifier');
+  // Leaving a talk: a goodbye, or waiting on one's own till a time — not a wait asked of them, nor one with no time.
+  for (const yes of ['Goodbye for now, Mara.', 'Thank you; I shall await your return at 10 p.m.', 'Farewell.', 'I wait here until midnight.', "Safe travels, Mara. I'll be waiting in the courtyard when the shift ends."]) assert.ok(partsFromTalk(yes), yes);
+  for (const no of ['Wait here until midnight.', "I'll wait while you fetch it.", 'Can we meet at ten?']) assert.ok(!partsFromTalk(no), no);
+  assert.deepStrictEqual(along("You're coming with me."), [{ cmd: 'recruit', approach: 'Persuasion' }]);
+  assert.deepStrictEqual(fromClassifier({ ...scene, here: [...scene.here, { kind: 'person', id: 'mara-doss', name: 'Mara Doss' }] }, { intent: 'other', commands: [] }, "Mara Doss? You're coming with me.", '').commands, [{ cmd: 'talk', to: 'Mara Doss' }, { cmd: 'recruit', approach: 'Persuasion' }], 'not talking yet: the talk starts and the ask is the recruit');
+  assert.deepStrictEqual(fromClassifier({ ...scene, here: [...scene.here, { kind: 'person', id: 'mara-doss', name: 'Mara Doss' }] }, { intent: 'act', commands: [{ cmd: 'travel', to: 'nowhere-known' }] }, 'Hey, Mara Doss. I am going down. Come with me.', '').commands, [{ cmd: 'talk', to: 'Mara Doss' }, { cmd: 'recruit', approach: 'Persuasion' }], 'a failed command beside them leaves the backups standing');
   const notice = (recent: string, said = 'I take the LOST one.') => fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'accept', offer: 'notice:alda-trout' }] }, said, recent).act;
   const boardRead = 'System: You see a wooden board with 3 missives pinned to it.';
   assert.strictEqual(notice('Groom: Nice weather.'), false, 'no board read, no notice');
@@ -67,6 +104,7 @@ function pure() {
   const verdict = (said: string, commands: NonNullable<Parameters<typeof fromClassifier>[1]['commands']>) => fromClassifier(scene, { intent: 'act', commands }, said, '').commands;
   assert.deepStrictEqual(verdict('I keep watch by the wagon until 8.', [{ cmd: 'read', target: 'board:yard' }]), [], 'a read the words never asked for');
   assert.deepStrictEqual(verdict('I examine the board for recent postings.', [{ cmd: 'check', skill: 'Investigation', target: 'area' }]), [{ cmd: 'read', target: 'board:yard' }]);
+  assert.deepStrictEqual(verdict('I search the missive board, looking for any notice from Mara Doss.', [{ cmd: 'check', skill: 'Investigation', target: 'area' }]), [{ cmd: 'read', target: 'board:yard' }], 'one notice looked for is a read too');
   assert.deepStrictEqual(verdict('I search the stable for tracks.', [{ cmd: 'check', skill: 'Investigation', target: 'area' }]), [{ cmd: 'check', skill: 'Investigation', target: 'area' }], 'any other search stays a roll');
   assert.deepStrictEqual(verdict('I thank him and knot the rope.', [{ cmd: 'use', item: 'potion-of-healing', on: 'self' }]), [], 'an item never named is not used');
   assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'accept', offer: 'find-tam' }, { cmd: 'accept', offer: 'find-tam' }] }).commands, [{ cmd: 'accept', offer: 'find-tam' }], 'the same command twice is one');
@@ -80,11 +118,27 @@ function pure() {
   assert.deepStrictEqual(fromClassifier(scene, { intent: 'ask', commands: [] }, 'I skim the notices on the board. What can I do next?', '').commands, [{ cmd: 'read', target: 'board:yard' }], 'a read with a question on the end');
   assert.deepStrictEqual(fromClassifier(scene, { intent: 'ask', commands: [] }, 'Who put up this board?', '').act, false, 'a question about the board is still a question');
   assert.deepStrictEqual(fromClassifier({ ...scene, town: true }, { intent: 'other', commands: [] }, 'Where can I find Alda Trout?', '').commands, [{ cmd: 'directions', to: 'Alda Trout' }], 'asking where someone named is gets the way');
+  assert.deepStrictEqual(fromClassifier({ ...scene, town: true }, { intent: 'other', commands: [] }, "Do you know where I can find Alda Trout? I'm looking for work.", '').commands, [{ cmd: 'directions', to: 'Alda Trout' }], 'either word order');
   assert.strictEqual(fromClassifier({ ...scene, town: true }, { intent: 'other', commands: [] }, 'Do you know where she sells her honey?', '').act, false, 'no name, no directions');
   assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'read', target: 'board:yard' }] }, 'I pull the LOST notice from the board.', boardRead).commands, [{ cmd: 'accept', offer: 'notice:alda-trout' }], 'pulling a notice from the board takes it');
+  assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'accept', offer: 'notice:made-up' }] }, 'I pull the LOST notice from the board.', boardRead).commands, [{ cmd: 'accept', offer: 'notice:alda-trout' }], 'an accept of an unlisted id is dropped, the backup takes the named one');
   const give = (said: string) => fromClassifier({ ...scene, here: [...scene.here, { kind: 'person', id: 'groom', name: 'Groom' }] }, { intent: 'act', commands: [{ cmd: 'give', item: 'potion-of-healing', to: 'groom' }, { cmd: 'check', skill: 'Insight', target: 'area' }] }, said, '').commands.map(c => c.cmd);
   assert.deepStrictEqual(give('Take my coin and tell me the truth.'), ['check'], 'an item never named is not handed over');
   assert.deepStrictEqual(give('I hand him a healing potion.'), ['give', 'check']);
+  // A grab of what the speaker carries, held out to someone by name, is a give to them.
+  const withMara = { ...scene, here: [...scene.here, { kind: 'person' as const, id: 'mara-doss', name: 'Mara Doss' }] };
+  assert.deepStrictEqual(fromClassifier(withMara, { intent: 'act', commands: [{ cmd: 'talk', to: 'Mara Doss' }, { cmd: 'grab', thing: 'torch' }] }, 'I hold my torch high: "Mara Doss! Here—take this, it\'s a gift for you!"', '').commands, [{ cmd: 'talk', to: 'Mara Doss' }, { cmd: 'give', item: 'torch', to: 'mara-doss' }]);
+  assert.deepStrictEqual(fromClassifier(withMara, { intent: 'act', commands: [{ cmd: 'grab', thing: 'torch' }] }, 'I grab the torch from the wall.', '').commands, [], 'the torch already in hand is no new pickup');
+  assert.deepStrictEqual(fromClassifier(withMara, { intent: 'act', commands: [{ cmd: 'grab', thing: 'torch' }] }, 'I grab a spare torch from the wall.', '').commands, [{ cmd: 'grab', thing: 'torch' }], 'a second one is');
+  assert.deepStrictEqual(fromClassifier(withMara, { intent: 'act', commands: [{ cmd: 'grab', thing: 'brass key' }] }, 'I grab the brass key.', '').commands, [{ cmd: 'grab', thing: 'brass key' }], 'a thing not carried is');
+  // Held out with no grab at all: the give is the backup's.
+  assert.deepStrictEqual(fromClassifier(withMara, { intent: 'act', commands: [{ cmd: 'talk', to: 'Mara Doss' }] }, 'I step forward, torch in hand, and greet Mara Doss: "Here, take this as a gift for the day."', '').commands, [{ cmd: 'talk', to: 'Mara Doss' }, { cmd: 'give', item: 'torch', to: 'mara-doss' }], 'a gift with only a talk is a give');
+  assert.deepStrictEqual(fromClassifier(withMara, { intent: 'act', commands: [{ cmd: 'talk', to: 'Mara Doss' }] }, 'I greet Mara Doss: "Here, have a seat."', '').commands, [{ cmd: 'talk', to: 'Mara Doss' }], 'nothing carried named: no give');
+  // Drinking one's own potion by name is its use, whatever the classifier called it.
+  assert.deepStrictEqual(fromClassifier(scene, { intent: 'other', commands: [] }, 'I pull a Potion of Healing from my pack and uncork it, taking a sip.', '').commands, [{ cmd: 'use', item: 'potion-of-healing', on: 'self' }], 'a potion drunk is used');
+  assert.deepStrictEqual(fromClassifier(scene, { intent: 'other', commands: [] }, 'I eye the potion of healing but keep it for later.', '').act, false, 'no drink, no use');
+  // Not talking yet, the classifier's own talk names who is asked along.
+  assert.deepStrictEqual(fromClassifier(withMara, { intent: 'act', commands: [{ cmd: 'talk', to: 'Mara Doss' }] }, '"You’re Mara Doss, right? I need you to come with me into the cellar."', '').commands, [{ cmd: 'talk', to: 'Mara Doss' }, { cmd: 'recruit', approach: 'Persuasion' }], 'the talk named who: the ask is the recruit');
   // A wait: to a time (the next one), for a length, or for something to come — anything else isn't a wait.
   const H = 3600, DAY = 86400;
   assert.strictEqual(waitTarget('00:00', 18 * H), DAY, 'until midnight: tonight\'s');
@@ -121,6 +175,11 @@ function pure() {
   const intoFlagon = (said: string) => fromClassifier(flagon, { intent: 'act', commands: [{ cmd: 'travel', into: 'Rusty Flagon' }] }, said).act;
   assert.ok(intoFlagon('I head to the Rusty Flagon'), 'into a listed place they named');
   assert.ok(!intoFlagon('I duck into the nearest shop'), 'into a name they never said is the DM\'s');
+  // Travel backup: the speaker's own move to a listed place by name, whatever the classifier said.
+  const goes = (said: string) => fromClassifier(flagon, { intent: 'other', commands: [] }, said, '').commands;
+  assert.deepStrictEqual(goes('I nod to the guard, thank him, and head straight for the sign that reads “The Rusty Flagon.”'), [{ cmd: 'travel', to: 'flagon' }]);
+  assert.deepStrictEqual(goes('I walk past the Rusty Flagon toward the gate.'), [], 'passing by');
+  assert.deepStrictEqual(goes('"Go to the Rusty Flagon and wait for us there," I tell him.'), [], 'telling someone else to go');
   const leave = (said: string) => fromClassifier(town, { intent: 'act', commands: [{ cmd: 'leave' }] }, said).act;
   assert.ok(leave('We drink up and leave town') && leave('out the north gate') && leave('Let\'s get going'), 'out of the town');
   assert.ok(!leave('I leave the tavern') && !leave('I step outside for some air'), 'out of a building is the DM\'s');
@@ -142,6 +201,8 @@ function pure() {
   const talking = { ...scene, talkingWith: "Miller's Daughter" };
   assert.deepStrictEqual(fromClassifier(talking, { intent: 'act', commands: [{ cmd: 'recruit', approach: 'Intimidation' }] }).commands, [{ cmd: 'recruit', approach: 'Intimidation' }]);
   assert.strictEqual(fromClassifier(talking, { intent: 'act', commands: [{ cmd: 'recruit', approach: 'Bribery' }] }).act, false);
+  assert.strictEqual(fromClassifier(talking, { intent: 'act', commands: [{ cmd: 'recruit', approach: 'Persuasion' }] }, 'I follow your lead, ready to see where they are stored.', '').act, false, 'following them is no ask along');
+  assert.deepStrictEqual(fromClassifier(talking, { intent: 'act', commands: [{ cmd: 'recruit', approach: 'Persuasion' }] }, 'Shall we go together?', '').commands, [{ cmd: 'recruit', approach: 'Persuasion' }], 'together is');
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'grab', thing: ' ' }] }).act, false, 'but it needs a thing');
   const ask = fromClassifier(scene, { intent: 'ask', commands: [] });
   assert(!ask.act && ask.question && /no roll/.test(ask.note ?? ''), 'a question goes to the DM marked as a question');

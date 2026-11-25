@@ -4,11 +4,11 @@
 import type { BoardView, ChatPayload, CheckRequest, Dungeon } from 'shared';
 import { formatClockTime, stripDmTags, trackOf, trackTown } from 'shared';
 import { getFeatureProvider, getFeatureProviderOr, type StoryProviderAdapter } from './providers/index.ts';
-import { boardReadLine, buildClassifierScene, classifyAction, namesPlace, recentChat, waitTarget, type ActionCommand, type ClassifierScene } from './session-processor/actionClassifier.ts';
+import { SELF_WAIT, boardReadLine, selfWaitUntil, buildClassifierScene, classifyAction, namesPlace, recentChat, waitTarget, type ActionCommand, type ClassifierScene } from './session-processor/actionClassifier.ts';
 import { nextFire } from './storyEvents/engine.ts';
 import { getWorldTimeSecs } from './combat/runtime/environment.ts';
 import type { TagEffect } from './tag-processor.ts';
-import { coinPickup, structureItems } from './tag-processor.ts';
+import { FIXES_TIME, coinPickup, structureItems } from './tag-processor.ts';
 import { applyEffects, claimTurnTime, resolveSpellCast, triesToLeaveSealedTown } from './effects.ts';
 import { findSpell } from './routes/spells.ts';
 import { getConfig, listCharacters, readEntity, readManifest, readQuestsById, readWorldMap, removePartyAlly, saveDungeon } from './storage.ts';
@@ -56,7 +56,14 @@ export async function twoPassAction(cid: string, audience: ChatAudience, dungeon
   if (!turn) return null;
   const config = await getConfig();
   const dm = getFeatureProvider(config, 'dmChatResponse');
-  const scene = await buildClassifierScene(cid, turn.speaker, audience, dungeon);
+  let scene = await buildClassifierScene(cid, turn.speaker, audience, dungeon);
+  // Backup for the DM's CONVERSATION:LEAVE: taking leave of the one talked with, or settling in to wait on one's own
+  // till a time, ends the talk before the line is read — mid-talk a wait is never the speaker's, so "I shall await your
+  // return at 10 p.m." never waited (autoplay 2026-11-25).
+  if (scene.talkingWith && !scene.nearby && !dungeon && partsFromTalk(turn.said)) {
+    await applyEffects(cid, [{ type: 'conversation_leave' }], audience);
+    scene = await buildClassifierScene(cid, turn.speaker, audience, dungeon);
+  }
   const { act, commands, note, question } = await classifyAction(getFeatureProviderOr(config, 'actionClassifier', dm), scene, recentChat(turn.before), turn.said);
   logDebug(`[two-pass] ${turn.speaker}: "${turn.said.slice(0, 80)}" → ${act ? JSON.stringify(commands) : note ? `other (${note.slice(0, 40)}…)` : 'other'}`);
   if (note) {
@@ -67,6 +74,12 @@ export async function twoPassAction(cid: string, audience: ChatAudience, dungeon
   if (!act) return null;
   const outcome = await runActions(cid, audience, scene, commands, getFeatureProviderOr(config, 'tagEffectProcessing', dm), dungeon);
   return { speaker: turn.speaker, scene, commands, outcome };
+}
+
+const TAKES_LEAVE = /\b(?:good-?bye|farewell|bye for now|see you (?:later|then|tonight|soon|there|at)|until then|safe travels|(?:take|taking) (?:my|our) leave)\b/i;
+/** A line that takes leave of the one talked with, or has the speaker waiting on their own till a set time. */
+export function partsFromTalk(said: string): boolean {
+  return TAKES_LEAVE.test(said) || said.split(/(?<=[.!?])\s+/).some(s => SELF_WAIT.test(s) && FIXES_TIME.test(s)) || selfWaitUntil(said) === 'event';
 }
 
 /** The narration's tags for what the game already did — the speaker's own action, by kind — are ignored;
