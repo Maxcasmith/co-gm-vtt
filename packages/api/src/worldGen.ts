@@ -21,7 +21,7 @@ import type { Quest, WorldConcept, WorldGenFailure } from 'shared';
 import { hexDistance, landmassOf, type ContinentInfo } from 'shared';
 import {
   getConfig, getWorldMeta, listCampaigns, listEntitySlugs, readCampaignFile, readManifest,
-  readEntity, readWorldMap, readWorldVariables, updateCampaignFile, updateWorldMap, updateWorldMeta, updateWorldVariables, newQuest, upsertQuests, writeCampaignFile, writeEntityPart,
+  readEntity, readQuests, readWorldMap, readWorldVariables, updateCampaignFile, updateWorldMap, updateWorldMeta, updateWorldVariables, newQuest, upsertQuests, writeCampaignFile, writeEntityPart,
   writeManifest, emptyManifest, writeWorldMap, writeWorldState,
 } from './storage.ts';
 import type { StoryProviderAdapter } from './providers/index.ts';
@@ -39,10 +39,14 @@ import { mirrorGeneration, outsideMirror } from './storage/mirror.ts';
 import { genStep, rollBackUnfinished } from './storage/genSteps.ts';
 import { classifyCampaignGenre } from './dungeon/genreTiles.ts';
 import { generateCoverArt } from './coverArt.ts';
+import { generateWorldStoryboard } from './dungeon/storyboard.ts';
+import { addEvents } from './storyEvents/store.ts';
+import { sceneWindow, windowPair } from './storyEvents/write.ts';
+import { onClock } from './storyEvents/engine.ts';
 import { finishSavedAdventure, isSavedAdventureBuilding } from './adventures/storage.ts';
 
 import {
-  cellOf, randInt, today, sizesOf, pick, type GenQuest, type GenNpc, type GenLocation, type Holder, type GenHolder, type SettlementBrief, type PlannedSettlement, type PlannedRegion, type WorldGenState, loadState, failed, succeeded, worldGenEvents, type WorldGenProviders, worldGenProviders, ask, eachLimited, SlugBook, type Books, openBooks, worldSummary, briefText, neighbours, saver, writeRegionEntities, writeLocation, isComplete,
+  cellOf, randInt, today, sizesOf, pick, type GenQuest, type GenNpc, type GenLocation, type Holder, type GenHolder, type SettlementBrief, type PlannedSettlement, type PlannedRegion, type WorldGenState, type StartScene, loadState, failed, succeeded, worldGenEvents, type WorldGenProviders, worldGenProviders, ask, eachLimited, SlugBook, type Books, openBooks, worldSummary, briefText, neighbours, saver, writeRegionEntities, writeLocation, isComplete,
 } from './worldGenCore.ts';
 export { worldBuildProgress, worldGenFailures, worldGenEvents, worldGenProviders, type WorldGenProviders, type WorldGenState } from './worldGenCore.ts';
 
@@ -166,6 +170,12 @@ async function runPass1(slug: string, existing: WorldGenState | null, p: WorldGe
   const step = stepper(slug, state, saver(slug, state));
   const region = state.regions[0]!; // pass 1 wrote exactly one region: the starting one
   const start = region.settlements.find(s => s.slug === state.startSlug)!;
+  // Storyboards on, never throws: the world-intro boards played before the heroes' own, from the world as it stands now.
+  void Promise.all([getConfig(), getWorldMeta(slug)]).then(([config, meta]) => generateWorldStoryboard(slug, {
+    title: state.world.name,
+    synopsis: [worldSummary(state), `The story begins in ${start.name}, in ${region.name} — ${region.description}`, start.brief.character ?? ''].filter(Boolean).join('\n\n'),
+    ...(meta?.genre ? { genre: meta.genre } : {}),
+  }, config)).catch(err => logError('worldGen:worldStoryboard', err));
   const books = await openBooks(slug);
 
   // The starting town's design, secrets and logistics (pass 2 skips it), so it's stocked around its
@@ -177,20 +187,32 @@ async function runPass1(slug: string, existing: WorldGenState | null, p: WorldGe
   }
   if (!state.pass1.stocked) {
     await step(`seedSettlement.${start.slug}`, async () => {
-      state.pass1.startLocation = await seedSettlement(slug, state, region, start, p.seed, books, STARTING_SCENES[randInt(0, STARTING_SCENES.length - 1)], state.pass1.seal);
+      const scene = await seedSettlement(slug, state, region, start, p.seed, books, STARTING_SCENES[randInt(0, STARTING_SCENES.length - 1)], state.pass1.seal);
+      state.pass1.startLocation = scene?.slug;
+      if (scene?.window) state.pass1.scene = scene.window;
       state.pass1.stocked = true;
     });
   }
   if (!state.pass1.finished) {
     await step('finish', async () => {
       const manifest = emptyManifest();
-      manifest.currentLocation = state.pass1.startLocation ?? start.slug;
+      // The party arrives at the town itself (its gate on the town map, as arriving by travel does); the
+      // starting scene's place (pass1.startLocation) is under way somewhere inside, for them to find.
+      manifest.currentLocation = start.slug;
       manifest.worldTimeSecs = state.pass1.worldTimeSecs;
       await Promise.all([
         writeManifest(slug, manifest),
         writeCampaignFile(slug, 'world.md', `# ${state.world.name}\n\n## Overview\n${state.world.overview}\n\n## Current State\n${state.world.currentState}\n${state.world.hooks.length ? `\n## Hooks\n${state.world.hooks.map(h => `- ${h}`).join('\n')}\n` : ''}`),
         writeCampaignFile(slug, 'acts.json', '[]'),
       ]);
+      // The starting scene as a world event: its start fires now, so its note is on the place when session one opens,
+      // and its end waits for the clock. shortcut: a crash between the two lines and a retry could note the start twice.
+      const scene = state.pass1.scene, place = state.pass1.startLocation;
+      if (scene && place) {
+        const window = sceneWindow(state.pass1.worldTimeSecs, scene.until);
+        await addEvents(slug, windowPair(scene.quest, { kind: 'location', slug: place }, window, scene.happens, scene.over, 'world'));
+        await onClock(slug, window.from - 1, window.from);
+      }
       state.pass1.finished = true;
     });
   }
@@ -278,15 +300,15 @@ export async function pruneOrphanPlaces(slug: string): Promise<void> {
 }
 
 /** Stocks one settlement: its places of note, their NPCs and quests, on the map inside it. With
- * `startingScene` (pass 1) it also returns the slug of the spot session one opens on; with `seal`,
- * every quest stays inside the town. */
+ * `startingScene` (pass 1) it also returns the place the scene is under way in, and the scene's window
+ * tied to one of that place's quests; with `seal`, every quest stays inside the town. */
 export async function seedSettlement(
   slug: string, st: WorldGenState, region: PlannedRegion, settlement: PlannedSettlement,
   provider: StoryProviderAdapter, books: Books, startingScene?: string, seal?: string,
-): Promise<string | undefined> {
+): Promise<{ slug: string; window?: StartScene } | undefined> {
   const background = await readEntity(slug, 'location', settlement.slug, ['background']);
   const locationCount = pick(sizesOf(st).locations[settlement.tier]);
-  const got = await ask<{ locations?: GenLocation[]; missiveBoard?: string; startingLocation?: { name?: string; description?: string } }>(provider, buildSettlementSeedPrompt({
+  const got = await ask<{ locations?: GenLocation[]; missiveBoard?: string; startingLocation?: { name?: string; quest?: string; until?: string; happens?: string; over?: string } }>(provider, buildSettlementSeedPrompt({
     worldSummary: worldSummary(st),
     region: `${region.name} — ${region.description}`,
     faction: `${region.faction.name} — ${region.faction.description} Goals: ${region.faction.goals}`,
@@ -294,7 +316,7 @@ export async function seedSettlement(
     ...(background ? { background } : {}),
     existingNames: [...region.settlements.map(s => s.name), ...region.sites.map(p => p.name), region.faction.name],
     locationCount,
-    ...(startingScene ? { startingScene } : {}),
+    ...(startingScene ? { startingScene, startsAt: clockText(st.pass1.worldTimeSecs) } : {}),
     ...(seal ? { seal } : {}),
     npcsPerLocation: sizesOf(st).npcs,
     ...(settlement.cast?.length ? { cast: settlement.cast } : {}),
@@ -305,7 +327,7 @@ export async function seedSettlement(
   const placed: Array<{ slug: string; name: string }> = [];
   for (const loc of got.locations ?? []) {
     const isStart = !!startName && loc.name?.toLowerCase() === startName;
-    const locSlug = await writeLocation(slug, books, settlement, loc, isStart ? got.startingLocation?.description : undefined, settlement.cast);
+    const locSlug = await writeLocation(slug, books, settlement, loc, undefined, settlement.cast);
     if (!locSlug) continue;
     placed.push({ slug: locSlug, name: loc.name! });
     if (isStart) startSlug = locSlug;
@@ -313,8 +335,16 @@ export async function seedSettlement(
   await updateWorldMap(slug, map => addPlacesInside(map, settlement.slug, placed));
   const board = placed.find(p => p.name.toLowerCase() === got.missiveBoard?.toLowerCase())?.slug;
   if (board) await writeEntityPart(slug, 'location', board, 'missive-board', renderBoard({ postedAt: null, missives: [] }));
-  return startSlug;
+  if (!startSlug) return undefined;
+  // The scene's quest: the one named, among its place's quests — or the place's first, when the name doesn't match.
+  const s = got.startingLocation!;
+  const here = (await readQuests(slug, ['undiscovered'])).filter(q => q.relatedLocation === startSlug);
+  const quest = here.find(q => q.name.toLowerCase() === s.quest?.trim().toLowerCase()) ?? here[0];
+  const [happens, over] = [s.happens?.trim(), s.over?.trim()];
+  return { slug: startSlug, ...(quest && happens && over ? { window: { quest: quest.id, until: s.until ?? '', happens, over } } : {}) };
 }
+
+const clockText = (secs: number) => `${String(Math.floor((secs % 86400) / 3600)).padStart(2, '0')}:${String(Math.floor((secs % 3600) / 60)).padStart(2, '0')}`;
 
 // ── Pass 1.5 ─────────────────────────────────────────────────────────────────
 

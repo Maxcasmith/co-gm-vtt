@@ -1,7 +1,7 @@
 // LLM_STUB=1 npx tsx src/storyEvents/write.selfcheck.ts (from packages/api) — no model, no storage.
 import assert from 'node:assert';
 import type { WorldMapState } from 'shared';
-import { clockSecs, eventPlaces, readEventsAnswer, repeatPair, windowOn } from './write.ts';
+import { buildEventsPrompt, clockSecs, eventPlaces, readEventsAnswer, repeatPair, sceneWindow, windowOn } from './write.ts';
 
 const H = 3600, DAY = 86400;
 assert.strictEqual(clockSecs('00:30'), 1800);
@@ -52,4 +52,14 @@ assert.strictEqual(answer([{ ...ok, to: null }]).length, 0, 'half a window is dr
 assert.strictEqual(answer([{ ...ok, at: null, from: null, to: null }]).length, 0, 'no place and no time is dropped');
 assert.strictEqual(answer([ok, ok, ok]).length, 4, 'at most two events: two pairs');
 assert.deepStrictEqual(readEventsAnswer('not json', 'q', places, 0), []);
+// The starting scene's window: from play's start to "until", held 2–10 hours, past midnight too.
+assert.deepStrictEqual(sceneWindow(9 * H, '15:00'), { from: 9 * H, to: 15 * H });
+assert.deepStrictEqual(sceneWindow(9 * H, '10:00'), { from: 9 * H, to: 11 * H }, 'too short: held to 2 hours');
+assert.deepStrictEqual(sceneWindow(9 * H, '08:00'), { from: 9 * H, to: 19 * H }, 'before the start reads as tomorrow: held to 10 hours');
+assert.deepStrictEqual(sceneWindow(22 * H, '02:00'), { from: 22 * H, to: DAY + 2 * H }, 'past midnight');
+assert.deepStrictEqual(sceneWindow(9 * H, 'soon'), { from: 9 * H, to: 15 * H }, 'not a time: 6 hours');
+// A plan's events call sees what's already scheduled, and is told not to write it again.
+const plan = { truth: 't', wants: 'w', stakes: 's' } as Parameters<typeof buildEventsPrompt>[0];
+assert.ok(buildEventsPrompt(plan, 'Q', ['The Mill'], '09:00', '- q-1-end (q): at Day 1').includes('## Already scheduled (decided — never write these again'));
+assert.ok(!buildEventsPrompt(plan, 'Q', ['The Mill'], '09:00').includes('Already scheduled'));
 console.log('storyEvents write selfcheck ok');

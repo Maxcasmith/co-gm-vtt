@@ -1,12 +1,12 @@
 import path from 'path';
 import sharp from 'sharp';
 import type { AppConfig, Character, CharacterStoryboard, ScenarioStoryboard, StoryboardQueuePayload } from 'shared';
-import { CAMPAIGNS_DIR, getConfig, writeCharacterImage, writeCampaignImage, getCharacterStoryboard, getScenarioStoryboard, listCharacters } from '../storage.ts';
+import { CAMPAIGNS_DIR, getConfig, writeCharacterImage, writeCampaignImage, getCharacterStoryboard, getScenarioStoryboard, getWorldMeta, listCharacters } from '../storage.ts';
 import { getMediaStore } from '../storage/index.ts';
 import { generateTilesetAtlas, generateImageFromReference, describeImage } from '../providers/openai.ts';
 import { getFeatureProvider } from '../providers/index.ts';
-import { buildStoryboardPrompt, buildStoryboardBeatsPrompt, buildScenarioStoryboardPrompt, buildScenarioStoryboardBeatsPrompt } from '../session-processor/imagePrompts.ts';
-import type { StoryboardSubject, StoryboardBeat, ScenarioStoryboardSubject } from '../session-processor/imagePrompts.ts';
+import { buildStoryboardPrompt, buildStoryboardBeatsPrompt, buildScenarioStoryboardPrompt, buildScenarioStoryboardBeatsPrompt, buildWorldStoryboardPrompt, buildWorldStoryboardBeatsPrompt } from '../session-processor/imagePrompts.ts';
+import type { StoryboardSubject, StoryboardBeat, ScenarioStoryboardSubject, WorldStoryboardSubject } from '../session-processor/imagePrompts.ts';
 import { logError } from '../logger.ts';
 
 const COLS = 3;
@@ -27,7 +27,6 @@ const TILE_W = ATLAS_W / COLS, TILE_H = ATLAS_H / ROWS; // 1280 x 720 — exact 
 const SCENARIO_COLS = 2, SCENARIO_ROWS = 2;
 export const SCENARIO_SLIDE_COUNT = SCENARIO_COLS * SCENARIO_ROWS;
 const SCENARIO_ATLAS_W = 2560, SCENARIO_ATLAS_H = 1440; // exact 16:9 overall
-const SCENARIO_TILE_W = SCENARIO_ATLAS_W / SCENARIO_COLS, SCENARIO_TILE_H = SCENARIO_ATLAS_H / SCENARIO_ROWS; // 1280 x 720
 
 function slideUrl(campaignId: string, charId: string, n: number): string {
   return `/api/campaigns/${campaignId}/party/${charId}/storyboard/${n}`;
@@ -171,14 +170,17 @@ export async function generateCharacterStoryboard(campaignId: string, character:
 // Ordered oldest-created-first, so the opening-session slideshow plays characters in the order
 // their players joined the campaign. Only characters with a fully generated storyboard are
 // included — one still generating (or never generated) is silently skipped, not blocked on.
-// The scenario entry (dungeon-crawl worlds only), when present, always plays first — it's the
-// cold open for the situation itself, before any one character's own backstory.
+// The campaign entry (a crawl's scenario or a world campaign's world), when present, always plays
+// first — the cold open for the situation itself, before any one character's own backstory — and
+// the cover art, when there is one, plays last. Both are nameless entries: the client shows its
+// "meet our heroes" card where a nameless entry hands over to a named one.
 export async function getStoryboardQueue(campaignId: string): Promise<StoryboardQueuePayload> {
   const characters = await listCharacters(campaignId);
   characters.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
-  const [scenario, characterEntries] = await Promise.all([
+  const [scenario, meta, characterEntries] = await Promise.all([
     getScenarioStoryboard(campaignId),
+    getWorldMeta(campaignId),
     Promise.all(characters.map(async character => {
       const storyboard = await getCharacterStoryboard(campaignId, character.id);
       if (!storyboard || storyboard.slides.length !== SLIDE_COUNT) return null;
@@ -187,48 +189,58 @@ export async function getStoryboardQueue(campaignId: string): Promise<Storyboard
   ]);
 
   const entries = characterEntries.filter((e): e is NonNullable<typeof e> => e !== null);
-  if (scenario && scenario.slides.length === SCENARIO_SLIDE_COUNT) {
+  // A crawl's scenario boards or a world campaign's world boards — the slide count says which.
+  if (scenario && (scenario.slides.length === SCENARIO_SLIDE_COUNT || scenario.slides.length === SLIDE_COUNT)) {
     entries.unshift({ characterId: 'scenario', characterName: '', slides: scenario.slides });
+  }
+  // The campaign's cover art closes the sequence — only after something else played.
+  if (entries.length && meta?.cover) {
+    entries.push({ characterId: 'cover', characterName: '', slides: [{ url: `/api/campaigns/${campaignId}/cover`, caption: '' }] });
   }
 
   return { entries };
 }
 
-// Scenario equivalent of runStoryboardPipeline — same beats-then-image two-pass pipeline and the
-// same crop math, but no portrait/appearance-description step: there's no character to describe,
-// the party doesn't exist yet. See buildScenarioStoryboardBeatsPrompt/buildScenarioStoryboardPrompt
-// for the "never draw the party" rule this pipeline depends on to stay safe to run before any
-// character has been created.
-export async function runScenarioStoryboardPipeline(
-  subject: ScenarioStoryboardSubject,
+// The campaign-level boards (a crawl's scenario, a world campaign's tour of its world): the same
+// beats-then-image two-pass pipeline and crop math as runStoryboardPipeline, but no portrait or
+// appearance step — the party doesn't exist yet. Both prompt pairs keep the party off screen, which
+// is what makes this safe to run before any character has been created.
+interface BoardGrid { cols: number; rows: number; atlasW: number; atlasH: number }
+const SCENARIO_GRID: BoardGrid = { cols: SCENARIO_COLS, rows: SCENARIO_ROWS, atlasW: SCENARIO_ATLAS_W, atlasH: SCENARIO_ATLAS_H };
+const WORLD_GRID: BoardGrid = { cols: COLS, rows: ROWS, atlasW: ATLAS_W, atlasH: ATLAS_H };
+
+async function runCampaignBoardPipeline(
+  label: string,
+  beatsPrompt: string,
+  imagePrompt: (visuals: string[], cols: number, rows: number, atlasW: number, atlasH: number, tileW: number, tileH: number) => string,
+  { cols, rows, atlasW, atlasH }: BoardGrid,
   config: AppConfig,
   onProgress?: (message: string) => void,
 ): Promise<StoryboardPipelineResult> {
   const apiKey = config.apiKeys.openai;
   if (!apiKey) throw new Error('No OpenAI API key configured');
+  const count = cols * rows, tileW = atlasW / cols, tileH = atlasH / rows;
 
-  logStep(`synopsis input for "${subject.title}" (${subject.synopsis.length} chars)`, subject.synopsis.slice(0, 2400));
-
-  onProgress?.('Extracting key scenario beats…');
-  const beatsRaw = await getFeatureProvider(config, 'storyboardCaptions').complete(buildScenarioStoryboardBeatsPrompt(subject, SCENARIO_SLIDE_COUNT));
-  const beats = parseStoryboardBeats(beatsRaw, SCENARIO_SLIDE_COUNT);
+  onProgress?.(`Extracting key ${label} beats…`);
+  const beatsRaw = await getFeatureProvider(config, 'storyboardCaptions').complete(beatsPrompt);
+  const beats = parseStoryboardBeats(beatsRaw, count);
   logStep('beats extracted', beats.map((b, i) => `  ${i + 1}. visual: ${b.visual}\n     narration: ${b.narration}`).join('\n'));
 
-  const imagePrompt = buildScenarioStoryboardPrompt(subject, beats.map(b => b.visual), SCENARIO_COLS, SCENARIO_ROWS, SCENARIO_ATLAS_W, SCENARIO_ATLAS_H, SCENARIO_TILE_W, SCENARIO_TILE_H);
-  logStep('image prompt sent', imagePrompt);
+  const prompt = imagePrompt(beats.map(b => b.visual), cols, rows, atlasW, atlasH, tileW, tileH);
+  logStep('image prompt sent', prompt);
 
-  onProgress?.('Requesting scenario storyboard atlas…');
-  const rawAtlas = await generateTilesetAtlas(imagePrompt, apiKey, `${SCENARIO_ATLAS_W}x${SCENARIO_ATLAS_H}`);
+  onProgress?.(`Requesting ${label} storyboard atlas…`);
+  const rawAtlas = await generateTilesetAtlas(prompt, apiKey, `${atlasW}x${atlasH}`);
   const rawMeta = await sharp(rawAtlas).metadata();
   logStep('atlas received', `${rawMeta.width}x${rawMeta.height} (${rawMeta.format})`);
 
   onProgress?.('Cropping atlas into slides…');
-  const atlas = await sharp(rawAtlas).resize(SCENARIO_ATLAS_W, SCENARIO_ATLAS_H, { fit: 'fill' }).toBuffer();
+  const atlas = await sharp(rawAtlas).resize(atlasW, atlasH, { fit: 'fill' }).toBuffer();
 
   const slides = await Promise.all(beats.map(async (beat, i) => {
-    const col = i % SCENARIO_COLS, row = Math.floor(i / SCENARIO_COLS);
+    const col = i % cols, row = Math.floor(i / cols);
     const buffer = await sharp(atlas)
-      .extract({ left: col * SCENARIO_TILE_W, top: row * SCENARIO_TILE_H, width: SCENARIO_TILE_W, height: SCENARIO_TILE_H })
+      .extract({ left: col * tileW, top: row * tileH, width: tileW, height: tileH })
       .jpeg()
       .toBuffer();
     return { buffer, caption: beat.narration };
@@ -239,24 +251,51 @@ export async function runScenarioStoryboardPipeline(
   return { slides };
 }
 
+export function runScenarioStoryboardPipeline(subject: ScenarioStoryboardSubject, config: AppConfig, onProgress?: (message: string) => void): Promise<StoryboardPipelineResult> {
+  logStep(`synopsis input for "${subject.title}" (${subject.synopsis.length} chars)`, subject.synopsis.slice(0, 2400));
+  return runCampaignBoardPipeline('scenario', buildScenarioStoryboardBeatsPrompt(subject, SCENARIO_SLIDE_COUNT),
+    (...grid) => buildScenarioStoryboardPrompt(subject, ...grid), SCENARIO_GRID, config, onProgress);
+}
+
+export function runWorldStoryboardPipeline(subject: WorldStoryboardSubject, config: AppConfig, onProgress?: (message: string) => void): Promise<StoryboardPipelineResult> {
+  logStep(`world input for "${subject.title}" (${subject.synopsis.length} chars)`, subject.synopsis.slice(0, 3000));
+  return runCampaignBoardPipeline('world', buildWorldStoryboardBeatsPrompt(subject, SLIDE_COUNT),
+    (...grid) => buildWorldStoryboardPrompt(subject, ...grid), WORLD_GRID, config, onProgress);
+}
+
+/** Writes a campaign-level storyboard's slides and manifest (scenario-storyboard.json — a crawl's
+ * scenario or a world campaign's world; a campaign is only ever one of the two). */
+async function saveCampaignBoards(campaignId: string, { slides: results }: StoryboardPipelineResult): Promise<void> {
+  const slides = await Promise.all(results.map(async ({ buffer, caption }, i) => {
+    const n = i + 1;
+    await writeCampaignImage(campaignId, `scenario-storyboard_slide_${n}.jpg`, buffer);
+    return { url: scenarioSlideUrl(campaignId, n), caption };
+  }));
+  const manifest: ScenarioStoryboard = { slides, generatedAt: new Date().toISOString() };
+  await writeCampaignImage(campaignId, 'scenario-storyboard.json', Buffer.from(JSON.stringify(manifest, null, 2)));
+}
+
 // Kicked off in parallel with the dungeon manifest at campaign-creation time (see routes/campaigns.ts's
 // dungeon-crawl branch) — never throws out to the caller, so the route can `await` this directly as
 // its "is the checklist item done" signal without needing its own try/catch around it.
 export async function generateScenarioStoryboard(campaignId: string, title: string, synopsis: string, config: AppConfig): Promise<void> {
   try {
     if (!config.image.generateStoryboard || !config.apiKeys.openai) return;
-
-    const { slides: results } = await runScenarioStoryboardPipeline({ title, synopsis }, config);
-
-    const slides = await Promise.all(results.map(async ({ buffer, caption }, i) => {
-      const n = i + 1;
-      await writeCampaignImage(campaignId, `scenario-storyboard_slide_${n}.jpg`, buffer);
-      return { url: scenarioSlideUrl(campaignId, n), caption };
-    }));
-
-    const manifest: ScenarioStoryboard = { slides, generatedAt: new Date().toISOString() };
-    await writeCampaignImage(campaignId, 'scenario-storyboard.json', Buffer.from(JSON.stringify(manifest, null, 2)));
+    await saveCampaignBoards(campaignId, await runScenarioStoryboardPipeline({ title, synopsis }, config));
   } catch (err) {
     logError('dungeon/storyboard:generateScenarioStoryboard', err);
+  }
+}
+
+/** World campaigns: the world-intro boards, fired alongside the cover art once pass 1 has the world.
+ * Never throws, and skips a campaign that already has them (generation resumes call it again).
+ * shortcut: not a resumable gen step, so an API restart mid-call leaves the campaign without them — make it a step if that bites. */
+export async function generateWorldStoryboard(campaignId: string, subject: WorldStoryboardSubject, config: AppConfig): Promise<void> {
+  try {
+    if (!config.image.generateStoryboard || !config.apiKeys.openai) return;
+    if (await getScenarioStoryboard(campaignId)) return;
+    await saveCampaignBoards(campaignId, await runWorldStoryboardPipeline(subject, config));
+  } catch (err) {
+    logError('dungeon/storyboard:generateWorldStoryboard', err);
   }
 }

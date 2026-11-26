@@ -12,7 +12,7 @@ import { focused } from '@/utils/llmJson.ts';
 import { planningStream } from '@/planningProgress.ts';
 import { placeAsObject } from '@/clearProse.ts';
 import { fleshOutPoster, parseReward } from '@/missives.ts';
-import { writeStoryEvents } from '@/storyEvents/write.ts';
+import { scheduledFor, writeStoryEvents } from '@/storyEvents/write.ts';
 import { addPlacesInside, hintedHex, settlementOf } from '@/worldMap.ts';
 import { groupTrack } from '@/partyGroups.ts';
 import { logDebug, logError } from '@/logger.ts';
@@ -314,6 +314,8 @@ export interface PassInput {
   earlier?: string;
   /** A reward already agreed for the questline (a missive's) — the giver's offer. */
   promised?: QuestReward;
+  /** World events already written for this quest — decided. */
+  scheduled?: string;
 }
 
 /** The two model passes, each checked by the engine with one retry: the truth, then the parts written from it.
@@ -325,6 +327,7 @@ export async function writePasses(a: StoryProviderAdapter, i: PassInput): Promis
     quest: { name: i.quest.name, description: i.quest.description, ...(i.promised ? { reward: i.promised.text } : {}) },
     giver: i.giver, town: i.town, size: i.size, twist: i.twist, level: i.level, sites: i.sites, payCapGp,
     shape: i.shape, goals: i.goals, questlineGoals: i.questlineGoals, ...(i.earlier ? { earlier: i.earlier } : {}),
+    ...(i.scheduled ? { scheduled: i.scheduled } : {}),
   }), raw => checkPremise(raw, { size: i.size, shape: i.shape, payCapGp, twist: i.twist, giverName, ...(i.promised?.coin ? { promised: i.promised.coin } : {}), ...(i.ownSite ? { ownSite: i.ownSite } : {}) }), 3);
   if (!premise) return null;
   const input: PhasesInput = {
@@ -404,12 +407,14 @@ async function writeQuestPlan(cid: string, questId: string, tracks: GroupColor[]
     const size = sizeFor(quest, g.map, goals.needs), twist = twistFor(size, key);
     const questlineGoals = goals.questline?.goals ?? line?.goals.map(x => x.text) ?? [];
     const own = ownSiteOf(quest, g.map);
+    const scheduled = await scheduledFor(cid, questId, g.map ?? null);
     const passes = await writePasses(a, {
       quest, giver: g.giver, town: g.townMd, townName: g.townName, known: g.known, sites: g.sites, size, twist, level: g.level,
       ...(own && g.map ? { ownSite: g.map.locations[own]!.name } : {}),
       shape: goals.shape, goals: goals.goals, questlineGoals,
       ...(before.length ? { earlier: before.map(q => `- ${q.name} (${q.status}): ${q.how}`).join('\n') } : {}),
       ...(line?.reward ? { promised: line.reward } : {}),
+      ...(scheduled ? { scheduled } : {}),
     });
     if (!passes) return null;
     const { premise, phases } = passes;

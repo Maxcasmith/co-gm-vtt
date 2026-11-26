@@ -725,7 +725,7 @@ campaignsRouter.get('/:id/cover', async (req, res) => {
 
 campaignsRouter.get('/:id/scenario-storyboard/:n', async (req, res) => {
   const { id, n } = req.params as { id: string; n: string };
-  if (!new RegExp(`^[1-${SCENARIO_SLIDE_COUNT}]$`).test(n)) { res.status(400).json({ error: 'Invalid slide number' }); return; }
+  if (!new RegExp(`^[1-${Math.max(SCENARIO_SLIDE_COUNT, SLIDE_COUNT)}]$`).test(n)) { res.status(400).json({ error: 'Invalid slide number' }); return; }
   const data = await getMediaStore().get(path.join(CAMPAIGNS_DIR, id, `scenario-storyboard_slide_${n}.jpg`));
   if (!data) { res.status(404).json({ error: 'Scenario storyboard slide not found' }); return; }
   res.type('.jpg').send(data);

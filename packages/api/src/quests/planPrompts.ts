@@ -100,6 +100,8 @@ export interface PremiseInput {
   questlineGoals: string[];
   /** The questline's quests before this one, and how each went. */
   earlier?: string;
+  /** World events already written for this quest (storyEvents write.ts scheduledFor) — decided. */
+  scheduled?: string;
   giver: string;
   town: string;
   size: QuestSize;
@@ -125,7 +127,7 @@ ${p.town || '(no notes on the town yet)'}
 
 ## What must be true for it to be done
 ${p.goals.map(g => `- ${g}`).join('\n')}
-${p.questlineGoals.length && p.questlineGoals.join('|') !== p.goals.join('|') ? `It is one step in a larger purpose, which is done when:\n${p.questlineGoals.map(g => `- ${g}`).join('\n')}\n` : ''}${p.earlier ? `\n## What came before it\n${p.earlier}\n` : ''}
+${p.questlineGoals.length && p.questlineGoals.join('|') !== p.goals.join('|') ? `It is one step in a larger purpose, which is done when:\n${p.questlineGoals.map(g => `- ${g}`).join('\n')}\n` : ''}${p.earlier ? `\n## What came before it\n${p.earlier}\n` : ''}${p.scheduled ? `\n## Already happening in the world (decided — the truth must fit it)\n${p.scheduled}\n` : ''}
 ## Shape
 ${SHAPES[p.shape]} ${ONE_STORY}
 

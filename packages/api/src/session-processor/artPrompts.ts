@@ -1,5 +1,5 @@
 import { PROP_ART_ORIENTATION } from 'shared';
-import type { DungeonMaterialSpec } from 'shared';
+import type { CampaignGenre, DungeonMaterialSpec } from 'shared';
 import { looksLines } from '../prompts.ts';
 
 // materials must already be padded to exactly 16 entries (see dungeon/tilesets.ts's padMaterials)
@@ -645,6 +645,20 @@ Respond with ONLY a JSON array of exactly ${count} objects, no other text:
 [{ "visual": "...", "narration": "..." }, ...]`;
 }
 
+// The atlas's grid and pixel sizes, shared by the scenario and world storyboard image prompts.
+function atlasSpec(cols: number, rows: number, atlasW: number, atlasH: number, tileW: number, tileH: number): string {
+  const count = cols * rows;
+  return `# OUTPUT
+
+Create a single storyboard atlas:
+
+* **${cols} columns, ${rows} rows** (${count} panels total, read left-to-right then top-to-bottom, in the order listed above)
+* Every cell is exactly the same size as every other cell
+* Complete atlas size: **${atlasW} × ${atlasH}** pixels, exactly — this is the actual canvas you are rendering, not a suggestion
+* Individual cell size: **${tileW} × ${tileH}** pixels, exactly — ${atlasW} ÷ ${cols} = ${tileW}, ${atlasH} ÷ ${rows} = ${tileH}
+* Each panel is a self-contained cinematic scene depicting exactly its own listed moment, composed to fill its own ${tileW}×${tileH} cell — never composed as if the cell were square or a different shape than stated`;
+}
+
 export function buildScenarioStoryboardPrompt(
   subject: ScenarioStoryboardSubject,
   beats: string[], // one "visual" description per panel, already condensed — see buildScenarioStoryboardBeatsPrompt
@@ -669,15 +683,7 @@ Each cell below MUST depict exactly the moment described at that position, and n
 
 ${panelTable}
 
-# OUTPUT
-
-Create a single storyboard atlas:
-
-* **${cols} columns, ${rows} rows** (${count} panels total, read left-to-right then top-to-bottom, in the order listed above)
-* Every cell is exactly the same size as every other cell
-* Complete atlas size: **${atlasW} × ${atlasH}** pixels, exactly — this is the actual canvas you are rendering, not a suggestion
-* Individual cell size: **${tileW} × ${tileH}** pixels, exactly — ${atlasW} ÷ ${cols} = ${tileW}, ${atlasH} ÷ ${rows} = ${tileH}
-* Each panel is a self-contained cinematic scene depicting exactly its own listed moment, composed to fill its own ${tileW}×${tileH} cell — never composed as if the cell were square or a different shape than stated
+${atlasSpec(cols, rows, atlasW, atlasH, tileW, tileH)}
 
 # RULE — NO PROTAGONIST
 
@@ -694,4 +700,84 @@ Dark, painterly, moody illustration — heavy shadow, restrained desaturated pal
 * A thin dark divider line between panels is fine but not required
 * Every panel fits entirely within its own ${tileW}×${tileH} cell — nothing overflows into a neighboring panel, nothing composed for a different aspect ratio than the cell actually is
 * Panels progress in a clear visual chronology, ending on the moment of arrival at the dungeon`;
+}
+
+// World campaigns only — the opening tour of the WORLD itself, played before the heroes' own
+// storyboards. Same two-pass pipeline and atlas math as the scenario pair above, but it shows the
+// setting (its lands, powers, trouble) rather than one dungeon's lead-up, and keeps the party off
+// screen for the same reason: no character exists yet when it generates.
+export interface WorldStoryboardSubject extends ScenarioStoryboardSubject {
+  genre?: CampaignGenre;
+}
+
+const genreLine = (genre?: CampaignGenre) => genre ? `Setting: ${genre.setting}; tone: ${genre.tone}.` : '';
+
+export function buildWorldStoryboardBeatsPrompt(subject: WorldStoryboardSubject, count: number): string {
+  return `You are turning a tabletop RPG campaign world into exactly ${count} panels for its opening storyboard — a slow cinematic tour of the world, told by a narrator, before the heroes are introduced.
+
+WORLD: ${subject.title}
+${genreLine(subject.genre)}
+
+WHAT WE KNOW OF IT:
+${subject.synopsis.slice(0, 3000)}
+
+Choose the ${count} panels that best introduce this world to someone who has never seen it, in this order: the world at large and what makes it distinct; its lands and the peoples or powers that hold them; the trouble stirring right now; and finally the place where the story begins.
+
+Each panel must:
+* Show a clearly different place, people or force than every other panel
+* Be something that can be drawn as ONE concrete scene — a specific place and moment, not an abstract feeling
+* Use only what the material above says or plainly implies — never invent names, places or events it doesn't give
+* NEVER depict a figure meant to represent the party or any player character — the heroes are introduced afterwards
+
+For each panel, produce a matched pair:
+* "visual": a concrete scene description for an image generator — subject, setting, light, mood, 1-2 sentences, no dialogue, no text-in-image
+* "narration": a narrator's line describing EXACTLY what's shown in that same "visual" — third person, present tense, never narrating something the image doesn't depict. 2-4 sentences.
+
+${STORYBOARD_NARRATION_STYLE}
+
+Respond with ONLY a JSON array of exactly ${count} objects, no other text:
+[{ "visual": "...", "narration": "..." }, ...]`;
+}
+
+export function buildWorldStoryboardPrompt(
+  subject: WorldStoryboardSubject,
+  beats: string[], // one "visual" description per panel, already condensed — see buildWorldStoryboardBeatsPrompt
+  cols: number,
+  rows: number,
+  atlasW: number,
+  atlasH: number,
+  tileW: number,
+  tileH: number,
+): string {
+  const count = cols * rows;
+  const panelTable = beats.map((b, i) => `Panel ${i + 1}: ${b}`).join('\n');
+  return `Create a **cinematic opening storyboard** for a tabletop RPG campaign — a grid of painterly panels that tour its world before the story begins.
+
+# WORLD
+
+Name: ${subject.title}
+${genreLine(subject.genre)}
+
+# PANELS (exact position — this is a literal map of the atlas, not a loose ordering)
+
+Each cell below MUST depict exactly the scene described at that position, and nothing else. Do not reorder, merge, split, or drop any panel; do not add a scene that isn't listed.
+
+${panelTable}
+
+${atlasSpec(cols, rows, atlasW, atlasH, tileW, tileH)}
+
+# RULE — NO PROTAGONIST
+
+No panel may depict a figure meant to represent the party or a player character. Crowds, rulers, creatures and passers-by who belong to the world are fine.
+
+# STYLE
+
+Epic, painterly illustration — wide establishing shots, dramatic light and depth, a palette that fits the world's tone. Same rendering technique, same level of detail, same color grade across all ${count} panels, so they read as one cohesive sequence rather than unrelated images.
+
+# RULES
+
+* NO text, lettering, numbers, map labels, or captions anywhere in the image — captions are added separately afterward
+* NO frame or border around the outer edge of the atlas
+* A thin dark divider line between panels is fine but not required
+* Every panel fits entirely within its own ${tileW}×${tileH} cell — nothing overflows into a neighboring panel, nothing composed for a different aspect ratio than the cell actually is`;
 }

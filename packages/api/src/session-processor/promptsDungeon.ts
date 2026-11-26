@@ -432,6 +432,45 @@ ${entitySummaries}
 Write a "previously on…" recap of 2–3 sentences in second person. Use only what the notes above say happened — never add an event, a deal, a threat or a reason they don't state. Summarise the most consequential things the players did and any unresolved tensions. Stop after the summary — do not write a new scene, do not describe where the players are now, do not add a transition line. The session will resume naturally from where it left off. No preamble — begin immediately with "Previously on…".`;
 }
 
+/** Session one of a generated world: the party arriving at the starting town's gate. */
+export interface ArrivalOpening {
+  town: string;
+  /** Why strangers come to the town now (the world seed's `draw`). */
+  draw?: string;
+  heroes: Array<{ name: string; backstory?: string }>;
+  /** The place where the starting scene is under way, and its notes — the party hasn't seen it. */
+  scene?: { name: string; notes: string };
+  /** Why the town is being sealed. */
+  seal?: string;
+}
+
+export function buildArrivalOpeningPrompt(worldName: string, entitySummaries: string, opening: ArrivalOpening): string {
+  const { town, draw, heroes, scene, seal } = opening;
+  const heroLines = heroes.map(h => `- ${h.name}: ${h.backstory?.trim().slice(0, 600) || '(no backstory given)'}`).join('\n');
+  const steps = [
+    `The party comes in through ${town}'s gate. Show only what a newcomer sees, hears and smells there.`,
+    `Why they came: ${draw ? 'the draw above' : 'what the town notes say it is for'}. Tie a hero to it only through what their own backstory says. A hero whose backstory gives no tie came for the draw itself. Never invent a past, a debt, a letter, a contact or an errand that a backstory doesn't give.`,
+    ...(seal ? ['Behind them, the gate is shut and barred, by whoever would do it here. Give only what anyone at the gate would hear about why. Never say when it opens.'] : []),
+    ...(scene ? ['One sign of what is under way above — a sound, a crowd, a word overheard — enough for them to find it. Don\'t describe the scene itself, and don\'t tell them to go.'] : []),
+  ];
+  return `${CLEAR_PROSE}
+
+${LIGHTING}
+
+You are a Virtual Dungeon Master opening the very first session of a tabletop RPG campaign set in the world of ${worldName}. The party is just arriving in ${town}: write their arrival.
+
+World context (background reference only — do NOT leak this to players):
+${entitySummaries}
+${draw ? `\nWhat draws strangers to ${town} now: ${draw}\n` : ''}
+The heroes and their backstories:
+${heroLines || '(no heroes yet)'}
+${scene ? `\nUnder way somewhere in town (the party has NOT seen it; they find it by exploring) — ${scene.name}:\n${scene.notes}\n` : ''}${seal ? `\nWhy the town is being sealed: ${seal}\n` : ''}
+Write the opening narration in second person ("you"), 4–6 sentences, in this order:
+${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}
+
+Do not name any NPC — the players have met no one yet. End on the street in front of them, not a question. No preamble, no "Welcome", no meta-talk.`;
+}
+
 // Party Groups reunion — condenses one track's branch (everything it saw while the party was
 // split) into a DM-only note, so the narrator after the reunion knows what each group did without
 // the raw interleaved branches crowding its context.

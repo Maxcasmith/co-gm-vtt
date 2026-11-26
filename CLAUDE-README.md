@@ -683,7 +683,9 @@ comes to know what happened there — no special prompt block for "happening now
 - **Files:** pending in `events.json` (read on every clock move and step — kept small); fired or cancelled ones move
   at once to `events-archive.json` (Dev Tools and the calendar read it; play never does).
 - **Written by:** the Planning VDM after each plan (`write.ts`: a window → a start/end pair, a place-only wait → one
-  `entered_area` event; open quests planned earlier get theirs once at session start), the consequence call
+  `entered_area` event; open quests planned earlier get theirs once at session start; a plan's own prompts are shown
+  the quest's events already written, `scheduledFor`), world gen (the starting scene's window, source `world` —
+  see "Campaign world generation"), the consequence call
   (`consequence.ts`: the next night's pair for a daily window, or the quest failed), and the DM in play (`EVENT_ADD`,
   a time plus a note only — `tags.ts`).
 - **Fired by** (`engine.ts`): `advanceClock` → `onClock`, a town-grid step → `onStep` (`townZones.ts stepped`), a
@@ -1738,8 +1740,20 @@ make them) still stream and wait.
   the capital — and why the town is sealed) → the starting town's pass-2 lore (design, secrets,
   logistics; pass 2 skips it) → the town stocked around it, secret-holders cast (10–16 places, 1–2
   NPCs each, **every NPC has a quest**). If the town's lore call fails, pass 1 stops there (red,
-  failed) rather than stock an unthemed town. The opening spot comes from `STARTING_SCENES`, picked
-  server-side. The starting region's own lore waits for pass 2 (its description stands in).
+  failed) rather than stock an unthemed town. **Session one is an arrival (2026-11-25, intentional):**
+  the party starts at the town itself (`manifest.currentLocation` = the town, so the town map seats
+  them at its gate), not inside the starting scene. The scene comes from `STARTING_SCENES`, picked
+  server-side, and is *under way* in one of the town's places (`pass1.startLocation`) for the party to
+  find by exploring. It is a world event window (source `world`), not fixed text: stocking names the
+  place's quest it belongs to, its `until`, and its `happens` / `over` notes (`pass1.scene`); pass 1's
+  `finish` writes the pair (`sceneWindow`: held 2–10 hours) and fires the start at once, so the note is on
+  the place when session one opens and the end waits for the clock. Missed: notes only, the quest stays
+  undiscovered and findable. That quest's plan later sees the window (`scheduledFor`, in the premise and
+  events prompts) and builds on it. The opening (`buildArrivalOpeningPrompt`, via
+  `runRecap`'s `arrivalOpening`) walks them in through the gate, says why they came — the town's
+  `draw` (world seed brief, "Draws strangers:"), tied to a hero only by their own backstory — shows
+  the gate shut behind them while the seal holds, and drops one sign of the scene. Worlds made before
+  this (party already in the scene) keep the old mid-scene opening. The starting region's own lore waits for pass 2 (its description stands in).
   `map.json` holds only that region and town (`startMap`), with **one road hex** beside the town on a
   random side (`startGate`), so its town map gets exactly one gate.
 - **The sealed town is intentional.** Until pass 1.5 builds the world map, `WorldMeta.seal` holds the

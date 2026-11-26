@@ -1,14 +1,4 @@
-**Campaign Introduction** Similar to how we have dungeon storyboards I think we need campaign storyboards. Not a lot just 6 - 9 to give us an overview and intro to the world.
-
-We should then fade to black and have some text fade in, wait a sec, then fade out "Let's meet our heroes" Then we enter character storyboards.
-
-Finally we should show the campaign image.
-
-I also think we should have an intro to any town so we're not just dumped in the middle of something. Veyr puts our starting location in the weigh house which is alright but why did we start here? What reason do our characters have to be here? We need a believable introduction to the town we're in and whilst we explore it we find the wagon of wax at the weigh house
-
 ----
-A side note is maybe we should create event areas in town that have this happening. Perhaps on campaign gen we supply the world events from the quests or vice versa so the game immediately knows what the events are/ when they end. In the case of the wax wagon we'd need a fired event to say the wagon has stopped at the weigh house, plus what quest it's related to. we also need another scheduled event to remove the wagon. Something like that. If we initiate the game with this setup then we have structure right from the start and there's no risk of early breaks
-
 We can also look at events adding map tokens to settlements, We should also provide map tokens around settlements in general, adding more when buildings become discovered.
 
 In Veyr c3 you'll notice there was a moment where all I did was say "Yeah!" and "You tell em!". for moments where I don't need to input we should find a way to allow the story to unravel without my input. Maybe a sequence of cutscene based fetch requests, means we wouldn't need to have all the character prompts or input. we could have a much shorter input mostly narrative to help the scene move forward without player interaction.
@@ -24,3 +14,13 @@ We should do a mobile version of this so people can play on their phones. no nee
 We could have tips appear on a timer for dungeon and encounter generation "Right click on an enemy token with an attack to access it's body parts list. Targeting different body parts will have a different effect on the creature" Something like that. Along with a slideshow of art so we're not just stuck looking at a Generating overlay for a while.
 
 Transitioning to and from the loading screens could have a cool transition effect, See old turn based RPG stage change animations like pokemon, final fantasy, Even octopath traveler. A cool screen effect which transitions us between exploration, combat, and loading states
+
+**Campaign Introduction** Similar to how we have dungeon storyboards I think we need campaign storyboards. Not a lot just 6 - 9 to give us an overview and intro to the world.
+
+We should then fade to black and have some text fade in, wait a sec, then fade out "Let's meet our heroes" Then we enter character storyboards.
+
+Finally we should show the campaign image.
+
+I also think we should have an intro to any town so we're not just dumped in the middle of something. Veyr puts our starting location in the weigh house which is alright but why did we start here? What reason do our characters have to be here? We need a believable introduction to the town we're in and whilst we explore it we find the wagon of wax at the weigh house
+
+A side note is maybe we should create event areas in town that have this happening. Perhaps on campaign gen we supply the world events from the quests or vice versa so the game immediately knows what the events are/ when they end. In the case of the wax wagon we'd need a fired event to say the wagon has stopped at the weigh house, plus what quest it's related to. we also need another scheduled event to remove the wagon. Something like that. If we initiate the game with this setup then we have structure right from the start and there's no risk of early breaks

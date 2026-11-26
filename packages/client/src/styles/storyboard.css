@@ -73,6 +73,19 @@
   100%  { opacity: 0; }
 }
 
+/* The "meet our heroes" card between the campaign's boards and the heroes': 3s — 1s fade in,
+   1s hold, 1s fade out. */
+.storyboard-title-card--brief {
+  animation: storyboard-title-card-brief 3s ease-in-out forwards;
+}
+
+@keyframes storyboard-title-card-brief {
+  0%     { opacity: 0; }
+  33.3%  { opacity: 1; }
+  66.7%  { opacity: 1; }
+  100%   { opacity: 0; }
+}
+
 /* Stacked after the curtain in the DOM (see StoryboardOverlay.tsx), so it stays visible/clickable
    even while the screen is black — a viewer can skip during the intro fade or a between-slide gap,
    not just while a slide is showing. */

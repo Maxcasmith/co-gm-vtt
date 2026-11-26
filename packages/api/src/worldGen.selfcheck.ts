@@ -8,9 +8,10 @@ import assert from 'node:assert';
 import { PERMANENT_GROUP_TRACKS, hexKey, hexNeighbours, isPort, landmassOf, parseHexKey } from 'shared';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import {
-  deleteCampaign, getWorldMeta, listEntitySlugs, listQuestIds, readCampaignFile, readEntity, readEntityQuestIds, readManifest, readWorldMap,
+  deleteCampaign, getWorldMeta, listEntitySlugs, listQuestIds, readCampaignFile, readEntity, readEntityQuestIds, readManifest, readQuestsById, readWorldMap,
   readWorldState, readWorldStatus, readWorldVariables, updateWorldMap, updateWorldMeta, updateWorldVariables, writeCampaignFile, writeEntityPart, writeWorldMeta,
 } from './storage.ts';
+import { readArchive, readEvents } from './storyEvents/store.ts';
 import { regionContext } from './session-processor/index.ts';
 import {
   confirmSealNote, retryWorldGenStep, runBackgroundPasses, worldBuildProgress, worldGenEvents, worldGenFailures, type WorldGenProviders, type WorldGenState,
@@ -68,7 +69,7 @@ function reply(prompt: string): string {
       npcs: [{ name: `${town} Keeper ${i}`, role: 'keeper', race: 'human', occupation: 'keeper', personality: 'gruff', motivation: 'coin', secret: 'debts', factionAffiliation: null, crossFactionTie: null,
         quest: { id: 'lost-ring', name: 'Lost Ring', description: 'Find my ring.' }, castRole: castRoles[i] ?? null }],
     }));
-    return JSON.stringify({ locations, missiveBoard: `${town} Place 2`, ...(prompt.includes('Session one opens at') ? { startingLocation: { name: `${town} Place 3`, description: 'Arrival: a yard.\n\nElsewhere here: the office.' } } : {}) });
+    return JSON.stringify({ locations, missiveBoard: `${town} Place 2`, ...(prompt.includes('When play begins,') ? { startingLocation: { name: `${town} Place 3`, quest: 'Lost Ring', until: '23:00', happens: 'A cart is loading in the yard.', over: 'The cart left for the market square.' } } : {}) });
   }
   if (prompt.includes('working out one settlement')) {
     const town = prompt.match(/SETTLEMENT: (.+) \(/)![1]!;
@@ -197,12 +198,19 @@ try {
 
   const manifest = (await readManifest(SLUG))!;
   assert.strictEqual(manifest.worldTimeSecs, 9 * 3600 + 30 * 60);
-  const opening = await readEntity(SLUG, 'location', manifest.currentLocation!);
-  assert.ok(opening?.includes('Arrival: a yard.'), 'opens on the starting location with its arrival notes');
-  assert.strictEqual(firstMap.locations[manifest.currentLocation!]!.parent, 'millbrook', 'starting spot is inside the start town, on the map');
+  assert.strictEqual(manifest.currentLocation, 'millbrook', 'session one opens at the town itself, arriving at its gate');
+  const scene = st.pass1.startLocation!;
+  assert.ok((await readEntity(SLUG, 'location', scene))?.includes('A cart is loading in the yard.'), 'the starting scene\'s start fired: its note is on its place');
+  const [pendingEvents, firedEvents] = await Promise.all([readEvents(SLUG), readArchive(SLUG)]);
+  const sceneEnd = pendingEvents.find(e => e.id.endsWith('-end') && e.source === 'world');
+  assert.ok(sceneEnd && firedEvents.some(e => e.id === sceneEnd.id.replace(/-end$/, '-start') && e.status === 'DEPLOYED'), 'the scene\'s start fired and its end waits');
+  assert.strictEqual(sceneEnd.triggers[0]!.world_time_reached, (9.5 + 10) * 3600, 'an "until" past 10 hours is held to 10');
+  const [sceneQuest] = await readQuestsById(SLUG, [sceneEnd.linkedQuest!]);
+  assert.strictEqual(sceneQuest?.relatedLocation, scene, 'the scene belongs to a quest of its own place');
+  assert.strictEqual(firstMap.locations[scene]!.parent, 'millbrook', 'the starting scene is inside the start town, on the map');
   const undiscovered = await listQuestIds(SLUG, 'undiscovered');
   assert.strictEqual(undiscovered.length, 10, 'only the start town is stocked in pass 1 — every NPC with a quest');
-  assert.strictEqual((await readEntityQuestIds(SLUG, 'location', manifest.currentLocation!)).length, 1, 'quest hooked on its location');
+  assert.strictEqual((await readEntityQuestIds(SLUG, 'location', scene)).length, 1, 'quest hooked on its location');
   assert.ok((await readEntity(SLUG, 'location', 'millbrook-place-2', ['missive-board']))?.startsWith('## Missive Board'), 'the town\'s missive board hangs where stocking put it');
   assert.ok((await readEntity(SLUG, 'location', 'millbrook', ['background']))?.includes('## Secrets'), 'starting town design and secrets in pass 1');
   assert.ok(!(await readEntity(SLUG, 'location', 'ashmoor', ['background'])), 'the starting region\'s lore waits for pass 2');
@@ -233,7 +241,7 @@ try {
   assert.ok(!Object.values(map.locations).some(l => l.kind !== 'region' && ring.includes(hexKey(l.hex))), 'nothing stands next to the town');
   assert.deepStrictEqual(townGates(map, 'millbrook'), gate, 'the town map\'s gate still matches');
   assert.ok(town.visitedAt !== undefined && town.revealed, 'the town keeps its visit');
-  assert.strictEqual(map.locations[manifest.currentLocation!]!.parent, 'millbrook', 'the town\'s places came across');
+  assert.strictEqual(map.locations[scene]!.parent, 'millbrook', 'the town\'s places came across');
   const track = PERMANENT_GROUP_TRACKS[0]!;
   assert.strictEqual(hexKey(map.groupHexes[track]!), hexKey(town.hex), 'the party is still in the town');
   assert.strictEqual(map.towns?.[track], 'millbrook');
@@ -304,7 +312,7 @@ try {
 
   // The DM's per-turn context: this region, its faction, this town — nothing from other regions.
   const finalMap = (await readWorldMap(SLUG))!;
-  const ctx = (await regionContext(SLUG, finalMap, finalMap.locations['millbrook']!.hex, manifest.currentLocation)).join('\n');
+  const ctx = (await regionContext(SLUG, finalMap, finalMap.locations['millbrook']!.hex, scene)).join('\n');
   assert.ok(ctx.includes('Ashmoor runs on grain.') && ctx.includes('Ashmoor feeds the war.') && ctx.includes('Ashmoor Council'), `region design, lore and faction: ${ctx}`);
   assert.ok(ctx.includes('### Settlement'), 'the town the starting spot is in');
   assert.ok(!ctx.includes('Tidereach runs on grain.'), 'other regions stay out');

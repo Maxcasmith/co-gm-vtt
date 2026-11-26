@@ -162,8 +162,8 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
                 <span className="settings-toggle-label">Generate storyboards</span>
                 <span className="settings-toggle-desc">
                   {config.image.generateStoryboard
-                    ? 'When a character is finished, their backstory is turned into a 9-slide opening storyboard (dungeon-crawl campaigns also get one for the scenario itself), played as a slideshow the first time anyone starts the session.'
-                    : 'No opening storyboards will be generated for new characters or scenarios.'}
+                    ? 'When a character is finished, their backstory is turned into an opening storyboard, and every new campaign gets one for its world (dungeon crawls: the scenario). They play as one slideshow the first time anyone starts the session: the world, then the heroes, then the cover art.'
+                    : 'No opening storyboards will be generated for new characters or campaigns.'}
                 </span>
               </div>
               <Button

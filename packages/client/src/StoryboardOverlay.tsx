@@ -22,6 +22,10 @@ const SLIDE_DURATION_MS = 16000;
 // and holds a short beat after the last word before fading.
 const MIN_SLIDE_MS = 4000;
 const CAPTION_TAIL_MS = 1200;
+// A captionless slide (the campaign's cover art, closing the sequence) holds for this long instead.
+const BARE_SLIDE_MS = 6000;
+// Shown on black where the nameless campaign boards hand over to the first named hero.
+const HEROES_CARD = "Let's meet our heroes";
 // Must track the CSS transition-duration on .storyboard-curtain — the curtain's own opacity
 // transition is what's actually playing; this is just how long we wait before calling onDone so
 // the fade-to-black finishes on screen instead of getting cut off by the next view mounting.
@@ -42,14 +46,16 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
   const [slideIndex, setSlideIndex] = useState(0);
   const [phase, setPhase] = useState<Phase>('black');
   const [done, setDone] = useState(false);
-  // Chapter card: the upcoming character's name fades in and out on black before their first slide.
-  // Driven entirely by the CSS animation on .storyboard-title-card — onAnimationEnd clears it. The
-  // scenario entry has no name, so it goes straight to slides.
-  const [showCard, setShowCard] = useState(() => !!queue.entries[0]?.characterName);
+  // Chapter cards: the upcoming character's name fades in and out on black before their first slide,
+  // after the "meet our heroes" card when the boards before were nameless (the campaign's own).
+  // Driven entirely by the CSS animation on .storyboard-title-card — onAnimationEnd drops the first.
+  // The campaign and cover entries have no name, so they go straight to slides.
+  const [cards, setCards] = useState<string[]>(() => [queue.entries[0]?.characterName ?? ''].filter(Boolean));
+  const showCard = cards.length > 0;
 
   const entry = queue.entries[charIndex];
   const slide = entry?.slides[slideIndex];
-  const titleCard = showCard && !done ? entry?.characterName : undefined;
+  const titleCard = done ? undefined : cards[0];
 
   // Latest onDone without re-running the slide effect (and restarting its caption) when the parent re-renders.
   const onDoneRef = useRef(onDone);
@@ -83,7 +89,8 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
         } else if (charIndex + 1 < queue.entries.length) {
           setCharIndex(i => i + 1);
           setSlideIndex(0);
-          setShowCard(!!queue.entries[charIndex + 1]?.characterName);
+          const next = queue.entries[charIndex + 1]?.characterName ?? '';
+          setCards([!entry.characterName && next ? HEROES_CARD : '', next].filter(Boolean));
         } else {
           setDone(true); // held on black — this effect never lifts the curtain again
         }
@@ -91,7 +98,8 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
     };
     later(() => {
       setPhase('visible');
-      if (!slide?.caption || !hasVoice('storyboardVoice')) { later(advance, SLIDE_DURATION_MS); return; }
+      if (!slide?.caption) { later(advance, BARE_SLIDE_MS); return; }
+      if (!hasVoice('storyboardVoice')) { later(advance, SLIDE_DURATION_MS); return; }
       const minShown = new Promise<void>(r => later(r, MIN_SLIDE_MS));
       void Promise.all([narrate(slide.caption, 'storyboardVoice'), minShown]).then(() => later(advance, CAPTION_TAIL_MS));
     }, 50);
@@ -123,12 +131,12 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
       {!showCard && (
         <>
           <img key={`${charIndex}-${slideIndex}`} src={`${API}${slide.url}`} alt="" className="storyboard-slide" />
-          <p key={`caption-${charIndex}-${slideIndex}`} className="storyboard-caption">{slide.caption}</p>
+          {slide.caption && <p key={`caption-${charIndex}-${slideIndex}`} className="storyboard-caption">{slide.caption}</p>}
         </>
       )}
       <div className={`storyboard-curtain${phase === 'visible' && !done ? ' storyboard-curtain--lifted' : ''}`} />
       {titleCard && (
-        <p key={`card-${charIndex}`} className="storyboard-title-card" onAnimationEnd={() => setShowCard(false)}>{titleCard}</p>
+        <p key={`card-${charIndex}-${cards.length}`} className={`storyboard-title-card${titleCard === HEROES_CARD ? ' storyboard-title-card--brief' : ''}`} onAnimationEnd={() => setCards(c => c.slice(1))}>{titleCard}</p>
       )}
       {skippable && <Button variant="ghost" className="storyboard-skip" onClick={handleSkip}>Skip</Button>}
     </div>

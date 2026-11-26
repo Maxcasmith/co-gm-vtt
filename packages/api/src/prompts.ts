@@ -1,4 +1,4 @@
-import { PLOT_HOOK_TAGS, GENRE_SETTINGS, GENRE_TONES, GENRE_SETTING_DESCRIPTIONS, GENRE_TONE_DESCRIPTIONS, PASSING_PLACES, SEARCH_PLACES, playable, enabledSourceSet } from 'shared';
+import { GENRE_SETTINGS, GENRE_TONES, GENRE_SETTING_DESCRIPTIONS, GENRE_TONE_DESCRIPTIONS, PASSING_PLACES, SEARCH_PLACES, playable, enabledSourceSet } from 'shared';
 import { CLEAR_PROSE } from './clearProse.ts';
 import { PARTY_JOB } from './quests/planPrompts.ts';
 
@@ -339,7 +339,8 @@ This document is for the DM's eyes only — climax, resolution, and secrets are 
 // seeds every other settlement from that lore. Later passes only add places INSIDE a settlement —
 // a new hex would reshape the terrain under the players (terrain is derived from placed places).
 
-/** Where session one opens — picked server-side, one per campaign. Left to the model, it's a
+/** What is under way in the starting town when session one begins — the party arrives at the gate
+ * and finds it by exploring. Picked server-side, one per campaign. Left to the model, it's a
  * tavern with a widow nearly every time. Genre-neutral: the model dresses it for the world. */
 export const STARTING_SCENES = [
   'a caravan or transport yard at first light, as a convoy is being loaded',
@@ -430,7 +431,8 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
       "defences": "string — how it is protected, and by whom",
       "economy": "string — what it makes, sells, needs and who it trades with",
       "tension": "string — the local trouble right now, naming people or groups",
-      "notable": ["string — a named place of note and one line on it", "string", "string"]
+      "notable": ["string — a named place of note and one line on it", "string", "string"],
+      "draw": "string — one line: what brings strangers to this town right now (work, a market or fair, a pilgrimage, a road through it to somewhere else) — a reason any newly arrived traveller could have, naming no one"
     },
     "seal": "string — one line: why nobody may leave the town right now (e.g. the gates are shut on a lord's orders while a thief is hunted). It must fit the town and lift on its own within a day or two."
   },
@@ -614,8 +616,10 @@ export interface SettlementSeedContext {
   /** Names already used nearby, so nothing is duplicated. */
   existingNames: string[];
   locationCount: number;
-  /** Pass 1 only: the scene session one opens on (a STARTING_SCENES entry). */
+  /** Pass 1 only: the scene under way in the town when session one begins (a STARTING_SCENES entry). */
   startingScene?: string;
+  /** Pass 1 only: the in-world time play begins, "HH:MM" — the scene's "until" is counted from it. */
+  startsAt?: string;
   /** Pass 1 only: why the starting town is sealed — its quests stay inside the walls. */
   seal?: string;
   /** NPCs at each location; 1–2 unless a test world asks for fewer. */
@@ -660,7 +664,10 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
   "missiveBoard": "string — exactly one of the location names above: where the town's missive board (public notices, help wanted) hangs"${ctx.startingScene ? `,
   "startingLocation": {
     "name": "string — exactly one of the location names above",
-    "description": "string — two short parts, each on its own line: 'Arrival:' the spot the party first stands in and only what is perceivable from there; 'Elsewhere here:' other rooms and what goes on behind closed doors"
+    "quest": "string — the name of the quest, of one of that location's NPCs, that this scene belongs to",
+    "until": "HH:MM — when the scene is over if nobody steps in: 2 to 10 hours after play begins${ctx.startsAt ? ` (${ctx.startsAt})` : ''}",
+    "happens": "string — a note on the place for while it goes on, present tense: who and what is there and what they are doing, as a visitor walking in would find it",
+    "over": "string — a note for once it is over with nobody stepping in, past tense: what came of it, and where the people and things in it went (somewhere in this town), so the quest can still be found"
   }` : ''}
 }
 
@@ -669,7 +676,7 @@ Requirements:
 - ${span(ctx.npcsPerLocation ?? [1, 2])} NPC${(ctx.npcsPerLocation ?? [1, 2])[1] === 1 ? '' : 's'} per location, each tied to it${ctx.cast?.length ? ' (the CAST count toward this; give every other NPC "castRole": null)' : ''}. EVERY NPC has a quest — a hook they would offer, need help with, or let slip. Quests vary in size and tone (favours, mysteries, dangers, feuds); several should touch the faction or the local tension. ${PARTY_JOB}
 - Quest ids are unique kebab-case slugs.
 - "missiveBoard" goes wherever this town would post public notices — a square, an inn, a shop, the seat of power.
-${ctx.startingScene ? `- Session one opens at ${ctx.startingScene}. One location must be that place; name it in "startingLocation". Avoid the cliché of a tavern with a widow.\n` : ''}${ctx.seal ? sealRule(ctx.seal) : ''}- Every name is new. Everything is consistent with the world, region, faction and brief above.`;
+${ctx.startingScene ? `- When play begins, ${ctx.startingScene} is under way somewhere in this town. The party arrives at the gate and finds it by exploring, so it must be something a newcomer can hear of or walk into. One location must be that place; name it in "startingLocation". The scene belongs to one of that location's NPCs' quests, and it ends on its own at "until" — it doesn't wait for the party. Avoid the cliché of a tavern with a widow.\n` : ''}${ctx.seal ? sealRule(ctx.seal) : ''}- Every name is new. Everything is consistent with the world, region, faction and brief above.`;
 }
 
 const DESIGN_RULE = `Write design notes the way a game master writes them for themselves — the authorial intent, not flavour text. Why does this place deserve to exist in THIS world? What role does it play in the world's central conflict, and what would change if it fell? What question or theme does it embody (e.g. "can you profit from a war and stay innocent of it?")? What was it, what is it now, where is it heading if nobody intervenes? What should players feel or realise by the time they leave, and how does it contrast with its neighbours? Look for the truth under the surface — a place that seems simple should turn out to have more to it, something both the party and the world's villains could discover over time.`;
@@ -965,33 +972,4 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
 { "id": "kebab-slug", "name": "Short, evocative quest title (2-6 words) — not a restatement of the description, a proper name for it, e.g. 'The Missing Cartographer', 'Silence the Ritual'.", "description": "2-3 short bullet points, one per line, each starting with '- ' — concrete, distinct beats of ONLY this opening objective. This opens the story; the dungeon itself grows the rest around it as the party plays — never describe the final confrontation, the escape, or how the whole thing ultimately resolves. Say only what the party needs to find or do first. This becomes the dungeon's design brief, so name what's being sought/stopped/rescued." }`;
 }
 
-// ── Plot hook pool (admin-authored, normalized here into a reusable skeleton) ─────────────────────
-// This runs once, at authoring time, when the admin submits or edits raw arc text in the Plot Hooks
-// resource tab. It is NOT the reflavor step — reflavor (turning the skeleton back into a concrete,
-// campaign-specific quest, with a freshly invented vehicle) happens later, per-campaign, in
-// session-processor's plot hook candidate prompt. This prompt's only job is stripping a hand-written
-// arc down to its reusable skeleton, so that later step always starts from the same clean shape.
-export function buildPlotHookNormalizePrompt(rawText: string): string {
-  return `You are a tabletop RPG story analyst. An admin has written a plot arc they think is compelling and want reused across many future campaigns, in many different genres. Your job is to abstract it into a reusable SKELETON — never to summarize or rewrite it as prose.
-
-RAW ARC (as written by the admin):
-${rawText}
-
-The skeleton must be stripped of every concrete noun — no character names, no faction names, no place names, no specific monster or threat type. Keep only each beat's narrative FUNCTION — what role it plays in the arc — so the exact same skeleton could later be reflavored into a completely different genre and be unrecognizable on the surface while telling structurally the same story.
-
-Example of the level of abstraction required: a "rats infesting the basement, the mayor wants them exterminated" arc does NOT get stored as "clear out the rats" — it gets stored as a beat like "an authority figure asks the party to exterminate a low-status pest/threat living beneath a settlement", because that same beat could later become a ratfolk uprising, a fungal outbreak, or a horde of graveyard revenants depending on the campaign it's reflavored into. Do the same level of abstraction for every beat below.
-
-Tags: choose ONLY from this fixed list — ${PLOT_HOOK_TAGS.join(', ')}. Include a tag only if it is central to the arc's actual dramatic engine, never for a theme the arc merely brushes past. When in doubt, leave it out — a false tag on this device means it gets selected for campaigns it doesn't actually fit. Never invent a tag outside this list, and never include a genre/setting tag (fantasy, horror, sci-fi, etc.) — genre is decided per-campaign at reflavor time, not stored here.
-
-structuralRequirements: short plain-English phrases naming the entity roles this arc needs to exist (e.g. "an authority figure or faction the party can trust or oppose", "a settlement or community at risk") — roles, never named entities.
-
-Return ONLY a single valid JSON object — no markdown fences, no explanation:
-{
-  "title": "string — short admin-facing label for this arc, 2-6 words, describing its shape not its flavor (e.g. 'Trusted Protector Turns Persecutor')",
-  "tags": ["string — zero or more, only from the fixed list above"],
-  "structuralRequirements": ["string — a needed entity role, as plain English"],
-  "beats": [
-    { "order": 1, "function": "string — this beat's narrative function only, no concrete nouns" }
-  ]
-}`;
-}
+export { buildPlotHookNormalizePrompt } from './plotHookPrompts.ts';

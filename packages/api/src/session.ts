@@ -4,12 +4,13 @@ import { handInFromAsk, onlyAsks, rewardFromSpeech } from './quests/effects.ts';
 import { sendSpeech } from './speech.ts';
 import { rememberCheckRequests } from './rollDcs.ts';
 import { SKILL_ABILITY, trackOf, stripDmTags, type ChatPayload, type CheckRequest, type GroupColor, type RecordedFact } from 'shared';
-import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, appendChatLog, appendNote, listCharacters, updateCharacter, updateWorldMeta, writeEnding } from './storage.ts';
+import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, appendChatLog, appendNote, listCharacters, readCampaignFile, updateCharacter, updateWorldMeta, writeEnding } from './storage.ts';
 import { getTextStore } from './storage/index.ts';
 import { factionsDigest, worldGenEvents } from './worldGen.ts';
 import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from './providers/index.ts';
 import { directDungeon } from './session-processor/director.ts';
-import { buildRecapPrompt, buildDungeonRecapPrompt, buildDungeonEpiloguePrompt, hailWorldLine } from './session-processor/prompts.ts';
+import { buildRecapPrompt, buildDungeonRecapPrompt, buildDungeonEpiloguePrompt, hailWorldLine, buildArrivalOpeningPrompt, type ArrivalOpening } from './session-processor/prompts.ts';
+import { loadState } from './worldGenCore.ts';
 import { processSession, getDMResponse, getDungeonNarrationResponse, isDmSender } from './session-processor/index.ts';
 import { describeDungeonState, describeDungeonGroundTruth, describeCombatLocation } from './dungeon/index.ts';
 import { FIXES_TIME, processVdmResponse, repairMissedEvent, repairMissedPickup, type TagEffect } from './tag-processor.ts';
@@ -331,6 +332,27 @@ async function buildEntitySummaries(campaignId: string): Promise<string> {
   return lines.join('\n\n') || '(no entity notes yet)';
 }
 
+/** A generated world whose party still stands at the starting town itself (worldGen.ts's pass 1): what
+ * session one's arrival is written from. Null for anything else (crawls, modules, a world generated
+ * before arrivals, where the party already stands in the starting scene) — they keep the plain opening. */
+async function arrivalOpening(campaignId: string, seal: string | undefined): Promise<ArrivalOpening | null> {
+  const [raw, manifest, characters] = await Promise.all([readCampaignFile(campaignId, 'worldgen.json'), readManifest(campaignId), listCharacters(campaignId)]);
+  if (!raw) return null;
+  const st = loadState(raw);
+  if (!manifest || manifest.currentLocation !== st.startSlug) return null;
+  const town = st.regions.flatMap(r => r.settlements).find(s => s.slug === st.startSlug);
+  if (!town) return null;
+  const sceneNotes = st.pass1.startLocation ? await readEntity(campaignId, 'location', st.pass1.startLocation) : null;
+  const sceneName = sceneNotes?.match(/^#\s+(.+)$/m)?.[1]?.trim();
+  return {
+    town: town.name,
+    ...(town.brief.draw ? { draw: town.brief.draw } : {}),
+    heroes: characters.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(c => ({ name: c.name, ...(c.backstory ? { backstory: c.backstory } : {}) })),
+    ...(sceneNotes && sceneName ? { scene: { name: sceneName, notes: sceneNotes } } : {}),
+    ...(seal ? { seal } : {}),
+  };
+}
+
 export async function isFirstSession(campaignId: string): Promise<boolean> {
   const sessionsDir = path.join(CAMPAIGNS_DIR, campaignId, 'sessions');
   return (await getTextStore().list(sessionsDir)).length === 0;
@@ -378,7 +400,10 @@ export async function runRecap(campaignId: string): Promise<{ text: string; isFi
   }
 
   const entitySummaries = await buildEntitySummaries(campaignId);
-  const text = await provider.complete(buildRecapPrompt(lastSessionText, entitySummaries, meta?.name ?? 'Unknown World', firstSession));
+  const opening = firstSession ? await arrivalOpening(campaignId, meta?.seal && !meta.seal.open ? meta.seal.reason : undefined) : null;
+  const text = await provider.complete(opening
+    ? buildArrivalOpeningPrompt(meta?.name ?? 'Unknown World', entitySummaries, opening)
+    : buildRecapPrompt(lastSessionText, entitySummaries, meta?.name ?? 'Unknown World', firstSession));
   return { text, isFirstSession: firstSession };
 }
 

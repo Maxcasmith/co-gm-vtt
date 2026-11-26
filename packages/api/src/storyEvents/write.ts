@@ -14,7 +14,8 @@ import { readPlan, writePlan } from '@/quests/plan.ts';
 import type { QuestPlan } from '@/quests/planTypes.ts';
 import { logError } from '@/logger.ts';
 import { toSlug } from '@/combat/dice.ts';
-import { addEvents } from './store.ts';
+import { addEvents, readArchive, readEvents } from './store.ts';
+import { eventLines } from './context.ts';
 
 const DAY = 86400;
 /** Steps out from a town place's door, and hex rings around a world place: about a yard, and a hex and its neighbours. */
@@ -40,6 +41,14 @@ export function windowOn(now: number, from: number, to: number, days = 0): { fro
   let start = today + Math.max(0, Math.floor(days)) * DAY + from;
   while (start + len <= now) start += DAY;
   return { from: start, to: start + len };
+}
+
+/** The starting scene's window (worldGen.ts): from play's first moment to its "until", held 2–10 hours long — 6 when
+ * "until" isn't a time. */
+export function sceneWindow(start: number, until: unknown): { from: number; to: number } {
+  const end = clockSecs(until);
+  const len = end === null ? 6 * 3600 : (end - (start % DAY) + DAY) % DAY;
+  return { from: start, to: start + Math.min(10 * 3600, Math.max(2 * 3600, len)) };
 }
 
 type Place = { slug: string; name: string; area: EventArea['map'] };
@@ -76,7 +85,15 @@ export function repeatPair(quest: string, r: EventRepeat, after: number): NewWor
   return windowPair(quest, r.entity, windowOn(after + 1, r.from, r.to), r.happens, r.missed, 'consequence', r);
 }
 
-export function buildEventsPrompt(plan: QuestPlan, questName: string, places: string[], now: string): string {
+/** The quest's own world events, pending or fired (a starting scene's window, say), as plan prompts read them — so a
+ * plan builds on a schedule already decided instead of writing a second one. Null when it has none. */
+export async function scheduledFor(cid: string, questId: string, map: Pick<WorldMapState, 'locations'> | null): Promise<string | null> {
+  const [pending, archived] = await Promise.all([readEvents(cid), readArchive(cid)]);
+  const own = [...pending, ...archived].filter(e => e.linkedQuest === questId && e.status !== 'CANCELLED');
+  return own.length ? eventLines(own, map).join('\n') : null;
+}
+
+export function buildEventsPrompt(plan: QuestPlan, questName: string, places: string[], now: string, scheduled?: string | null): string {
   return `You are the Planning VDM of a tabletop RPG. The party has taken the quest "${questName}". Below is its plan, which is decided. Your job: find what in it happens at a set time or at a set place, whether or not the party is there — someone or something that comes, goes, meets, strikes or leaves on its own schedule, or that waits at one place for whoever comes next (an ambush, a guard posted, a trap) — and write each as an event the game can fire.
 
 ## The plan (DM eyes only)
@@ -88,7 +105,7 @@ Stakes: ${plan.stakes}
 ${places.map(p => `- ${p}`).join('\n')}
 
 It is now ${now}.
-
+${scheduled ? `\n## Already scheduled (decided — never write these again; add only what they don't cover)\n${scheduled}\n` : ''}
 Most quests have no event: return an empty list unless the plan itself says when or where something happens. Never invent a schedule the plan doesn't have, and never change one it has. At most ${MAX_EVENTS}.
 
 For each event:
@@ -138,7 +155,7 @@ export async function writeStoryEvents(cid: string, questId: string, adapter?: S
     const places = eventPlaces(map, plan, [quest.relatedLocation]);
     const provider = adapter ?? getFeatureProvider(await getConfig(), 'questGeneration');
     const clock = `${String(Math.floor((now % DAY) / 3600)).padStart(2, '0')}:${String(Math.floor((now % 3600) / 60)).padStart(2, '0')}`;
-    const raw = await planningStream(cid, 'storyEvents', `When things happen in "${quest.name}"`, provider, buildEventsPrompt(plan, quest.name, [...places.values()].map(p => p.name), clock));
+    const raw = await planningStream(cid, 'storyEvents', `When things happen in "${quest.name}"`, provider, buildEventsPrompt(plan, quest.name, [...places.values()].map(p => p.name), clock, await scheduledFor(cid, questId, map)));
     const events = readEventsAnswer(raw, questId, places, now, plan.town);
     await addEvents(cid, events);
     await writePlan(cid, { ...plan, eventsWritten: true });

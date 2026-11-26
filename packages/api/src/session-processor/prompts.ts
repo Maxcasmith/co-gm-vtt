@@ -330,4 +330,5 @@ Only include a goal in goalUpdates when it's vague or newly failed — omit goal
 
 export { MULTI_PLAYER_TURN, buildNarrationPrompt, CHECK_TIMING_DOC, withGameResults, hailWorldLine, withWorldChanges, withTurnNote, withLanguages, withSpells, withGiverNote, PLAYER_INPUT_DOC, HERO_ABILITIES_DOC, CURRENCY_TAG_DOC, ITEMS_CHANGE_HANDS_DOC, REVIVIFY_TAG_DOC, DUNGEON_COMBAT, DUNGEON_EXPLORATION_COMBAT, buildDMSystemPrompt, NO_FACTS } from './promptsNarration.ts';
 export type { DmMode, DmFacts } from './promptsNarration.ts';
-export { buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildRecapPrompt, buildSplitBranchSummaryPrompt, buildDungeonEpiloguePrompt, buildDungeonRecapPrompt } from './promptsDungeon.ts';
+export { buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildRecapPrompt, buildSplitBranchSummaryPrompt, buildDungeonEpiloguePrompt, buildDungeonRecapPrompt, buildArrivalOpeningPrompt } from './promptsDungeon.ts';
+export type { ArrivalOpening } from './promptsDungeon.ts';

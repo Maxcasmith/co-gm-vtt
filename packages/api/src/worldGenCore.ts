@@ -56,7 +56,8 @@ export interface GenLocation { name?: string; kind?: string; description?: strin
  * settlement is stocked. */
 export interface Holder { secret: string; role: string; knowledge: string; knows: string; silence: string; talks: string; quest: { id?: string | undefined; name: string; description: string } }
 export interface GenHolder { role?: string; knowledge?: string; knows?: string; silence?: string; talks?: string; quest?: GenQuest }
-export interface SettlementBrief { character?: string; defences?: string; economy?: string; tension?: string; notable?: string[] }
+/** `draw` (starting town only): why strangers come here now — session one's reason the party arrived. */
+export interface SettlementBrief { character?: string; defences?: string; economy?: string; tension?: string; notable?: string[]; draw?: string }
 
 // Straight from model output, so any optional field may be present-but-undefined.
 export interface PlannedSettlement {
@@ -73,6 +74,10 @@ export interface PlannedRegion {
 }
 
 /** worldgen.json — the plan every pass works from, and how far each pass has got. */
+/** The starting scene's window, from stocking: the quest it belongs to, when it's over ("HH:MM"), and the place's notes
+ * while it goes on and after. Written as a world event pair when pass 1 finishes. */
+export interface StartScene { quest: string; until: string; happens: string; over: string }
+
 export interface WorldGenState {
   world: { name: string; overview: string; currentState: string; hooks: string[] };
   startSlug: string;
@@ -85,7 +90,7 @@ export interface WorldGenState {
   regions: PlannedRegion[];
   /** Pass 1 past the seed: the starting town stocked (and where session one opens), then the
    * campaign's own files written. `seal` is why the town's gates are shut. */
-  pass1: { stocked: boolean; startLocation?: string | undefined; finished: boolean; seal: string; worldTimeSecs: number };
+  pass1: { stocked: boolean; startLocation?: string | undefined; scene?: StartScene; finished: boolean; seal: string; worldTimeSecs: number };
   /** `regions`: laid out (settlements and sites planned). `map`: the whole map is built — the gates open. */
   pass15: { frame: boolean; regions: string[]; map: boolean };
   pass2: { regions: string[]; settlements: string[]; world: boolean; worldState: boolean };
@@ -199,7 +204,7 @@ export function cellOf(st: WorldGenState, region: PlannedRegion): { coast: boole
 
 export const briefText = (b: SettlementBrief) => [
   b.character, b.defences && `Defences: ${b.defences}`, b.economy && `Economy: ${b.economy}`,
-  b.tension && `Tension: ${b.tension}`, b.notable?.length ? `Of note: ${b.notable.join('; ')}` : '',
+  b.tension && `Tension: ${b.tension}`, b.notable?.length ? `Of note: ${b.notable.join('; ')}` : '', b.draw && `Draws strangers: ${b.draw}`,
 ].filter(Boolean).join('\n');
 
 export const neighbours = (st: WorldGenState, region: PlannedRegion) => {
