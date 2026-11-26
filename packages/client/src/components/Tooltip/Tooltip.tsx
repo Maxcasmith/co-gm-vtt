@@ -7,6 +7,8 @@ type OwnProps<T extends ElementType> = {
   text?: string | undefined;
   /** Rich content instead of text (a roll breakdown). */
   content?: ReactNode;
+  /** Shown above the trigger for a moment after a click ("✓ Copied"). */
+  clickText?: string;
   /** Preferred side; it flips when there's no room. */
   placement?: "above" | "below"; // keyboard focus only — hover places it at the pointer
   /** The element or component the trigger renders as — "span" by default, "div", "button", Button… */
@@ -26,6 +28,7 @@ const CURSOR_HEIGHT = 16;
 
 /** How long the pointer must rest on a trigger before its tooltip shows. */
 const HOLD_MS = 500;
+const CLICK_TEXT_MS = 2000;
 
 /** Pointer events an inner trigger has already claimed, so the triggers around it stand down. */
 const claimed = new WeakSet<Event>();
@@ -40,11 +43,12 @@ let closeOpen: (() => void) | null = null;
  *
  * Wrap a trigger with no children of its own (an <img>, an <input>) instead of passing it as `as`.
  */
-export function Tooltip<T extends ElementType = "span">({ text, content, placement = "above", as, className = "", children, ...rest }: TooltipProps<T>) {
+export function Tooltip<T extends ElementType = "span">({ text, content, clickText, placement = "above", as, className = "", children, ...rest }: TooltipProps<T>) {
   const Tag: ElementType = as ?? "span";
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   // Closing fades out first: `shown` drops at once, `anchor` (the mounted pop) clears when the fade ends.
   const [shown, setShown] = useState(false);
+  const [clicked, setClicked] = useState(false);
   const close = () => setShown(false);
   const pop = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -90,16 +94,17 @@ export function Tooltip<T extends ElementType = "span">({ text, content, placeme
 
   const lines = text?.split("\n") ?? [];
   const title = !content && lines.length > 1 ? lines[0] : undefined;
-  const body = content ?? (title ? lines.slice(1).join("\n").replace(/^\n+/, "") : text);
+  const body = clicked ? clickText : content ?? (title ? lines.slice(1).join("\n").replace(/^\n+/, "") : text);
   const props = rest as Record<string, unknown> & {
     onMouseEnter?: (e: MouseEvent<HTMLElement>) => void; onMouseLeave?: (e: MouseEvent<HTMLElement>) => void;
     onFocus?: (e: FocusEvent<HTMLElement>) => void; onBlur?: (e: FocusEvent<HTMLElement>) => void;
     disabled?: boolean; "aria-describedby"?: string;
   };
-  const open = (el: HTMLElement, point?: { x: number; y: number }) => {
-    if (!has) return;
+  const open = (el: HTMLElement, point?: { x: number; y: number }, byClick = false) => {
+    if (!has && !byClick) return;
     closeOpen?.();
     closeOpen = close;
+    setClicked(byClick);
     setShown(true);
     atPointer.current = !!point;
     setAnchor(point ? new DOMRect(point.x, point.y, 0, 0) : el.getBoundingClientRect());
@@ -113,7 +118,15 @@ export function Tooltip<T extends ElementType = "span">({ text, content, placeme
     const point = { x: e.clientX, y: e.clientY }; // where the pointer came to rest
     hold.current = window.setTimeout(() => open(el, point), HOLD_MS);
   };
+  const confirmClick = (e: MouseEvent<HTMLElement>) => {
+    (props.onClick as ((e: MouseEvent<HTMLElement>) => void) | undefined)?.(e);
+    if (!clickText) return;
+    window.clearTimeout(hold.current);
+    open(e.currentTarget, undefined, true);
+    hold.current = window.setTimeout(close, CLICK_TEXT_MS);
+  };
   const handlers = {
+    ...(clickText ? { onClick: confirmClick } : {}),
     onMouseEnter: (e: MouseEvent<HTMLElement>) => { props.onMouseEnter?.(e); rest_(e); },
     onMouseMove: (e: MouseEvent<HTMLElement>) => { (props.onMouseMove as ((e: MouseEvent<HTMLElement>) => void) | undefined)?.(e); if (!shown) rest_(e); },
     onMouseLeave: (e: MouseEvent<HTMLElement>) => { props.onMouseLeave?.(e); window.clearTimeout(hold.current); close(); },
@@ -125,9 +138,9 @@ export function Tooltip<T extends ElementType = "span">({ text, content, placeme
     <>
       {has && <span id={id} className="tooltip-sr">{content ? undefined : text}</span>}
       {anchor && createPortal(
-        <div ref={pop} className={`tooltip-pop${shown ? "" : " tooltip-pop--out"}`} role="tooltip"
+        <div ref={pop} className={`tooltip-pop${shown ? "" : " tooltip-pop--out"}`} role={clicked ? "status" : "tooltip"}
           onAnimationEnd={() => { if (!shown) setAnchor(null); }}>
-          {title && <strong className="tooltip-title">{title}</strong>}
+          {title && !clicked &&<strong className="tooltip-title">{title}</strong>}
           {body}
         </div>,
         document.body,

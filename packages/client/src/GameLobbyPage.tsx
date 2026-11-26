@@ -44,7 +44,6 @@ export default function GameLobbyPage({ campaignId }: Props) {
   const [joinError, setJoinError] = useState('');
   const [loading, setLoading] = useState(false);
   const [deletingCampaign, setDeletingCampaign] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
   const [worldStatus, setWorldStatus] = useState<Campaign['worldStatus']>();
   // Why generation stopped, when it failed (worldStatus 'failed').
   const [generationError, setGenerationError] = useState('');
@@ -65,8 +64,6 @@ export default function GameLobbyPage({ campaignId }: Props) {
 
   function copyLobbyLink() {
     void navigator.clipboard.writeText(window.location.href);
-    setLinkCopied(true);
-    setTimeout(() => setLinkCopied(false), 2000);
   }
 
   const loadMeta = useCallback(() => {
@@ -322,7 +319,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
             </Button>
           )}
           <div className="modal-action-btns">
-            <Button variant="outline" color="secondary" onClick={copyLobbyLink}>{linkCopied ? '✓ Copied' : '🔗 Copy Link'}</Button>
+            <Tooltip as={Button} variant="outline" color="secondary" clickText="✓ Copied" onClick={copyLobbyLink}>🔗 Copy Link</Tooltip>
             {hasFallen && <Button variant="outline" color="secondary" navigate={`/${campaignId}/memorial`}>Memorial</Button>}
             <Button variant="outline" color="secondary" navigate={`/${campaignId}/jukebox`}>Jukebox</Button>
             <Button variant="outline" color="secondary" navigate={`/${campaignId}/game-settings`}>Game Settings</Button>
