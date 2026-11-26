@@ -73,6 +73,9 @@ export type TextFeature =
   | "compendium" | "actionClassifier" | "wandJudge" | "combatSides" | "dungeonDirector" | "dungeonEpilogue" | "dungeonAdaptation" | "dungeonStory" | "dmBlend";
 
 /** Spoken outputs. Kept apart from TextFeature so an audio workflow can never claim a text feature, or the reverse. */
+/** gpt-4o-mini-tts's voices — the names an OpenAI audio workflow, its NPC lists and a game's narrator pick from. */
+export const OPENAI_TTS_VOICES = ['alloy', 'ash', 'ballad', 'cedar', 'coral', 'echo', 'fable', 'marin', 'nova', 'onyx', 'sage', 'shimmer', 'verse'] as const;
+
 export const AUDIO_FEATURES = ["dmNarration", "combatVoice", "dungeonRoomVoice", "storyboardVoice", "backstoryVoice"] as const;
 export type AudioFeature = typeof AUDIO_FEATURES[number];
 

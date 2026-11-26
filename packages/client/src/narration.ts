@@ -1,4 +1,5 @@
-import type { AiWorkflow, AudioFeature, VoiceTier } from 'shared';
+import type { AiWorkflow, AudioFeature, CustomProvider, VoiceTier } from 'shared';
+import { lineVoiceName } from 'shared';
 import { API } from './characterSheet/helpers.tsx';
 
 interface State {
@@ -11,16 +12,28 @@ interface State {
   current: { feature: AudioFeature; text: string; stop: () => void } | null;
   /** While set, only this feature's lines play; everything else waits its turn (a storyboard holding the screen). */
   exclusive: AudioFeature | null;
+  /** The saved workflows and providers, to tell which lines the game's narrator reads (shared narrator.ts). */
+  workflows: AiWorkflow[];
+  providers: CustomProvider[];
+  /** This game's narrator voice name (HouseRules.narratorVoice); undefined = the global narrator. */
+  gameNarrator: string | undefined;
 }
 
-const state: State = { voices: {}, queue: [], playing: false, current: null, exclusive: null };
+const state: State = { voices: {}, queue: [], playing: false, current: null, exclusive: null, workflows: [], providers: [], gameNarrator: undefined };
 
-export function initNarration(workflows: AiWorkflow[]): void {
+export function initNarration(workflows: AiWorkflow[], providers: CustomProvider[]): void {
+  state.workflows = workflows;
+  state.providers = providers;
   state.voices = {};
   for (const w of workflows) {
     if (w.type !== 'audio' || !w.enabled || !w.voices[0]) continue;
     for (const f of w.features) state.voices[f] = w.voices[0];
   }
+}
+
+/** Reads the narrator's lines in this game's own narrator voice (Game settings → Narrator); undefined = the global one. */
+export function setGameNarrator(voiceName: string | undefined): void {
+  state.gameNarrator = voiceName;
 }
 
 /** Whether an enabled audio workflow owns `feature` — nothing is spoken for it otherwise. */
@@ -84,7 +97,7 @@ async function drain(): Promise<void> {
   const [line] = state.queue.splice(i, 1);
   state.playing = true;
   const voice = state.voices[line.feature];
-  if (voice) await playText(line.text, withNpcVoice(voice, line.npcVoice), line.feature, stop => { state.current = { feature: line.feature, text: line.text, stop }; });
+  if (voice) await playText(line.text, withVoiceName(voice, lineVoiceName(line.feature, line.npcVoice, state.gameNarrator, state.workflows, state.providers)), line.feature, stop => { state.current = { feature: line.feature, text: line.text, stop }; });
   state.current = null;
   line.done();
   void drain();
@@ -92,10 +105,10 @@ async function drain(): Promise<void> {
 
 type OnStart = (stop: () => void) => void;
 
-/** The feature's voice with its name swapped for the NPC's; browser speech has no names, so it stays as is. */
-function withNpcVoice(voice: VoiceTier, npcVoice: string | undefined): VoiceTier {
-  if (!npcVoice || voice.provider === 'browser') return voice;
-  return voice.provider === 'custom' ? { ...voice, voiceName: npcVoice } : { ...voice, voice: npcVoice };
+/** The feature's voice with its name swapped (an NPC's, or the game's narrator); browser speech has no names, so it stays as is. */
+function withVoiceName(voice: VoiceTier, name: string | undefined): VoiceTier {
+  if (!name || voice.provider === 'browser') return voice;
+  return voice.provider === 'custom' ? { ...voice, voiceName: name } : { ...voice, voice: name };
 }
 
 function playText(text: string, voice: VoiceTier, feature: AudioFeature, onStart?: OnStart): Promise<void> {

@@ -165,6 +165,9 @@ export interface HouseRules {
   pollTimeoutSecs: number;
   /** Food points each resting hero adds to a Long Rest's target (shared rules/food.ts). */
   foodPerHead: number;
+  /** This game's narrator: a voice name of the DM narration workflow's provider, read in place of that workflow's own
+   * voice for everything it speaks (client narration.ts). Absent = the global narrator set in AI Workflows. */
+  narratorVoice?: string;
 }
 
 export const DEFAULT_HOUSE_RULES: HouseRules = {

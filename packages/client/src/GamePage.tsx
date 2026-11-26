@@ -54,7 +54,7 @@ import PlaceTitleCard from './worldMap/PlaceTitleCard.tsx';
 import TownMapCanvas from './townMap/TownMapCanvas.tsx';
 import { createHexInfo } from './worldMap/drawWorldMap.ts';
 import { dispatch, on } from './events.ts';
-import { initNarration, narrate, voiceFor } from './narration.ts';
+import { initNarration, narrate, setGameNarrator, voiceFor } from './narration.ts';
 import { loadRuntimeTilesets } from './dungeonThemes.ts';
 import './app.css';
 import { useGameSocket } from './useGameSocket.ts';
@@ -321,7 +321,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     fetch(`${API}/api/config`)
       .then(r => r.json())
       .then((c: import('shared').AppConfig) => {
-        initNarration(c.workflows);
+        initNarration(c.workflows, c.customProviders);
       })
       .catch(() => {});
   }, []);
@@ -343,7 +343,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => {
     fetch(`${API}/api/campaigns/${character.campaignId}`)
       .then(r => r.json())
-      .then((c: { houseRules?: HouseRules; genre?: CampaignGenre }) => { setHouseRules({ ...DEFAULT_HOUSE_RULES, ...c.houseRules }); setTone(c.genre?.tone); })
+      .then((c: { houseRules?: HouseRules; genre?: CampaignGenre }) => { setHouseRules({ ...DEFAULT_HOUSE_RULES, ...c.houseRules }); setGameNarrator(c.houseRules?.narratorVoice); setTone(c.genre?.tone); })
       .catch(() => {});
   }, [character.campaignId]);
 

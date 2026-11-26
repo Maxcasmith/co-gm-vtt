@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AiFeature, AiWorkflow, AppConfig, AudioWorkflow, CustomVoice, ModelTier, StoryProvider, ReasoningEffort, TextWorkflow, VoiceTier, WorkflowType } from 'shared';
-import { workflowTypeOf } from 'shared';
+import { OPENAI_TTS_VOICES, workflowTypeOf } from 'shared';
 import AdminPageShell from './AdminPageShell.tsx';
 import ApiKeysSidebar from './ApiKeysSidebar.tsx';
 import { Button } from './components/Button/Button.tsx';
@@ -256,7 +256,7 @@ function featureGroups(type: WorkflowType) {
 }
 
 // Audio models aren't in the /api/models catalog (that's the LLM list); only one TTS model is supported.
-const OPENAI_VOICES = ['alloy', 'ash', 'ballad', 'cedar', 'coral', 'echo', 'fable', 'marin', 'nova', 'onyx', 'sage', 'shimmer', 'verse'];
+const OPENAI_VOICES: readonly string[] = OPENAI_TTS_VOICES;
 type NpcGender = 'male' | 'female';
 const NPC_GENDERS: { id: NpcGender; label: string }[] = [{ id: 'male', label: 'Masculine NPC Voices' }, { id: 'female', label: 'Feminine NPC Voices' }];
 const sameVoiceSource = (a: VoiceTier, b: VoiceTier | undefined) =>

@@ -2,7 +2,7 @@ import { Readable } from 'node:stream';
 import type { ReadableStream } from 'node:stream/web';
 import { Router, type Response } from 'express';
 import type { AudioFeature, CustomProvider, CustomVoice, VoiceTier } from 'shared';
-import { AUDIO_FEATURES } from 'shared';
+import { AUDIO_FEATURES, narratorVoiceOptions, narratorWorkflow } from 'shared';
 import { getConfig } from '../storage.ts';
 import { logDebug, logError } from '../logger.ts';
 import { requireAdmin } from './admin.ts';
@@ -60,9 +60,14 @@ narrationRouter.get('/tts/custom', async (req, res) => {
   const narrator = config.workflows.find(w => w.type === 'audio' && w.enabled && w.features.includes(feature as AudioFeature));
   const target = ttsTarget(narrator?.type === 'audio' ? narrator.voices[0] : undefined, config.customProviders);
   if (!target) { res.status(404).end(); return; }
-  // An NPC's voice (npcVoice.ts) replaces the narrator's only when it's one the workflow lists.
-  const npc = narrator?.type === 'audio' && typeof voice === 'string' && [...narrator.npcVoices?.male ?? [], ...narrator.npcVoices?.female ?? []].includes(voice) ? voice : undefined;
-  await proxyCustom(npc ? { ...target, voiceName: npc } : target, text, res);
+  // Another voice name replaces the workflow's own only when the config allows it: an NPC voice the workflow lists
+  // (npcVoice.ts), or — for the narrator's workflow — a voice its provider lists, a game's narrator (shared narrator.ts).
+  const allowed = narrator?.type !== 'audio' ? [] : [
+    ...narrator.npcVoices?.male ?? [], ...narrator.npcVoices?.female ?? [],
+    ...(narratorWorkflow(config.workflows)?.id === narrator.id ? narratorVoiceOptions(config.workflows, config.customProviders) : []),
+  ];
+  const swap = typeof voice === 'string' && allowed.includes(voice) ? voice : undefined;
+  await proxyCustom(swap ? { ...target, voiceName: swap } : target, text, res);
 });
 
 // Previewing an unsaved inline voice does take the host from the caller, so it's admin-only like the

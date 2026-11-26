@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { CalendarSystem, HouseRules } from 'shared';
-import { CALENDARS, DEFAULT_CALENDAR, DEFAULT_HOUSE_RULES } from 'shared';
+import type { AppConfig, CalendarSystem, HouseRules } from 'shared';
+import { CALENDARS, DEFAULT_CALENDAR, DEFAULT_HOUSE_RULES, narratorVoiceOptions, narratorWorkflow } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import './app.css';
 
@@ -17,6 +17,8 @@ export default function GameSettingsPage({ campaignId }: Props) {
   const [newPassword, setNewPassword] = useState('');
   const [removePassword, setRemovePassword] = useState(false);
   const [themes, setThemes] = useState<{ theme: string; name: string }[]>([]);
+  // The AI Workflows narrator (the global one) — null until loaded, or when no enabled workflow reads DM narration.
+  const [narrator, setNarrator] = useState<{ options: string[] } | null>(null);
 
   useEffect(() => {
     fetch(`${API}/api/campaigns/${campaignId}`)
@@ -33,6 +35,10 @@ export default function GameSettingsPage({ campaignId }: Props) {
     fetch(`${API}/api/calendar-themes`)
       .then(r => r.json())
       .then(setThemes)
+      .catch(() => {});
+    fetch(`${API}/api/config`)
+      .then(r => r.json())
+      .then((c: AppConfig) => setNarrator(narratorWorkflow(c.workflows) ? { options: narratorVoiceOptions(c.workflows, c.customProviders) } : null))
       .catch(() => {});
   }, [campaignId]);
 
@@ -275,6 +281,30 @@ export default function GameSettingsPage({ campaignId }: Props) {
               </Button>
             </div>
           </section>
+          {narrator && (
+            <section className="settings-section">
+              <h3 className="settings-section-title">Narrator</h3>
+              <div className="settings-toggle-row">
+                <div className="settings-toggle-text">
+                  <span className="settings-toggle-label">Narrator Voice</span>
+                  <span className="settings-toggle-desc">
+                    {narrator.options.length
+                      ? 'Who reads this game aloud. Global Narrator is the voice set in AI Workflows; NPCs still speak in their own voices.'
+                      : 'The narrator in AI Workflows has no voice list to pick from (browser speech or a custom voice), so this game uses it as is.'}
+                  </span>
+                </div>
+                <select
+                  className="settings-select"
+                  aria-label="Narrator voice"
+                  value={rules.narratorVoice && narrator.options.includes(rules.narratorVoice) ? rules.narratorVoice : ''}
+                  onChange={e => setRules(({ narratorVoice: _old, ...r }) => e.target.value ? { ...r, narratorVoice: e.target.value } : r)}
+                >
+                  <option value="">Global Narrator</option>
+                  {narrator.options.map(v => <option key={v} value={v}>{v[0]!.toUpperCase() + v.slice(1)}</option>)}
+                </select>
+              </div>
+            </section>
+          )}
           <section className="settings-section">
             <h3 className="settings-section-title">Calendar</h3>
             <div className="settings-toggle-row">

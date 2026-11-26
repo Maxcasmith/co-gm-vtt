@@ -1,0 +1,28 @@
+// `npx tsx src/narrator.selfcheck.ts` from packages/shared — the game-narrator voice rule (narrator.ts).
+import type { AiWorkflow, CustomProvider } from "./types/config.ts";
+import { lineVoiceName, narratorVoiceOptions, narratorWorkflow } from "./narrator.ts";
+
+const openai: AiWorkflow = { id: "n", name: "Narration", type: "audio", enabled: true, features: ["dmNarration", "combatVoice"], voices: [{ provider: "openai", model: "gpt-4o-mini-tts", voice: "cedar" }] };
+const other: AiWorkflow = { id: "s", name: "Story", type: "audio", enabled: true, features: ["storyboardVoice"], voices: [{ provider: "openai", model: "gpt-4o-mini-tts", voice: "nova" }] };
+const tts: CustomProvider = { id: "k", name: "Kokoro", type: "audio", host: "http://x", endpoint: "/tts", textAttribute: "t", voiceAttribute: "v", voices: ["bella", "adam"], params: [] };
+const wf = [openai, other];
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const assert = {
+  equal: (a: unknown, b: unknown, m = "") => { if (a !== b) throw new Error(`${m}: ${String(a)} !== ${String(b)}`); },
+  deepEqual: (a: unknown, b: unknown, m = "") => { if (!same(a, b)) throw new Error(`${m}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`); },
+  ok: (v: unknown, m = "") => { if (!v) throw new Error(m || "expected truthy"); },
+};
+
+assert.equal(narratorWorkflow(wf)?.id, "n");
+assert.equal(narratorWorkflow([{ ...openai, enabled: false }]), undefined, "disabled narration is no narrator");
+assert.ok(narratorVoiceOptions(wf, []).includes("onyx"));
+assert.deepEqual(narratorVoiceOptions([{ ...openai, voices: [{ provider: "customProvider", providerId: "k", voice: "bella" }] } as AiWorkflow], [tts]), ["bella", "adam"]);
+assert.deepEqual(narratorVoiceOptions([{ ...openai, voices: [{ provider: "browser" }] } as AiWorkflow], []), [], "browser speech has no names");
+
+assert.equal(lineVoiceName("dmNarration", undefined, undefined, wf, []), undefined, "global narrator = the workflow's own voice");
+assert.equal(lineVoiceName("dmNarration", undefined, "onyx", wf, []), "onyx", "game narrator replaces it");
+assert.equal(lineVoiceName("combatVoice", undefined, "onyx", wf, []), "onyx", "for every feature of the narrator's workflow");
+assert.equal(lineVoiceName("storyboardVoice", undefined, "onyx", wf, []), undefined, "another workflow keeps its voice");
+assert.equal(lineVoiceName("dmNarration", "ash", "onyx", wf, []), "ash", "an NPC's own voice wins");
+assert.equal(lineVoiceName("dmNarration", undefined, "bella", wf, []), undefined, "a name the provider doesn't list falls back to global");
+console.log("narrator selfcheck ok");

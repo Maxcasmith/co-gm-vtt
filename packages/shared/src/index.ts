@@ -28,6 +28,7 @@ export * from "./types/dungeon.ts";
 export * from "./types/threads.ts";
 export * from "./types/questlines.ts";
 export * from "./types/config.ts";
+export * from "./narrator.ts";
 export * from "./types/world.ts";
 export * from "./types/storyEvents.ts";
 export * from "./types/polls.ts";
