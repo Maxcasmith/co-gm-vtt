@@ -3,11 +3,14 @@ We can also look at events adding map tokens to settlements, We should also prov
 
 In Veyr c3 you'll notice there was a moment where all I did was say "Yeah!" and "You tell em!". for moments where I don't need to input we should find a way to allow the story to unravel without my input. Maybe a sequence of cutscene based fetch requests, means we wouldn't need to have all the character prompts or input. we could have a much shorter input mostly narrative to help the scene move forward without player interaction.
 
------
-
 We should do a mobile version of this so people can play on their phones. no need to ensure shortcuts work, let's just ensure full combat works, character sheet and other game overlays etc.
 
 ----
+### to check
+Are BBEG milestone events published? We should get the first milestone event set at game start
+
+
+-----
 ### In dev
 
 We could have tips appear on a timer for dungeon and encounter generation "Right click on an enemy token with an attack to access it's body parts list. Targeting different body parts will have a different effect on the creature" Something like that. Along with a slideshow of art so we're not just stuck looking at a Generating overlay for a while.

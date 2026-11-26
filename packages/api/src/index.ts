@@ -22,6 +22,7 @@ import { narrationRouter } from './routes/narration.ts';
 import { npcFacesRouter } from './routes/npcFaces.ts';
 import { bugReportsRouter } from './routes/bugReports.ts';
 import { musicRouter, jukeboxRouter } from './routes/jukebox.ts';
+import { loadingScreensRouter } from './routes/loadingScreens.ts';
 import authRouter from './presentation/routes/AuthRoutes.ts';
 import userRouter from './presentation/routes/UserRoutes.ts';
 import { app, httpServer } from './state.ts';
@@ -58,6 +59,7 @@ app.use('/api/npc-faces', npcFacesRouter);
 app.use('/api/bug-reports', bugReportsRouter);
 app.use('/api/music', musicRouter);
 app.use('/api/campaigns', jukeboxRouter);
+app.use('/api/loading', loadingScreensRouter);
 app.use('/api', authRouter);
 app.use('/api', userRouter);
 

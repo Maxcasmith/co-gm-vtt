@@ -10,6 +10,23 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### Loading screens: every image downloads each time, and uploads grow the repo
+
+**What we accepted:** `LoadingShowcase.tsx` renders every uploaded image at once, so each client downloads all of them
+(up to 10 MB each, cached after the first time, `routes/loadingScreens.ts`). Nothing resizes them or caps the total.
+`storage/loading.json` and `storage/loading/` are git-tracked, so uploads land in the repo. The default tips come from
+that tracked file, so an S3 text backend or an install without `storage/` starts with no tips.
+
+**Why deferred:** a handful of images on a local network is cheap (2026-11-26).
+
+**Trigger to revisit:** `storage/loading` passes ~50 MB, art pops in after the loading screen is already gone (load
+only the current and next slide, or resize on upload), or an S3 / packaged install shows no tips (add code defaults).
+
+**Progress log:**
+- 2026-11-26: built with the admin Loading Screens page.
+
+---
+
 ### Jukebox: uploaded songs fill storage with no total cap
 
 **What we accepted:** admin and lobby song uploads (api `jukebox.ts`) are stored whole in the media store
