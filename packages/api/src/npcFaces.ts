@@ -6,7 +6,7 @@ import { randomUUID } from 'crypto';
 import sharp from 'sharp';
 import { SPECIES, faceLineages, shuffle, type EnemyStatBlock, type NpcFaceGender, type NpcFaceMap, ALL_SOURCES } from 'shared';
 import { getMediaStore, getTextStore } from '@/storage/index.ts';
-import { generateImageFromReference, generateTilesetAtlas } from '@/providers/openai.ts';
+import type { ImageGenerator } from '@/providers/imageChain.ts';
 import { buildNpcFacePrompt } from '@/session-processor/artPrompts.ts';
 import { requestGridCells } from '@/dungeon/gridCut.ts';
 
@@ -142,11 +142,11 @@ export async function paintedSheet(raw: Buffer): Promise<string | undefined> {
   return share < MIN_TRANSPARENT_SHARE ? `only ${Math.round(share * 100)}% of the sheet is transparent — the background was painted` : undefined;
 }
 
-export async function generateFaceSet(species: string, gender: NpcFaceGender, subspecies: string | undefined, apiKey: string): Promise<string | undefined> {
+export async function generateFaceSet(species: string, gender: NpcFaceGender, subspecies: string | undefined, generate: ImageGenerator): Promise<string | undefined> {
   const ref = await getMediaStore().get(STYLE_REF_KEY);
   const prompt = buildNpcFacePrompt(species, gender, subspecies, !!ref);
   const tiles = await requestGridCells({
-    request: () => ref ? generateImageFromReference(prompt, ref, apiKey, '1024x1024', 'transparent') : generateTilesetAtlas(prompt, apiKey, '1024x1024', 'transparent'),
+    request: () => generate({ prompt, size: '1024x1024', background: 'transparent', reference: ref ?? undefined }),
     grid: GRID, needed: GRID * GRID, isBackground: () => false,
     isLinePixel: magentaLine,
     reject: paintedSheet,

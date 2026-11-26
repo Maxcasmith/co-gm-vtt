@@ -44,6 +44,7 @@ export * from "./types/auth.ts";
 export * from "./types/license.ts";
 export * from "./types/product.ts";
 export * from "./types/payments.ts";
+export * from "./types/bugReport.ts";
 export * from "./dates.ts";
 export * from "./rules/index.ts";
 export * from "./worldMap.ts";

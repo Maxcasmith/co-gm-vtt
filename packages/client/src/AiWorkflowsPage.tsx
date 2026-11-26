@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AiFeature, AiWorkflow, AppConfig, AudioWorkflow, CustomVoice, ModelTier, StoryProvider, ReasoningEffort, TextWorkflow, VoiceTier, WorkflowType } from 'shared';
-import { AUDIO_FEATURES } from 'shared';
+import { workflowTypeOf } from 'shared';
 import AdminPageShell from './AdminPageShell.tsx';
 import ApiKeysSidebar from './ApiKeysSidebar.tsx';
 import { Button } from './components/Button/Button.tsx';
@@ -9,6 +9,7 @@ import { useModelCatalog, type ModelCatalog } from './useModelCatalog.ts';
 import { previewVoice } from './narration.ts';
 import { genId } from './genId.ts';
 import { Tooltip } from './components/Tooltip/Tooltip.tsx';
+import { ImageChainEditor } from './ImageChainEditor.tsx';
 
 interface Props {
   /** Custom-voice previews send an unsaved host to the API, which only fetches it for the admin. */
@@ -218,17 +219,49 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
     id: 'backstoryVoice', label: 'Backstory Read-Aloud', group: 'Voice',
     description: 'Adds a Read Backstory button to character sheets that reads the whole backstory aloud.',
   },
+  // ── Images ──
+  {
+    id: 'tilesets', label: 'Dungeon Tilesets', group: 'Images',
+    description: 'When a dungeon’s theme has no matching tileset, one is generated before the dungeon loads. Unticked, it falls back to the default look.',
+  },
+  {
+    id: 'storyboardImages', label: 'Storyboards', group: 'Images',
+    description: 'A finished character’s backstory becomes an opening storyboard, and every new campaign gets one for its world (dungeon crawls: the scenario). They play as one slideshow the first time anyone starts the session.',
+  },
+  {
+    id: 'bestiaryPortraits', label: 'Bestiary Portraits', group: 'Images',
+    description: 'A creature a dungeon introduces with no portrait yet gets one, reused for every future encounter.',
+  },
+  {
+    id: 'propImages', label: 'Dungeon Prop Sprites', group: 'Images',
+    description: 'A decorative prop a dungeon introduces with no sprite yet gets one, reused for every future dungeon.',
+  },
+  {
+    id: 'coverArt', label: 'Cover Art', group: 'Images',
+    description: 'Development only: new campaigns and dungeon crawls get a cover image (title and theme) for the game list and lobby.',
+  },
+  {
+    id: 'itemIcons', label: 'Item Icons', group: 'Images',
+    description: 'The chain the admin Create Icons button draws with. Unticked everywhere, the button uses OpenAI’s default model.',
+  },
+  {
+    id: 'npcFaces', label: 'NPC Face Sets', group: 'Images',
+    description: 'The chain the admin Faces page draws with — needs a card that can do transparent backgrounds. Unticked everywhere, it uses OpenAI’s default model.',
+  },
 ];
 
-const featureType = (id: AiFeature): WorkflowType => (AUDIO_FEATURES as readonly AiFeature[]).includes(id) ? 'audio' : 'text';
-
 function featureGroups(type: WorkflowType) {
-  const features = AI_FEATURES.filter(f => featureType(f.id) === type);
+  const features = AI_FEATURES.filter(f => workflowTypeOf(f.id) === type);
   return [...new Set(features.map(f => f.group))].map(group => ({ group, features: features.filter(f => f.group === group) }));
 }
 
 // Audio models aren't in the /api/models catalog (that's the LLM list); only one TTS model is supported.
 const OPENAI_VOICES = ['alloy', 'ash', 'ballad', 'cedar', 'coral', 'echo', 'fable', 'marin', 'nova', 'onyx', 'sage', 'shimmer', 'verse'];
+type NpcGender = 'male' | 'female';
+const NPC_GENDERS: { id: NpcGender; label: string }[] = [{ id: 'male', label: 'Masculine NPC Voices' }, { id: 'female', label: 'Feminine NPC Voices' }];
+const sameVoiceSource = (a: VoiceTier, b: VoiceTier | undefined) =>
+  a.provider === b?.provider && (a.provider !== 'customProvider' || (b.provider === 'customProvider' && a.providerId === b.providerId));
+
 const DEFAULT_OPENAI_VOICE: VoiceTier = { provider: 'openai', model: 'gpt-4o-mini-tts', voice: 'cedar' };
 const DEFAULT_CUSTOM_VOICE: CustomVoice = { provider: 'custom', host: '', endpoint: '', textAttribute: 'text', voiceAttribute: 'voice', voiceName: '' };
 
@@ -246,6 +279,7 @@ const CP = 'cp:';
 const WORKFLOW_TYPES: { id: WorkflowType; label: string }[] = [
   { id: 'text', label: 'Text' },
   { id: 'audio', label: 'Audio' },
+  { id: 'image', label: 'Image' },
 ];
 
 const EFFORT_LEVELS: { id: ReasoningEffort; label: string }[] = [
@@ -261,6 +295,7 @@ function supportsEffort(catalog: ModelCatalog, provider: StoryProvider, model: s
 
 function newWorkflow(type: WorkflowType): AiWorkflow {
   const base = { id: genId(), name: type === 'audio' ? 'New Voice' : 'New Workflow', enabled: true };
+  if (type === 'image') return { ...base, type, models: [{ provider: 'openai', model: 'gpt-image-2' }], features: [] };
   return type === 'audio' ? { ...base, type, voices: [], features: [] } : { ...base, type, models: [], features: [] };
 }
 
@@ -332,6 +367,7 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
   const visible = draft.filter(w => w.type === type);
   const textProviders = customProviders.filter(p => p.type === 'text');
   const audioProviders = customProviders.filter(p => p.type === 'audio');
+  const imageProviders = customProviders.filter(p => p.type === 'image');
   const selected = visible.find(w => w.id === selectedId);
 
   function updateSelected(fn: (w: AiWorkflow) => AiWorkflow) {
@@ -378,7 +414,7 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
     const features = (w: AiWorkflow) => w.features as AiFeature[];
     setDraft(d => d.map(w => {
       if (w.id === selectedId) {
-        if (featureType(feature) !== w.type) return w;
+        if (workflowTypeOf(feature) !== w.type) return w;
         const has = features(w).includes(feature);
         return { ...w, features: has ? features(w).filter(f => f !== feature) : [...features(w), feature] } as AiWorkflow;
       }
@@ -386,8 +422,13 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
     }));
   }
 
+  // NPC voice names belong to one provider, so switching provider clears them.
   function setVoice(voice: VoiceTier | null) {
-    updateAudio(w => ({ ...w, voices: voice ? [voice] : [] }));
+    updateAudio(({ npcVoices, ...w }) => ({ ...w, voices: voice ? [voice] : [], ...(voice && npcVoices && sameVoiceSource(voice, w.voices[0]) ? { npcVoices } : {}) }));
+  }
+
+  function setNpcVoices(gender: NpcGender, names: string[]) {
+    updateAudio(w => ({ ...w, npcVoices: { male: [], female: [], ...w.npcVoices, [gender]: names } }));
   }
 
   async function handlePreview(voice: VoiceTier) {
@@ -518,6 +559,10 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
   }
 
   const voice = selected?.type === 'audio' ? selected.voices[0] : undefined;
+  // The names an NPC voice can be picked from; null = typed freely (an inline Custom voice), [] = browser speech has none.
+  const npcVoiceOptions = voice?.provider === 'openai' ? OPENAI_VOICES
+    : voice?.provider === 'customProvider' ? audioProviders.find(p => p.id === voice.providerId)?.voices ?? []
+    : voice?.provider === 'custom' ? null : [];
 
   const actions = (
     <>
@@ -560,7 +605,7 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
           onChange={e => updateSelected(w => ({ ...w, name: e.target.value }))}
           placeholder="Workflow name"
         />
-        <Button variant="outline" color="secondary" onClick={handleNewWorkflow}>New {type === 'audio' ? 'Audio' : 'Text'} Workflow</Button>
+        <Button variant="outline" color="secondary" onClick={handleNewWorkflow}>New {WORKFLOW_TYPES.find(t => t.id === type)?.label} Workflow</Button>
       </div>
 
       {selected && (
@@ -583,7 +628,6 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
               return (
                 <div className="chain-node-wrap" key={i}>
                   <div className={`chain-node chain-node--${statuses[i] ?? 'neutral'}`}>
-                    <Button variant="ghost" className="chain-node-remove" onClick={() => removeNode(i)}>×</Button>
                     <div className="chain-node-move">
                       {i > 0 && <Button variant="ghost" aria-label="Move left" onClick={() => moveNode(i, -1)}>‹</Button>}
                       {i < selected.models.length - 1 && <Button variant="ghost" aria-label="Move right" onClick={() => moveNode(i, 1)}>›</Button>}
@@ -650,6 +694,7 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
                       value={node.timeoutSeconds ?? ''}
                       onChange={e => updateTimeout(i, e.target.value)}
                     /></Tooltip>
+                    <Button variant="outline" color="danger" size="sm" className="chain-node-remove" onClick={() => removeNode(i)}>Remove</Button>
                   </div>
                   <div className="chain-connector" />
                 </div>
@@ -675,7 +720,6 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
             {voice ? (
               <div className="chain-node-wrap">
                 <div className="chain-node chain-node--neutral">
-                  <Button variant="ghost" className="chain-node-remove" onClick={() => setVoice(null)}>×</Button>
                   <select
                     className="modal-select chain-node-select"
                     value={voice.provider === 'customProvider' ? CP + voice.providerId : voice.provider}
@@ -714,6 +758,7 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
                       {OPENAI_VOICES.map(v => <option key={v} value={v}>{v[0]!.toUpperCase() + v.slice(1)}</option>)}
                     </select>
                   )}
+                  <Button variant="outline" color="danger" size="sm" className="chain-node-remove" onClick={() => setVoice(null)}>Remove</Button>
                 </div>
               </div>
             ) : (
@@ -735,7 +780,58 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
             </Button>
             {voice?.provider === 'openai' && !hasOpenAIKey && <span className="chain-summary">Save an OpenAI API key first — OpenAI voices stay silent without one.</span>}
           </div>
+
+          {selected.type === 'audio' && voice && npcVoiceOptions?.length !== 0 && (
+            <div className="feature-groups-grid">
+              {NPC_GENDERS.map(({ id, label }) => {
+                const chosen = selected.npcVoices?.[id] ?? [];
+                const unused = (npcVoiceOptions ?? []).filter(o => !chosen.includes(o));
+                return (
+                  <div key={id} className="feature-group">
+                    <h4 className="feature-group-title">{label}</h4>
+                    <span className="chain-summary">An NPC the DM speaks as gets one of these at random. None = the narrator's voice.</span>
+                    {chosen.map((v, i) => {
+                      const replace = (next: string) => setNpcVoices(id, chosen.map((c, j) => j === i ? next : c));
+                      return (
+                        <div key={i} className="npc-voice-row">
+                          {npcVoiceOptions ? (
+                            <select className="modal-select npc-voice-field" aria-label={label} value={v} onChange={e => replace(e.target.value)}>
+                              {npcVoiceOptions.filter(o => o === v || !chosen.includes(o)).map(o => <option key={o} value={o}>{o}</option>)}
+                            </select>
+                          ) : (
+                            <input className="modal-input npc-voice-field" aria-label={label} placeholder="Voice name" value={v} onChange={e => replace(e.target.value)} />
+                          )}
+                          <Button variant="outline" color="danger" size="sm" onClick={() => setNpcVoices(id, chosen.filter((_, j) => j !== i))}>Remove</Button>
+                        </div>
+                      );
+                    })}
+                    <Button
+                      variant="outline"
+                      color="secondary"
+                      size="sm"
+                      className="npc-voice-add"
+                      aria-label={`Add to ${label}`}
+                      disabled={!!npcVoiceOptions && !unused.length}
+                      onClick={() => setNpcVoices(id, [...chosen, unused[0] ?? ''])}
+                    >
+                      Add
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           </>)}
+
+          {selected.type === 'image' && (
+            <ImageChainEditor
+              key={selected.id}
+              models={selected.models}
+              providers={imageProviders}
+              hasOpenAIKey={hasOpenAIKey}
+              onChange={models => updateSelected(w => w.type === 'image' ? { ...w, models } : w)}
+            />
+          )}
 
           <div className="feature-groups-grid">
             {featureGroups(selected.type).map(({ group, features }) => (

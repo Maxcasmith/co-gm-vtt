@@ -54,13 +54,15 @@ export function ttsTarget(voice: VoiceTier | undefined, providers: CustomProvide
 // Custom voices only ever hit the host saved in config, never one named by the caller — otherwise
 // this route would fetch any URL for anyone who can reach the API.
 narrationRouter.get('/tts/custom', async (req, res) => {
-  const { text, feature } = req.query;
+  const { text, feature, voice } = req.query;
   if (typeof text !== 'string' || !text.trim() || !(AUDIO_FEATURES as readonly unknown[]).includes(feature)) { res.status(400).end(); return; }
   const config = await getConfig();
   const narrator = config.workflows.find(w => w.type === 'audio' && w.enabled && w.features.includes(feature as AudioFeature));
   const target = ttsTarget(narrator?.type === 'audio' ? narrator.voices[0] : undefined, config.customProviders);
   if (!target) { res.status(404).end(); return; }
-  await proxyCustom(target, text, res);
+  // An NPC's voice (npcVoice.ts) replaces the narrator's only when it's one the workflow lists.
+  const npc = narrator?.type === 'audio' && typeof voice === 'string' && [...narrator.npcVoices?.male ?? [], ...narrator.npcVoices?.female ?? []].includes(voice) ? voice : undefined;
+  await proxyCustom(npc ? { ...target, voiceName: npc } : target, text, res);
 });
 
 // Previewing an unsaved inline voice does take the host from the caller, so it's admin-only like the

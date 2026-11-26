@@ -12,6 +12,7 @@ import { logError } from '../logger.ts';
 import type { JoinContext } from './context.ts';
 import { emitQuests } from '@/quests/questLog.ts';
 import { backfillStoryEvents } from '@/storyEvents/write.ts';
+import { imageFeatureOn } from '@/providers/index.ts';
 
 export function registerSessionHandlers(ctx: JoinContext): void {
   const { socket } = ctx;
@@ -41,7 +42,7 @@ export function registerSessionHandlers(ctx: JoinContext): void {
       try {
         if (!(await isFirstSession(cid))) return;
         const config = await getConfig();
-        const queue = config.image.generateStoryboard ? await getStoryboardQueue(cid) : null;
+        const queue = imageFeatureOn(config, 'storyboardImages') ? await getStoryboardQueue(cid) : null;
         // No cold open to play: the intro screen lifts now (the storyboard's end lifts it otherwise).
         if (queue?.entries.length) io.to(campaignRoom(cid)).emit('storyboard:queue', queue);
         else io.to(campaignRoom(cid)).emit('session:ready');

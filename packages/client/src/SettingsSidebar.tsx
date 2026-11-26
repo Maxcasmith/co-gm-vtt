@@ -14,14 +14,13 @@ const DEFAULT_CONFIG: AppConfig = {
   workflows: [],
   customProviders: [],
   apiKeys: { openai: '', anthropic: '', deepseek: '', kimi: '', qwen: '' },
-  image: { generateTilesets: false, generateStoryboard: false, generateBestiaryPortraits: false, generatePropImages: false },
   adminPassword: '',
   dmBatchWindowSeconds: 2,
   enabledSources: ['homebrew'],
   devSkipSessionProcessing: false,
   devTestWorlds: false,
   devSkipBackstoryIntegration: false,
-  devCoverArt: false,
+  devSkipArt: false,
 };
 
 const API = `http://${window.location.hostname}:3001`;
@@ -29,7 +28,6 @@ const API = `http://${window.location.hostname}:3001`;
 export default function SettingsSidebar({ open, password, onClose, onPasswordChanged }: Props) {
   const [config, setConfig] = useState<AppConfig>(DEFAULT_CONFIG);
   const [saved, setSaved] = useState<AppConfig>(DEFAULT_CONFIG);
-  const [imageStatus, setImageStatus] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle');
   const [applyError, setApplyError] = useState('');
   const discardRef = useRef<HTMLDialogElement>(null);
   const { isDev: isDevApi } = useAppMeta();
@@ -71,21 +69,6 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
     if (config.adminPassword.trim()) onPasswordChanged(config.adminPassword);
     setSaved(config);
     onClose();
-  }
-
-  async function testImageConnection() {
-    setImageStatus('testing');
-    try {
-      const r = await fetch(`${API}/api/config/test`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'image' }),
-      });
-      const { ok } = await r.json() as { ok: boolean };
-      setImageStatus(ok ? 'ok' : 'fail');
-    } catch {
-      setImageStatus('fail');
-    }
   }
 
   return (
@@ -132,94 +115,6 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
                 value={config.dmBatchWindowSeconds}
                 onChange={e => setConfig(c => ({ ...c, dmBatchWindowSeconds: Math.max(0, Number(e.target.value) || 0) }))}
               />
-            </div>
-          </section>
-
-          <div className="settings-divider" />
-
-          <section className="settings-section">
-            <h3 className="settings-section-title">Image Generation</h3>
-            <div className="settings-toggle-row">
-              <div className="settings-toggle-text">
-                <span className="settings-toggle-label">Generate custom tilesets for dungeon themes</span>
-                <span className="settings-toggle-desc">
-                  {config.image.generateTilesets
-                    ? 'When a dungeon’s theme has no matching tileset, one is generated with AI before the dungeon loads.'
-                    : 'Dungeons with no matching tileset fall back to the default look instead of generating one.'}
-                </span>
-              </div>
-              <Button
-                variant="ghost"
-                className={`settings-toggle ${config.image.generateTilesets ? 'settings-toggle--on' : ''}`}
-                onClick={() => setConfig(c => ({ ...c, image: { ...c.image, generateTilesets: !c.image.generateTilesets } }))}
-                aria-pressed={config.image.generateTilesets}
-              >
-                <span className="settings-toggle-thumb" />
-              </Button>
-            </div>
-            <div className="settings-toggle-row">
-              <div className="settings-toggle-text">
-                <span className="settings-toggle-label">Generate storyboards</span>
-                <span className="settings-toggle-desc">
-                  {config.image.generateStoryboard
-                    ? 'When a character is finished, their backstory is turned into an opening storyboard, and every new campaign gets one for its world (dungeon crawls: the scenario). They play as one slideshow the first time anyone starts the session: the world, then the heroes, then the cover art.'
-                    : 'No opening storyboards will be generated for new characters or campaigns.'}
-                </span>
-              </div>
-              <Button
-                variant="ghost"
-                className={`settings-toggle ${config.image.generateStoryboard ? 'settings-toggle--on' : ''}`}
-                onClick={() => setConfig(c => ({ ...c, image: { ...c.image, generateStoryboard: !c.image.generateStoryboard } }))}
-                aria-pressed={config.image.generateStoryboard}
-              >
-                <span className="settings-toggle-thumb" />
-              </Button>
-            </div>
-            <div className="settings-toggle-row">
-              <div className="settings-toggle-text">
-                <span className="settings-toggle-label">Generate bestiary portraits</span>
-                <span className="settings-toggle-desc">
-                  {config.image.generateBestiaryPortraits
-                    ? 'When a dungeon introduces a creature with no portrait yet, one is generated with AI and reused for every future encounter.'
-                    : 'Creatures show no generated portrait until one already exists in storage.'}
-                </span>
-              </div>
-              <Button
-                variant="ghost"
-                className={`settings-toggle ${config.image.generateBestiaryPortraits ? 'settings-toggle--on' : ''}`}
-                onClick={() => setConfig(c => ({ ...c, image: { ...c.image, generateBestiaryPortraits: !c.image.generateBestiaryPortraits } }))}
-                aria-pressed={config.image.generateBestiaryPortraits}
-              >
-                <span className="settings-toggle-thumb" />
-              </Button>
-            </div>
-            <div className="settings-toggle-row">
-              <div className="settings-toggle-text">
-                <span className="settings-toggle-label">Generate prop images for dungeon crawls</span>
-                <span className="settings-toggle-desc">
-                  {config.image.generatePropImages
-                    ? 'When a dungeon introduces a decorative prop with no sprite yet, one is generated with AI and reused for every future dungeon.'
-                    : 'Props show no generated sprite until one already exists in storage.'}
-                </span>
-              </div>
-              <Button
-                variant="ghost"
-                className={`settings-toggle ${config.image.generatePropImages ? 'settings-toggle--on' : ''}`}
-                onClick={() => setConfig(c => ({ ...c, image: { ...c.image, generatePropImages: !c.image.generatePropImages } }))}
-                aria-pressed={config.image.generatePropImages}
-              >
-                <span className="settings-toggle-thumb" />
-              </Button>
-            </div>
-            <div className="settings-test-row">
-              <Button variant="ghost" className="btn-test" onClick={() => void testImageConnection()} disabled={imageStatus === 'testing'}>
-                {imageStatus === 'testing' ? 'Testing…' : 'Test Connection'}
-              </Button>
-              {imageStatus !== 'idle' && imageStatus !== 'testing' && (
-                <span className={`status-badge status-badge--${imageStatus}`}>
-                  {imageStatus === 'ok' ? '● Connected' : '● Failed'}
-                </span>
-              )}
             </div>
           </section>
 
@@ -284,18 +179,18 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
               </div>
               <div className="settings-toggle-row">
                 <div className="settings-toggle-text">
-                  <span className="settings-toggle-label">Generate cover art</span>
+                  <span className="settings-toggle-label">Skip art generation</span>
                   <span className="settings-toggle-desc">
-                    {config.devCoverArt
-                      ? 'New campaigns and dungeon crawls get one AI cover image (title and theme) once their world and synopsis exist, shown on the game list and in the lobby.'
-                      : 'Game cards and lobbies show the gradient placeholder — no cover image is generated.'}
+                    {config.devSkipArt
+                      ? 'No images are generated, whatever AI Workflows ticks — tilesets, portraits, props, storyboards and covers only reuse art already stored.'
+                      : 'Images are generated for whatever the image workflows in AI Workflows tick.'}
                   </span>
                 </div>
                 <Button
                   variant="ghost"
-                  className={`settings-toggle ${config.devCoverArt ? 'settings-toggle--on' : ''}`}
-                  onClick={() => setConfig(c => ({ ...c, devCoverArt: !c.devCoverArt }))}
-                  aria-pressed={config.devCoverArt}
+                  className={`settings-toggle ${config.devSkipArt ? 'settings-toggle--on' : ''}`}
+                  onClick={() => setConfig(c => ({ ...c, devSkipArt: !c.devSkipArt }))}
+                  aria-pressed={config.devSkipArt}
                 >
                   <span className="settings-toggle-thumb" />
                 </Button>

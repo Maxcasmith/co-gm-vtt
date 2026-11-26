@@ -15,7 +15,7 @@ import { applyEffects } from '@/effects.ts';
 import { processVdmResponse } from '@/tag-processor.ts';
 import { addPlacesInside, buildWorldMap } from '@/worldMap.ts';
 import { entityField } from '@/townMap.ts';
-import { enter, explore, frontageNote, namePlace, vibeLine } from './place.ts';
+import { enter, explore, frontageNote, namePlace, placeOfKind, vibeLine } from './place.ts';
 import { runActions } from '@/actions.ts';
 import { fromClassifier } from '@/session-processor/actionClassifier.ts';
 
@@ -43,6 +43,12 @@ try {
     assert.ok(l.unnamed && l.known && l.parent === 'saundersfoot', `${slug} is a known, unnamed place in town`);
     assert.ok(entityField(await readEntity(SLUG, 'location', slug), 'Kind'), `${slug} has a Kind`);
   }
+
+  // The way to a kind of place: the town's own one, rolled once away from the party's doors, then the same one again.
+  const smith = await placeOfKind(SLUG, null, 'an armorer');
+  assert.ok(smith && /^Armou?rer/i.test(smith), `"an armorer" finds or rolls one — got ${smith}`);
+  assert.strictEqual(await placeOfKind(SLUG, null, 'the armourer'), smith, 'asked again: the same one');
+  assert.strictEqual((await near()).length, 3, 'not one of the doors around them');
 
   const door = await enter(SLUG, null, 'the bakery');
   assert.ok(door && /^Bakery(?: \(\d+\))?$/.test(door.name), `"the bakery" rolls a bakery — got ${door?.name}`);

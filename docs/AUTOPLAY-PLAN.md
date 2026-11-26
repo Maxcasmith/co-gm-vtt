@@ -47,7 +47,7 @@ through combat chat, so runs don't stop at the first fight.
    in scope: fix them with general rules, engine checks or validators, never per-case prompt lines.
    A paid model runs only when named in env (`DM=…`, `overrideDmModel` pattern).
 2. Session end (`session:end`, hydration, recap) runs by default, since it's free on 20b. `END=0` skips it.
-3. Image generation (`config.image.*` — tilesets, bestiary portraits, prop images are on today, `gpt-image-2`) and
+3. Image generation (image workflows — tilesets, bestiary portraits, prop images are on today, `gpt-image-2`) and
    TTS are forced off for the run, in memory, never in `config.json`.
 
 **Open questions for Max**

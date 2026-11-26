@@ -19,7 +19,7 @@ import { arrivedAt, heardOf } from './townDirections.ts';
 import { withUsageTags } from './usage.ts';
 import { io, campaignRoom, activeSessions, dungeonsIn, dungeonOf, connected, dmQueue, dmBatch, fightOf, toFight, occupantsOf, inFlight, type Audience } from './state.ts';
 import { batchWindow } from './utils/batchWindow.ts';
-import { beginTurn, blendReplies, clearHolds, endTurn, flushHold, heldTurn, holdReply, turnsView } from './dmHold.ts';
+import { beginTurn, blendReplies, clearHolds, endTurn, flushHold, heldTurn, holdReply, turnsView, type Turn } from './dmHold.ts';
 import { endCombat } from './combat/runtime/lifecycle.ts';
 import { applyEffects, triesToLeaveSealedTown } from './effects.ts';
 import { dropRepeats, playerTurn, twoPassAction } from './actions.ts';
@@ -38,6 +38,7 @@ import { beginClimax, draftClimax, draftIsStale, waitForClimax } from '@/dungeon
 import { advancePhase, phaseOf } from '@/dungeon/phase.ts';
 import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, postChat, sceneFor, type ChatAudience } from './partyGroups.ts';
 import { oocFacts, whereFacts } from './oocFacts.ts';
+import { npcVoice } from './npcVoice.ts';
 import { judgeWandTurn } from '@/wandJudge.ts';
 import { onDungeonEnded } from '@/quests/progress.ts';
 import { isPlaceholder, namePlaceholder } from '@/session-processor/npcNaming.ts';
@@ -525,9 +526,15 @@ export function dispatchDMResponse(cid: string, audience: ChatAudience, combatEn
     // 3× so a busy table can't hold the DM back indefinitely.
     to.emit('dm:thinking', true);
     const windowMs = Math.max(0, Number((await getConfig()).dmBatchWindowSeconds) || 0) * 1000;
-    batchWindow(dmBatch, dmQueueKey(cid, tracks), windowMs, windowMs * 3, audience, mergeAudience, merged => {
-      if (!activeSessions.has(cid)) { to.emit('dm:thinking', false); return; }
-      void toTracks(cid, tracks).then(liveTo => dispatchToTracks(cid, merged, tracks, liveTo));
+    const key = dmQueueKey(cid, tracks);
+    // The turn joins the queue when its batch opens, not when it fires: a line posted while the last turn ran used to
+    // sit in the window uncounted, so that turn flushed alone and this one replied again (briar-courts 2026-11-26: two
+    // replies, no pips).
+    const held = dmBatch.has(key) ? undefined : beginTurn(key, true);
+    if (held) to.emit('dm:turns', turnsView(key));
+    batchWindow(dmBatch, key, windowMs, windowMs * 3, audience, mergeAudience, merged => {
+      if (!activeSessions.has(cid)) { endTurn(key, held!); to.emit('dm:thinking', false); return; }
+      void toTracks(cid, tracks).then(liveTo => dispatchToTracks(cid, merged, tracks, liveTo, undefined, undefined, held));
     });
   }).catch(err => logError('session:dispatchDMResponse', err));
 }
@@ -557,11 +564,11 @@ export function alreadyAnswered(log: ChatPayload[], prev?: LastReply): boolean {
 /** The tags a world turn may carry — what the world does; never a player's pickup, purchase, spell or journey. */
 const WORLD_TURN_EFFECTS = new Set<TagEffect['type']>(['npc_rel', 'npc_state', 'npc_met', 'scene_state', 'room_detail', 'rumor', 'conversation_enter', 'conversation_leave', 'combat_init']);
 
-function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColor[] | null, to: Audience, combatEndedNear?: { gx: number; gy: number }[], world?: string[]): void {
+function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColor[] | null, to: Audience, combatEndedNear?: { gx: number; gy: number }[], world?: string[], begun?: Turn): void {
   to.emit('dm:thinking', true);
   const key = dmQueueKey(cid, tracks);
   // Its reply is held until every turn queued with it is done, then goes out with theirs (dmHold.ts).
-  const held = beginTurn(key, !combatEndedNear && !world);
+  const held = begun ?? beginTurn(key, !combatEndedNear && !world);
   to.emit('dm:turns', turnsView(key));
   queueDMResponse(key, () => heldTurn.run(key, async () => {
     let turnKey = '';
@@ -799,12 +806,15 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       const tags = await tagForSplit(cid, tracks);
       const postedAt = Date.now();
       const speaker = voice ?? (await conversationOf(cid, [], tracks))?.npc;
-      await appendChatLog(cid, { text: taggedResponse, senderName, timestamp: postedAt, ...(speaker ? { speaker } : {}), ...tags });
+      // Only a line the DM spoke as the NPC gets their voice; plain narration stays the narrator's.
+      const npcVoiceName = voice ? await npcVoice(cid, voice, cleanResponse, config).catch(err => { logError('session:npcVoice', err); return undefined; }) : undefined;
+      const spoken = npcVoiceName ? { npcVoice: npcVoiceName } : {};
+      await appendChatLog(cid, { text: taggedResponse, senderName, timestamp: postedAt, ...(speaker ? { speaker } : {}), ...spoken, ...tags });
       lastReply.set(key, { postedAt, readUpTo, effectsAt });
       // Each listener hears the speaker as they understand them (speech.ts): their tongue named, or its words foreign.
       holdReply(key, { postedAt, text: taggedResponse, senderName, checkRequests: finalCheckRequests, send: (text, checkRequests) =>
         sendSpeech(cid, tracks, speaker, text, to, (listener, view) =>
-          listener.emit('session:recap', { text: view.text, senderName, checkRequests, ...(view.language ? { language: view.language } : {}), ...tags })) });
+          listener.emit('session:recap', { text: view.text, senderName, checkRequests, ...(view.language ? { language: view.language } : {}), ...spoken, ...tags })) });
     } catch (err) {
       logError('index:dmResponse', err);
       to.emit('chat:message', { text: `[DM error: ${(err as Error).message}]`, senderName: 'System', timestamp: Date.now() });

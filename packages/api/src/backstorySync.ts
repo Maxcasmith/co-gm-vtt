@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import type { Character, Hex, Quest, WorldMapState } from 'shared';
 import {
   addEntityQuestId, appendEntityNotes, getConfig, getWorldMeta, listCharacters, listEntitySlugs, readCampaignFile, readEntity,
-  readManifest, readQuestsById, readWorldMap, updateCharacter, updateWorldMap, newQuest, upsertQuests, writeEntityPart,
+  readGoals, readManifest, readQuestsById, readWorldMap, updateCharacter, updateWorldMap, newQuest, upsertQuests, writeEntityPart, writeGoals,
 } from './storage.ts';
 import { addPlacesInside, hintedHex, insideSettlement, settlementOf } from './worldMap.ts';
 import { buildBackstoryExtractPrompt } from './prompts.ts';
@@ -23,6 +24,7 @@ export interface Extracted {
   npcs?: ExtractedNpc[];
   locations?: Array<{ name?: string; description?: string; inTown?: string | null }>;
   quests?: Array<{ id?: string; name?: string; description?: string; npc?: string }>;
+  goal?: { description?: string; milestones?: string[] };
 }
 export interface Plan {
   places: Array<{ slug: string; name: string; description: string; inTown: string | null }>;
@@ -126,6 +128,18 @@ async function applyPlan(slug: string, character: Character, plan: Plan, fallbac
   }
 }
 
+/** The aim the backstory sets up, as the character's long-term goal — locked from the start (Max, 2026-11-26: a
+ * backstory's goal is long term and unchangeable; the world was just built from it). One per character. */
+async function addBackstoryGoal(slug: string, characterId: string, goal: Extracted['goal']): Promise<void> {
+  const text = goal?.description?.trim();
+  if (!text) return;
+  const goals = await readGoals(slug);
+  if (goals.some(g => g.ownerType === 'player' && g.ownerId === characterId && g.tier === 'long' && g.builtIntoWorld)) return;
+  const milestones = (goal!.milestones ?? []).map(m => m?.trim()).filter((m): m is string => !!m).map(description => ({ id: randomUUID(), description, completed: false }));
+  goals.push({ id: randomUUID(), ownerType: 'player', ownerId: characterId, tier: 'long', description: text, status: 'active', milestones, builtIntoWorld: true, createdAt: new Date().toISOString() });
+  await writeGoals(slug, goals);
+}
+
 /** Whether world generation has finished — its passes rebuild and prune the map until then. */
 async function worldReady(slug: string): Promise<boolean> {
   if ((await getWorldMeta(slug))?.generating) return false;
@@ -157,6 +171,7 @@ export async function syncCharacterToWorldLore(slug: string, character: Characte
       const extracted = parseLlmJson<Extracted>(raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim());
       const plan = planBackstory(extracted, map, fallback);
       await applyPlan(slug, character, plan, fallback);
+      await addBackstoryGoal(slug, character.id, extracted.goal);
       console.log(`[lore-sync] ${character.name}: +${plan.npcs.length} npcs, +${plan.places.length} places, +${plan.quests.length} quests`);
     }
     await updateCharacter(slug, character.id, c => ({ ...c, loreSyncedAt: new Date().toISOString() }));

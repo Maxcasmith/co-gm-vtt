@@ -47,8 +47,23 @@ export interface CustomAudioProvider {
   params: CustomParam[];
 }
 
+/** An OpenAI-compatible image server: POST `baseUrl + /images/generations` (JSON), or `/images/edits` (multipart) when a
+ * reference image rides along. `transparent` / `reference` say whether it can do a transparent background or take a
+ * reference image — an image chain skips it for a transparent call it can't do, and sends it no reference it can't take. */
+export interface CustomImageProvider {
+  id: string;
+  name: string;
+  type: "image";
+  baseUrl: string;
+  apiKey: string;
+  models: string[];
+  params: CustomParam[];
+  transparent: boolean;
+  reference: boolean;
+}
+
 /** Saved to a local file on the API machine only — never config.json, a DB or S3. */
-export type CustomProvider = CustomTextProvider | CustomAudioProvider;
+export type CustomProvider = CustomTextProvider | CustomAudioProvider | CustomImageProvider;
 
 export type TextFeature =
   | "campaignConcepts" | "dungeonPremise" | "dungeonScenarioSynopsis" | "backstoryGeneration" | "backstoryCheck" | "characterConceptSuggestion" | "characterBuildPick" | "worldLoreSync" | "storyboardCaptions"
@@ -61,9 +76,17 @@ export type TextFeature =
 export const AUDIO_FEATURES = ["dmNarration", "combatVoice", "dungeonRoomVoice", "storyboardVoice", "backstoryVoice"] as const;
 export type AudioFeature = typeof AUDIO_FEATURES[number];
 
-export type AiFeature = TextFeature | AudioFeature;
+/** Generated pictures. Kept apart like AUDIO_FEATURES; each runs only while an enabled image workflow ticks it (api imageFeatureOn). */
+export const IMAGE_FEATURES = ["tilesets", "storyboardImages", "bestiaryPortraits", "propImages", "coverArt", "itemIcons", "npcFaces"] as const;
+export type ImageFeature = typeof IMAGE_FEATURES[number];
 
-export type WorkflowType = "text" | "audio";
+export type AiFeature = TextFeature | AudioFeature | ImageFeature;
+
+export type WorkflowType = "text" | "audio" | "image";
+
+/** Which kind of workflow can own `feature`. */
+export const workflowTypeOf = (feature: AiFeature): WorkflowType =>
+  (AUDIO_FEATURES as readonly AiFeature[]).includes(feature) ? "audio" : (IMAGE_FEATURES as readonly AiFeature[]).includes(feature) ? "image" : "text";
 
 /** A self-hosted or third-party TTS server: POST `host + endpoint` with `{ [textAttribute]: line, [voiceAttribute]: voiceName }`. */
 export interface CustomVoice {
@@ -99,16 +122,31 @@ export interface AudioWorkflow extends WorkflowBase {
   type: "audio";
   voices: VoiceTier[];
   features: AudioFeature[];
+  /** Voice names (of the same provider as `voices[0]`) an NPC of that gender is given at random, once, the first time
+   * the DM speaks as them (api npcVoice.ts). Empty or missing = NPC lines stay in the narrator's voice. */
+  npcVoices?: { male: string[]; female: string[] };
 }
 
-export type AiWorkflow = TextWorkflow | AudioWorkflow;
-
-export interface ImageConfig {
-  generateTilesets: boolean;
-  generateStoryboard: boolean;
-  generateBestiaryPortraits: boolean;
-  generatePropImages: boolean;
+/** One card of an image chain: OpenAI's own image models, or a model of a Custom Providers image server. */
+export interface ImageTier {
+  provider: "openai" | "customProvider";
+  model: string;
+  timeoutSeconds?: number; // undefined/empty = no timeout
+  /** provider: "customProvider" only — the CustomImageProvider id; `model` is one of its `models`. */
+  providerId?: string;
 }
+
+/** Built-in OpenAI image models. A transparent call on gpt-image-2 is drawn by the flare model (api providers/openai.ts). */
+export const OPENAI_IMAGE_MODELS = ["gpt-image-2", "gpt-image-2.5-flare"] as const;
+
+/** A fallback chain like a text workflow's: each image is drawn by the first card that can (api providers/imageChain.ts). */
+export interface ImageWorkflow extends WorkflowBase {
+  type: "image";
+  models: ImageTier[];
+  features: ImageFeature[];
+}
+
+export type AiWorkflow = TextWorkflow | AudioWorkflow | ImageWorkflow;
 
 export interface ApiKeys {
   openai: string;
@@ -123,7 +161,6 @@ export interface AppConfig {
   /** Merged in from the local custom-providers file on read, stripped on save. API keys are blanked in GET /api/config. */
   customProviders: CustomProvider[];
   apiKeys: ApiKeys;
-  image: ImageConfig;
   adminPassword: string;
   /** How long the DM waits for more player messages on the same track before replying, so near-simultaneous posts get one response. 0 = reply immediately. */
   dmBatchWindowSeconds: number;
@@ -136,6 +173,7 @@ export interface AppConfig {
   devTestWorlds: boolean;
   /** Development only: finishing a character skips the backstory-to-world-lore pass (no LLM call). The API ignores it outside NODE_ENV=development. */
   devSkipBackstoryIntegration: boolean;
-  /** Development only: new campaigns and dungeon crawls get one AI cover image (coverArt.ts) once their world and synopsis exist. The API ignores it outside NODE_ENV=development. */
-  devCoverArt: boolean;
+  /** Development only: no image is generated anywhere, whatever the image workflows tick — every pipeline uses only the
+   * art already stored (api imageFeatureOn). The API ignores it outside NODE_ENV=development. */
+  devSkipArt: boolean;
 }

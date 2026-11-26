@@ -37,15 +37,16 @@ export async function forceLocalOnly(): Promise<string> {
     if (key !== 'config.json' || !raw) return raw;
     const config = JSON.parse(raw) as Record<string, unknown> & { workflows?: { type: string; enabled: boolean; models?: unknown[] }[]; image?: Record<string, unknown>; apiKeys?: Record<string, string> };
     config.workflows = (config.workflows ?? []).map(w => w.type === 'text' ? { ...w, models: [tier] } : { ...w, enabled: false });
-    config.image = { ...(config.image ?? {}), generateMaps: false, generateWorldMap: false, generateTilesets: false, generateStoryboard: false, generateBestiaryPortraits: false, generatePropImages: false };
+    // Audio and image workflows are switched off above; an old `image` toggle block would migrate into a live one.
+    delete config.image;
     config.apiKeys = Object.fromEntries(Object.keys(config.apiKeys ?? {}).map(k => [k, '']));
     delete config.tiers;
     return JSON.stringify(config);
   };
   const config = await getConfig();
   const paid = config.workflows.filter(w => w.type === 'text' && w.models.some(m => m.provider !== 'customProvider' || m.model !== LOCAL_MODEL));
-  if (paid.length || config.workflows.some(w => w.type === 'audio' && w.enabled) || Object.values(config.apiKeys).some(Boolean)) {
-    throw new Error(`local-only override didn't hold (${paid.map(w => w.name).join(', ') || 'audio/keys'}) — refusing to run`);
+  if (paid.length || config.workflows.some(w => w.type !== 'text' && w.enabled) || Object.values(config.apiKeys).some(Boolean)) {
+    throw new Error(`local-only override didn't hold (${paid.map(w => w.name).join(', ') || 'audio/image/keys'}) — refusing to run`);
   }
   return `${LOCAL_MODEL} via ${(await localProvider()).name}`;
 }

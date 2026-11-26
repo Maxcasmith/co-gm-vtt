@@ -106,6 +106,7 @@ export const BACKSTORY_HOOKS = ['tragedy', 'mystery', 'ambition', 'schooling or 
 // starting point in the world's tone, and the VDM ties them into specifics later in play.
 const BACKSTORY_CONTENT_RULES = `Structure:
 - First: who the character was before the event that set them on their path — home, people, daily life, what they cared about.
+- Their appearance, when given, is for your reference, not a subject: never describe how they look or list what they wear or carry. A detail of it belongs only where it means something in the story (who made it, why they keep it).
 - Then: the event that is still unresolved, or the reason that called them to adventure.
 
 Rules:
@@ -206,7 +207,11 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
   ],
   "quests": [
     { "id": "kebab-slug", "name": "string — short, player-facing", "description": "string — 1-2 sentences, what the party knows or is being asked to do", "npc": "name of the NPC it hangs off" }
-  ]
+  ],
+  "goal": {
+    "description": "string — the character's own lasting aim that the backstory sets up (an open question to answer, someone to find, a wrong to right), as one sentence in the character's terms that play could one day settle. Empty if the backstory sets up none",
+    "milestones": ["string — 3 to 4 ordered steps towards it, each one concrete thing play can reach, built from the backstory's own people, places and clues; the last is the goal settled. Empty when description is"]
+  }
 }`;
 }
 

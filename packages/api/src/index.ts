@@ -20,6 +20,7 @@ import { modelsRouter } from './routes/models.ts';
 import { productsRouter } from './routes/products.ts';
 import { narrationRouter } from './routes/narration.ts';
 import { npcFacesRouter } from './routes/npcFaces.ts';
+import { bugReportsRouter } from './routes/bugReports.ts';
 import authRouter from './presentation/routes/AuthRoutes.ts';
 import userRouter from './presentation/routes/UserRoutes.ts';
 import { app, httpServer } from './state.ts';
@@ -53,6 +54,7 @@ app.use('/api/models', modelsRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/narration', narrationRouter);
 app.use('/api/npc-faces', npcFacesRouter);
+app.use('/api/bug-reports', bugReportsRouter);
 app.use('/api', authRouter);
 app.use('/api', userRouter);
 

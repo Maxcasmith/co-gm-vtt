@@ -179,6 +179,7 @@ function pure() {
   const goes = (said: string) => fromClassifier(flagon, { intent: 'other', commands: [] }, said, '').commands;
   assert.deepStrictEqual(goes('I nod to the guard, thank him, and head straight for the sign that reads “The Rusty Flagon.”'), [{ cmd: 'travel', to: 'flagon' }]);
   assert.deepStrictEqual(goes('I walk past the Rusty Flagon toward the gate.'), [], 'passing by');
+  assert.deepStrictEqual(goes('I search around for the Rusty Flagon'), [{ cmd: 'travel', to: 'flagon' }], 'seeking it out');
   assert.deepStrictEqual(goes('"Go to the Rusty Flagon and wait for us there," I tell him.'), [], 'telling someone else to go');
   const leave = (said: string) => fromClassifier(town, { intent: 'act', commands: [{ cmd: 'leave' }] }, said).act;
   assert.ok(leave('We drink up and leave town') && leave('out the north gate') && leave('Let\'s get going'), 'out of the town');

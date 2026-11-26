@@ -4,6 +4,7 @@ import { OnboardingService } from "./services/onboardingService/onboardingServic
 import { LicenseService } from "./services/licenseService/licenseService";
 import { ProductService } from "./services/productService/productService";
 import { PaymentsService } from "./services/paymentsService/paymentsService";
+import { BugReportService } from "./services/bugReportService/bugReportService";
 
 interface APIClientProps {
   base: string;
@@ -28,6 +29,7 @@ class APIClient implements IAPIClient {
   private _licenses!: LicenseService;
   private _products!: ProductService;
   private _payments!: PaymentsService;
+  private _bugReports!: BugReportService;
 
   constructor(props: APIClientProps) {
     this._base = props.base;
@@ -57,6 +59,11 @@ class APIClient implements IAPIClient {
   get payments() {
     if (!this._payments) this._payments = new PaymentsService(this.auth);
     return this._payments;
+  }
+
+  get bugReports() {
+    if (!this._bugReports) this._bugReports = new BugReportService(this);
+    return this._bugReports;
   }
 
   private async handleTokenExpired<T>(

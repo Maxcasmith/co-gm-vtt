@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AiWorkflow, AppConfig, CustomParam, CustomProvider, WorkflowType } from 'shared';
+import type { AiWorkflow, AppConfig, CustomParam, CustomProvider } from 'shared';
 import AdminPageShell from './AdminPageShell.tsx';
 import { Button } from './components/Button/Button.tsx';
 import { genId } from './genId.ts';
@@ -25,8 +25,17 @@ const AUDIO_FIELDS: { key: 'host' | 'endpoint' | 'textAttribute' | 'voiceAttribu
   { key: 'voiceAttribute', label: 'Voice attribute', placeholder: 'voice' },
 ];
 
-function newProvider(type: WorkflowType): CustomProvider {
+const TYPE_LABEL: Record<CustomProvider['type'], string> = { text: 'Text', audio: 'Audio', image: 'Image' };
+
+// What an image server can do — an image chain skips it for a call that needs what it can't (api providers/imageChain.ts).
+const IMAGE_ABILITIES: { key: 'transparent' | 'reference'; label: string }[] = [
+  { key: 'transparent', label: 'Transparent background (needed for prop sprites and NPC face sets)' },
+  { key: 'reference', label: 'Reference image (/images/edits — keeps a portrait\'s likeness in storyboards)' },
+];
+
+function newProvider(type: CustomProvider['type']): CustomProvider {
   const id = genId();
+  if (type === 'image') return { id, name: 'New Image Provider', type, baseUrl: '', apiKey: '', models: [''], params: [], transparent: false, reference: false };
   return type === 'text'
     ? { id, name: 'New Text Provider', type, baseUrl: '', apiKey: '', models: [''], params: [] }
     : { id, name: 'New Audio Provider', type, host: '', endpoint: '', textAttribute: 'text', voiceAttribute: 'voice', voices: [''], params: [] };
@@ -34,9 +43,9 @@ function newProvider(type: WorkflowType): CustomProvider {
 
 /** Names of the saved workflows using provider `id` — the server refuses to delete it while any do. */
 function usersOf(id: string, workflows: AiWorkflow[]): string[] {
-  return workflows.filter(w => w.type === 'text'
-    ? w.models.some(m => m.provider === 'customProvider' && m.providerId === id)
-    : w.voices.some(v => v.provider === 'customProvider' && v.providerId === id)).map(w => w.name);
+  return workflows.filter(w => w.type === 'audio'
+    ? w.voices.some(v => v.provider === 'customProvider' && v.providerId === id)
+    : w.models.some(m => m.provider === 'customProvider' && m.providerId === id)).map(w => w.name);
 }
 
 function StringList({ label, placeholder, values, onChange }: { label: string; placeholder: string; values: string[]; onChange: (v: string[]) => void }) {
@@ -46,7 +55,7 @@ function StringList({ label, placeholder, values, onChange }: { label: string; p
       {values.map((v, i) => (
         <div className="custom-provider-row" key={i}>
           <input className="modal-input" aria-label={`${label} ${i + 1}`} placeholder={placeholder} value={v} onChange={e => onChange(values.map((x, j) => j === i ? e.target.value : x))} />
-          <Button variant="ghost" aria-label={`Remove ${v || 'row'}`} onClick={() => onChange(values.filter((_, j) => j !== i))}>×</Button>
+          <Button variant="outline" color="danger" size="sm" onClick={() => onChange(values.filter((_, j) => j !== i))}>Remove</Button>
         </div>
       ))}
       <Button variant="outline" color="secondary" onClick={() => onChange([...values, ''])}>+ Add</Button>
@@ -64,7 +73,7 @@ function ParamList({ params, onChange }: { params: CustomParam[]; onChange: (p: 
         <div className="custom-provider-row" key={i}>
           <input className="modal-input" aria-label={`Param ${i + 1} key`} placeholder="Key (temperature)" value={p.key} onChange={e => set(i, { key: e.target.value })} />
           <input className="modal-input" aria-label={`Param ${i + 1} value`} placeholder="Value (0.7)" value={p.value} onChange={e => set(i, { value: e.target.value })} />
-          <Button variant="ghost" aria-label={`Remove ${p.key || 'param'}`} onClick={() => onChange(params.filter((_, j) => j !== i))}>×</Button>
+          <Button variant="outline" color="danger" size="sm" onClick={() => onChange(params.filter((_, j) => j !== i))}>Remove</Button>
         </div>
       ))}
       <Button variant="outline" color="secondary" onClick={() => onChange([...params, { key: '', value: '' }])}>+ Add Param</Button>
@@ -105,7 +114,7 @@ export default function CustomProvidersPage({ password, onBack }: Props) {
     });
   }
 
-  function add(type: WorkflowType) {
+  function add(type: CustomProvider['type']) {
     const p = newProvider(type);
     setDraft(d => [...d, p]);
     setExpanded(prev => new Set(prev).add(p.id));
@@ -142,6 +151,7 @@ export default function CustomProvidersPage({ password, onBack }: Props) {
     <>
       <Button variant="outline" color="secondary" onClick={() => add('text')}>New Text Provider</Button>
       <Button variant="outline" color="secondary" onClick={() => add('audio')}>New Audio Provider</Button>
+      <Button variant="outline" color="secondary" onClick={() => add('image')}>New Image Provider</Button>
       <Button onClick={() => void save()} disabled={!dirty || saving}>{saving ? 'Saving…' : 'Save'}</Button>
     </>
   );
@@ -149,7 +159,7 @@ export default function CustomProvidersPage({ password, onBack }: Props) {
   return (
     <AdminPageShell title="Custom Providers" onHome={handleBack} homeLabel="← Back to Workflows" actions={actions}>
       <p className="modal-hint plot-hook-intro">
-        Your own LLM and TTS servers, saved on this machine only. Once saved, pick them from AI Workflows.
+        Your own LLM, TTS and image servers, saved on this machine only. Once saved, pick them from AI Workflows.
       </p>
       {error && <p className="admin-error">{error}</p>}
 
@@ -160,7 +170,7 @@ export default function CustomProvidersPage({ password, onBack }: Props) {
           {draft.map(p => {
             const isOpen = expanded.has(p.id);
             const users = usersOf(p.id, workflows);
-            const options = p.type === 'text' ? p.models : p.voices;
+            const options = p.type === 'audio' ? p.voices : p.models;
             return (
               <div key={p.id} className="tiles-accordion-item">
                 <div className="tiles-accordion-header">
@@ -168,7 +178,7 @@ export default function CustomProvidersPage({ password, onBack }: Props) {
                     <span className="tiles-accordion-caret">{isOpen ? '▾' : '▸'}</span>
                     <span className="tiles-accordion-name">{p.name || 'Unnamed'}</span>
                     <span className="admin-module-counts">
-                      {p.type === 'text' ? 'Text' : 'Audio'} · {options.length} {p.type === 'text' ? 'model' : 'voice'}{options.length === 1 ? '' : 's'}
+                      {TYPE_LABEL[p.type]} · {options.length} {p.type === 'audio' ? 'voice' : 'model'}{options.length === 1 ? '' : 's'}
                     </span>
                   </Button>
                   <Tooltip as={Button} text={users.length ? `Used by ${users.join(', ')} — remove it there first` : undefined}
@@ -188,7 +198,7 @@ export default function CustomProvidersPage({ password, onBack }: Props) {
                         Name
                         <input className="modal-input" value={p.name} onChange={e => replace({ ...p, name: e.target.value })} />
                       </label>
-                      {p.type === 'text' ? (<>
+                      {p.type !== 'audio' ? (<>
                         {TEXT_FIELDS.map(f => (
                           <label key={f.key} className="modal-label">
                             {f.label}
@@ -201,7 +211,16 @@ export default function CustomProvidersPage({ password, onBack }: Props) {
                             />
                           </label>
                         ))}
-                        <StringList label="Models" placeholder="openai/gpt-oss-20b" values={p.models} onChange={models => replace({ ...p, models })} />
+                        <StringList label="Models" placeholder={p.type === 'image' ? 'sdxl-turbo' : 'openai/gpt-oss-20b'} values={p.models} onChange={models => replace({ ...p, models })} />
+                        {p.type === 'image' && (<>
+                          <span className="modal-hint">Speaks OpenAI's images API: POST base URL + /images/generations, or /images/edits with a reference image.</span>
+                          {IMAGE_ABILITIES.map(a => (
+                            <label key={a.key} className="feature-checkbox">
+                              <input type="checkbox" checked={p[a.key]} onChange={() => replace({ ...p, [a.key]: !p[a.key] })} />
+                              <span>{a.label}</span>
+                            </label>
+                          ))}
+                        </>)}
                       </>) : (<>
                         {AUDIO_FIELDS.map(f => (
                           <label key={f.key} className="modal-label">

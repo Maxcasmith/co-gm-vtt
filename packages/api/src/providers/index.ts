@@ -1,6 +1,6 @@
-import type { AppConfig, StoryProvider, ModelTier, TextFeature, TextWorkflow, CustomProvider } from 'shared';
+import type { AppConfig, StoryProvider, ModelTier, TextFeature, TextWorkflow, CustomProvider, ImageFeature } from 'shared';
 import { claudeComplete, claudeStream, claudeValidateKey, claudeChat } from './claude.ts';
-import { openaiComplete, openaiStream, openaiValidateKey, openaiValidateImageKey, openaiChat } from './openai.ts';
+import { openaiComplete, openaiStream, openaiValidateKey, openaiChat } from './openai.ts';
 import { deepseekComplete, deepseekStream, deepseekValidateKey, deepseekChat } from './deepseek.ts';
 import { kimiComplete, kimiStream, kimiValidateKey, kimiChat } from './kimi.ts';
 import { qwenComplete, qwenStream, qwenValidateKey, qwenChat } from './qwen.ts';
@@ -210,8 +210,8 @@ export function getFeatureProviderOr(config: AppConfig, feature: TextFeature, fa
   return hasFeatureProvider(config, feature) ? getFeatureProvider(config, feature) : fallback;
 }
 
-export function getImageProvider(config: AppConfig) {
-  return {
-    validateKey: () => openaiValidateImageKey(config.apiKeys.openai),
-  };
-}
+/** Whether an enabled image workflow ticks `feature` — the gate every image pipeline checks before generating.
+ * Settings › Development › Skip art generation (devSkipArt) closes it for all of them in development. */
+export const imageFeatureOn = (config: AppConfig, feature: ImageFeature) =>
+  !(config.devSkipArt && process.env.NODE_ENV === 'development')
+  && config.workflows.some(w => w.type === 'image' && w.enabled && w.features.includes(feature));

@@ -409,8 +409,8 @@ useEffect(() => {
     socket.on('climax:ready', () => dispatch('vtt:climax', { pending: false }));
     socket.on('encounter:ready', enemies => { setEncounter(enemies); dispatch('vtt:encounter:ready', { enemies }); });
     socket.on('encounter:failed', () => dispatch('vtt:encounter:failed', {}));
-    socket.on('session:recap', ({ text, senderName, checkRequests, splitId, trackIds, voiceAs, language }) => {
-      dispatch('vtt:chat:message-received', { text: stripDmTags(text), senderName, timestamp: Date.now(), variant: 'recap', checkRequests, splitId, trackIds, voiceAs, language });
+    socket.on('session:recap', ({ text, senderName, checkRequests, splitId, trackIds, voiceAs, npcVoice, language }) => {
+      dispatch('vtt:chat:message-received', { text: stripDmTags(text), senderName, timestamp: Date.now(), variant: 'recap', checkRequests, splitId, trackIds, voiceAs, npcVoice, language });
     });
     socket.on('combat:player:resources', data => dispatch('vtt:combat:player:resources', data));
     socket.on('poll:open', poll => dispatch('vtt:poll:update', poll));

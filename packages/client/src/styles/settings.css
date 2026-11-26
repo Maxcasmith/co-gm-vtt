@@ -209,12 +209,6 @@
   margin: 0;
 }
 
-.settings-test-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 .btn-test {
   background: transparent;
   border: 1px solid var(--border);
@@ -238,19 +232,6 @@
 .btn-test:disabled {
   opacity: 0.4;
   cursor: not-allowed;
-}
-
-.status-badge {
-  font-family: "Crimson Pro", Georgia, serif;
-  font-size: 13px;
-}
-
-.status-badge--ok {
-  color: #6dbf7e;
-}
-
-.status-badge--fail {
-  color: #c0605a;
 }
 
 .settings-chain-summary {
@@ -329,21 +310,9 @@
   line-height: 1;
 }
 
+/* Last in the card, under its fields. */
 .chain-node-remove {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: 14px;
-  line-height: 1;
-  padding: 2px;
-}
-
-.chain-node-remove:hover {
-  color: #c0605a;
+  align-self: flex-start;
 }
 
 .chain-node-move {
@@ -492,6 +461,23 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* AI Workflows NPC voice lists: one select per voice, tight rows, all the same width. */
+.npc-voice-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.npc-voice-field {
+  width: 240px;
+  font-size: 12px;
+  padding: 6px 8px;
+}
+
+.npc-voice-add {
+  align-self: flex-start;
 }
 
 .feature-group-title {

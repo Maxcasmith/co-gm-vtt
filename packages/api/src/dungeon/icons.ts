@@ -5,7 +5,8 @@ import sharp from 'sharp';
 import { iconSlug } from 'shared';
 import { ICONS_DIR } from '../storage.ts';
 import { getMediaStore } from '../storage/index.ts';
-import { generateTilesetAtlas, describeImage } from '../providers/openai.ts';
+import { describeImage } from '../providers/openai.ts';
+import { imageGenerator, type ImageGenerator } from '@/providers/imageChain.ts';
 import { buildIconAtlasPrompt } from '../session-processor/imagePrompts.ts';
 import { computeGridRects } from './tilesets.ts';
 import { logError } from '../logger.ts';
@@ -38,7 +39,7 @@ function chunk<T>(items: T[], size: number): T[][] {
 
 // A vision pass turns the frame into a text description that goes into the atlas prompt. The frame
 // is only a style hint for 16 icons at once, so the text route is enough here — storyboard.ts
-// uses generateImageFromReference instead, where exact likeness matters.
+// sends the portrait itself as a reference image instead, where exact likeness matters.
 async function describeDefaultFrame(apiKey: string): Promise<string> {
   const buffer = await readFile(DEFAULT_FRAME_PATH);
   const instruction = 'This is a game UI icon frame, currently empty. Describe its exact visual style in detail — border shape and colour, background colour/texture, any bevel, glow, or ornament — so another artist could redraw this identical frame from your description alone. 2-3 sentences only.';
@@ -49,7 +50,7 @@ async function describeDefaultFrame(apiKey: string): Promise<string> {
 // "caller decides scope" contract as generatePropSpriteBatch. Folder name is iconSlug(name), the
 // exact same convention every display spot uses to predict the URL — see storage/icons layout note
 // on ICONS_DIR.
-async function generateIconBatch(batch: PendingIcon[], frameDescription: string, apiKey: string, onProgress?: (message: string) => void): Promise<void> {
+async function generateIconBatch(batch: PendingIcon[], frameDescription: string, generate: ImageGenerator, onProgress?: (message: string) => void): Promise<void> {
   function report(message: string) {
     console.log(`[icons] ${message}`);
     onProgress?.(message);
@@ -58,7 +59,7 @@ async function generateIconBatch(batch: PendingIcon[], frameDescription: string,
 
   const prompt = buildIconAtlasPrompt(batch, frameDescription, CELL_SIZE);
   report('requesting atlas…');
-  const rawAtlas = await generateTilesetAtlas(prompt, apiKey, '1024x1024');
+  const rawAtlas = await generate({ prompt, size: '1024x1024' });
 
   const rawMeta = await sharp(rawAtlas).metadata();
   report(`atlas received (${rawMeta.width}x${rawMeta.height})`);
@@ -92,7 +93,8 @@ async function generateIconBatch(batch: PendingIcon[], frameDescription: string,
 // Entry point for the admin "Create Icons" modal. Chunks into 16-icon batches (one atlas each,
 // same REAL_CAP as tilesets' 4x4 grid) and runs them sequentially so progress reads as one
 // continuous stream rather than parallel/interleaved atlases.
-export async function generateIconsForItems(items: PendingIcon[], apiKey: string, onProgress?: (message: string) => void): Promise<void> {
+/** `openaiKey` only reads the frame's look (OpenAI vision); '' falls back to a written description. */
+export async function generateIconsForItems(items: PendingIcon[], generate: ImageGenerator, openaiKey: string, onProgress?: (message: string) => void): Promise<void> {
   function report(message: string) {
     console.log(`[icons] ${message}`);
     onProgress?.(message);
@@ -102,7 +104,8 @@ export async function generateIconsForItems(items: PendingIcon[], apiKey: string
   report('describing the default icon frame…');
   let frameDescription: string;
   try {
-    frameDescription = await describeDefaultFrame(apiKey);
+    if (!openaiKey) throw new Error('No OpenAI key to describe the frame with');
+    frameDescription = await describeDefaultFrame(openaiKey);
   } catch (err) {
     logError('dungeon/icons:describeDefaultFrame', err);
     frameDescription = 'A square icon frame with a beveled dark border and a deep blue-black background.';
@@ -112,6 +115,6 @@ export async function generateIconsForItems(items: PendingIcon[], apiKey: string
   const batches = chunk(items, REAL_CAP);
   for (let i = 0; i < batches.length; i++) {
     if (batches.length > 1) report(`batch ${i + 1} of ${batches.length}…`);
-    await generateIconBatch(batches[i]!, frameDescription, apiKey, onProgress);
+    await generateIconBatch(batches[i]!, frameDescription, generate, onProgress);
   }
 }

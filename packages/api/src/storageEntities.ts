@@ -83,6 +83,8 @@ export interface EntityMeta {
   /** Its file was first made in play, while the party was already talking with it in Common: always speaks Common, whatever
    * `languages` says, so it never switches tongue mid-scene (Max, 2026-11-06). NPCs generated before play keep their own. */
   speaksCommon?: boolean;
+  /** The TTS voice name it speaks in (npcVoice.ts) — picked at random once, re-picked if it leaves the workflow's list. */
+  voice?: string;
 }
 
 export async function readEntityMeta(slug: string, type: string, entitySlug: string): Promise<EntityMeta> {

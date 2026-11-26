@@ -1,6 +1,6 @@
 import path from 'path';
 import { LLM_STUB } from './providers/stub.ts';
-import type { AppConfig, AiWorkflow, ApiKeys, CustomProvider, ModelTier, TextFeature, PlotHook, PuzzleTemplate, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PropCatalogue, CreatureCatalogue } from 'shared';
+import type { AppConfig, AiWorkflow, ApiKeys, ImageFeature, ImageTier, CustomProvider, ModelTier, TextFeature, PlotHook, PuzzleTemplate, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PropCatalogue, CreatureCatalogue } from 'shared';
 import { logError } from './logger.ts';
 import { getTextStore } from './storage/index.ts';
 import { localTextStore } from './storage/local.ts';
@@ -35,14 +35,13 @@ const DEFAULT_CONFIG: AppConfig = {
     { id: 'default-combat', name: 'Combat & World', type: 'text', enabled: true, models: [{ provider: 'openai', model: 'gpt-4o-mini' }], features: WORLD_AND_COMBAT_FEATURES },
   ],
   apiKeys:  { openai: '', anthropic: '', deepseek: '', kimi: '', qwen: '' },
-  image:    { generateTilesets: false, generateStoryboard: false, generateBestiaryPortraits: false, generatePropImages: false },
   adminPassword: '',
   dmBatchWindowSeconds: 2,
   enabledSources: ['homebrew'], // our own material is on by default; the SRD always is
   devSkipSessionProcessing: false,
   devTestWorlds: false,
   devSkipBackstoryIntegration: false,
-  devCoverArt: false,
+  devSkipArt: false,
 };
 
 // Legacy config.json (pre-workflows) used `tiers`/`tasks` instead of `workflows`.
@@ -68,6 +67,31 @@ export function migrateNarration(config: AppConfig & { narration?: { model: stri
     ? { provider: 'browser' as const }
     : { provider: 'openai' as const, model: 'gpt-4o-mini-tts' as const, voice: narration.voice };
   return { ...rest, workflows: [...rest.workflows, { id: 'default-narration', name: 'Narration', type: 'audio', enabled: true, voices: [voice], features: ['dmNarration'] }] };
+}
+
+// Image generation used to be four `image: { generate* }` toggles in Settings. It's an image workflow now: an old block
+// becomes one with a feature per toggle that was on, plus coverArt (its dev toggle stays the override, so it acts as it
+// did), and is dropped on the next save.
+// Image workflows saved before they had a chain drew with OpenAI's default model — which is what they get.
+const OPENAI_IMAGE_TIER: ImageTier = { provider: 'openai', model: 'gpt-image-2' };
+
+const IMAGE_TOGGLES: [string, ImageFeature][] = [
+  ['generateTilesets', 'tilesets'], ['generateStoryboard', 'storyboardImages'], ['generateBestiaryPortraits', 'bestiaryPortraits'], ['generatePropImages', 'propImages'],
+];
+export function migrateImage(config: AppConfig & { image?: Record<string, unknown> }): AppConfig {
+  const { image, ...rest } = config;
+  if (!image || rest.workflows.some(w => w.type === 'image')) return rest;
+  const features: ImageFeature[] = [...IMAGE_TOGGLES.filter(([key]) => image[key] === true).map(([, f]) => f), 'coverArt'];
+  return { ...rest, workflows: [...rest.workflows, { id: 'default-images', name: 'Images', type: 'image', enabled: true, models: [OPENAI_IMAGE_TIER], features }] };
+}
+
+// Cover art used to need its own dev toggle (`devCoverArt`); it's just the coverArt image feature now, and the dev
+// toggle is Skip art generation. A config that had it off keeps getting none: coverArt is unticked, once, and the old
+// field is dropped on the next save.
+export function migrateCoverArt(config: AppConfig & { devCoverArt?: boolean }): AppConfig {
+  const { devCoverArt, ...rest } = config;
+  if (devCoverArt !== false) return rest;
+  return { ...rest, workflows: rest.workflows.map(w => w.type === 'image' ? { ...w, features: w.features.filter(f => f !== 'coverArt') } : w) };
 }
 
 /** SaaS reads provider keys from env only — they're never written to the config store or sent to a browser.
@@ -97,10 +121,11 @@ async function readConfig(): Promise<AppConfig> {
     const raw = await getTextStore().get(CONFIG_KEY);
     if (raw === null) return DEFAULT_CONFIG;
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    if ('tiers' in parsed && !('workflows' in parsed)) return migrateNarration(migrateLegacyConfig(parsed));
+    if ('tiers' in parsed && !('workflows' in parsed)) return migrateCoverArt(migrateImage(migrateNarration(migrateLegacyConfig(parsed))));
     // Workflows saved before the text/audio split carry no `type` — they were all text.
-    const workflows = ((parsed.workflows ?? DEFAULT_CONFIG.workflows) as AiWorkflow[]).map(w => ({ ...w, type: w.type ?? 'text' }) as AiWorkflow);
-    return migrateNarration({ ...DEFAULT_CONFIG, ...parsed, workflows } as AppConfig);
+    // Image workflows saved before image chains had no `models` — they drew with OpenAI's default model.
+    const workflows = ((parsed.workflows ?? DEFAULT_CONFIG.workflows) as AiWorkflow[]).map(w => ({ ...w, type: w.type ?? 'text', ...(w.type === 'image' && !Array.isArray(w.models) ? { models: [OPENAI_IMAGE_TIER] } : {}) }) as AiWorkflow);
+    return migrateCoverArt(migrateImage(migrateNarration({ ...DEFAULT_CONFIG, ...parsed, workflows } as AppConfig)));
   } catch (err) {
     logError('storage:getConfig', err);
     return DEFAULT_CONFIG;

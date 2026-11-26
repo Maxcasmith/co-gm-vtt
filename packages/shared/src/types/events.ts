@@ -54,6 +54,8 @@ export interface ChatPayload {
   rulesNote?: true;
   /** The audio feature that reads this line aloud. Unset on a DM line means dmNarration; unset elsewhere, silent. */
   voiceAs?: AudioFeature;
+  /** The NPC's own voice name, on a line the DM spoke as them (api npcVoice.ts) — read in it instead of the narrator's. */
+  npcVoice?: string;
 }
 
 /** DM chat text is stored and sent with its [[TAG:...]] effect tags intact, so the DM's next prompt
@@ -250,6 +252,8 @@ export interface ServerToClientEvents {
     splitId?: string;
     trackIds?: GroupColor[];
     voiceAs?: AudioFeature;
+    /** As ChatPayload.npcVoice. */
+    npcVoice?: string;
   }) => void;
   "dm:thinking": (active: boolean) => void;
   /** DM turns queued for this audience, one per pip (true once its reply is in), and whether chat input is locked. */

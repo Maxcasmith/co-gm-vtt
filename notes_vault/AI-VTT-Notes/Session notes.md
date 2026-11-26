@@ -118,3 +118,15 @@ I had to ask the DM to resolve a quest, that is one way to handle it for sure, i
 Mara gave me 12 gp for standing with her? Double check that for me. I don't remember that being the arrangement
 
 Failing an athletics check crashed the session for some reason. Check the logs are still there. I assume this just doesn't log them against end of session. We need a fallback in case a crash happens again so a session isn't lost
+
+Remove "Generate Cover" button until after the campaign gen is done if there is still no image
+
+"Before anyone called her a witch hunter, Cressida was simply Cress, the trapper’s daughter who brought rabbits and medicinal roots to the village market. She lived with her father and younger sister above a tannery, where the smell never quite left their clothes. Her father taught her to read tracks in wet ground and shoot a hand crossbow without startling everything in the wood; her sister stitched scraps into the purple, red, and black leathers Cress wore until the seams shone. With her silver hair tucked beneath a hood and her fair skin weathered by cold, she spent her days checking snares and saving enough coin to move them somewhere with clean water." <- appearance should be more an FYI to the backstory, not a real part of it. "She carries her sister’s last embroidery inside her jacket" <- this is fine. It's subtle, adds to the character. and not just listing things
+
+backstories should add to characters goals automatically if one is present. Long term and unchangable
+
+"Following the hammering up the lane, you find the wide doors black with forge smoke standing open on a lit forge. Inside, a broad-shouldered man in a leather apron sets down his hammer and looks up at you." <- I'm still on the alley, we need to identify where the issues potentially come from, what we play and what we see need to be synced up. 
+
+"the man (Virtual DM)" see this is what happens when we're not synced up "the man" is not a good npc name
+
+I tried writing multiple posts at the same time, saw no green or red pips next to DM typing to indicate the processing, I also got two responses back instead of the expected one

@@ -159,7 +159,7 @@ export default function GenerateTilesetModal({ open, password, onClose, onGenera
                   onChange={e => updateMaterial(i, 'description', e.target.value)}
                   placeholder="texture description, e.g. weathered oak planks, dark stain"
                 />
-                <Button variant="outline" color="secondary" className="material-row-remove" onClick={() => removeMaterial(i)} disabled={materials.length <= 1} aria-label="Remove material">×</Button>
+                <Button variant="outline" color="danger" size="sm" className="material-row-remove" onClick={() => removeMaterial(i)} disabled={materials.length <= 1}>Remove</Button>
               </div>
             ))}
             <Button variant="outline" color="secondary" onClick={addMaterial} disabled={materials.length >= MAX_MATERIALS}>+ Add material</Button>

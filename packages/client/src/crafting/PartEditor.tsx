@@ -134,7 +134,7 @@ export function PartEditor({ part, design, set, remove }: { part: ItemPart; desi
       <header className="mib-part-head">
         <span className="mib-part-name">{effect ? 'Effect' : LABEL[part.kind] ?? part.kind}</span>
         <span className={`mib-pts${pts < 0 ? ' mib-pts--minus' : ''}`}>{pts > 0 ? '+' : ''}{pts} pt{Math.abs(pts) === 1 ? '' : 's'}</span>
-        <Button variant="ghost" size="sm" color="danger" aria-label={`Remove ${LABEL[part.kind]}`} onClick={remove}>×</Button>
+        <Button variant="outline" color="danger" size="sm" onClick={remove}>Remove</Button>
       </header>
       {effect && (
         <div className="mib-fields">

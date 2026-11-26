@@ -15,6 +15,7 @@ import { generateIconsForItems } from '../dungeon/icons.ts';
 import type { PendingIcon } from '../dungeon/icons.ts';
 import { deleteCreatureResource, parseStorageKey } from '../dungeon/creatureCatalogue.ts';
 import { getFeatureProvider } from '../providers/index.ts';
+import { imageGenerator } from '../providers/imageChain.ts';
 import { buildPlotHookNormalizePrompt } from '../prompts.ts';
 import { normalizePuzzle } from '../dungeon/puzzlePool.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
@@ -158,9 +159,9 @@ adminRouter.post('/tilesets/generate', async (req, res) => {
   }
 
   const config = await getConfig();
-  const apiKey = config.apiKeys.openai;
-  if (!apiKey) {
-    res.status(400).json({ error: 'No OpenAI API key configured' });
+  const generate = imageGenerator(config, 'tilesets');
+  if (!generate) {
+    res.status(400).json({ error: 'No image model available — add an OpenAI key or a custom image provider' });
     return;
   }
 
@@ -170,7 +171,7 @@ adminRouter.post('/tilesets/generate', async (req, res) => {
   function send(data: object) { res.write(`data: ${JSON.stringify(data)}\n\n`); }
 
   try {
-    await generateExtendedTileset(title, theme, materials, apiKey, message => send({ type: 'progress', message }));
+    await generateExtendedTileset(title, theme, materials, generate, message => send({ type: 'progress', message }));
     send({ type: 'complete' });
   } catch (err) {
     logError('routes/admin:generateExtendedTileset', err);
@@ -248,9 +249,9 @@ adminRouter.post('/props/generate', async (req, res) => {
   }
 
   const config = await getConfig();
-  const apiKey = config.apiKeys.openai;
-  if (!apiKey) {
-    res.status(400).json({ error: 'No OpenAI API key configured' });
+  const generate = imageGenerator(config, 'propImages');
+  if (!generate) {
+    res.status(400).json({ error: 'No image model available — add an OpenAI key or a custom image provider' });
     return;
   }
 
@@ -260,7 +261,7 @@ adminRouter.post('/props/generate', async (req, res) => {
   function send(data: object) { res.write(`data: ${JSON.stringify(data)}\n\n`); }
 
   try {
-    await generatePropSpriteBatch(props, apiKey, message => send({ type: 'progress', message }));
+    await generatePropSpriteBatch(props, generate, message => send({ type: 'progress', message }));
     send({ type: 'complete' });
   } catch (err) {
     logError('routes/admin:generatePropSpriteBatch', err);
@@ -285,9 +286,9 @@ adminRouter.post('/icons/generate', async (req, res) => {
   }
 
   const config = await getConfig();
-  const apiKey = config.apiKeys.openai;
-  if (!apiKey) {
-    res.status(400).json({ error: 'No OpenAI API key configured' });
+  const generate = imageGenerator(config, 'itemIcons');
+  if (!generate) {
+    res.status(400).json({ error: 'No image model available — add an OpenAI key or a custom image provider' });
     return;
   }
 
@@ -297,7 +298,7 @@ adminRouter.post('/icons/generate', async (req, res) => {
   function send(data: object) { res.write(`data: ${JSON.stringify(data)}\n\n`); }
 
   try {
-    await generateIconsForItems(items, apiKey, message => send({ type: 'progress', message }));
+    await generateIconsForItems(items, generate, config.apiKeys.openai, message => send({ type: 'progress', message }));
     send({ type: 'complete' });
   } catch (err) {
     logError('routes/admin:generateIconsForItems', err);

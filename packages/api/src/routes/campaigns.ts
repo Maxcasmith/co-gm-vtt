@@ -22,7 +22,7 @@ import { nemesisPortraitDir } from '../dungeon/creaturePortraits.ts';
 import { generateCharacterStoryboard, SLIDE_COUNT, SCENARIO_SLIDE_COUNT } from '../dungeon/storyboard.ts';
 import { COVER_FILE, coverArtBlocker, generateCoverArt } from '@/coverArt.ts';
 import { calcMaxHp } from '../combat/dice.ts';
-import { buildChainAdapter, getFeatureProvider, getFeatureProviderOr } from '../providers/index.ts';
+import { buildChainAdapter, getFeatureProvider, getFeatureProviderOr, imageFeatureOn } from '../providers/index.ts';
 import { copyCompendiumToCampaign, loadCompendiumMeta } from '../compendium/storage.ts';
 import {
   copyAdventureToCampaign, deleteSavedAdventure, isSavedAdventureBuilding, saveCampaignAsAdventure, slugifyAdventureName,
@@ -490,7 +490,7 @@ campaignsRouter.post('/:id/party', async (req, res) => {
   if (!password) { res.status(400).json({ error: 'A character password is required' }); return; }
   if (await readEnding(slug)) { res.status(409).json({ error: 'This dungeon is finished — no new characters' }); return; }
   const meta = await getWorldMeta(slug);
-  if (meta?.type === 'campaign' && !meta.testBattle && (await getConfig()).image.generateStoryboard && !data.backstory?.trim()) {
+  if (meta?.type === 'campaign' && !meta.testBattle && imageFeatureOn(await getConfig(), 'storyboardImages') && !data.backstory?.trim()) {
     res.status(400).json({ error: 'A backstory is required — storyboards are on' });
     return;
   }

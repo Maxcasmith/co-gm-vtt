@@ -254,6 +254,8 @@ export interface ChatMessageReceivedPayload {
   trackIds?: GroupColor[] | undefined;
   /** Passed through from ChatPayload — which audio feature (if any) reads this line aloud. */
   voiceAs?: AudioFeature | undefined;
+  /** Passed through from ChatPayload — the NPC voice this line is read in instead of the narrator's. */
+  npcVoice?: string | undefined;
 }
 
 export type RollResultPayload = RollResult;

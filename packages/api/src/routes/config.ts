@@ -1,9 +1,12 @@
 import { Router } from 'express';
-import type { AiFeature, AppConfig, CustomParam, CustomProvider, ModelTier } from 'shared';
-import { AUDIO_FEATURES, CONTENT_SOURCES, SUBCLASSES, enabledSourceSet, playable, spellSourceId } from 'shared';
+import type { AiFeature, AppConfig, CustomParam, CustomProvider, ImageTier, ModelTier } from 'shared';
+import { workflowTypeOf, CONTENT_SOURCES, SUBCLASSES, enabledSourceSet, playable, spellSourceId } from 'shared';
 import { ALL_SPELLS } from './spells.ts';
 import { getConfig, saveConfig, keysFromEnv, readCustomProviders, writeCustomProviders } from '../storage.ts';
-import { getImageProvider, buildAdapter, getTierApiKey, resolveTier } from '../providers/index.ts';
+import { buildAdapter, getTierApiKey, resolveTier } from '../providers/index.ts';
+import { resolveImageTier } from '../providers/imageChain.ts';
+import { openaiValidateImageKey } from '../providers/openai.ts';
+import { customValidateKey } from '../providers/custom.ts';
 import { requireAdmin } from './admin.ts';
 import { logError } from '../logger.ts';
 
@@ -24,12 +27,11 @@ configRouter.get('/', async (_req, res) => {
     ? Object.fromEntries(Object.entries(config.apiKeys).map(([k, v]) => [k, v ? ENV_KEY_PLACEHOLDER : '']))
     : config.apiKeys;
   // Custom provider keys are only read back through the admin-gated /custom-providers route.
-  const customProviders = config.customProviders.map(p => p.type === 'text' ? { ...p, apiKey: '' } : p);
+  const customProviders = config.customProviders.map(p => p.type === 'audio' ? p : { ...p, apiKey: '' });
   res.json({ ...config, apiKeys, customProviders, adminPassword: '', platform, isDev: process.env.NODE_ENV === 'development', enabledSources: [...enabledSourceSet(config.enabledSources)] });
 });
 
 const isHttpUrl = (s: string | undefined) => { try { return /^https?:$/.test(new URL(s ?? '').protocol); } catch { return false; } };
-const isAudioFeature = (f: AiFeature) => (AUDIO_FEATURES as readonly string[]).includes(f);
 
 // The modal already keeps these apart; this is the backstop against a hand-edited or stale client
 // save. Returns why the workflows are invalid, or null if they're fine. Also run against a new
@@ -38,24 +40,28 @@ export function workflowsError(workflows: AppConfig['workflows'], providers: Cus
   const owners = new Map<AiFeature, string>();
   for (const w of workflows) {
     const { name } = w;
-    if (w.type !== 'text' && w.type !== 'audio') return `Workflow "${name}" has no valid type`;
+    if (w.type !== 'text' && w.type !== 'audio' && w.type !== 'image') return `Workflow "${name}" has no valid type`;
+    const label = `${w.type[0]!.toUpperCase()}${w.type.slice(1)} workflow "${w.name}"`;
+    if (!Array.isArray(w.features)) return `${label} has no features list`;
+    const wrong = (w.features as AiFeature[]).find(f => workflowTypeOf(f) !== w.type);
+    if (wrong) return `${label} can't handle "${wrong}"`;
     const audio = w.type === 'audio';
-    const wrong = (w.features as AiFeature[]).find(f => isAudioFeature(f) !== audio);
-    if (wrong) return `${audio ? 'Audio' : 'Text'} workflow "${w.name}" can't handle "${wrong}"`;
     if (audio && (!Array.isArray(w.voices) || w.voices.length > 1)) return `Audio workflow "${w.name}" must have at most one voice`;
     const custom = audio ? w.voices.find(v => v.provider === 'custom') : undefined;
     if (custom && !isHttpUrl(custom.host)) return `Audio workflow "${w.name}" needs a host starting with http:// or https://`;
     if (custom && ![custom.endpoint, custom.textAttribute, custom.voiceAttribute, custom.voiceName].every(f => f?.trim())) return `Audio workflow "${w.name}" needs an endpoint, text attribute, voice attribute and voice name`;
     if (custom && custom.textAttribute === custom.voiceAttribute) return `Audio workflow "${w.name}" can't send text and voice under the same attribute`;
-    if (!audio && !Array.isArray(w.models)) return `Text workflow "${w.name}" has no model chain`;
-    const refs = audio
-      ? w.voices.flatMap(v => v.provider === 'customProvider' ? [{ id: v.providerId, option: v.voice }] : [])
+    if (w.type !== 'audio' && !Array.isArray(w.models)) return `${label} has no model chain`;
+    const refs = w.type === 'audio'
+      ? w.voices.flatMap(v => v.provider === 'customProvider'
+        ? [v.voice, ...w.npcVoices?.male ?? [], ...w.npcVoices?.female ?? []].map(option => ({ id: v.providerId, option }))
+        : [])
       : w.models.flatMap(m => m.provider === 'customProvider' ? [{ id: m.providerId, option: m.model }] : []);
     for (const ref of refs) {
       const p = providers.find(c => c.id === ref.id);
-      if (p?.type !== w.type) return `${audio ? 'Audio' : 'Text'} workflow "${w.name}" uses a custom ${w.type} provider that doesn't exist`;
+      if (p?.type !== w.type) return `${label} uses a custom ${w.type} provider that doesn't exist`;
       const options: string[] = p.type === 'audio' ? p.voices : p.models;
-      if (!options.includes(ref.option)) return `${audio ? 'Audio' : 'Text'} workflow "${w.name}" uses "${ref.option}", which "${p.name}" no longer lists`;
+      if (!options.includes(ref.option)) return `${label} uses "${ref.option}", which "${p.name}" no longer lists`;
     }
     if (!w.enabled) continue;
     for (const f of w.features) {
@@ -69,6 +75,7 @@ export function workflowsError(workflows: AppConfig['workflows'], providers: Cus
 
 // Keys a param can't take: the request fields the server sets itself.
 const RESERVED_TEXT_PARAMS = ['model', 'messages', 'stream'];
+const RESERVED_IMAGE_PARAMS = ['model', 'prompt', 'size', 'n', 'image', 'background', 'output_format'];
 
 function paramsError(name: string, params: CustomParam[], reserved: string[]): string | null {
   if (!Array.isArray(params)) return `"${name}" has no params list`;
@@ -95,6 +102,11 @@ export function customProvidersError(providers: CustomProvider[]): string | null
     if (p.type === 'text') {
       if (!isHttpUrl(p.baseUrl)) return `"${name}" needs a base URL starting with http:// or https://`;
       const err = listError(name, 'model', p.models) ?? paramsError(name, p.params, RESERVED_TEXT_PARAMS);
+      if (err) return err;
+    } else if (p.type === 'image') {
+      if (!isHttpUrl(p.baseUrl)) return `"${name}" needs a base URL starting with http:// or https://`;
+      if (typeof p.transparent !== 'boolean' || typeof p.reference !== 'boolean') return `"${name}" must say whether it does transparent backgrounds and reference images`;
+      const err = listError(name, 'model', p.models) ?? paramsError(name, p.params, RESERVED_IMAGE_PARAMS);
       if (err) return err;
     } else if (p.type === 'audio') {
       if (!isHttpUrl(p.host)) return `"${name}" needs a host starting with http:// or https://`;
@@ -171,16 +183,24 @@ configRouter.put('/', async (req, res) => {
   res.json({ ok: true });
 });
 
-configRouter.post('/test', async (req, res) => {
+// Image chains test each card on its own: OpenAI by its key, a custom server by its /models list. Custom servers
+// resolve from the saved providers file, so the host is never the caller's.
+configRouter.post('/test-image-chain', async (req, res) => {
+  const { chain } = req.body as { chain: ImageTier[] };
+  if (!Array.isArray(chain) || chain.some(node => !node?.model)) { res.status(400).end(); return; }
   const config = await getConfig();
-  try {
-    const ok = await getImageProvider(config).validateKey();
-    res.json({ ok, message: ok ? 'Connection successful' : 'Invalid API key' });
-  } catch (err) {
-    logError('routes/config:test', err);
-    const message = err instanceof Error ? err.message : 'Connection failed';
-    res.json({ ok: false, message });
-  }
+  const results = await Promise.all(chain.map(async node => {
+    try {
+      const resolved = resolveImageTier(node, config);
+      if (!resolved) return 'fail' as const;
+      const ok = node.provider === 'openai' ? await openaiValidateImageKey(resolved.call.apiKey) : await customValidateKey(resolved.call.baseUrl.replace(/\/+$/, ''), resolved.call.apiKey);
+      return ok ? 'ok' as const : 'fail' as const;
+    } catch (err) {
+      logError('routes/config:test-image-chain', err);
+      return 'fail' as const;
+    }
+  }));
+  res.json({ results });
 });
 
 configRouter.post('/test-chain', async (req, res) => {

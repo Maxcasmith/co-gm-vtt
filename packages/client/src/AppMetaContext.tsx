@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { SourceId } from 'shared';
+import type { AiWorkflow, SourceId } from 'shared';
 import { enabledSourceSet } from 'shared';
 
 export type Platform = 'web' | 'desktop';
@@ -10,7 +10,7 @@ interface AppMeta {
   isDev: boolean;
   /** Content sources players may pick from (Admin → Content Sources); always holds the SRD. */
   enabledSources: ReadonlySet<SourceId>;
-  /** Admin → Generate storyboards: campaign characters need a backstory (it's what the storyboard is made from). */
+  /** AI Workflows → an image workflow ticking Storyboards: campaign characters need a backstory (it's what the storyboard is made from). */
   storyboards: boolean;
 }
 
@@ -36,11 +36,11 @@ export function AppMetaProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     fetch(`${API}/api/config`)
       .then(r => r.json())
-      .then((data: { platform?: Platform; isDev?: boolean; enabledSources?: string[]; image?: { generateStoryboard?: boolean } }) => {
+      .then((data: { platform?: Platform; isDev?: boolean; enabledSources?: string[]; workflows?: AiWorkflow[] }) => {
         if (data.platform) setPlatform(data.platform);
         setIsDev(!!data.isDev);
         setEnabledSources(enabledSourceSet(data.enabledSources));
-        setStoryboards(!!data.image?.generateStoryboard);
+        setStoryboards(!!data.workflows?.some(w => w.type === 'image' && w.enabled && w.features.includes('storyboardImages')));
       })
       .catch(() => {});
   }, []);

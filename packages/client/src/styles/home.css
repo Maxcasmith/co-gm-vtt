@@ -682,3 +682,13 @@
 
 .btn-create-campaign:hover { border-color: var(--gold); color: var(--gold); }
 
+
+/* Build version, bottom-right — players quote it in bug reports. */
+.home-version {
+  position: absolute;
+  right: 20px;
+  bottom: 14px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}

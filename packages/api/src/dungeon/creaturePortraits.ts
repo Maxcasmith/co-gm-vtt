@@ -4,11 +4,12 @@ import type { AppConfig, CampaignGenre, CreatureTypeMap, DungeonEntity } from 's
 import { CAMPAIGNS_DIR, CREATURES_DIR } from '../storage.ts';
 import { getMediaStore } from '../storage/index.ts';
 import { catalogueGenre, parseTemplateKey, readCreatureBucket, slotTemplates, templateDir } from './creatureCatalogue.ts';
-import { generateTilesetAtlas } from '../providers/openai.ts';
+import { imageGenerator, type ImageGenerator } from '@/providers/imageChain.ts';
 import { buildCreaturePortraitPrompt } from '../session-processor/imagePrompts.ts';
 import { requestGridCells } from './gridCut.ts';
 import { isFaceUrl } from '@/npcFaces.ts';
 import { logError } from '../logger.ts';
+import { imageFeatureOn } from '@/providers/index.ts';
 
 const BATCH_SIZE = 16;
 const GRID_SIZE = 4; // 16 cells, 4x4
@@ -100,7 +101,7 @@ function pendingFor(entity: DungeonEntity, genre: CampaignGenre, bucket: Creatur
 // make the file exist: dedupe by target dir, skip anything already on disk, batch the rest into
 // groups of 16 through the same atlas-request/resize/crop shape tilesets.ts uses.
 export async function generateCreaturePortraits(entities: DungeonEntity[], config: AppConfig, genre: CampaignGenre | undefined): Promise<void> {
-  if (!config.image.generateBestiaryPortraits) return;
+  if (!imageFeatureOn(config, 'bestiaryPortraits')) return;
   const g = catalogueGenre(genre);
 
   const bucket = await readCreatureBucket(g);
@@ -112,11 +113,11 @@ export async function generateCreaturePortraits(entities: DungeonEntity[], confi
     needed.set(pending.dir, pending);
   }
 
-  const apiKey = config.apiKeys.openai;
-  if (!apiKey || !needed.size) return;
+  const generate = imageGenerator(config, 'bestiaryPortraits');
+  if (!generate || !needed.size) return;
 
   for (const batch of chunk([...needed.values()], BATCH_SIZE)) {
-    await generateIsolatingRejections(batch, apiKey);
+    await generateIsolatingRejections(batch, generate);
   }
 }
 
@@ -130,28 +131,28 @@ function isSafetyRejection(err: unknown): boolean {
 // without (and the log names it).
 // ponytail: worst case one flagged creature in 16 costs ~9 image calls instead of 1; fine while
 // rejections are rare (3 in the logs to 2026-09-27). Pre-screening descriptions is the upgrade.
-async function generateIsolatingRejections(batch: PendingPortrait[], apiKey: string): Promise<void> {
+async function generateIsolatingRejections(batch: PendingPortrait[], generate: ImageGenerator): Promise<void> {
   try {
-    await generateBatch(batch, apiKey);
+    await generateBatch(batch, generate);
   } catch (err) {
     if (!isSafetyRejection(err) || batch.length === 1) {
       logError(`dungeon/creaturePortraits:generateCreaturePortraits [${batch.map(b => b.name).join(', ')}]`, err);
       return;
     }
     const mid = Math.ceil(batch.length / 2);
-    await generateIsolatingRejections(batch.slice(0, mid), apiKey);
-    await generateIsolatingRejections(batch.slice(mid), apiKey);
+    await generateIsolatingRejections(batch.slice(0, mid), generate);
+    await generateIsolatingRejections(batch.slice(mid), generate);
   }
 }
 
-async function generateBatch(batch: PendingPortrait[], apiKey: string): Promise<void> {
+async function generateBatch(batch: PendingPortrait[], generate: ImageGenerator): Promise<void> {
   console.log(`[creaturePortraits] generating portraits for: ${batch.map(b => b.name).join(', ')}`);
   const prompt = buildCreaturePortraitPrompt(batch.map(b => ({ name: b.name, appearance: b.appearance, ...(b.isBoss ? { isBoss: true } : {}) })));
   // Under-full batches are padded with magenta blanks (not black, which read as grid lines to the
   // detector — see isBackgroundOrBlank above). Raw atlases land in _source/, which routes/creatures.ts
   // skips: an on-disk copy to inspect, not a feature.
   const tiles = await requestGridCells({
-    request: () => generateTilesetAtlas(prompt, apiKey, '1024x1024'),
+    request: () => generate({ prompt, size: '1024x1024' }),
     grid: GRID_SIZE, needed: batch.length, isBackground: isBackgroundOrBlank,
     sourceDir: path.join(CREATURES_DIR, '_source'), sourcePrefix: 'portraits', label: 'creaturePortraits',
   });

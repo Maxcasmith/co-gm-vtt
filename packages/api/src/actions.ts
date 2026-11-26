@@ -25,12 +25,13 @@ import type { Approach } from './combat/parley.ts';
 import { NON_PLAYER_SENDERS, audienceTracks, getPartyGroups, groupTrack, readChatContext, sceneFor, type ChatAudience } from './partyGroups.ts';
 import { io, occupantsOf, playerSocketIds } from './state.ts';
 import { exitBlockedFor, leaveVote } from './dungeon/exitRoute.ts';
-import { enter, explore, frontageNote } from './establishments/place.ts';
+import { enter, explore, frontageNote, placeOfKind } from './establishments/place.ts';
 import { townDirectionsFor, travelTarget } from './townDirections.ts';
 import { logDebug } from './logger.ts';
 import { startShopping } from './shops/trade.ts';
 import { readBoard } from './missives.ts';
 import { firstMeeting } from './session-processor/firstMeeting.ts';
+import { isPlaceholder } from './session-processor/npcNaming.ts';
 
 /** The game's half of a two-pass turn: who acted, what they did, what came of it. */
 export interface TwoPassTurn { speaker: string; scene: ClassifierScene; commands: ActionCommand[]; outcome: ActionOutcome }
@@ -371,9 +372,11 @@ export async function runActions(
     } else if (c.cmd === 'directions') {
       // The way there, from the town map — the narrator voices it, never makes it up (townDirections.ts).
       const tracks = await audienceTracks(cid, audience);
-      const way = await townDirectionsFor(cid, tracks, speaker, c.to!);
+      let way = await townDirectionsFor(cid, tracks, speaker, c.to!);
+      // A kind of place ("is there a smithy?"): the town's one of that kind, found or rolled, and the real way to it.
+      const kind = way.kind && await placeOfKind(cid, tracks, c.to!);
+      if (kind) way = await townDirectionsFor(cid, tracks, speaker, kind);
       if (way.light) await applyEffects(cid, [{ type: 'rumor', locationName: way.light }], audience);
-      // A kind of place ("is there a smithy?"): the doors near them, rolled — the same as a question in town.
       out.results.push(way.kind ? await frontageNote(cid, tracks) ?? `${speaker} asked where to find ${c.to} — answer from what is plainly there` : way.line);
       say(`${speaker} asks the way.`);
     } else if (c.cmd === 'explore') {
@@ -405,7 +408,9 @@ export async function runActions(
       await applyEffects(cid, [{ type: 'conversation_enter', npcName: who }], audience);
       scene.talkingWith = who;
       delete scene.nearby;
-      out.results.push(`${speaker} is now talking with ${who} — play ${who}'s answer`);
+      // Someone met by a description keeps it as a name unless the DM gives them one (briar-courts 2026-11-26: "the man"
+      // all the way through a sale) — the SPEAKING_AS switch renames the record (npcNaming.ts).
+      out.results.push(`${speaker} is now talking with ${who} — play ${who}'s answer${isPlaceholder(who) ? `. "${who}" is only what the party called them: give them a name of their own that fits the setting and speak as it from this reply on ([[SPEAKING_AS:their name]]) — they needn't say it aloud yet` : ''}`);
       say(`${who} turns to ${speaker}.`);
     } else if ((c.cmd === 'shop' || c.cmd === 'commission') && me) {
       // The shop overlay opens for the speaker (shops/trade.ts); the DM only plays the shopkeeper — whoever they're

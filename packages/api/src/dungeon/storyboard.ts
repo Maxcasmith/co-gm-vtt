@@ -3,8 +3,9 @@ import sharp from 'sharp';
 import type { AppConfig, Character, CharacterStoryboard, ScenarioStoryboard, StoryboardQueuePayload } from 'shared';
 import { CAMPAIGNS_DIR, getConfig, writeCharacterImage, writeCampaignImage, getCharacterStoryboard, getScenarioStoryboard, getWorldMeta, listCharacters } from '../storage.ts';
 import { getMediaStore } from '../storage/index.ts';
-import { generateTilesetAtlas, generateImageFromReference, describeImage } from '../providers/openai.ts';
-import { getFeatureProvider } from '../providers/index.ts';
+import { describeImage } from '../providers/openai.ts';
+import { imageGenerator, type ImageGenerator } from '@/providers/imageChain.ts';
+import { getFeatureProvider, imageFeatureOn } from '../providers/index.ts';
 import { buildStoryboardPrompt, buildStoryboardBeatsPrompt, buildScenarioStoryboardPrompt, buildScenarioStoryboardBeatsPrompt, buildWorldStoryboardPrompt, buildWorldStoryboardBeatsPrompt } from '../session-processor/imagePrompts.ts';
 import type { StoryboardSubject, StoryboardBeat, ScenarioStoryboardSubject, WorldStoryboardSubject } from '../session-processor/imagePrompts.ts';
 import { logError } from '../logger.ts';
@@ -52,7 +53,8 @@ async function describeAppearance(subject: StoryboardSubject, portraitBuffer: Bu
   // The player's own words lead — the portrait fills in what they didn't describe.
   const written = subject.appearance?.trim();
   const fallback = written || [subject.species, subject.class].filter(Boolean).join(' ') || 'an adventurer';
-  if (!portraitBuffer) return fallback;
+  // The portrait is read by OpenAI vision only; with no OpenAI key (a local image server) the written words carry it.
+  if (!portraitBuffer || !apiKey) return fallback;
   try {
     const described = await describeImage(portraitBuffer.toString('base64'), apiKey);
     return written ? `${written}\nFrom the portrait: ${described}` : described;
@@ -91,14 +93,14 @@ export async function runStoryboardPipeline(
   config: AppConfig,
   onProgress?: (message: string) => void,
 ): Promise<StoryboardPipelineResult> {
-  const apiKey = config.apiKeys.openai;
-  if (!apiKey) throw new Error('No OpenAI API key configured');
+  const generate = imageGenerator(config, 'storyboardImages');
+  if (!generate) throw new Error('No image model available');
 
   const backstory = subject.backstory ?? '';
   logStep(`backstory input for "${subject.name}" (${backstory.length} chars)`, backstory.slice(0, 2400));
 
   onProgress?.('Describing portrait appearance…');
-  const appearanceDescription = await describeAppearance(subject, portraitBuffer, apiKey);
+  const appearanceDescription = await describeAppearance(subject, portraitBuffer, config.apiKeys.openai);
   logStep('appearance description', appearanceDescription);
 
   onProgress?.('Extracting key story beats…');
@@ -112,9 +114,7 @@ export async function runStoryboardPipeline(
   onProgress?.('Requesting storyboard atlas…');
   logStep('portrait reference', portraitBuffer ? `attached (${portraitBuffer.length} bytes) — /images/edits` : 'NONE — text-only /images/generations fallback');
   const size = `${ATLAS_W}x${ATLAS_H}`;
-  const rawAtlas = portraitBuffer
-    ? await generateImageFromReference(imagePrompt, portraitBuffer, apiKey, size)
-    : await generateTilesetAtlas(imagePrompt, apiKey, size);
+  const rawAtlas = await generate({ prompt: imagePrompt, size, reference: portraitBuffer ?? undefined });
   const rawMeta = await sharp(rawAtlas).metadata();
   logStep('atlas received', `${rawMeta.width}x${rawMeta.height} (${rawMeta.format})`);
 
@@ -145,8 +145,8 @@ export async function runStoryboardPipeline(
 export async function generateCharacterStoryboard(campaignId: string, character: Character): Promise<void> {
   try {
     const config = await getConfig();
-    if (!config.image.generateStoryboard) return;
-    if (!config.apiKeys.openai || !character.backstory?.trim()) return;
+    if (!imageFeatureOn(config, 'storyboardImages')) return;
+    if (!imageGenerator(config, 'storyboardImages') || !character.backstory?.trim()) return;
 
     // portraitPath is campaign-relative (party/<id>/portrait.jpg) — the campaign id segment is
     // required. It used to be missing, so every portrait read came back null and every storyboard
@@ -217,8 +217,8 @@ async function runCampaignBoardPipeline(
   config: AppConfig,
   onProgress?: (message: string) => void,
 ): Promise<StoryboardPipelineResult> {
-  const apiKey = config.apiKeys.openai;
-  if (!apiKey) throw new Error('No OpenAI API key configured');
+  const generate = imageGenerator(config, 'storyboardImages');
+  if (!generate) throw new Error('No image model available');
   const count = cols * rows, tileW = atlasW / cols, tileH = atlasH / rows;
 
   onProgress?.(`Extracting key ${label} beats…`);
@@ -230,7 +230,7 @@ async function runCampaignBoardPipeline(
   logStep('image prompt sent', prompt);
 
   onProgress?.(`Requesting ${label} storyboard atlas…`);
-  const rawAtlas = await generateTilesetAtlas(prompt, apiKey, `${atlasW}x${atlasH}`);
+  const rawAtlas = await generate({ prompt, size: `${atlasW}x${atlasH}` });
   const rawMeta = await sharp(rawAtlas).metadata();
   logStep('atlas received', `${rawMeta.width}x${rawMeta.height} (${rawMeta.format})`);
 
@@ -280,7 +280,7 @@ async function saveCampaignBoards(campaignId: string, { slides: results }: Story
 // its "is the checklist item done" signal without needing its own try/catch around it.
 export async function generateScenarioStoryboard(campaignId: string, title: string, synopsis: string, config: AppConfig): Promise<void> {
   try {
-    if (!config.image.generateStoryboard || !config.apiKeys.openai) return;
+    if (!imageFeatureOn(config, 'storyboardImages') || !imageGenerator(config, 'storyboardImages')) return;
     await saveCampaignBoards(campaignId, await runScenarioStoryboardPipeline({ title, synopsis }, config));
   } catch (err) {
     logError('dungeon/storyboard:generateScenarioStoryboard', err);
@@ -292,7 +292,7 @@ export async function generateScenarioStoryboard(campaignId: string, title: stri
  * shortcut: not a resumable gen step, so an API restart mid-call leaves the campaign without them — make it a step if that bites. */
 export async function generateWorldStoryboard(campaignId: string, subject: WorldStoryboardSubject, config: AppConfig): Promise<void> {
   try {
-    if (!config.image.generateStoryboard || !config.apiKeys.openai) return;
+    if (!imageFeatureOn(config, 'storyboardImages') || !imageGenerator(config, 'storyboardImages')) return;
     if (await getScenarioStoryboard(campaignId)) return;
     await saveCampaignBoards(campaignId, await runWorldStoryboardPipeline(subject, config));
   } catch (err) {

@@ -5,11 +5,12 @@ import { slugifyTheme } from 'shared';
 import { PROPS_DIR } from '../storage.ts';
 import { propDir, propSpriteUrl, readPropBucket, recordPropSprites, splitReusableProps } from './propCatalogue.ts';
 import { getMediaStore } from '../storage/index.ts';
-import { generateTilesetAtlas } from '../providers/openai.ts';
+import { imageGenerator, type ImageGenerator } from '@/providers/imageChain.ts';
 import { buildPropSpritePrompt } from '../session-processor/imagePrompts.ts';
 import type { GridRect } from './tilesets.ts';
 import { detectGridBoundaries } from './gridDetect.ts';
 import { logDebug, logError } from '../logger.ts';
+import { imageFeatureOn } from '@/providers/index.ts';
 
 const GRID_SIZE = 6; // 36 cells — see the "6x6, capped at 32" call in props SCOPING
 const REAL_CAP = 32; // batch size — the real-content limit; the remaining 4 cells always pad blank
@@ -164,12 +165,12 @@ export async function previewGridCells(sourceBuffer: Buffer): Promise<Buffer[]> 
 // for this bucket, and only the remainder is drawn. Without a genre there's no bucket to write
 // into, so nothing is generated at all rather than dumped somewhere unaddressable.
 export async function generatePropSprites(propSpecs: PropSpec[], config: AppConfig, genre?: CampaignGenre): Promise<void> {
-  if (!config.image.generatePropImages || !genre || !propSpecs.length) return;
+  if (!imageFeatureOn(config, 'propImages') || !genre || !propSpecs.length) return;
 
   const { fresh, reused } = splitReusableProps(propSpecs, await readPropBucket(genre));
   logDebug(`prop sprites [${genre.setting}/${genre.tone}]: ${fresh.length} to draw, ${reused.length} reused — ${fresh.map(f => f.noun).join(', ') || 'none'}`);
-  const apiKey = config.apiKeys.openai;
-  if (!apiKey || !fresh.length) {
+  const generate = imageGenerator(config, 'propImages');
+  if (!generate || !fresh.length) {
     // Nothing to draw, but reused entries may still be missing dimensions recorded before the
     // catalogue carried them — backfill and stop.
     if (reused.length) await recordPropSprites(genre, [], reused);
@@ -186,7 +187,7 @@ export async function generatePropSprites(propSpecs: PropSpec[], config: AppConf
   const drawn: PropSpec[] = [];
   for (const [i, batch] of chunk(needed, REAL_CAP).entries()) {
     try {
-      await generatePropSpriteBatch(batch, apiKey, undefined, genre);
+      await generatePropSpriteBatch(batch, generate, undefined, genre);
       drawn.push(...fresh.slice(i * REAL_CAP, i * REAL_CAP + batch.length));
     } catch (err) {
       logError('dungeon/props:generatePropSprites', err);
@@ -201,7 +202,7 @@ export async function generatePropSprites(propSpecs: PropSpec[], config: AppConf
 // for the admin "test the prompt" flow — trying prompt tweaks against a hand-picked batch of real
 // prop names without needing to spend money generating an entire dungeon to trigger it. Always
 // overwrites sprite_01.png for every slug in `batch`, existing or not — the caller decides scope.
-export async function generatePropSpriteBatch(batch: PendingProp[], apiKey: string, onProgress?: (message: string) => void, genre?: CampaignGenre): Promise<void> {
+export async function generatePropSpriteBatch(batch: PendingProp[], generate: ImageGenerator, onProgress?: (message: string) => void, genre?: CampaignGenre): Promise<void> {
   function report(message: string) {
     console.log(`[props] ${message}`);
     onProgress?.(message);
@@ -214,7 +215,7 @@ export async function generatePropSpriteBatch(batch: PendingProp[], apiKey: stri
   );
 
   report('requesting atlas…');
-  const rawAtlas = await generateTilesetAtlas(prompt, apiKey, `${requestSize}x${requestSize}`, 'transparent');
+  const rawAtlas = await generate({ prompt, size: `${requestSize}x${requestSize}`, background: 'transparent' });
 
   // Persisted unmodified, before the resize below, same review purpose as tilesets.ts's
   // source_extended save. Props have no per-batch slug to nest under (global-by-name reuse, not

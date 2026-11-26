@@ -103,7 +103,7 @@ export interface WorldMeta {
   savedAdventure?: string;
   /** Generated as a small test world (AppConfig.devTestWorlds) — shows a "Test" badge. */
   testWorld?: boolean;
-  /** cover.png was generated (coverArt.ts, AppConfig.devCoverArt) — shown on the game card and in the lobby. */
+  /** cover.png was generated (coverArt.ts, the coverArt image feature) — shown on the game card and in the lobby. */
   cover?: true;
   /** A game started from a saved adventure: that adventure's own title, before the new game was renamed.
    * Cover art (coverArt.ts) paints this one, so every copy carries the adventure's title. */

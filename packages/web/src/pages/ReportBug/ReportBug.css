@@ -1,0 +1,41 @@
+/* Same parchment form look as the staff pages (Staff.css), sized for longer text. */
+.report-bug--form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px 18px;
+  align-items: start;
+  padding: 18px 20px;
+  border: 1px solid var(--parchment-line);
+  border-radius: 4px;
+  background: rgba(230, 206, 158, 0.45);
+  color-scheme: light;
+}
+.report-bug--wide { grid-column: 1 / -1; }
+
+.report-bug--field { display: flex; flex-direction: column; gap: 6px; border: 0; padding: 0; margin: 0; }
+.report-bug--field > span,
+.report-bug--field > legend { font-size: 16px; color: var(--ink-muted); padding: 0; }
+.report-bug--field input:not([type="radio"]),
+.report-bug--field select,
+.report-bug--field textarea {
+  font: inherit;
+  padding: 7px 10px;
+  margin: 0;
+  border: 1px solid var(--parchment-line);
+  border-radius: 3px;
+  background: rgba(241, 223, 190, 0.85);
+  color: var(--ink);
+}
+.report-bug--field textarea { resize: vertical; }
+.report-bug--field input:focus-visible,
+.report-bug--field select:focus-visible,
+.report-bug--field textarea:focus-visible { outline: 2px solid var(--maroon); outline-offset: 1px; }
+.report-bug--field option { background: var(--parchment); color: var(--ink); }
+
+.report-bug--choices { display: flex; gap: 24px; flex-wrap: wrap; }
+.report-bug--choices label { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.report-bug--choices input { display: inline; margin: 0; }
+
+.report-bug--field-error { color: var(--maroon); font-size: 14px; font-weight: 600; }
+.report-bug--error { color: var(--maroon); font-weight: 600; margin: 12px 0 0; }
+.report-bug--success { color: var(--ink); font-weight: 600; margin: 12px 0 0; }

@@ -315,7 +315,8 @@ export default function GameLobbyPage({ campaignId }: Props) {
               <img src={`${API}/api/campaigns/${campaignId}/cover`} alt={campaignName} />
             </dialog>
           </>)}
-          {isDev && !hasCover && (
+          {/* Generation makes its own cover — offered only once it's done without one (the status change refetches hasCover). */}
+          {isDev && !hasCover && worldStatus !== 'pending' && worldStatus !== 'building' && (
             <div className="modal-form">
               <Button variant="outline" className="lobby-synopsis-play" onClick={() => void generateCover()} disabled={coverBusy}>
                 {coverBusy ? 'Generating cover…' : 'Generate Cover'}

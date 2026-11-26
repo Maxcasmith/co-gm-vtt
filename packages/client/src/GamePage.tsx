@@ -356,7 +356,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
 
   useEffect(() => on('vtt:chat:message-received', msg => {
     const feature = voiceFor(msg);
-    if (feature) narrate(msg.text, feature);
+    if (feature) narrate(msg.text, feature, msg.npcVoice);
   }), []);
 
   useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setFirstSession, setIntroDone, setStoryboardQueue, setDmThinking, setDmTurns, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setQuestlines, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }); // eslint-disable-line react-hooks/exhaustive-deps

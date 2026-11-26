@@ -964,6 +964,8 @@ latency growing enough (slower model, longer prompt) that the mid-reply gap beco
 
 **Progress log:**
 - 2026-09-26 — entry created alongside the DM response batch window.
+- 2026-11-26 — mitigated: dmHold blends held replies, and a turn now joins the hold when its batch window opens, so a
+  line posted mid-reply is blended into one reply instead of a second (briar-courts: three lines in six seconds, two replies).
 
 ---
 
@@ -3343,6 +3345,7 @@ DM already names people through NPC_BUILD reliably; one bad rename is one NPC wi
 (or a cheap classifier check) and drop the NPC_BUILD fallback.
 
 **Progress log:**
+- 2026-11-26 — a talk opened with a placeholder ("the man") now tells the DM to name them in SPEAKING_AS from that reply (`actions.ts` talk): before, a DM that never named them left "the man" as the NPC for a whole sale.
 - 2026-11-04 — entry created with the placeholder rename.
 
 ---
@@ -3772,3 +3775,36 @@ tuning any of it.
   meet-at-time bot promises "I'll be here at seven" instead of waiting, and once waited at the Weigh House for a meeting
   set at the Split Bell; the missed-event repair also made an event from the bot's own vigil ("stops keeping vigil at
   19:30"). Probe on 20b before these: 27/29 cases, 143/145 runs.
+
+### Custom image servers: what's simplified for now (2026-11-26)
+
+**What we accepted:**
+- **Sizes are asked for, not checked.** Every pipeline asks for an exact WIDTHxHEIGHT (atlas grids, the storyboard's
+  8:3 sheet) and then stretches whatever comes back to that size (`sharp(...).resize(..., { fit: 'fill' })`). OpenAI's
+  models honour any size divisible by 16; a local server that only draws fixed sizes (512/1024 squares) has its image
+  stretched, so a non-square sheet comes out distorted and its grid cells crop wrong.
+- **A card that can't take a reference image still gets a prompt written for one.** `buildStoryboardPrompt` and
+  `buildNpcFacePrompt` are told a reference rides along before the chain picks a card; a custom server without the
+  "Reference image" ability is sent the prompt alone, which still says "the attached portrait".
+- **One OpenAI-compatible shape only.** Custom image servers must speak `/images/generations`, `/images/edits` and
+  `/models` and answer `b64_json`/`url`. Automatic1111 and ComfyUI's own APIs need a shim in front.
+- **No retry per card** (`providers/imageChain.ts`): the pipelines retry whole batches; a flaky card falls through to
+  the next one instead of being tried again.
+
+**Revisit when:** a local server's tilesets or storyboards come out cropped wrong (add a per-provider "sizes it draws"
+list and request the nearest, then crop instead of stretch), or a storyboard from a local card shows a stranger instead
+of the hero (build the prompt per card).
+
+### Bug reports: what's simplified for now (2026-11-26)
+
+**What we accepted:**
+- **Files ride in the JSON body as base64** (`routes/bugReports.ts`), like the portrait uploads. Two 5 MB files make a
+  ~14 MB request held in memory whole, just under the 15mb `express.json` limit in `state.ts`. Raising the file limit
+  means raising that limit too, or moving to multipart / presigned S3 uploads.
+- **No rate limit.** Any signed-in account can post reports and fill the media store with 10 MB each time.
+- **Content type is the browser's word.** Stored files are never served yet; the bytes are not sniffed.
+- **Version is typed, not read.** The web form pre-fills the web build's version; a desktop player must copy theirs from
+  the game's home screen (bottom-right), and an older desktop build may report a version the web pre-fill overwrote.
+
+**Revisit when:** a staff queue starts serving attachments (serve as downloads with `Content-Disposition: attachment`
+and a sniffed type, never inline), one account posts many reports in a day, or reports need files bigger than 5 MB.

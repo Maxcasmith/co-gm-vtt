@@ -5,7 +5,7 @@ interface State {
   /** Each audio feature's voice, from the enabled audio workflow that owns it. Missing = silent. */
   voices: Partial<Record<AudioFeature, VoiceTier>>;
   /** One queue for every feature, so a combat line never talks over the DM. */
-  queue: { text: string; feature: AudioFeature; done: () => void }[];
+  queue: { text: string; feature: AudioFeature; npcVoice: string | undefined; done: () => void }[];
   playing: boolean;
   /** The line being spoken right now, and how to cut it off. */
   current: { feature: AudioFeature; text: string; stop: () => void } | null;
@@ -32,11 +32,12 @@ export function voiceFor(msg: { senderName: string; voiceAs?: AudioFeature | und
   return msg.voiceAs ?? (dm ? 'dmNarration' : undefined);
 }
 
-/** Queues `text`; resolves once it has been spoken, cut off or dropped (immediately if `feature` has no voice). */
-export function narrate(text: string, feature: AudioFeature): Promise<void> {
+/** Queues `text`; resolves once it has been spoken, cut off or dropped (immediately if `feature` has no voice).
+ * `npcVoice` (ChatPayload.npcVoice) reads it in that NPC's voice name instead of the feature's own. */
+export function narrate(text: string, feature: AudioFeature, npcVoice?: string): Promise<void> {
   if (!state.voices[feature]) return Promise.resolve();
   return new Promise(done => {
-    state.queue.push({ text, feature, done });
+    state.queue.push({ text, feature, npcVoice, done });
     if (!state.playing) void drain();
   });
 }
@@ -83,7 +84,7 @@ async function drain(): Promise<void> {
   const [line] = state.queue.splice(i, 1);
   state.playing = true;
   const voice = state.voices[line.feature];
-  if (voice) await playText(line.text, voice, line.feature, stop => { state.current = { feature: line.feature, text: line.text, stop }; });
+  if (voice) await playText(line.text, withNpcVoice(voice, line.npcVoice), line.feature, stop => { state.current = { feature: line.feature, text: line.text, stop }; });
   state.current = null;
   line.done();
   void drain();
@@ -91,10 +92,20 @@ async function drain(): Promise<void> {
 
 type OnStart = (stop: () => void) => void;
 
+/** The feature's voice with its name swapped for the NPC's; browser speech has no names, so it stays as is. */
+function withNpcVoice(voice: VoiceTier, npcVoice: string | undefined): VoiceTier {
+  if (!npcVoice || voice.provider === 'browser') return voice;
+  return voice.provider === 'custom' ? { ...voice, voiceName: npcVoice } : { ...voice, voice: npcVoice };
+}
+
 function playText(text: string, voice: VoiceTier, feature: AudioFeature, onStart?: OnStart): Promise<void> {
   if (voice.provider === 'browser') return playBrowser(text, onStart);
   // The API looks the custom host up from saved config by feature, so only the text travels.
-  if (voice.provider === 'custom' || voice.provider === 'customProvider') return playUrl(`${API}/api/narration/tts/custom?${new URLSearchParams({ text, feature })}`, onStart);
+  // The API only takes the voice name when the workflow lists it as an NPC voice (routes/narration.ts).
+  if (voice.provider === 'custom' || voice.provider === 'customProvider') {
+    const name = voice.provider === 'custom' ? voice.voiceName : voice.voice;
+    return playUrl(`${API}/api/narration/tts/custom?${new URLSearchParams({ text, feature, voice: name })}`, onStart);
+  }
   return playUrl(`${API}/api/narration/tts?${new URLSearchParams({ text, voice: voice.voice })}`, onStart);
 }
 

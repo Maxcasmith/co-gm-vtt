@@ -27,6 +27,7 @@ export default function HomePageShell({ eyebrow, title, tagline, actions, childr
         {actions && <div className="home-header-actions">{actions}</div>}
       </header>
       {children}
+      <span className="home-version">v{__APP_VERSION__} · Alpha</span>
     </div>
   );
 }

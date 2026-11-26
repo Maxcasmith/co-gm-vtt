@@ -1,7 +1,8 @@
 import type { AppConfig, CampaignGenre } from 'shared';
 import { getWorldMeta, readCampaignFile, updateWorldMeta, writeCampaignImage } from '@/storage.ts';
-import { generateTilesetAtlas } from '@/providers/openai.ts';
+import { imageGenerator } from '@/providers/imageChain.ts';
 import { logError } from '@/logger.ts';
+import { imageFeatureOn } from '@/providers/index.ts';
 
 /** gpt-image-2's smallest allowed size: 655,360 px total, both sides divisible by 16. The 16:9 game card crops it. */
 const COVER_SIZE = '1024x640';
@@ -25,7 +26,7 @@ function buildCoverPrompt({ title, synopsis, genre, tags }: CoverSubject): strin
   ].filter(Boolean).join('\n');
 }
 
-/** Development only (AppConfig.devCoverArt): one cover image for a new campaign or dungeon crawl, from
+/** Development only (the coverArt image feature): one cover image for a new campaign or dungeon crawl, from
  * its title (a saved adventure's copy keeps the adventure's own — WorldMeta.originalName), genre, tags and the synopsis just written. Fire-and-forget from generation — never throws,
  * and skips a game that already has one (generation resumes call it again). True once cover.png is written.
  * The lobby's dev-only Generate Cover button calls it too (POST /api/campaigns/:id/cover).
@@ -37,7 +38,9 @@ export async function generateCoverArt(slug: string, synopsis: string, config: A
     if (!meta || meta.cover) return false;
     const { tags = [] } = (raw ? JSON.parse(raw) : {}) as { tags?: string[] };
     const prompt = buildCoverPrompt({ title: meta.originalName ?? meta.name, synopsis, ...(meta.genre ? { genre: meta.genre } : {}), tags });
-    const image = await generateTilesetAtlas(prompt, config.apiKeys.openai, COVER_SIZE);
+    const generate = imageGenerator(config, 'coverArt');
+    if (!generate) return false;
+    const image = await generate({ prompt, size: COVER_SIZE });
     await writeCampaignImage(slug, COVER_FILE, image);
     await updateWorldMeta(slug, m => { m.cover = true; }, true);
     return true;
@@ -50,7 +53,8 @@ export async function generateCoverArt(slug: string, synopsis: string, config: A
 /** Why cover art can't be generated right now, or null when it can. */
 export function coverArtBlocker(config: AppConfig): string | null {
   if (process.env.NODE_ENV !== 'development') return 'Cover art is development only.';
-  if (!config.devCoverArt) return 'Turn on "Generate cover art" in Settings › Development first.';
-  if (!config.apiKeys.openai) return 'No OpenAI API key is set.';
+  if (config.devSkipArt) return 'Art generation is skipped (Settings › Development).';
+  if (!imageFeatureOn(config, 'coverArt')) return 'Tick "Cover art" in an enabled image workflow (AI Workflows) first.';
+  if (!imageGenerator(config, 'coverArt')) return 'No image model available — add an OpenAI key or a custom image provider.';
   return null;
 }

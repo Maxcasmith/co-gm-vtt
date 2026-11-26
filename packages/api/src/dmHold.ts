@@ -22,7 +22,7 @@ export interface HeldReply {
   send: (text: string, checkRequests: CheckRequest[]) => Promise<void>;
 }
 
-interface Turn { player: boolean; done: boolean }
+export interface Turn { player: boolean; done: boolean }
 interface Hold { turns: Turn[]; replies: HeldReply[]; lines: (() => void)[] }
 
 const holds = new Map<string, Hold>();

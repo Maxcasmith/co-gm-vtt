@@ -553,7 +553,7 @@ export function buildStoryboardPrompt(
   character: StoryboardSubject,
   appearanceDescription: string,
   beats: string[], // one "visual" description per panel, already condensed — see buildStoryboardBeatsPrompt
-  hasReference: boolean, // portrait attached as a reference image (see generateImageFromReference)
+  hasReference: boolean, // portrait attached as a reference image (an /images/edits call, providers/imageChain.ts)
   cols: number,
   rows: number,
   atlasW: number,

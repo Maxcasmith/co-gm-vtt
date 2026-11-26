@@ -157,10 +157,9 @@ export async function describeImage(base64image: string, apiKey: string, instruc
   return data.choices[0]?.message.content ?? '';
 }
 
-// The only image model — gpt-image-2 takes arbitrary WIDTHxHEIGHT (both divisible by 16, aspect
-// ratio 1:3-3:1, total pixels 655,360-8,294,400) which every
-// pipeline here relies on (exact atlas sizes).
-const IMAGE_MODEL = 'gpt-image-2';
+// OpenAI's default image model — gpt-image-2 takes arbitrary WIDTHxHEIGHT (both divisible by 16, aspect
+// ratio 1:3-3:1, total pixels 655,360-8,294,400) which every pipeline here asks for (exact atlas sizes).
+export const OPENAI_IMAGE_BASE = API_BASE;
 
 async function readImageResponse(res: Response): Promise<Buffer> {
   if (!res.ok) throw await providerError(res);
@@ -179,36 +178,44 @@ async function readImageResponse(res: Response): Promise<Buffer> {
 // (flare/sunburst, both probed OK at 2048x2048 with real alpha) accepts it. The prompt must not
 // describe a backdrop or it overrides the flag.
 const TRANSPARENT_IMAGE_MODEL = 'gpt-image-2.5-flare';
-export async function generateTilesetAtlas(prompt: string, apiKey: string, size: string, background?: 'transparent'): Promise<Buffer> {
-  const model = background ? TRANSPARENT_IMAGE_MODEL : IMAGE_MODEL;
-  return metered('openai', `${model} ${size}`, 'image', async () => {
-    const res = await fetch(`${API_BASE}/images/generations`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model, prompt, n: 1, size, ...(background ? { background, output_format: 'png' } : {}) }),
-    });
-    return readImageResponse(res);
-  }, () => 0);
+
+export interface ImageCall {
+  /** OPENAI_IMAGE_BASE, or a Custom Providers image server's base URL — both speak OpenAI's images API. */
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  prompt: string;
+  size: string;
+  background?: 'transparent' | undefined;
+  /** Sent to /images/edits so the output keeps the reference's likeness and style (storyboard.ts passes the portrait). */
+  reference?: Buffer | undefined;
+  /** A custom provider's extra body params (custom.ts paramsBody). */
+  extra?: Record<string, unknown>;
+  timeoutSeconds?: number | undefined;
+  /** Usage report label: 'openai', or 'custom' for a local server. */
+  meter: string;
 }
 
-// Image-conditioned generation: the reference image is sent to the model directly rather than
-// described in text first, so the output keeps the reference's actual likeness and art style
-// (storyboard.ts passes the character's portrait). Multipart, unlike the JSON generations call.
-// background 'transparent' switches to the transparent-capable model, as generateTilesetAtlas does.
-export async function generateImageFromReference(prompt: string, reference: Buffer, apiKey: string, size: string, background?: 'transparent'): Promise<Buffer> {
-  const model = background ? TRANSPARENT_IMAGE_MODEL : IMAGE_MODEL;
-  const form = new FormData();
-  form.append('model', model);
-  form.append('prompt', prompt);
-  form.append('size', size);
-  if (background) { form.append('background', background); form.append('output_format', 'png'); }
-  form.append('image[]', new Blob([new Uint8Array(reference)], { type: 'image/jpeg' }), 'reference.jpg');
-  return metered('openai', `${model} ${size}`, 'image', async () => {
-    const res = await fetch(`${API_BASE}/images/edits`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}` },
-      body: form,
-    });
+/** One image from an OpenAI-compatible server: JSON /images/generations, or multipart /images/edits with a reference. */
+export async function requestImage(c: ImageCall): Promise<Buffer> {
+  const model = c.background && c.baseUrl === OPENAI_IMAGE_BASE && c.model === 'gpt-image-2' ? TRANSPARENT_IMAGE_MODEL : c.model;
+  const base = c.baseUrl.replace(/\/+$/, '');
+  const auth: Record<string, string> = c.apiKey ? { Authorization: `Bearer ${c.apiKey}` } : {};
+  const signal = c.timeoutSeconds ? { signal: AbortSignal.timeout(c.timeoutSeconds * 1000) } : {};
+  const alpha = c.background ? { background: c.background, output_format: 'png' } : {};
+  return metered(c.meter, `${model} ${c.size}`, 'image', async () => {
+    if (!c.reference) {
+      const res = await fetch(`${base}/images/generations`, {
+        method: 'POST', ...signal,
+        headers: { 'Content-Type': 'application/json', ...auth },
+        body: JSON.stringify({ ...c.extra, model, prompt: c.prompt, n: 1, size: c.size, ...alpha }),
+      });
+      return readImageResponse(res);
+    }
+    const form = new FormData();
+    for (const [k, v] of Object.entries({ ...c.extra, model, prompt: c.prompt, size: c.size, ...alpha })) form.append(k, typeof v === 'string' ? v : JSON.stringify(v));
+    form.append('image[]', new Blob([new Uint8Array(c.reference)], { type: 'image/jpeg' }), 'reference.jpg');
+    const res = await fetch(`${base}/images/edits`, { method: 'POST', ...signal, headers: auth, body: form });
     return readImageResponse(res);
   }, () => 0);
 }

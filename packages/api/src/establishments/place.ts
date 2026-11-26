@@ -73,6 +73,21 @@ export async function frontageNote(cid: string, tracks: GroupColor[] | null): Pr
   return doors && `If they're asking what buildings or shops are around, these are the ones near them (rolled by the game — name only these, from the outside, as written; the party can go into any of them):\n${doors}`;
 }
 
+/** "Where's a smithy?": the town's place of that kind, else one rolled into the town for it (away from the party, not
+ * one of their doors) — so the way there is the map's, never a door the narrator makes up (briar-courts 2026-11-26: a
+ * smith nobody rolled, walked into while the token stayed in the street). Its name; null out of town or not a kind. */
+export async function placeOfKind(cid: string, tracks: GroupColor[] | null, what: string): Promise<string | null> {
+  const w = await where(cid, tracks);
+  const type = typeOf(what);
+  if (!w || !type) return null;
+  for (const [slug, l] of Object.entries(w.map.locations).filter(([, l]) => l.parent === w.town)) {
+    if (typeOf(entityField(await readEntity(cid, 'location', slug, ['profile']), 'Kind'))?.type === type.type) return l.name;
+  }
+  const away = { ...w, hub: null };
+  const slug = await establish(cid, away, type.type, `kind:${type.type}`);
+  return away.map.locations[slug]!.name;
+}
+
 /** "I go into the corner house": an existing place it names, else a new one of the type it names (any type for "that
  * building"). Returns the place's name for the travel that follows, and a result line. */
 export async function enter(cid: string, tracks: GroupColor[] | null, what: string): Promise<{ name: string; line: string } | null> {

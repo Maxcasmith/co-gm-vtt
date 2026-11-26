@@ -1,6 +1,6 @@
 {
   "name": "co-gm-vtt",
-  "version": "1.0.0",
+  "version": "0.1.0-alpha.1",
   "type": "module",
   "scripts": {
     "api": "pnpm --filter api dev",

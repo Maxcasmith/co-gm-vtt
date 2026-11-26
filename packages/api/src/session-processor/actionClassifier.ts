@@ -491,7 +491,9 @@ export function selfWaitUntil(said: string, pending: string[] = []): string | un
 }
 
 /** Setting off for somewhere, in a sentence of the speaker's own narration ("I nod, thank him, and head for …"). */
-const SETS_OFF = /\b(?:head|heads|walk|walks|go|goes|set off|make (?:my|our) way|hurry|stride|begin walking|start walking|step out|steps out)\s+(?:straight\s+|back\s+|on\s+)?(?:for|to|toward|towards|into|onto|over to|up|down|across|along)\b/i;
+// Seeking a place out is going there too ("I search around for the Armorer" came back as other, and the narrator walked
+// her in while the token stayed in the street — briar-courts 2026-11-26).
+const SETS_OFF = /\b(?:(?:head|heads|walk|walks|go|goes|set off|make (?:my|our) way|hurry|stride|begin walking|start walking|step out|steps out)\s+(?:straight\s+|back\s+|on\s+)?(?:for|to|toward|towards|into|onto|over to|up|down|across|along)|(?:search|searches|look|looks|hunt|hunts)(?:\s+around)?\s+for)\b/i;
 const OWN_LINE = /^\s*(?:i|we)\b/i;
 const PASSES = /\b(?:past|away from|behind|beyond|leav\w*)\b/i;
 /** The listed place of the town a line has the speaker setting off for, named in full in the same sentence. */

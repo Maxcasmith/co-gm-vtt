@@ -7,6 +7,8 @@ In Veyr c3 you'll notice there was a moment where all I did was say "Yeah!" and 
 
 We should do a mobile version of this so people can play on their phones. no need to ensure shortcuts work, let's just ensure full combat works, character sheet and other game overlays etc.
 
+A jukebox feature on game lobby allowing people to add and remove songs for each category "Battle", "Exploration" etc, Then a in game overlay "Jukebox" that characters can go to and disable music or change volume. Changing these values from the in game overlay applies only to your character. The game chooses when to play what sound track based on the category. If multiple songs are in one cat it randomizes.
+
 ----
 ### In dev
 
@@ -25,3 +27,5 @@ I also think we should have an intro to any town so we're not just dumped in the
 A side note is maybe we should create event areas in town that have this happening. Perhaps on campaign gen we supply the world events from the quests or vice versa so the game immediately knows what the events are/ when they end. In the case of the wax wagon we'd need a fired event to say the wagon has stopped at the weigh house, plus what quest it's related to. we also need another scheduled event to remove the wagon. Something like that. If we initiate the game with this setup then we have structure right from the start and there's no risk of early breaks
 
 For multiple people messaging the VDM all repeatedly in the same group we currently have a throttle to help group things together. If messages aren't sent within the throttle can we actually run a hold on the output until all messages are resolved then send a final very cheap call with only the visible output of all the calls and a very short input instruction to blend them together seamlessly in a way that is clear and easy to understand. It's a bit longer on the wait but it prevents the plethora of output batches that occur. We could also have a pip for each request present (Only if multiple), red until we get a response where it goes green. We can limit concurrent calls to 3. disabling input and enter for everyone if 3 requests are currently sent until the response comes back. (items that send during throttled threshold I think should count as one since they fall under one call). Keep the pips easy to see and ensure they don't break styling.
+
+Can we have the narrator in AI workflows be a global narrator. If narration ai enabled in AI workflows can we show a section in Game settings for a narrator dropdown set to "global narrator"

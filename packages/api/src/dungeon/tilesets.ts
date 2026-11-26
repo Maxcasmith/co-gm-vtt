@@ -5,9 +5,10 @@ import type { AppConfig, DungeonMaterialSpec, CampaignGenre, GenreCategoryMap } 
 import { DUNGEON_STYLE_PACKS, slugifyTheme } from 'shared';
 import { TILESETS_DIR, readGenreTileMap, writeGenreTileMap } from '../storage.ts';
 import { getMediaStore } from '../storage/index.ts';
-import { generateTilesetAtlas } from '../providers/openai.ts';
+import { imageGenerator, type ImageGenerator } from '@/providers/imageChain.ts';
 import { buildDynamicTilesetPrompt } from '../session-processor/imagePrompts.ts';
 import { logError } from '../logger.ts';
+import { imageFeatureOn } from '@/providers/index.ts';
 
 export interface GridRect {
   material: string;
@@ -92,7 +93,7 @@ function formatElapsed(ms: number): string {
 interface PipelineOpts {
   title: string;
   theme: string;
-  apiKey: string;
+  generate: ImageGenerator;
   prompt: string;
   atlasSize: string;
   resizeWidth: number;
@@ -118,7 +119,7 @@ async function runTilesetPipeline(opts: PipelineOpts): Promise<void> {
   report(`Building prompt for theme "${opts.theme}"…`);
 
   report('Requesting atlas…');
-  const rawAtlas = await generateTilesetAtlas(opts.prompt, opts.apiKey, opts.atlasSize);
+  const rawAtlas = await opts.generate({ prompt: opts.prompt, size: opts.atlasSize });
 
   const rawMeta = await sharp(rawAtlas).metadata();
   report(`Atlas received (${rawMeta.width}x${rawMeta.height})`);
@@ -184,10 +185,10 @@ function padMaterials(materials: DungeonMaterialSpec[]): PaddedMaterial[] {
 // 4x4-grid, 1:1, materials driven by whatever this dungeon's rooms actually asked for (see
 // dungeon/manifest.ts's collectDungeonMaterials). Always requests a literal 1024x1024 atlas. `title` is the already-resolved folder key (see
 // ensureTilesetSupport) — slugifyTheme is idempotent on it so no special-casing is needed.
-export async function generateExtendedTileset(title: string, theme: string, materials: DungeonMaterialSpec[], apiKey: string, onProgress?: (message: string) => void): Promise<void> {
+export async function generateExtendedTileset(title: string, theme: string, materials: DungeonMaterialSpec[], generate: ImageGenerator, onProgress?: (message: string) => void): Promise<void> {
   const padded = padMaterials(materials);
   await runTilesetPipeline({
-    title, theme, apiKey,
+    title, theme, generate,
     prompt: buildDynamicTilesetPrompt(theme, padded),
     atlasSize: '1024x1024',
     resizeWidth: 512, resizeHeight: 512,
@@ -301,11 +302,11 @@ export async function ensureTilesetSupport(theme: string, materials: DungeonMate
     if (genre) await recordGenreTileset(genre, fresh, tilesetSlug, reused);
     return { tilesetSlug, ...sources };
   }
-  if (!config.image.generateTilesets) return { tilesetSlug: slug, ...sources };
-  const apiKey = config.apiKeys.openai;
-  if (!apiKey) return { tilesetSlug: slug, ...sources };
+  if (!imageFeatureOn(config, 'tilesets')) return { tilesetSlug: slug, ...sources };
+  const generate = imageGenerator(config, 'tilesets');
+  if (!generate) return { tilesetSlug: slug, ...sources };
   try {
-    await generateExtendedTileset(tilesetSlug, theme, fresh, apiKey);
+    await generateExtendedTileset(tilesetSlug, theme, fresh, generate);
     if (genre) await recordGenreTileset(genre, fresh, tilesetSlug, reused);
     return { tilesetSlug, ...sources };
   } catch (err) {

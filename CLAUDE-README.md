@@ -106,12 +106,12 @@ rooms that open onto each other. The room-entry model hears the shape through `r
 
 ### Missing textures / token art on a campaign is usually config, not a missing feature
 
-`storage.ts:43` — default config ships with `generateTilesets: false` and
-`generateBestiaryPortraits: false`. A campaign with no `tilesetSlug` (`dungeon.json`) and no
+`storageConfig.ts` — the default config ships with no image workflow, so tilesets and bestiary
+portraits are off until one ticks them. A campaign with no `tilesetSlug` (`dungeon.json`) and no
 portrait file behind an enemy's `portraitSrc` is very likely just running with these
 flags off (or no image API key), not evidence the tileset/portrait pipeline
-(`dungeon/tilesets.ts`, `dungeon/creaturePortraits.ts`) is unbuilt. Check `config.image.*`
-before diagnosing further. Player character portraits/tokens (`party/<id>/portrait.jpg`,
+(`dungeon/tilesets.ts`, `dungeon/creaturePortraits.ts`) is unbuilt. Check the image workflows
+(AI Workflows → Image; `imageFeatureOn` in `providers/index.ts`) before diagnosing further. Player character portraits/tokens (`party/<id>/portrait.jpg`,
 `token.png`) are generated through a separate path and typically do exist even when the
 above are off.
 
@@ -865,6 +865,9 @@ and `alreadyAnswered` still skips covered turns. Intended side effects, not bugs
 - A DM turn's System chat lines (`postChat`, senderName System) are emitted after the reply, not before it. Their log
   entries keep their original place, so a reloaded log shows them ahead of the reply. Direct `io.to(sid).emit` lines
   and non-chat UI updates (inventory, map) are not held.
+- A player turn joins the queue when its batch window opens (`dispatchDMResponse`), not when the window fires: a line
+  posted while the last turn ran used to sit uncounted, so that turn flushed alone and the table got two replies and no
+  pips (briar-courts 2026-11-26).
 - With 2+ turns queued the thinking bubble shows one pip per turn (red, green once its turn is done). With 3 player
   turns waiting (world and combat-victory turns don't count) chat input locks for that audience. The lock is
   client-side only: a message that gets through anyway just queues.

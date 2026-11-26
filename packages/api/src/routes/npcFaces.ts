@@ -3,6 +3,7 @@ import { faceLineages, ALL_SOURCES } from 'shared';
 import { getConfig } from '@/storage.ts';
 import { requireAdmin } from '@/routes/admin.ts';
 import { logError } from '@/logger.ts';
+import { imageGenerator } from '@/providers/imageChain.ts';
 import { deleteFaces, generateFaceSet, isFaceGender, isFaceLineage, isFaceSpecies, readFace, readFaceMap, readStyleRef, writeStyleRef, deleteStyleRef } from '@/npcFaces.ts';
 
 // NPC face sets (npcFaces.ts): the admin Faces page's reads and writes, plus the public face images that tokens load.
@@ -19,10 +20,10 @@ npcFacesRouter.post('/generate', async (req, res) => {
   const { species, gender, subspecies } = req.body as { species?: unknown; gender?: unknown; subspecies?: unknown };
   if (!isFaceSpecies(species) || !isFaceGender(gender)) { res.status(400).json({ error: 'A playable species and Male or Female are required' }); return; }
   if (!isFaceLineage(species, subspecies ?? undefined)) { res.status(400).json({ error: faceLineages(species, ALL_SOURCES).length ? `Pick one of the ${species} lineages` : `${species} has no lineages` }); return; }
-  const apiKey = (await getConfig()).apiKeys.openai;
-  if (!apiKey) { res.status(400).json({ error: 'No OpenAI API key configured' }); return; }
+  const generate = imageGenerator(await getConfig(), 'npcFaces');
+  if (!generate) { res.status(400).json({ error: 'No image model available — add an OpenAI key or a custom image provider' }); return; }
   try {
-    const id = await generateFaceSet(species, gender, (subspecies ?? undefined) as string | undefined, apiKey);
+    const id = await generateFaceSet(species, gender, (subspecies ?? undefined) as string | undefined, generate);
     if (!id) { res.status(502).json({ error: 'The image model kept drawing the wrong grid or painting the background — nothing saved, try again (see the API log)' }); return; }
     res.json({ id, map: await readFaceMap() });
   } catch (err) {
