@@ -854,6 +854,22 @@ the first ask opens a Yes/No majority poll (`dungeon-leave`, `dungeon/exitRoute.
 are ignored. No, a tie or a timeout closes it ("The party chose to stay") and the next ask opens a fresh one. Yes runs
 the old exit (`dungeon_exit` with `voted: true`, effects.ts), which re-checks the way out and any fight then.
 
+### Queued DM replies are held and blended — confirmed design, 2026-11-26
+
+Players posting outside the batch window (`dmBatchWindowSeconds`) each start a DM turn; turns on one queue key run in
+order. Every reply is now held (`dmHold.ts`) until no turn is left on its key, then goes out once: one reply as it
+was; several from the same sender merged by one cheap call (`dmBlend` workflow → Tag & Effect Processing → Virtual DM),
+visible text only, their log entries swapped for the blended one (`replaceChatEntries`); different senders, or a
+failed blend, sent raw in order. Each raw reply is still written to the log when it lands, so the next turn reads it
+and `alreadyAnswered` still skips covered turns. Intended side effects, not bugs:
+- A DM turn's System chat lines (`postChat`, senderName System) are emitted after the reply, not before it. Their log
+  entries keep their original place, so a reloaded log shows them ahead of the reply. Direct `io.to(sid).emit` lines
+  and non-chat UI updates (inventory, map) are not held.
+- With 2+ turns queued the thinking bubble shows one pip per turn (red, green once its turn is done). With 3 player
+  turns waiting (world and combat-victory turns don't count) chat input locks for that audience. The lock is
+  client-side only: a message that gets through anyway just queues.
+- The blended reply carries no tags (they were applied per turn) and the last reply's speaker and split tags.
+
 ### Undiscovered quests are scoped to where the party is — intentional (2026-09-25)
 
 `session-processor/index.ts` `buildEntitySummaries` only shows the DM undiscovered quests whose

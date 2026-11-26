@@ -61,6 +61,8 @@ interface Props {
   /** At 0 HP — unconscious, so nothing to say until healed (the server refuses it too). */
   down?: boolean;
   dmThinking: boolean;
+  /** Queued DM turns, one pip each (true once replied), and whether the table's input is locked until one lands. */
+  dmTurns: { turns: boolean[]; locked: boolean };
   /** Other players in your audience currently typing — never includes you (the server skips the typer). */
   typers: string[];
   /** The live Party Groups split, if any — its block renders expanded. */
@@ -86,12 +88,13 @@ const PAGE_SIZE = 50;
 // Heartbeat interval while typing — receivers expire a typer after 4s without one (see GamePage).
 const TYPING_HEARTBEAT_MS = 2000;
 
-export default function JournalOverlay({ open, variant = 'full', onClose, character, sessionActive, dead = false, down = false, dmThinking, typers, liveSplitId }: Props) {
+export default function JournalOverlay({ open, variant = 'full', onClose, character, sessionActive, dead = false, down = false, dmThinking, dmTurns, typers, liveSplitId }: Props) {
   const [input, setInput] = useState('');
   // A boss finale: only the PC it's asking may write — everyone else waits, and nobody while the DM narrates.
   const [cinematic, setCinematic] = useState<{ active: boolean; promptedName: string | null }>({ active: false, promptedName: null });
   useEffect(() => on('vtt:combat:cinematic', setCinematic), []);
   const waiting = cinematic.active && cinematic.promptedName !== character.name;
+  const blocked = !sessionActive || dead || down || waiting || dmTurns.locked;
   const lastTypingSent = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -302,6 +305,11 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
           <div className="journal-msg journal-msg--recap journal-thinking">
             <div className="journal-msg-header">
               <span className="journal-msg-sender">Virtual DM</span>
+              {dmTurns.turns.length > 1 && (
+                <span className="journal-pips" aria-label={`${dmTurns.turns.filter(Boolean).length} of ${dmTurns.turns.length} replies ready`}>
+                  {dmTurns.turns.map((done, i) => <span key={i} className={done ? 'journal-pip journal-pip--done' : 'journal-pip'} />)}
+                </span>
+              )}
             </div>
             <div className="journal-msg-text">
               <span className="journal-thinking-dots"><span>.</span><span>.</span><span>.</span></span>
@@ -329,11 +337,11 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
             rows={1}
             value={input}
             onChange={e => changeInput(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-            placeholder={dead ? 'The dead cannot speak' : down ? `${character.name} is unconscious` : waiting ? (cinematic.promptedName ? `${cinematic.promptedName} has the moment…` : 'The DM is narrating…') : sessionActive ? 'Say something…' : 'Session hasn\'t started yet'}
-            disabled={!sessionActive || dead || down || waiting}
+            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!blocked) send(); } }}
+            placeholder={dead ? 'The dead cannot speak' : down ? `${character.name} is unconscious` : dmTurns.locked ? 'The DM is catching up…' : waiting ? (cinematic.promptedName ? `${cinematic.promptedName} has the moment…` : 'The DM is narrating…') : sessionActive ? 'Say something…' : 'Session hasn\'t started yet'}
+            disabled={blocked}
           />
-          <Button onClick={send} disabled={!sessionActive || dead || down || waiting || !input.trim()}>Send</Button>
+          <Button onClick={send} disabled={blocked || !input.trim()}>Send</Button>
         </div>
       </div>
     </div>

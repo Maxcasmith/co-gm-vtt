@@ -86,6 +86,10 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
     description: 'Parses the Virtual DM’s raw response into structured effects (loot, combat triggers, quest updates). Structured extraction, not prose — a fast model usually suffices.',
   },
   {
+    id: 'dmBlend', label: 'Virtual DM Reply Blend', group: 'Narrative',
+    description: 'When several players’ turns queue up at once, merges the Virtual DM’s held replies into one before the table sees them. One short call on visible text only — the cheapest model is fine. Unassigned, it uses Tag & Effect Processing’s model, then the Virtual DM’s.',
+  },
+  {
     id: 'actionClassifier', label: 'Action Classifier', group: 'Narrative',
     description: 'Reads each player message and decides the physical action the game carries out (a roll, taking, giving, using, travelling, accepting a job) before the DM narrates. A small, fast model is enough. Unassigned, it uses the Virtual DM’s model.',
   },

@@ -252,6 +252,8 @@ export interface ServerToClientEvents {
     voiceAs?: AudioFeature;
   }) => void;
   "dm:thinking": (active: boolean) => void;
+  /** DM turns queued for this audience, one per pip (true once its reply is in), and whether chat input is locked. */
+  "dm:turns": (state: { turns: boolean[]; locked: boolean }) => void;
   "storyboard:queue": (payload: StoryboardQueuePayload) => void;
   "combat:state": (active: boolean) => void;
   "combat:downed:sync": (data: { downNames: string[]; deadNames: string[]; deadCreatureIds: string[]; players: { id: string; name: string; currentHp: number; maxHp: number; tempHp: number }[] }) => void;

@@ -8,6 +8,7 @@ import { trackOf, locationOfTrack } from 'shared';
 import { Encounter } from './domain/encounter.ts';
 import { StateEngine } from './combat/stateEngine/StateEngine.ts';
 import { logError } from './logger.ts';
+import { clearHolds } from './dmHold.ts';
 import type { PendingBatch } from './utils/batchWindow.ts';
 import type { ChatAudience } from './partyGroups.ts';
 import type { SocketIdentity } from './socketHandlers/context.ts';
@@ -236,6 +237,7 @@ export function clearCampaignRuntimeState(cid: string): void {
   for (const [key, batch] of dmBatch) {
     if (key === cid || key.startsWith(`${cid}:`)) { clearTimeout(batch.timer); dmBatch.delete(key); }
   }
+  clearHolds(cid);
   campaignPlayers.delete(cid);
   dungeonRegistry.delete(cid);
   playerCharIds.delete(cid);

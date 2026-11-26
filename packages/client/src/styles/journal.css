@@ -163,6 +163,26 @@
   color: var(--gold);
 }
 
+/* One per queued DM turn while several wait: red until its reply is in, then green. */
+.journal-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: center;
+}
+.journal-pip {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger-fill);
+  box-shadow: 0 0 0 1px var(--danger);
+  transition: background 0.2s, box-shadow 0.2s;
+}
+.journal-pip--done {
+  background: var(--sage);
+  box-shadow: 0 0 0 1px var(--sage);
+}
+
 .journal-thinking-dots span {
   animation: thinking-blink 1.2s infinite;
   opacity: 0;

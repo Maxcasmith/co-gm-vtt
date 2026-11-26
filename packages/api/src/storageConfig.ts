@@ -20,7 +20,7 @@ const CREATURE_CATALOGUE_KEY = 'creature-catalogue.json';
 const NARRATIVE_FEATURES: TextFeature[] = [
   'campaignConcepts', 'dungeonPremise', 'dungeonScenarioSynopsis', 'backstoryGeneration', 'backstoryCheck', 'worldLoreSync', 'storyboardCaptions',
   'nemesisGeneration', 'dmBrief', 'questGeneration', 'dmChatResponse', 'sessionTriage', 'sessionRecap', 'tagEffectProcessing', 'plotHookNormalize', 'puzzleNormalize', 'puzzleSolver', 'puzzleClues', 'puzzleDesign',
-  'actionClassifier', 'wandJudge', 'dungeonDirector', 'dungeonEpilogue', 'dungeonAdaptation', 'dungeonStory',
+  'actionClassifier', 'wandJudge', 'dungeonDirector', 'dungeonEpilogue', 'dungeonAdaptation', 'dungeonStory', 'dmBlend',
 ];
 const WORLD_AND_COMBAT_FEATURES: TextFeature[] = [
   'worldGeneration', 'worldFrame', 'worldSeed', 'worldLore', 'dungeonGeneration', 'worldStateAdvance', 'genreClassification',

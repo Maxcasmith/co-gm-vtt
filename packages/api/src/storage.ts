@@ -246,6 +246,19 @@ export async function appendChatLog(slug: string, message: ChatPayload): Promise
   await writeCampaignFile(slug, 'chat.json', JSON.stringify(log, null, 2));
 }
 
+/** Swaps the entries posted at `timestamps` (held DM replies, dmHold.ts) for one carrying `text`, at the log's end —
+ * the last one's sender, speaker and split tags kept. Returns its timestamp; undefined when none were found. */
+export async function replaceChatEntries(slug: string, timestamps: number[], text: string): Promise<number | undefined> {
+  const log = await readChatLog(slug);
+  const held = new Set(timestamps);
+  const gone = (m: ChatPayload) => held.has(m.timestamp) && m.senderName.includes('Virtual DM');
+  const last = log.findLast(gone);
+  if (!last) return undefined;
+  const timestamp = Date.now();
+  await writeCampaignFile(slug, 'chat.json', JSON.stringify([...log.filter(m => !gone(m)), { ...last, text, timestamp }], null, 2));
+  return timestamp;
+}
+
 export async function readNotes(slug: string): Promise<NotePayload[]> {
   try {
     const raw = await getTextStore().get(path.join(campaignDir(slug), 'notes.json'));

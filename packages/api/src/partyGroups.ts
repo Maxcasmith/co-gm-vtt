@@ -6,6 +6,7 @@ import { buildSplitBranchSummaryPrompt } from './session-processor/prompts.ts';
 import { logError } from './logger.ts';
 import { io, partyGroups, campaignRoom, fightOf, fightsIn, dungeonById, dungeonOf, playerSocketIds, toSockets, type Audience } from './state.ts';
 import { roomAt } from './dungeon/index.ts';
+import { holdLine } from './dmHold.ts';
 
 export function defaultPartyGroups(): PartyGroups {
   return { tracks: [...PERMANENT_GROUP_TRACKS], members: {}, splits: [] };
@@ -162,7 +163,8 @@ export async function postChat(cid: string, msg: ChatPayload, audience: ChatAudi
   await appendChatLog(cid, tagged);
   const to = await toTracks(cid, tracks);
   if (emit) emit(to, tags);
-  else to.emit('chat:message', tagged);
+  // A DM turn's System lines (its effects) follow its reply, which waits for the turns queued with it (dmHold.ts).
+  else if (msg.senderName !== 'System' || !holdLine(() => to.emit('chat:message', tagged))) to.emit('chat:message', tagged);
 }
 
 /** What a track's DM context (and its players' history) may include: everything said while the

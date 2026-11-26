@@ -4,7 +4,7 @@ import { handInFromAsk, onlyAsks, rewardFromSpeech } from './quests/effects.ts';
 import { sendSpeech } from './speech.ts';
 import { rememberCheckRequests } from './rollDcs.ts';
 import { SKILL_ABILITY, trackOf, stripDmTags, type ChatPayload, type CheckRequest, type GroupColor, type RecordedFact } from 'shared';
-import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, appendChatLog, appendNote, listCharacters, readCampaignFile, updateCharacter, updateWorldMeta, writeEnding } from './storage.ts';
+import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, appendChatLog, replaceChatEntries, appendNote, listCharacters, readCampaignFile, updateCharacter, updateWorldMeta, writeEnding } from './storage.ts';
 import { getTextStore } from './storage/index.ts';
 import { factionsDigest, worldGenEvents } from './worldGen.ts';
 import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from './providers/index.ts';
@@ -19,6 +19,7 @@ import { arrivedAt, heardOf } from './townDirections.ts';
 import { withUsageTags } from './usage.ts';
 import { io, campaignRoom, activeSessions, dungeonsIn, dungeonOf, connected, dmQueue, dmBatch, fightOf, toFight, occupantsOf, inFlight, type Audience } from './state.ts';
 import { batchWindow } from './utils/batchWindow.ts';
+import { beginTurn, blendReplies, clearHolds, endTurn, flushHold, heldTurn, holdReply, turnsView } from './dmHold.ts';
 import { endCombat } from './combat/runtime/lifecycle.ts';
 import { applyEffects, triesToLeaveSealedTown } from './effects.ts';
 import { dropRepeats, playerTurn, twoPassAction } from './actions.ts';
@@ -559,7 +560,10 @@ const WORLD_TURN_EFFECTS = new Set<TagEffect['type']>(['npc_rel', 'npc_state', '
 function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColor[] | null, to: Audience, combatEndedNear?: { gx: number; gy: number }[], world?: string[]): void {
   to.emit('dm:thinking', true);
   const key = dmQueueKey(cid, tracks);
-  queueDMResponse(key, async () => {
+  // Its reply is held until every turn queued with it is done, then goes out with theirs (dmHold.ts).
+  const held = beginTurn(key, !combatEndedNear && !world);
+  to.emit('dm:turns', turnsView(key));
+  queueDMResponse(key, () => heldTurn.run(key, async () => {
     let turnKey = '';
     try {
       // Ended while this waited in the queue: nothing more is told (Castle Black test 3 narrated after End Session).
@@ -798,15 +802,31 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       await appendChatLog(cid, { text: taggedResponse, senderName, timestamp: postedAt, ...(speaker ? { speaker } : {}), ...tags });
       lastReply.set(key, { postedAt, readUpTo, effectsAt });
       // Each listener hears the speaker as they understand them (speech.ts): their tongue named, or its words foreign.
-      await sendSpeech(cid, tracks, speaker, taggedResponse, to, (listener, view) =>
-        listener.emit('session:recap', { text: view.text, senderName, checkRequests: finalCheckRequests, ...(view.language ? { language: view.language } : {}), ...tags }));
+      holdReply(key, { postedAt, text: taggedResponse, senderName, checkRequests: finalCheckRequests, send: (text, checkRequests) =>
+        sendSpeech(cid, tracks, speaker, text, to, (listener, view) =>
+          listener.emit('session:recap', { text: view.text, senderName, checkRequests, ...(view.language ? { language: view.language } : {}), ...tags })) });
     } catch (err) {
       logError('index:dmResponse', err);
       to.emit('chat:message', { text: `[DM error: ${(err as Error).message}]`, senderName: 'System', timestamp: Date.now() });
     } finally {
       // A turn that ended early or failed still releases any adaptation waiting on it.
       if (turnKey && turnsInFlight.delete(turnKey) && (pendingAdapt.has(turnKey) || queuedWorld.has(turnKey))) wakeDirector(cid, turnKey.slice(cid.length + 1));
-      to.emit('dm:thinking', false);
+      // Ended while held: nothing more is told (the same rule as a reply that finishes after End Session).
+      const last = endTurn(key, held);
+      if (last && !activeSessions.has(cid)) { clearHolds(cid); to.emit('dm:thinking', false); }
+      else if (last) {
+        const blendedAt = await flushHold(key, async texts => blendReplies(texts, blendProvider(await getConfig())), (at, text) => replaceChatEntries(cid, at, text))
+          .catch(err => { logError('session:flushHold', err); return undefined; });
+        const prev = lastReply.get(key);
+        if (blendedAt && prev) lastReply.set(key, { ...prev, postedAt: blendedAt });
+        to.emit('dm:thinking', false);
+      }
+      to.emit('dm:turns', turnsView(key));
     }
-  });
+  }));
+}
+
+/** The blend's model: its own, else the tag processor's (cheap), else the narrator's. */
+function blendProvider(config: Awaited<ReturnType<typeof getConfig>>) {
+  return getFeatureProviderOr(config, 'dmBlend', getFeatureProvider(config, hasFeatureProvider(config, 'tagEffectProcessing') ? 'tagEffectProcessing' : 'dmChatResponse'));
 }
