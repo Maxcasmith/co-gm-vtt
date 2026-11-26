@@ -1556,7 +1556,9 @@ Decided with Max; don't re-flag:
 - **REST:** character responses never carry password/token hashes; the game password is readable
   only with the admin password (others see `hasPassword`); portraits need the character's token
   (or the game password before the character exists); creation and its AI helpers need the game
-  password; compendium/adventure writes need the admin password; `/admin` chat commands and the
+  password; so do game settings (password, house rules, calendar), deleting the game and jukebox edits
+  (`x-game-password` header, `api/src/routes/requireGamePassword.ts`; the admin password also passes);
+  compendium/adventure writes need the admin password; `/admin` chat commands and the
   perf-log route are development-only.
 - **Tests:** `LLM_STUB=1 npx tsx src/auth.integration.selfcheck.ts` (api) drives every player
   endpoint and the refusals over a real in-process server. Under `LLM_STUB` the config hands out no

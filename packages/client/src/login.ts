@@ -64,6 +64,11 @@ export function rememberGamePassword(campaignId: string, password: string): void
   try { sessionStorage.setItem(`vtt-game-password:${campaignId}`, password); } catch { /* storage blocked */ }
 }
 
+/** JSON headers carrying the game password — settings, deleting the game and jukebox edits need it (api requireGamePassword). */
+export function gameHeaders(campaignId: string): Record<string, string> {
+  return { 'Content-Type': 'application/json', 'x-game-password': gamePasswordFor(campaignId) };
+}
+
 function toLogin(campaignId: string, character: Pick<Character, 'id' | 'name' | 'portraitPath'>, token: string): Login {
   return { campaignId, characterId: character.id, name: character.name, portraitPath: character.portraitPath, token };
 }

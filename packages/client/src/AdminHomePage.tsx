@@ -17,6 +17,7 @@ const TILES: Tile[] = [
   { tab: 'items', label: 'Items', sigil: '🎒', description: 'Shop items and combat abilities — audit and generate icons.' },
   { tab: 'bestiary', label: 'Bestiary', sigil: '🐉', description: 'Generated creature portraits and stat blocks.' },
   { tab: 'faces', label: 'NPC Faces', sigil: '🎭', description: 'Face sets per species and gender — friendly NPC tokens.' },
+  { tab: 'jukebox', label: 'Jukebox', sigil: '🎵', description: 'Default songs per music category — battle, boss, exploration and more.' },
   { tab: 'plot-hooks', label: 'Plot Hooks', sigil: '📖', description: 'The pool of reusable plot hooks.' },
   { tab: 'puzzles', label: 'Puzzles', sigil: '🧩', description: 'The pool of reusable dungeon puzzles.' },
   { tab: 'test-battle', label: 'Test Battle', sigil: '🗡️', description: 'Throwaway fights against generic enemies — development only.' },

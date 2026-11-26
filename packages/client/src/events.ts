@@ -410,6 +410,7 @@ export interface VTTEventMap {
   'vtt:downtime:check':    Record<string, never>;
   /** Crafting (api socketHandlers/crafting.ts); the toggle opens or shuts crafting/CraftingOverlay.tsx (Space F, the palette). */
   'vtt:crafting:toggle':   Record<string, never>;
+  'vtt:jukebox:toggle':    Record<string, never>;
   'vtt:craft:prepare':     { characterId: string; recipeId?: string; spell?: string; design?: unknown };
   'vtt:craft:cancel':      { characterId: string; projectId: string };
   'vtt:craft:supplies':    { characterId: string; projectId: string };

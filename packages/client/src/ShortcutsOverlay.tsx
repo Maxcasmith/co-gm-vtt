@@ -25,6 +25,7 @@ const SHORTCUTS: { keys: string; description: string }[] = [
   { keys: 'Space G',      description: 'Toggle party groups' },
   { keys: 'Space C',      description: 'Toggle mini combat log' },
   { keys: 'Space M',      description: 'Toggle world map' },
+  { keys: 'Space B',      description: 'Toggle jukebox' },
   { keys: 'Space I',      description: 'Toggle shortcuts and info' },
   { keys: 'Escape',       description: 'Close any overlay' },
 ];

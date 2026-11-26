@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AppConfig, CalendarSystem, HouseRules } from 'shared';
 import { CALENDARS, DEFAULT_CALENDAR, DEFAULT_HOUSE_RULES, narratorVoiceOptions, narratorWorkflow } from 'shared';
 import { Button } from './components/Button/Button.tsx';
+import { gameHeaders, rememberGamePassword } from './login.ts';
 import './app.css';
 
 interface Props { campaignId: string }
@@ -47,14 +48,14 @@ export default function GameSettingsPage({ campaignId }: Props) {
     // firing them concurrently interleaves the two writes and corrupts it.
     await fetch(`${API}/api/campaigns/${campaignId}/house-rules`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: gameHeaders(campaignId),
       body: JSON.stringify(rules),
     });
     // The calendar lives in the manifest, not world.json — and only moves when it's actually been changed.
     if (calendarSystem !== savedCalendar) {
       await fetch(`${API}/api/campaigns/${campaignId}/calendar`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: gameHeaders(campaignId),
         body: JSON.stringify({ system: calendarSystem }),
       });
     }
@@ -62,9 +63,11 @@ export default function GameSettingsPage({ campaignId }: Props) {
     if (removePassword || newPassword) {
       await fetch(`${API}/api/campaigns/${campaignId}/game-password`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: gameHeaders(campaignId),
         body: JSON.stringify({ gamePassword: removePassword ? '' : newPassword }),
       });
+      // This tab keeps its access under the new password.
+      rememberGamePassword(campaignId, removePassword ? '' : newPassword);
     }
     window.location.href = `/${campaignId}/lobby`;
   }

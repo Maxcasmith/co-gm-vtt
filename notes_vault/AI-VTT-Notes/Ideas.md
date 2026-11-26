@@ -7,8 +7,6 @@ In Veyr c3 you'll notice there was a moment where all I did was say "Yeah!" and 
 
 We should do a mobile version of this so people can play on their phones. no need to ensure shortcuts work, let's just ensure full combat works, character sheet and other game overlays etc.
 
-A jukebox feature on game lobby allowing people to add and remove songs for each category "Battle", "Exploration" etc, Then a in game overlay "Jukebox" that characters can go to and disable music or change volume. Changing these values from the in game overlay applies only to your character. The game chooses when to play what sound track based on the category. If multiple songs are in one cat it randomizes.
-
 ----
 ### In dev
 

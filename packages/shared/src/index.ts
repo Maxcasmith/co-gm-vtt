@@ -38,6 +38,7 @@ export * from "./types/planning.ts";
 export * from "./types/goals.ts";
 export * from "./types/partyGroups.ts";
 export * from "./types/events.ts";
+export * from "./types/jukebox.ts";
 export * from "./types/tactics.ts";
 export * from "./types/storyboard.ts";
 export * from "./types/plotHooks.ts";

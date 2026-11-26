@@ -9,7 +9,7 @@ import Badge from './create-campaign/Badge.tsx';
 import { StreamTabs } from './components/StreamTabs/StreamTabs.tsx';
 import { WorldGenFailures } from './components/WorldGenFailures/WorldGenFailures.tsx';
 import { applyPlanningEvent, EMPTY_PLANNING, type PlanningState } from './components/StreamTabs/planningState.ts';
-import { clearLogin, gamePasswordFor, logIn, readLogin, rememberGamePassword } from './login.ts';
+import { clearLogin, gameHeaders, logIn, readLogin } from './login.ts';
 import './app.css';
 import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
@@ -68,47 +68,6 @@ export default function GameLobbyPage({ campaignId }: Props) {
     setLinkCopied(true);
     setTimeout(() => setLinkCopied(false), 2000);
   }
-
-  // The game-level password gate — null while the silent empty-password check is still in
-  // flight, so nothing else in the lobby renders until we know whether one is needed.
-  const [gameAuthed, setGameAuthed] = useState<boolean | null>(null);
-  const [gameEntryPassword, setGameEntryPassword] = useState('');
-  const [gameAuthError, setGameAuthError] = useState('');
-  const [checkingGameAuth, setCheckingGameAuth] = useState(false);
-
-  // A game with no password authenticates on an empty string server-side — try that silently
-  // first so a passwordless campaign skips straight past the gate.
-  async function tryGameAuth(pw: string): Promise<boolean> {
-    try {
-      const r = await fetch(`${API}/api/campaigns/${campaignId}/auth`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: pw }),
-      });
-      const data = await r.json() as { ok?: boolean; error?: string };
-      const ok = r.ok && !data.error;
-      setGameAuthed(ok);
-      if (ok && pw) rememberGamePassword(campaignId, pw);
-      return ok;
-    } catch {
-      setGameAuthed(false);
-      return false;
-    }
-  }
-
-  async function handleGameAuth() {
-    setCheckingGameAuth(true);
-    setGameAuthError('');
-    const ok = await tryGameAuth(gameEntryPassword);
-    if (!ok) setGameAuthError('Invalid password');
-    setCheckingGameAuth(false);
-  }
-
-  useEffect(() => {
-    const remembered = gamePasswordFor(campaignId);
-    void tryGameAuth(remembered);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [campaignId]);
 
   const loadMeta = useCallback(() => {
     fetch(`${API}/api/campaigns/${campaignId}`)
@@ -177,7 +136,6 @@ export default function GameLobbyPage({ campaignId }: Props) {
   }, [campaignId]);
 
   useEffect(() => {
-    if (!gameAuthed) return;
     const loadFailures = () => {
       if (!isDev) return;
       fetch(`${API}/api/campaigns/${campaignId}/worldgen/failures`)
@@ -196,7 +154,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
       if (evt.type === 'world') loadFailures();
     };
     return () => source.close();
-  }, [campaignId, gameAuthed, isDev]);
+  }, [campaignId, isDev]);
 
   async function retryFailure(f: WorldGenFailure): Promise<string | null> {
     const res = await fetch(`${API}/api/campaigns/${campaignId}/worldgen/retry`, {
@@ -228,38 +186,6 @@ export default function GameLobbyPage({ campaignId }: Props) {
   function switchCharacter() {
     clearLogin(campaignId);
     setSavedLogin(null);
-  }
-
-  if (gameAuthed === null) return null;
-
-  if (!gameAuthed) {
-    return (
-      <div className="auth-gate">
-        <div className="auth-gate-card">
-          <h1 className="auth-gate-title">This Game is Locked</h1>
-          <p className="auth-gate-sub">Enter the game password to continue.</p>
-          <label className="modal-label">
-            Game Password
-            <input
-              className="modal-input"
-              type="password"
-              value={gameEntryPassword}
-              onChange={e => setGameEntryPassword(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') void handleGameAuth(); }}
-              placeholder="Game password"
-              autoFocus
-            />
-          </label>
-          {gameAuthError && <p className="modal-error">{gameAuthError}</p>}
-          <div className="auth-gate-actions">
-            <Button variant="outline" color="secondary" navigate="/">&larr; Back to Game List</Button>
-            <Button onClick={() => void handleGameAuth()} disabled={checkingGameAuth}>
-              {checkingGameAuth ? 'Checking…' : 'Enter'}
-            </Button>
-          </div>
-        </div>
-      </div>
-    );
   }
 
   if (playingStoryboard && scenarioStoryboard) {
@@ -398,6 +324,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
           <div className="modal-action-btns">
             <Button variant="outline" color="secondary" onClick={copyLobbyLink}>{linkCopied ? '✓ Copied' : '🔗 Copy Link'}</Button>
             {hasFallen && <Button variant="outline" color="secondary" navigate={`/${campaignId}/memorial`}>Memorial</Button>}
+            <Button variant="outline" color="secondary" navigate={`/${campaignId}/jukebox`}>Jukebox</Button>
             <Button variant="outline" color="secondary" navigate={`/${campaignId}/game-settings`}>Game Settings</Button>
             {finished ? <Button navigate={`/${campaignId}/hall-of-fame`}>Hall of Fame</Button> : (
               <Tooltip as={Button} text={notPlayable ? 'Not playable yet — still being generated' : undefined}
@@ -419,6 +346,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
         open={deletingCampaign}
         name={campaignName}
         deleteUrl={`/api/campaigns/${campaignId}`}
+        headers={gameHeaders(campaignId)}
         onClose={() => setDeletingCampaign(false)}
         onDeleted={() => { window.location.href = '/'; }}
       />

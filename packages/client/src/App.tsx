@@ -5,6 +5,8 @@ import GamePage from './GamePage.tsx';
 import GameLobbyPage from './GameLobbyPage.tsx';
 import PlayerCreatePage from './PlayerCreatePage.tsx';
 import GameSettingsPage from './GameSettingsPage.tsx';
+import GameJukeboxPage from './GameJukeboxPage.tsx';
+import GamePasswordGate from './GamePasswordGate.tsx';
 import MemorialPage from './MemorialPage.tsx';
 import HallOfFamePage from './HallOfFamePage.tsx';
 import AdminLayout, { type AdminTab } from './AdminLayout.tsx';
@@ -13,7 +15,7 @@ import { AppMetaProvider } from './AppMetaContext.tsx';
 import WorldReadyWatcher from './WorldReadyWatcher.tsx';
 import { ROSTER_ID } from './testBattle.ts';
 
-const ADMIN_TABS: AdminTab[] = ['campaigns', 'saved-adventures', 'modules', 'content-sources', 'tiles', 'props', 'icons', 'items', 'bestiary', 'faces', 'plot-hooks', 'puzzles', 'workflows', 'custom-providers', 'test-battle'];
+const ADMIN_TABS: AdminTab[] = ['campaigns', 'saved-adventures', 'modules', 'content-sources', 'tiles', 'props', 'icons', 'items', 'bestiary', 'faces', 'jukebox', 'plot-hooks', 'puzzles', 'workflows', 'custom-providers', 'test-battle'];
 
 export default function App() {
   const parts = window.location.pathname.split('/').filter(Boolean);
@@ -39,7 +41,7 @@ function renderRoute(parts: string[]) {
 
   // /{campaignId}/player/create
   if (parts.length === 3 && parts[1] === 'player' && parts[2] === 'create') {
-    return <PlayerCreatePage campaignId={parts[0]!} />;
+    return <GamePasswordGate campaignId={parts[0]!}><PlayerCreatePage campaignId={parts[0]!} /></GamePasswordGate>;
   }
 
   // /{campaignId}/game
@@ -49,22 +51,27 @@ function renderRoute(parts: string[]) {
 
   // /{campaignId}/lobby
   if (parts.length === 2 && parts[1] === 'lobby') {
-    return <GameLobbyPage campaignId={parts[0]!} />;
+    return <GamePasswordGate campaignId={parts[0]!}><GameLobbyPage campaignId={parts[0]!} /></GamePasswordGate>;
   }
 
   // /{campaignId}/memorial
   if (parts.length === 2 && parts[1] === 'memorial') {
-    return <MemorialPage campaignId={parts[0]!} />;
+    return <GamePasswordGate campaignId={parts[0]!}><MemorialPage campaignId={parts[0]!} /></GamePasswordGate>;
   }
 
   // /{campaignId}/hall-of-fame
   if (parts.length === 2 && parts[1] === 'hall-of-fame') {
-    return <HallOfFamePage campaignId={parts[0]!} />;
+    return <GamePasswordGate campaignId={parts[0]!}><HallOfFamePage campaignId={parts[0]!} /></GamePasswordGate>;
   }
 
   // /{campaignId}/game-settings
   if (parts.length === 2 && parts[1] === 'game-settings') {
-    return <GameSettingsPage campaignId={parts[0]!} />;
+    return <GamePasswordGate campaignId={parts[0]!}><GameSettingsPage campaignId={parts[0]!} /></GamePasswordGate>;
+  }
+
+  // /{campaignId}/jukebox
+  if (parts.length === 2 && parts[1] === 'jukebox') {
+    return <GamePasswordGate campaignId={parts[0]!}><GameJukeboxPage campaignId={parts[0]!} /></GamePasswordGate>;
   }
 
   return <HomePage />;

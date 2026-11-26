@@ -58,6 +58,8 @@ import { initNarration, narrate, setGameNarrator, voiceFor } from './narration.t
 import { loadRuntimeTilesets } from './dungeonThemes.ts';
 import './app.css';
 import { useGameSocket } from './useGameSocket.ts';
+import { useGameShortcuts } from './useGameShortcuts.ts';
+import JukeboxOverlay from './JukeboxOverlay.tsx';
 
 export const API = `http://${window.location.hostname}:3001`;
 
@@ -68,8 +70,6 @@ export function signOutToLobby(campaignId: string): void {
 }
 
 // ── game canvas once authenticated ───────────────────────────────────────────
-
-const DOUBLE_TAP_MS = 350;
 
 
 function GameCanvas({ character, login, onCharacterUpdate }: { character: Character; login: Login; onCharacterUpdate: (c: Character) => void }) {
@@ -272,7 +272,6 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [houseRules, setHouseRules] = useState<HouseRules>(DEFAULT_HOUSE_RULES);
   const [tone, setTone] = useState<GenreTone | undefined>();
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
-  const lastSpaceRef = useRef<number>(0);
   const socketRef = useRef<ReturnType<typeof io> | null>(null);
   // Every movement change also reports the new total so the server can restore it after a refresh.
   const applyMovement = (fn: (n: number) => number) => {
@@ -545,64 +544,28 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     return () => clearTimeout(t);
   }, [marchEnds]);
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.repeat) return;
-      if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) return;
-      if (storyboardQueue) return; // cold-open cutscene playing — no shortcuts while it holds the screen
-      if (generationLocked) return; // dungeon/encounter generating — same rule, the loading screen holds it
-      const now = Date.now();
-      if (e.code === 'Space') {
-        if (now - lastSpaceRef.current < DOUBLE_TAP_MS) {
-          setPaletteOpen(true);
-          setPaletteOpens(n => n + 1);
-          lastSpaceRef.current = 0;
-        } else {
-          lastSpaceRef.current = now;
-        }
-      } else if (e.key === 'q' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
-        lastSpaceRef.current = 0;
-        setQuestLogOpen(o => !o);
-      } else if (e.key === 'j' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
-        lastSpaceRef.current = 0;
-        setJournalVariant('side');
-        setJournalOpen(o => !o);
-      } else if (e.key === 'n' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
-        lastSpaceRef.current = 0;
-        setNotesOpen(o => !o);
-      } else if (e.key === 'd' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
-        lastSpaceRef.current = 0;
-        setCalendarOpen(o => !o);
-      } else if (e.key === 't' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
-        lastSpaceRef.current = 0;
-        if (canTradeNow) dispatch('vtt:trade:pick', {});
-      } else if (e.key === 'f' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
-        lastSpaceRef.current = 0;
-        dispatch('vtt:crafting:toggle', {});
-      } else if (e.key === 'g' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
-        lastSpaceRef.current = 0;
-        // Same gate as the HUD button — splitting and rejoining only happens in play.
-        if (sessionActive && canSplitParty) setGroupsOpen(o => !o);
-      } else if (e.key === 's' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
-        lastSpaceRef.current = 0;
-        dispatch('vtt:sheet:opened', { characterId: character.id });
-      } else if (e.key === 'c' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
-        lastSpaceRef.current = 0;
-        setCombatLogWidgetOpen(o => !o);
-      } else if (e.key === 'i' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
-        lastSpaceRef.current = 0;
-        setShortcutsOpen(o => !o);
-      } else if (e.key === 'm' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
-        lastSpaceRef.current = 0;
-        // Campaigns with continents only — a dungeon crawl has no world map.
-        if (hasWorldMap) setWorldOpen(o => !o);
-      } else if (e.key === 'D' && e.shiftKey && debugMode) {
-        setDevModalOpen(o => !o);
-      }
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [journalOpen, storyboardQueue, sessionActive, canSplitParty, generationLocked, debugMode, hasWorldMap, canTradeNow]);
+  // No shortcuts while the cold-open cutscene or a generation loading screen holds the screen.
+  useGameShortcuts({
+    blocked: !!storyboardQueue || generationLocked,
+    onDoubleSpace: () => { setPaletteOpen(true); setPaletteOpens(n => n + 1); },
+    chords: {
+      q: () => setQuestLogOpen(o => !o),
+      j: () => { setJournalVariant('side'); setJournalOpen(o => !o); },
+      n: () => setNotesOpen(o => !o),
+      d: () => setCalendarOpen(o => !o),
+      t: () => { if (canTradeNow) dispatch('vtt:trade:pick', {}); },
+      f: () => dispatch('vtt:crafting:toggle', {}),
+      // Same gate as the HUD button — splitting and rejoining only happens in play.
+      g: () => { if (sessionActive && canSplitParty) setGroupsOpen(o => !o); },
+      s: () => dispatch('vtt:sheet:opened', { characterId: character.id }),
+      c: () => setCombatLogWidgetOpen(o => !o),
+      i: () => setShortcutsOpen(o => !o),
+      // Campaigns with continents only — a dungeon crawl has no world map.
+      m: () => { if (hasWorldMap) setWorldOpen(o => !o); },
+      b: () => dispatch('vtt:jukebox:toggle', {}),
+    },
+    plain: { D: debugMode ? () => setDevModalOpen(o => !o) : undefined },
+  });
 
   const paletteItems = [
     {
@@ -647,6 +610,11 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       label: 'Calendar',
       description: 'The date and time in the world',
       onSelect: () => setCalendarOpen(true),
+    },
+    {
+      label: 'Jukebox',
+      description: 'Turn your music on or off, or change its volume',
+      onSelect: () => dispatch('vtt:jukebox:toggle', {}),
     },
     {
       label: 'Quest Log',
@@ -889,6 +857,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <RestModal character={liveCharacter} inTown={inTown} />
       <DowntimeOverlay character={liveCharacter} />
       <CraftingOverlay character={liveCharacter} />
+      <JukeboxOverlay campaignId={character.campaignId} characterId={character.id} combatActive={combatActive} boss={!!encounter?.some(e => e.isBoss)} inDungeon={dungeon != null} inTown={inTown} />
       <RestChoicesOverlay character={liveCharacter} />
       <PollModal characterId={liveCharacter.id} />
       <div className="item-notifications">

@@ -19,6 +19,7 @@ import { registerSocketHandlers } from './socketHandlers/index.ts';
 import { campaignsRouter } from './routes/campaigns.ts';
 import { compendiumRouter } from './routes/compendium.ts';
 import { adventuresRouter } from './routes/adventures.ts';
+import { jukeboxRouter } from './routes/jukebox.ts';
 import { getAdminPassword } from './routes/admin.ts';
 import { findSpell } from './routes/spells.ts';
 
@@ -163,6 +164,7 @@ async function main(): Promise<void> {
   app.use('/api/campaigns', campaignsRouter);
   app.use('/api/compendium', compendiumRouter);
   app.use('/api/adventures', adventuresRouter);
+  app.use('/api/campaigns', jukeboxRouter);
   registerSocketHandlers();
   await new Promise<void>(r => httpServer.listen(0, '127.0.0.1', r));
   API = `http://127.0.0.1:${(httpServer.address() as AddressInfo).port}`;
@@ -458,6 +460,21 @@ async function main(): Promise<void> {
     assert.deepEqual(open, { hasPassword: true });
     const admin = (await http('GET', `/campaigns/${SLUG}/game-password`, undefined, await adminHeaders())).json as Record<string, unknown>;
     assert.equal(admin.gamePassword, GAME_PASSWORD);
+  });
+
+  await check('settings, deleting the game and jukebox edits need the game password', async () => {
+    const wrong = { 'x-game-password': 'nope' };
+    assert.equal((await http('PUT', `/campaigns/${SLUG}/game-password`, { gamePassword: '' })).status, 401, 'password removed with none given');
+    assert.equal((await http('PUT', `/campaigns/${SLUG}/game-password`, { gamePassword: '' }, wrong)).status, 401);
+    assert.equal((await http('PUT', `/campaigns/${SLUG}/house-rules`, {}, wrong)).status, 401);
+    assert.equal((await http('PUT', `/campaigns/${SLUG}/calendar`, { system: 'x' }, wrong)).status, 401);
+    assert.equal((await http('DELETE', `/campaigns/${SLUG}`, {}, wrong)).status, 401);
+    assert.equal((await http('DELETE', `/campaigns/${SLUG}/jukebox/battle`, undefined, wrong)).status, 401);
+    assert.equal((await http('POST', `/campaigns/${SLUG}/jukebox/battle`, { name: 'x', ext: 'mp3', base64: 'AA==' }, wrong)).status, 401);
+    assert.equal(await hasGamePassword(), true, 'a refused write changed the password');
+    // The right password and the admin password both get through (a bad calendar is a 400, past the check).
+    assert.equal((await http('PUT', `/campaigns/${SLUG}/calendar`, { system: 'x' }, { 'x-game-password': GAME_PASSWORD })).status, 400);
+    assert.equal((await http('PUT', `/campaigns/${SLUG}/calendar`, { system: 'x' }, await adminHeaders())).status, 400);
   });
 
   await check("a socket can't act as another character", async () => {

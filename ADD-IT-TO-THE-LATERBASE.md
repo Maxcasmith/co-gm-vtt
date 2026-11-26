@@ -10,6 +10,24 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### Jukebox: uploaded songs fill storage with no total cap
+
+**What we accepted:** admin and lobby song uploads (api `jukebox.ts`) are stored whole in the media store
+(`music/`, `campaigns/<slug>/music/`). Each file is capped at 10 MB, because the 15mb JSON body limit has to carry the
+upload as base64, but nothing caps the total. A song is served whole on every play, with no range requests and no
+caching headers.
+
+**Why deferred:** a handful of tracks per category is a few hundred MB at most, and a 4-minute MP3 is ~5 MB (2026-11-26).
+
+**Trigger to revisit:** `storage/music` plus per-game music folders pass ~1 GB, songs over 10 MB are wanted (switch the
+upload to `express.raw` or multipart), or playback stalls on a slow link (add range support).
+
+**Progress log:**
+- 2026-11-26: built with the jukebox.
+- 2026-11-26: a game's jukebox edits now need its game password (`requireGamePassword`).
+
+---
+
 ### World events: the archive grows without end
 
 **What we accepted:** every fired or cancelled world event is appended to `events-archive.json` (api

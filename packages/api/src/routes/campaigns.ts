@@ -35,6 +35,7 @@ import { generateDmBrief } from '../session-processor/index.ts';
 import { processPortrait } from '../utils/image.ts';
 import { gamePasswordMatches, hashPassword, issueToken, passwordMatches, publicCharacter, tokenMatches } from '../characterAuth.ts';
 import { getAdminPassword } from './admin.ts';
+import { requireGamePassword } from './requireGamePassword.ts';
 import path from 'path';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { pickBuildOptions, type PickDecision } from '../characterBuildPick.ts';
@@ -68,8 +69,8 @@ campaignsRouter.get('/', async (_req, res) => {
 });
 
 // Same delete as the admin panel's, but reachable from the game lobby, which has no admin
-// password — the lobby's own game-password gate is this route's only protection.
-campaignsRouter.delete('/:id', async (req, res) => {
+// password — the game password guards it instead.
+campaignsRouter.delete('/:id', requireGamePassword, async (req, res) => {
   const campaignId = req.params.id ?? '';
   const blocker = await campaignDeleteBlocker(campaignId);
   if (blocker) { res.status(409).json({ error: blocker }); return; }
@@ -173,7 +174,7 @@ campaignsRouter.get('/:id/game-password', async (req, res) => {
   res.json({ hasPassword: !!meta.gamePassword, ...(isAdmin ? { gamePassword: meta.gamePassword ?? '' } : {}) });
 });
 
-campaignsRouter.put('/:id/game-password', async (req, res) => {
+campaignsRouter.put('/:id/game-password', requireGamePassword, async (req, res) => {
   const slug = req.params.id ?? '';
   if (!(await getWorldMeta(slug))) { res.status(404).json({ error: 'Campaign not found' }); return; }
   const { gamePassword } = req.body as { gamePassword?: string };
@@ -200,7 +201,7 @@ campaignsRouter.post('/:id/save-adventure', async (req, res) => {
 
 // ── house rules ───────────────────────────────────────────────────────────────
 
-campaignsRouter.put('/:id/house-rules', async (req, res) => {
+campaignsRouter.put('/:id/house-rules', requireGamePassword, async (req, res) => {
   const slug = req.params.id ?? '';
   const meta = await getWorldMeta(slug);
   if (!meta) { res.status(404).json({ error: 'Campaign not found' }); return; }
@@ -210,7 +211,7 @@ campaignsRouter.put('/:id/house-rules', async (req, res) => {
 });
 
 // Switches the campaign's calendar: the same Day 1, as far through the year, on the other one (convertCalendar).
-campaignsRouter.put('/:id/calendar', async (req, res) => {
+campaignsRouter.put('/:id/calendar', requireGamePassword, async (req, res) => {
   const slug = req.params.id ?? '';
   const system = (req.body as { system?: unknown }).system;
   if (typeof system !== 'string' || !(system in CALENDARS)) { res.status(400).json({ error: 'Unknown calendar' }); return; }
@@ -444,12 +445,6 @@ campaignsRouter.post('/from-adventure', licenseOrJwtMiddleware, async (req, res)
 });
 
 // ── character endpoints ───────────────────────────────────────────────────────
-
-/** Character-creation helpers that call a (paid) AI model — only for people who know the game password. */
-async function requireGamePassword(req: Request<{ id: string }>, res: Response, next: NextFunction): Promise<void> {
-  if (gamePasswordMatches(await getWorldMeta(req.params.id ?? ''), (req.body as { gamePassword?: unknown })?.gamePassword)) { next(); return; }
-  res.status(401).json({ error: 'Wrong game password' });
-}
 
 // ?dead=1 adds this session's fallen (not yet buried) — a wiped crawl's failure screen scores them.
 campaignsRouter.get('/:id/party', async (req, res) => {
