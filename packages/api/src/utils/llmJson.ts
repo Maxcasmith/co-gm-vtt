@@ -9,6 +9,13 @@ export function parseLlmJson<T>(raw: string): T {
   try {
     return JSON.parse(jsonrepair(desanitized)) as T;
   } catch (err) {
+    // A string run into the next key with no `", "` between them — `"…bells.\n\ndraw":"…"` (gpt-oss-20b, world seed,
+    // 2026-11-26: 2 in 6). Only on failure: the escaped newlines become the missing `","`, the key's first letter lowercased.
+    const joined = desanitized.replace(/(?:\\n)+([A-Za-z]\w*)":/g, (_, k: string) => `","${k[0]!.toLowerCase()}${k.slice(1)}":`);
+    if (joined !== desanitized) try { return JSON.parse(jsonrepair(joined)) as T; } catch { /* the next repair */ }
+    // One closer too many — `}}}]}]` where the nesting wants `}}]}]` (gpt-oss-20b, town lore, 2026-11-26: 1 in 8).
+    const balanced = dropStrayClosers(joined);
+    if (balanced !== joined) try { return JSON.parse(jsonrepair(balanced)) as T; } catch { /* the prose fallback below */ }
     // The answer wrapped in prose ("I’m going to rate them: {…}. Hope that helps.") — jsonrepair stops at the prose
     // (autoplay 2026-11-22: npcMemory digest, recruit temperament). Only on failure: the first object or array to its
     // last closing bracket. Prose with no JSON in it still throws.
@@ -17,6 +24,30 @@ export function parseLlmJson<T>(raw: string): T {
     if (start < 0 || end <= start || (start === 0 && end === desanitized.length - 1)) throw err;
     return JSON.parse(jsonrepair(desanitized.slice(start, end + 1))) as T;
   }
+}
+
+/** Drops every `}` or `]` that doesn't close the innermost open bracket (strings skipped), and a `"` standing between
+ * two closers or a closer and the end (`…}]"}`, same reply) — a quote no string can start there. */
+function dropStrayClosers(s: string): string {
+  const open: string[] = [];
+  let out = '', inString = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]!;
+    if (inString) {
+      if (c === '\\') { out += c + (s[++i] ?? ''); continue; }
+      if (c === '"') inString = false;
+    } else if (c === '"') {
+      if (/[}\]]\s*$/.test(out) && /^\s*([}\]]|$)/.test(s.slice(i + 1))) continue;
+      inString = true;
+    }
+    else if (c === '{' || c === '[') open.push(c === '{' ? '}' : ']');
+    else if (c === '}' || c === ']') {
+      if (open.at(-1) !== c) continue;
+      open.pop();
+    }
+    out += c;
+  }
+  return out;
 }
 
 /**

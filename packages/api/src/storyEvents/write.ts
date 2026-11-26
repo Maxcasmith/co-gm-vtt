@@ -67,9 +67,11 @@ export function eventPlaces(map: WorldMapState, plan: Pick<QuestPlan, 'town' | '
   return out;
 }
 
-/** A window as its two events (see the header). `repeat` is what the consequence call brings back tomorrow. */
+/** A window as its two events (see the header). `repeat` is what the consequence call brings back tomorrow. The source is
+ * in the id: a plan's window can start when the starting scene's does (both "now"), and two pairs sharing an id lose
+ * one end (addEvents skips it) and strike each other's notes. */
 export function windowPair(quest: string, entity: EntityRef, window: { from: number; to: number }, happens: string, missed: string, source: NewWorldEvent['source'], repeat?: EventRepeat): NewWorldEvent[] {
-  const id = `${quest}-${window.from}`;
+  const id = `${quest}-${source}-${window.from}`;
   return [
     { id: `${id}-start`, linkedQuest: quest, source, triggers: [{ world_time_reached: window.from }], effects: [{ type: 'notes:add', entity, body: happens }] },
     { id: `${id}-end`, linkedQuest: quest, source, triggers: [{ world_time_reached: window.to }], effects: [

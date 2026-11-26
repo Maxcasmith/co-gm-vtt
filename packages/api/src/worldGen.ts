@@ -210,7 +210,10 @@ async function runPass1(slug: string, existing: WorldGenState | null, p: WorldGe
       const scene = state.pass1.scene, place = state.pass1.startLocation;
       if (scene && place) {
         const window = sceneWindow(state.pass1.worldTimeSecs, scene.until);
-        await addEvents(slug, windowPair(scene.quest, { kind: 'location', slug: place }, window, scene.happens, scene.over, 'world'));
+        const pair = windowPair(scene.quest, { kind: 'location', slug: place }, window, scene.happens, scene.over, 'world');
+        // Where its people went: the end note there too, so the place they moved to knows.
+        if (scene.wentTo) pair[1]!.effects.push({ type: 'notes:add', entity: { kind: 'location', slug: scene.wentTo }, body: scene.over });
+        await addEvents(slug, pair);
         await onClock(slug, window.from - 1, window.from);
       }
       state.pass1.finished = true;
@@ -308,7 +311,8 @@ export async function seedSettlement(
 ): Promise<{ slug: string; window?: StartScene } | undefined> {
   const background = await readEntity(slug, 'location', settlement.slug, ['background']);
   const locationCount = pick(sizesOf(st).locations[settlement.tier]);
-  const got = await ask<{ locations?: GenLocation[]; missiveBoard?: string; startingLocation?: { name?: string; quest?: string; until?: string; happens?: string; over?: string } }>(provider, buildSettlementSeedPrompt({
+  type Stocked = { locations?: GenLocation[]; missiveBoard?: string; startingLocation?: { name?: string; quest?: string; until?: string; happens?: string; over?: string; wentTo?: string } };
+  const prompt = buildSettlementSeedPrompt({
     worldSummary: worldSummary(st),
     region: `${region.name} — ${region.description}`,
     faction: `${region.faction.name} — ${region.faction.description} Goals: ${region.faction.goals}`,
@@ -320,7 +324,18 @@ export async function seedSettlement(
     ...(seal ? { seal } : {}),
     npcsPerLocation: sizesOf(st).npcs,
     ...(settlement.cast?.length ? { cast: settlement.cast } : {}),
-  }), { slug, kind: 'seedSettlement', label: `Stocking ${settlement.name}` });
+  });
+  const stock = () => ask<Stocked>(provider, prompt, { slug, kind: 'seedSettlement', label: `Stocking ${settlement.name}` });
+  let got = await stock();
+  // The starting town's scene left out, not at one of its places, or with no "wentTo" among them (20b, about 1 in 6
+  // each): asked once more, before anything is written, and the better answer kept. No scene at all opens the town
+  // with none.
+  const named = (g: Stocked, name?: string) => !!name && !!g.locations?.some(l => l.name?.toLowerCase() === name.trim().toLowerCase());
+  const score = (g: Stocked) => !named(g, g.startingLocation?.name) ? 0 : named(g, g.startingLocation?.wentTo) ? 2 : 1;
+  if (startingScene && score(got) < 2) {
+    const again = await stock();
+    if (score(again) > score(got)) got = again;
+  }
 
   const startName = got.startingLocation?.name?.toLowerCase();
   let startSlug: string | undefined;
@@ -336,12 +351,35 @@ export async function seedSettlement(
   const board = placed.find(p => p.name.toLowerCase() === got.missiveBoard?.toLowerCase())?.slug;
   if (board) await writeEntityPart(slug, 'location', board, 'missive-board', renderBoard({ postedAt: null, missives: [] }));
   if (!startSlug) return undefined;
-  // The scene's quest: the one named, among its place's quests — or the place's first, when the name doesn't match.
+  // The scene's quest: the one named (or its id, which a local model sometimes gives instead), among its place's
+  // quests — or the place's first, when neither matches.
   const s = got.startingLocation!;
   const here = (await readQuests(slug, ['undiscovered'])).filter(q => q.relatedLocation === startSlug);
-  const quest = here.find(q => q.name.toLowerCase() === s.quest?.trim().toLowerCase()) ?? here[0];
-  const [happens, over] = [s.happens?.trim(), s.over?.trim()];
-  return { slug: startSlug, ...(quest && happens && over ? { window: { quest: quest.id, until: s.until ?? '', happens, over } } : {}) };
+  const want = s.quest?.trim().toLowerCase();
+  const quest = here.find(q => q.name.toLowerCase() === want) ?? here.find(q => q.id === want) ?? here[0];
+  const [happens, over] = [s.happens?.trim(), s.over && overNote(s.over)];
+  const wentTo = placed.find(p => p.slug !== startSlug && p.name.toLowerCase() === s.wentTo?.trim().toLowerCase())?.slug;
+  return { slug: startSlug, ...(quest && happens && over ? { window: { quest: quest.id, until: s.until ?? '', happens, over, ...(wentTo ? { wentTo } : {}) } } : {}) };
+}
+
+/** The scene's end note as world fact (20b writes the party into it about 1 in 3, whatever the prompt says): a sentence
+ * opening "If" is dropped, one naming the party is cut back to the clause before it ("…, but … because the party…"),
+ * and nothing left is "It is over." — `wentTo` still says where it went. A cut that leaves under four words ("By 08:00.")
+ * is dropped, and so is a "They…" right after a cut: it meant the party. */
+export function overNote(over: string): string {
+  let cutLast = false;
+  const kept = over.trim().split(/(?<=[.!?])\s+/).flatMap(x => {
+    const after = cutLast;
+    cutLast = true;
+    if (/^if([^a-z]|$)/i.test(x) || (after && /^(they|them|their)\b/i.test(x))) return [];
+    const at = x.search(/(^|[^a-z])party([^a-z]|$)/i);
+    cutLast = at >= 0;
+    if (at < 0) return [x];
+    const cut = Math.max(...[', ', ' but ', ' because ', ' since ', ' as ', ' so '].map(b => x.lastIndexOf(b, at)));
+    const left = x.slice(0, cut).replace(/[,;:\s]+$/, '');
+    return cut > 0 && left.split(/\s+/).length >= 4 ? [`${left}.`] : [];
+  });
+  return kept.join(' ').trim() || 'It is over.';
 }
 
 const clockText = (secs: number) => `${String(Math.floor((secs % 86400) / 3600)).padStart(2, '0')}:${String(Math.floor((secs % 3600) / 60)).padStart(2, '0')}`;

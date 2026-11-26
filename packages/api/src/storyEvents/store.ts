@@ -37,13 +37,19 @@ export async function updateEvents<T>(cid: string, mutate: (events: WorldEvent[]
   }));
 }
 
-/** Adds events as PENDING, stamped with when they were written (real and world time). An id already pending is skipped. */
+/** Adds events as PENDING, stamped with when they were written (real and world time). An id already pending, or
+ * earlier in the same batch (a plan's two events at one place share `<quest>-<place>-arrive`), is skipped. */
 export async function addEvents(cid: string, events: NewWorldEvent[]): Promise<WorldEvent[]> {
   if (!events.length) return [];
   const [createdAt, createdWorld] = [new Date().toISOString(), await getWorldTimeSecs(cid)];
   return updateEvents(cid, list => {
-    const added = events.filter(e => !list.some(x => x.id === e.id)).map((e): WorldEvent => ({ ...e, status: 'PENDING', createdAt, createdWorld }));
-    list.push(...added);
+    const added: WorldEvent[] = [];
+    for (const e of events) {
+      if (list.some(x => x.id === e.id)) continue;
+      const event: WorldEvent = { ...e, status: 'PENDING', createdAt, createdWorld };
+      list.push(event);
+      added.push(event);
+    }
     return added;
   });
 }

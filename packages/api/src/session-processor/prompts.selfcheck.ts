@@ -3,7 +3,27 @@
 // fact-gated sections appear only when their fact is on, then prints each state's rules size.
 import assert from 'node:assert';
 import { buildDMSystemPrompt, buildDungeonNarrationPrompt, withGameResults, withTurnNote, NO_FACTS, type DmFacts, type DmMode } from './prompts.ts';
-import { buildRecapPrompt, buildDungeonRecapPrompt, buildDungeonEpiloguePrompt, buildSplitBranchSummaryPrompt } from './promptsDungeon.ts';
+import { buildRecapPrompt, buildDungeonRecapPrompt, buildDungeonEpiloguePrompt, buildSplitBranchSummaryPrompt, buildArrivalOpeningPrompt, sealWhy, withoutNames } from './promptsDungeon.ts';
+
+// The arrival names no one: a known person becomes what they are, any other titled name its title.
+{
+  const people = [{ name: 'Captain Edrin Pell', as: 'the captain of the watch' }, { name: 'Bera Noll', as: 'the export clerk' }];
+  assert.strictEqual(withoutNames('Edrin Pell has forbidden anyone to leave.', people), 'The captain of the watch has forbidden anyone to leave.');
+  assert.strictEqual(withoutNames('A guard says, "Pell shut it, and Lord Varn agrees."', people), 'A guard says, "The captain of the watch shut it, and the lord agrees."');
+  assert.strictEqual(withoutNames('Captain Miro stands by the gate; Bera Noll waits.', people), 'The captain stands by the gate; the export clerk waits.');
+  assert.strictEqual(withoutNames('The Pellucid Lake glitters. Fathers wait.', people), 'The Pellucid Lake glitters. Fathers wait.', 'only whole names');
+}
+// The arrival's seal: why, never when it lifts — in its own step and in the summaries' seal note alike.
+{
+  const reason = 'The reeve shut the gates until the bells are tuned.';
+  const p = buildArrivalOpeningPrompt('W', `### Town\n## The town is sealed\n${reason}`, { town: 'T', heroes: [{ name: 'A' }], seal: reason });
+  assert.ok(!p.includes('until the bells') && p.includes('The reeve shut the gates.'), 'the seal\'s end reaches the arrival nowhere');
+}
+assert.strictEqual(sealWhy('A demon was seen near the square, and no one is allowed out until the bell rings.'), 'A demon was seen near the square, and no one is allowed out.');
+assert.strictEqual(sealWhy('The reeve shut the gates. The watch finishes at 08:00 tomorrow.'), 'The reeve shut the gates.');
+assert.strictEqual(sealWhy('The gates are sealed by a ward, preventing departure until the echo passes.'), 'The gates are sealed by a ward.');
+assert.strictEqual(sealWhy('The mayor locked the gates after a raid.'), 'The mayor locked the gates after a raid.');
+assert.strictEqual(sealWhy('At 17:45, a guard saw a shape at the gate. The reeve shut it until the watch is done.'), 'A guard saw a shape at the gate. The reeve shut it.', 'a time it opens with: trimmed, the sentence kept');
 import { LIGHTING, lightLeak } from '@/clearProse.ts';
 import { notesLeak, withoutNotes } from './index.ts';
 import { landingPrompt } from '@/combat/battlefield.ts';

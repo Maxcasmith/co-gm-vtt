@@ -442,17 +442,52 @@ export interface ArrivalOpening {
   scene?: { name: string; notes: string };
   /** Why the town is being sealed. */
   seal?: string;
+  /** The world's people, by name and as the party would know them ("the reeve") — no name reaches the opening. */
+  people?: Array<{ name: string; as: string }>;
+}
+
+/** The seal's reason without when it lifts: a clause from "until"/"once"/"preventing…" on is cut, and a sentence with a
+ * clock time dropped. The world seed writes them in whatever it is told, and the guard repeated them (20b, 2026-11-26). */
+export function sealWhy(seal: string): string {
+  return seal.split(/(?<=[.!?])\s+/)
+    .map(s => s.replace(/^(at|by|around)\s+\d{1,2}:\d{2},?\s*(\w)/i, (_, _at, c: string) => c.toUpperCase()))
+    .map(s => s.replace(/[,;]?\s*\b(until|till|once|preventing|which will|it will|will lift|lifts?)\b[^.!?]*/i, '').trim())
+    .filter(s => s && !/\d{1,2}:\d{2}/.test(s))
+    .map(s => /[.!?]$/.test(s) ? s : `${s}.`)
+    .join(' ');
+}
+
+const TITLES = 'Lord|Lady|Sir|Dame|Captain|Sergeant|Commander|Marshal|Constable|Sheriff|Brother|Sister|Father|Mother|Mayor|Magistrate|Reeve|Elder|Master|Mistress|Count|Countess|Baron|Baroness|Duke|Duchess|Prior|Abbot|Abbess|Guildmaster';
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The party has met no one: every name in the arrival goes. A known person (whole name, without its title, or the
+ * last part) becomes what they are ("the reeve"); any other titled name ("Lord X") its title. The prompt alone didn't
+ * hold — 20b put the seal's names in the guard's mouth and named the guard (2026-11-26). */
+export function withoutNames(text: string, people: Array<{ name: string; as: string }>): string {
+  let out = text;
+  for (const p of people) {
+    const bare = p.name.replace(new RegExp(`^((${TITLES})\\s+)+`), '');
+    for (const v of [p.name, bare, bare.split(/\s+/).at(-1)!].filter(v => v.length >= 4)) {
+      out = out.replace(new RegExp(`(^|[^\\p{L}])(${escape(v)})(?![\\p{L}])`, 'gu'), (_, pre: string) => `${pre}${p.as}`);
+    }
+  }
+  out = out.replace(new RegExp(`\\b(${TITLES})(\\s+[A-Z][\\p{L}'’-]+)+`, 'gu'), (_, title: string) => `the ${title.toLowerCase()}`);
+  return out.replace(/\bthe the\b/gi, 'the').replace(/(^|[.!?]["”’]?\s+|["“]\s*)the\b/g, (_, pre: string) => `${pre}The`);
 }
 
 export function buildArrivalOpeningPrompt(worldName: string, entitySummaries: string, opening: ArrivalOpening): string {
-  const { town, draw, heroes, scene, seal } = opening;
+  const { town, draw, heroes, scene } = opening;
+  // The town's seal note in the summaries carries the reason word for word: it gets the same cut.
+  const seal = opening.seal && sealWhy(withoutNames(opening.seal, opening.people ?? []));
   const heroLines = heroes.map(h => `- ${h.name}: ${h.backstory?.trim().slice(0, 600) || '(no backstory given)'}`).join('\n');
   const steps = [
     `The party comes in through ${town}'s gate. Show only what a newcomer sees, hears and smells there.`,
     `Why they came: ${draw ? 'the draw above' : 'what the town notes say it is for'}. Tie a hero to it only through what their own backstory says. A hero whose backstory gives no tie came for the draw itself. Never invent a past, a debt, a letter, a contact or an errand that a backstory doesn't give.`,
-    ...(seal ? ['Behind them, the gate is shut and barred, by whoever would do it here. Give only what anyone at the gate would hear about why. Never say when it opens.'] : []),
-    ...(scene ? ['One sign of what is under way above — a sound, a crowd, a word overheard — enough for them to find it. Don\'t describe the scene itself, and don\'t tell them to go.'] : []),
+    // A shape, not a rule: told "never say when it lifts", 20b still gave a time ("until night") or narrated the rule.
+    ...(seal ? ['Behind them, the gate is shut and barred, by whoever would do it here. Then one sentence in this shape: A guard <says, calls or mutters>, "<why the town is being sealed, as given above, as a whole sentence in the guard\'s words, with a title or role in place of every name>, so nobody leaves." That line is all anyone says about it.'] : []),
+    ...(scene ? [`One sign of what is under way at ${scene.name}, drawn from its notes above — a sound, a crowd, a word overheard — that carries to the street, enough for them to find it. Don't describe the scene itself, and don't tell them to go.`] : []),
   ];
+  const party = heroes.length === 1 ? 'There is one hero: "you" is them alone — never "you all", "each of you" or "the others".' : 'The heroes listed are the whole party: speak of no others.';
   return `${CLEAR_PROSE}
 
 ${LIGHTING}
@@ -460,7 +495,7 @@ ${LIGHTING}
 You are a Virtual Dungeon Master opening the very first session of a tabletop RPG campaign set in the world of ${worldName}. The party is just arriving in ${town}: write their arrival.
 
 World context (background reference only — do NOT leak this to players):
-${entitySummaries}
+${opening.seal && seal ? entitySummaries.split(opening.seal).join(seal) : entitySummaries}
 ${draw ? `\nWhat draws strangers to ${town} now: ${draw}\n` : ''}
 The heroes and their backstories:
 ${heroLines || '(no heroes yet)'}
@@ -468,7 +503,7 @@ ${scene ? `\nUnder way somewhere in town (the party has NOT seen it; they find i
 Write the opening narration in second person ("you"), 4–6 sentences, in this order:
 ${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}
 
-Do not name any NPC — the players have met no one yet. End on the street in front of them, not a question. No preamble, no "Welcome", no meta-talk.`;
+${party} Do not name any NPC — the players have met no one yet. End on the street in front of them, not a question. No preamble, no "Welcome", no meta-talk.`;
 }
 
 // Party Groups reunion — condenses one track's branch (everything it saw while the party was

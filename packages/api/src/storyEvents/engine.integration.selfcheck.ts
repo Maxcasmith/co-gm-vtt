@@ -53,25 +53,28 @@ async function main(): Promise<void> {
   // A nightly window, slept through in one long move: both ends fire, each at its own time, and it comes again.
   const repeat = { entity: mill, from: 0, to: 2 * H, happens: 'A shape prowls the yard.', missed: 'The shape has gone; the hives are wrecked.' };
   await addEvents(SLUG, windowPair('q', mill, { from: DAY, to: DAY + 2 * H }, repeat.happens, repeat.missed, 'plan', repeat));
-  const added = await pending(`q-${DAY}-start`);
+  const added = await pending(`q-plan-${DAY}-start`);
   assert.ok(added?.createdAt && added.createdWorld === NOW && added.status === 'PENDING', 'stamped when written');
+  const twice = { id: 'q-twice-arrive', source: 'plan' as const, triggers: [{ world_time_reached: 9 * DAY }], effects: [] };
+  assert.strictEqual((await addEvents(SLUG, [twice, twice])).length, 1, 'one id twice in a batch: added once');
+  await applyEffects(SLUG, [{ type: 'event_cancel', id: 'q-twice-arrive' }], 'all');
   assert.strictEqual(await nextFire(SLUG, ['blue'], NOW, DAY + 3 * H), null, 'not at the inn: a wait there doesn\'t stop for it');
   await advanceClock(SLUG, DAY + 8 * H - NOW);
-  assert.deepStrictEqual([(await archived(`q-${DAY}-start`))?.deployedAt, (await archived(`q-${DAY}-end`))?.deployedAt], [DAY, DAY + 2 * H], 'both fired, at their own times');
-  assert.ok(!(await readEvents(SLUG)).some(e => e.id.startsWith(`q-${DAY}`)), 'fired ones leave events.json');
+  assert.deepStrictEqual([(await archived(`q-plan-${DAY}-start`))?.deployedAt, (await archived(`q-plan-${DAY}-end`))?.deployedAt], [DAY, DAY + 2 * H], 'both fired, at their own times');
+  assert.ok(!(await readEvents(SLUG)).some(e => e.id.startsWith(`q-plan-${DAY}`)), 'fired ones leave events.json');
   const n = await notes();
   assert.ok(n.includes('~~Day 2, 12:00 AM — A shape prowls the yard.') && n.includes('Day 2, 2:00 AM — The shape has gone; the hives are wrecked.'), 'the start note struck, the end noted, stamped');
-  await waitFor('tomorrow night\'s pair', async () => !!(await pending(`q-${2 * DAY}-start`)));
-  assert.strictEqual((await pending(`q-${2 * DAY}-end`))?.source, 'consequence');
+  await waitFor('tomorrow night\'s pair', async () => !!(await pending(`q-consequence-${2 * DAY}-start`)));
+  assert.strictEqual((await pending(`q-consequence-${2 * DAY}-end`))?.source, 'consequence');
 
   // There when the next one is due: a wait stops at it. Stopped in play: the end is cancelled and never fires.
   await writeManifest(SLUG, { ...(await readManifest(SLUG))!, currentLocation: 'the-mill' });
   assert.strictEqual(await nextFire(SLUG, ['blue'], await clock(), 3 * DAY), 2 * DAY, 'at the mill: the wait stops at midnight');
   await advanceClock(SLUG, 2 * DAY + 30 * 60 - await clock());
-  assert.strictEqual((await archived(`q-${2 * DAY}-start`))?.status, 'DEPLOYED');
-  await applyEffects(SLUG, [{ type: 'event_cancel', id: `q-${2 * DAY}-end` }], 'all');
+  assert.strictEqual((await archived(`q-consequence-${2 * DAY}-start`))?.status, 'DEPLOYED');
+  await applyEffects(SLUG, [{ type: 'event_cancel', id: `q-consequence-${2 * DAY}-end` }], 'all');
   await advanceClock(SLUG, 3 * H);
-  assert.strictEqual((await archived(`q-${2 * DAY}-end`))?.status, 'CANCELLED', 'cancelled, archived');
+  assert.strictEqual((await archived(`q-consequence-${2 * DAY}-end`))?.status, 'CANCELLED', 'cancelled, archived');
   assert.ok(!(await readEvents(SLUG)).some(e => e.id.startsWith('q-')), 'nothing comes back');
 
   // Chained, gated and placed: one sets off another in the same pass; level and area conditions.

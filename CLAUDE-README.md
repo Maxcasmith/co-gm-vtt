@@ -1748,7 +1748,10 @@ make them) still stream and wait.
   place's quest it belongs to, its `until`, and its `happens` / `over` notes (`pass1.scene`); pass 1's
   `finish` writes the pair (`sceneWindow`: held 2–10 hours) and fires the start at once, so the note is on
   the place when session one opens and the end waits for the clock. Missed: notes only, the quest stays
-  undiscovered and findable. That quest's plan later sees the window (`scheduledFor`, in the premise and
+  undiscovered and findable; the end note also goes on `wentTo` (the town place its people moved to — its own
+  field, since 20b wouldn't name it inside `over`). Pair ids carry their source (`<quest>-world-<from>`), so a
+  plan's window starting at the same moment never shares one. Probes: `experiments/world-gen/opening.ts` (each prompt, rebuilt from a saved world) and
+  `opening-e2e.ts` (real pass 1 on a throwaway campaign, then the arrival and the scene quest's plan). That quest's plan later sees the window (`scheduledFor`, in the premise and
   events prompts) and builds on it. The opening (`buildArrivalOpeningPrompt`, via
   `runRecap`'s `arrivalOpening`) walks them in through the gate, says why they came — the town's
   `draw` (world seed brief, "Draws strangers:"), tied to a hero only by their own backstory — shows

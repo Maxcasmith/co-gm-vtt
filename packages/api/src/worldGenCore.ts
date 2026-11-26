@@ -10,7 +10,7 @@ import { getFeatureProvider, hasFeatureProvider, type StoryProviderAdapter } fro
 import { serialized } from './dungeon/creatureCatalogue.ts';
 import { parseLlmJson } from './utils/llmJson.ts';
 import { expectedSecs, planningStream, setWorldProgress } from './planningProgress.ts';
-import { logError } from './logger.ts';
+import { logDebug, logError } from './logger.ts';
 
 export const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export const randInt = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
@@ -76,7 +76,8 @@ export interface PlannedRegion {
 /** worldgen.json — the plan every pass works from, and how far each pass has got. */
 /** The starting scene's window, from stocking: the quest it belongs to, when it's over ("HH:MM"), and the place's notes
  * while it goes on and after. Written as a world event pair when pass 1 finishes. */
-export interface StartScene { quest: string; until: string; happens: string; over: string }
+/** `wentTo`: the town place the scene's people went once it was over — its end note goes there too. */
+export interface StartScene { quest: string; until: string; happens: string; over: string; wentTo?: string }
 
 export interface WorldGenState {
   world: { name: string; overview: string; currentState: string; hooks: string[] };
@@ -151,7 +152,11 @@ export function worldGenProviders(config: AppConfig): WorldGenProviders {
 /** A model call parsed as JSON, retried once — a malformed reply is common and cheap to redo.
  * Streamed and shown live (planningProgress.ts) — never a whole-reply completion. */
 export async function ask<T>(provider: StoryProviderAdapter, prompt: string, call: { slug: string; kind: string; label: string }): Promise<T> {
-  const once = async () => parseLlmJson<T>(await planningStream(call.slug, call.kind, call.label, provider, prompt));
+  const once = async () => {
+    const raw = await planningStream(call.slug, call.kind, call.label, provider, prompt);
+    try { return parseLlmJson<T>(raw); }
+    catch (err) { logDebug(`[worldgen] ${call.kind} not JSON: ${raw.slice(0, 20000)}`); throw err; }
+  };
   try { return await once(); }
   catch { return once(); }
 }

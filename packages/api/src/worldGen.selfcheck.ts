@@ -14,13 +14,21 @@ import {
 import { readArchive, readEvents } from './storyEvents/store.ts';
 import { regionContext } from './session-processor/index.ts';
 import {
-  confirmSealNote, retryWorldGenStep, runBackgroundPasses, worldBuildProgress, worldGenEvents, worldGenFailures, type WorldGenProviders, type WorldGenState,
+  confirmSealNote, overNote, retryWorldGenStep, runBackgroundPasses, worldBuildProgress, worldGenEvents, worldGenFailures, type WorldGenProviders, type WorldGenState,
 } from './worldGen.ts';
 import { townGates } from './townMap.ts';
 import { deleteSavedAdventure, isSavedAdventureBuilding, startSavedAdventure } from './adventures/storage.ts';
 import { mirrorGeneration, SAVED_ADVENTURES_DIR } from './storage/mirror.ts';
 import { getTextStore } from './storage/index.ts';
 import { subscribePlanning } from './planningProgress.ts';
+
+// The scene's end note is world fact: no sentence about the party or an "if".
+assert.strictEqual(overNote('By 20:00 the cart had left. If the party came late, the yard was empty.'), 'By 20:00 the cart had left.');
+assert.strictEqual(overNote('The party missed it.'), 'It is over.');
+assert.strictEqual(overNote('By 08:00, the party had left the hall. They then walked to the square.'), 'It is over.', 'a stub and the party\'s "They" both go');
+assert.strictEqual(overNote('By 08:00 the cart had gone. They left for the square.'), 'By 08:00 the cart had gone. They left for the square.', 'a "They" with no cut before it stays');
+assert.strictEqual(overNote('By 20:00 the cart was loaded, but nobody left the yard because the party never came.'), 'By 20:00 the cart was loaded, but nobody left the yard.', 'cut back to the clause before the party');
+assert.strictEqual(overNote('The partygoers went home.'), 'The partygoers went home.', 'a word that only starts with "party" stays');
 
 const SLUG = '__selfcheck-worldgen__';
 
@@ -30,6 +38,8 @@ const region = (name: string, i: number) => ({
   faction: { name: `${name} Council`, description: 'rulers', goals: 'rule', methods: 'decree' },
 });
 
+// The first answer for the starting town leaves its scene out: stocking asks again.
+let sceneAsks = 0;
 function reply(prompt: string): string {
   if (prompt.includes('founding a sandbox world')) {
     return JSON.stringify({
@@ -69,7 +79,7 @@ function reply(prompt: string): string {
       npcs: [{ name: `${town} Keeper ${i}`, role: 'keeper', race: 'human', occupation: 'keeper', personality: 'gruff', motivation: 'coin', secret: 'debts', factionAffiliation: null, crossFactionTie: null,
         quest: { id: 'lost-ring', name: 'Lost Ring', description: 'Find my ring.' }, castRole: castRoles[i] ?? null }],
     }));
-    return JSON.stringify({ locations, missiveBoard: `${town} Place 2`, ...(prompt.includes('When play begins,') ? { startingLocation: { name: `${town} Place 3`, quest: 'Lost Ring', until: '23:00', happens: 'A cart is loading in the yard.', over: 'The cart left for the market square.' } } : {}) });
+    return JSON.stringify({ locations, missiveBoard: `${town} Place 2`, ...(prompt.includes('When play begins,') && ++sceneAsks > 1 ? { startingLocation: { name: `${town} Place 3`, quest: 'Lost Ring', until: '23:00', happens: 'A cart is loading in the yard.', over: 'The cart left.', wentTo: `${town} Place 1` } } : {}) });
   }
   if (prompt.includes('working out one settlement')) {
     const town = prompt.match(/SETTLEMENT: (.+) \(/)![1]!;
@@ -157,7 +167,9 @@ try {
   unsubscribe();
   assert.strictEqual(open, 0, 'every stream ended');
   assert.strictEqual(prompts.filter(p => p.includes('founding a sandbox world')).length, seeds, 'the seed isn\'t redone');
-  assert.ok(prompts.filter(p => p.includes('The town is sealed: The reeve')).length === 2, 'the town\'s lore (once) and stocking both keep their quests inside the walls');
+  assert.ok(prompts.filter(p => p.includes('For now nobody may leave this town')).length === 3, 'the town\'s lore (once) and stocking (twice: its scene was left out) keep their quests inside the walls');
+  assert.strictEqual(sceneAsks, 2, 'a stocking answer with no starting scene is asked once more');
+  assert.ok(!prompts.some(p => p.includes('nobody may leave this town') && p.includes('The reeve')), 'never with the seal\'s reason: it would become the scene');
   const npcs = await listEntitySlugs(SLUG, 'npc');
   assert.ok(!npcs.includes('ghost') && npcs.includes('played'), `the crashed step's NPC is gone, play's stays: ${npcs}`);
   assert.ok(!(await readWorldMap(SLUG))!.locations['ghost-inn'], 'and its map place');
@@ -205,6 +217,7 @@ try {
   const sceneEnd = pendingEvents.find(e => e.id.endsWith('-end') && e.source === 'world');
   assert.ok(sceneEnd && firedEvents.some(e => e.id === sceneEnd.id.replace(/-end$/, '-start') && e.status === 'DEPLOYED'), 'the scene\'s start fired and its end waits');
   assert.strictEqual(sceneEnd.triggers[0]!.world_time_reached, (9.5 + 10) * 3600, 'an "until" past 10 hours is held to 10');
+  assert.ok(sceneEnd.effects.some(fx => fx.type === 'notes:add' && fx.entity.slug !== scene), 'its end note goes where its people went too');
   const [sceneQuest] = await readQuestsById(SLUG, [sceneEnd.linkedQuest!]);
   assert.strictEqual(sceneQuest?.relatedLocation, scene, 'the scene belongs to a quest of its own place');
   assert.strictEqual(firstMap.locations[scene]!.parent, 'millbrook', 'the starting scene is inside the start town, on the map');

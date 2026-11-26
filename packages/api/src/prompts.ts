@@ -345,8 +345,9 @@ This document is for the DM's eyes only — climax, resolution, and secrets are 
 export const STARTING_SCENES = [
   'a caravan or transport yard at first light, as a convoy is being loaded',
   'the steps of a temple or shrine during a crowded festival',
-  'a customs hall or checkpoint at a busy harbour or gate',
-  'a guard post at the edge of town, as a patrol comes back short-handed',
+  // Nothing at the town's edge or about its guard: every starting town is sealed, and a scene there turns into the seal.
+  'a customs or tally hall as a disputed cargo is weighed',
+  'a bucket line at a fire in a storehouse or barn',
   'an auction or market-day sale that turns heated',
   'a ferry, barge or crossing, midway across',
   'a wake or funeral gathering for someone locally important',
@@ -428,13 +429,13 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
     "hint": "string",
     "brief": {
       "character": "string — one sentence: what the place is like and what it is for",
+      "draw": "string — one line: what brings strangers to this town right now (work, a market or fair, a pilgrimage, a road through it to somewhere else) — a reason any newly arrived traveller could have, naming no one",
       "defences": "string — how it is protected, and by whom",
       "economy": "string — what it makes, sells, needs and who it trades with",
       "tension": "string — the local trouble right now, naming people or groups",
-      "notable": ["string — a named place of note and one line on it", "string", "string"],
-      "draw": "string — one line: what brings strangers to this town right now (work, a market or fair, a pilgrimage, a road through it to somewhere else) — a reason any newly arrived traveller could have, naming no one"
+      "notable": ["string — a named place of note and one line on it", "string", "string"]
     },
-    "seal": "string — one line: why nobody may leave the town right now (e.g. the gates are shut on a lord's orders while a thief is hunted). It must fit the town and lift on its own within a day or two."
+    "seal": "string — one line: why nobody may leave the town right now (e.g. the gates are shut on a lord's orders while a thief is hunted). It must fit the town. It lifts on its own soon, but say only why it is shut — never when or how it lifts."
   },
   "startingTime": "HH:MM — the in-world time play begins"
 }
@@ -540,8 +541,10 @@ const span = ([lo, hi]: readonly [number, number]) => (lo === hi ? `${lo}` : `${
 
 /** The sealed starting town's rule: everything its first quests ask can be done without leaving.
  * The seal lifts on its own once pass 1.5 maps the world, but what this writes is kept for good — so
- * the seal stays out of it, or the live DM keeps the gates shut from the lore after they open. */
-const sealRule = (seal: string) => `- The town is sealed: ${seal} Nobody may leave for now, so every quest here must be completable inside the town — or in a cellar, crypt, sewer or ruin under or within it. No quest may send the party anywhere outside the walls.\n- The seal is brief and lifts on its own within a day: it only limits where the quests go. Never write it into anything else — no description, background, design, scene or NPC treats the town as sealed, the roads as closed, or anyone as kept from leaving.\n`;
+ * the seal stays out of it, or the live DM keeps the gates shut from the lore after they open. Its reason is never
+ * given here: a vivid one (who shut it, when it lifts) became the starting scene and its notes (opening.ts probe, 20b,
+ * 2026-11-26: 3 in 3). The DM gets the reason from the town's seal note and the opening. */
+const SEAL_RULE = `- For now nobody may leave this town, so every quest here must be completable inside it — or in a cellar, crypt, sewer or ruin under or within it. No quest may send the party anywhere outside the walls. This only limits where the quests go: write everything else as the town is on any ordinary day.\n`;
 
 /** Pass 1.5, one call per region: its settlements and wilderness sites, each with a brief the later
  * passes build on. */
@@ -664,10 +667,11 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
   "missiveBoard": "string — exactly one of the location names above: where the town's missive board (public notices, help wanted) hangs"${ctx.startingScene ? `,
   "startingLocation": {
     "name": "string — exactly one of the location names above",
-    "quest": "string — the name of the quest, of one of that location's NPCs, that this scene belongs to",
+    "quest": "string — the quest this scene belongs to: one of that location's NPCs' quest \"name\", copied exactly (the name, not its id)",
     "until": "HH:MM — when the scene is over if nobody steps in: 2 to 10 hours after play begins${ctx.startsAt ? ` (${ctx.startsAt})` : ''}",
     "happens": "string — a note on the place for while it goes on, present tense: who and what is there and what they are doing, as a visitor walking in would find it",
-    "over": "string — a note for once it is over with nobody stepping in, past tense: what came of it, and where the people and things in it went (somewhere in this town), so the quest can still be found"
+    "over": "string — a note for once it is over with nobody stepping in, past tense, in this shape: \"By <until>, <who or what was in it> had <what they did, and what came of it>.\"",
+    "wentTo": "string — exactly one of the location names above, not this one: where the people and things in it went when it was over, so the quest can still be found there"
   }` : ''}
 }
 
@@ -676,7 +680,7 @@ Requirements:
 - ${span(ctx.npcsPerLocation ?? [1, 2])} NPC${(ctx.npcsPerLocation ?? [1, 2])[1] === 1 ? '' : 's'} per location, each tied to it${ctx.cast?.length ? ' (the CAST count toward this; give every other NPC "castRole": null)' : ''}. EVERY NPC has a quest — a hook they would offer, need help with, or let slip. Quests vary in size and tone (favours, mysteries, dangers, feuds); several should touch the faction or the local tension. ${PARTY_JOB}
 - Quest ids are unique kebab-case slugs.
 - "missiveBoard" goes wherever this town would post public notices — a square, an inn, a shop, the seat of power.
-${ctx.startingScene ? `- When play begins, ${ctx.startingScene} is under way somewhere in this town. The party arrives at the gate and finds it by exploring, so it must be something a newcomer can hear of or walk into. One location must be that place; name it in "startingLocation". The scene belongs to one of that location's NPCs' quests, and it ends on its own at "until" — it doesn't wait for the party. Avoid the cliché of a tavern with a widow.\n` : ''}${ctx.seal ? sealRule(ctx.seal) : ''}- Every name is new. Everything is consistent with the world, region, faction and brief above.`;
+${ctx.startingScene ? `- When play begins, ${ctx.startingScene} is under way somewhere in this town. The party arrives from outside and finds it by exploring, so it must be something a newcomer can hear of or walk into, somewhere they must walk to from where they come in. One location must be that place; name it in "startingLocation". The scene belongs to one of that location's NPCs' quests, and it ends on its own at "until" — it doesn't wait for the party. "happens" and "over" are notes on the place, written before anyone arrives: they never mention the party. Avoid the cliché of a tavern with a widow.\n` : ''}${ctx.seal ? SEAL_RULE : ''}- Every name is new. Everything is consistent with the world, region, faction and brief above.`;
 }
 
 const DESIGN_RULE = `Write design notes the way a game master writes them for themselves — the authorial intent, not flavour text. Why does this place deserve to exist in THIS world? What role does it play in the world's central conflict, and what would change if it fell? What question or theme does it embody (e.g. "can you profit from a war and stay innocent of it?")? What was it, what is it now, where is it heading if nobody intervenes? What should players feel or realise by the time they leave, and how does it contrast with its neighbours? Look for the truth under the surface — a place that seems simple should turn out to have more to it, something both the party and the world's villains could discover over time.`;
@@ -792,7 +796,7 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
 
 Requirements:
 - "additions": ${span(sizes.additions)} places and people the logistics REQUIRE and the brief lacks (a toll house on the only pass, a caravan master). Every NPC has a quest. ${PARTY_JOB}
-${seal ? sealRule(seal) : ''}- Stay consistent with the brief and the region; deepen, don't contradict.`;
+${seal ? SEAL_RULE : ''}- Stay consistent with the brief and the region; deepen, don't contradict.`;
 }
 
 /** Pass 2, last call: the world's history, its countdown, how the regions trade, and story acts. */

@@ -9,7 +9,7 @@ import { getTextStore } from './storage/index.ts';
 import { factionsDigest, worldGenEvents } from './worldGen.ts';
 import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from './providers/index.ts';
 import { directDungeon } from './session-processor/director.ts';
-import { buildRecapPrompt, buildDungeonRecapPrompt, buildDungeonEpiloguePrompt, hailWorldLine, buildArrivalOpeningPrompt, type ArrivalOpening } from './session-processor/prompts.ts';
+import { buildRecapPrompt, buildDungeonRecapPrompt, buildDungeonEpiloguePrompt, hailWorldLine, buildArrivalOpeningPrompt, withoutNames, type ArrivalOpening } from './session-processor/prompts.ts';
 import { loadState } from './worldGenCore.ts';
 import { processSession, getDMResponse, getDungeonNarrationResponse, isDmSender } from './session-processor/index.ts';
 import { describeDungeonState, describeDungeonGroundTruth, describeCombatLocation } from './dungeon/index.ts';
@@ -342,14 +342,23 @@ async function arrivalOpening(campaignId: string, seal: string | undefined): Pro
   if (!manifest || manifest.currentLocation !== st.startSlug) return null;
   const town = st.regions.flatMap(r => r.settlements).find(s => s.slug === st.startSlug);
   if (!town) return null;
-  const sceneNotes = st.pass1.startLocation ? await readEntity(campaignId, 'location', st.pass1.startLocation) : null;
-  const sceneName = sceneNotes?.match(/^#\s+(.+)$/m)?.[1]?.trim();
+  // Only the scene's own note: the place's whole entity holds its hidden part, which the opening leaked (20b, 2026-11-26).
+  // No scene window (stocking left it out twice): nothing is under way to hint at.
+  const sceneNotes = st.pass1.startLocation && st.pass1.scene ? st.pass1.scene.happens : null;
+  const sceneName = st.pass1.startLocation ? (await readEntity(campaignId, 'location', st.pass1.startLocation))?.match(/^#\s+(.+)$/m)?.[1]?.trim() : undefined;
+  const people = (await Promise.all((await listEntitySlugs(campaignId, 'npc')).map(async slug => {
+    const profile = await readEntity(campaignId, 'npc', slug, ['profile']);
+    const name = profile?.match(/^#\s+(.+)$/m)?.[1]?.trim();
+    const what = profile?.match(/\*\*Occupation:\*\*\s*([^|\n]+)/)?.[1]?.trim().toLowerCase();
+    return name ? [{ name, as: what ? `the ${what.replace(/^(the|a|an)\s+/, '')}` : 'someone' }] : [];
+  }))).flat();
   return {
     town: town.name,
     ...(town.brief.draw ? { draw: town.brief.draw } : {}),
     heroes: characters.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(c => ({ name: c.name, ...(c.backstory ? { backstory: c.backstory } : {}) })),
     ...(sceneNotes && sceneName ? { scene: { name: sceneName, notes: sceneNotes } } : {}),
     ...(seal ? { seal } : {}),
+    people,
   };
 }
 
@@ -404,7 +413,8 @@ export async function runRecap(campaignId: string): Promise<{ text: string; isFi
   const text = await provider.complete(opening
     ? buildArrivalOpeningPrompt(meta?.name ?? 'Unknown World', entitySummaries, opening)
     : buildRecapPrompt(lastSessionText, entitySummaries, meta?.name ?? 'Unknown World', firstSession));
-  return { text, isFirstSession: firstSession };
+  // The opening names no one the party hasn't met, whatever the model wrote.
+  return { text: opening ? withoutNames(text, opening.people ?? []) : text, isFirstSession: firstSession };
 }
 
 function normalizeSentence(s: string): string {

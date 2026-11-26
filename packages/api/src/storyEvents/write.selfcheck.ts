@@ -1,7 +1,7 @@
 // LLM_STUB=1 npx tsx src/storyEvents/write.selfcheck.ts (from packages/api) — no model, no storage.
 import assert from 'node:assert';
 import type { WorldMapState } from 'shared';
-import { buildEventsPrompt, clockSecs, eventPlaces, readEventsAnswer, repeatPair, sceneWindow, windowOn } from './write.ts';
+import { buildEventsPrompt, clockSecs, eventPlaces, readEventsAnswer, repeatPair, sceneWindow, windowOn, windowPair } from './write.ts';
 
 const H = 3600, DAY = 86400;
 assert.strictEqual(clockSecs('00:30'), 1800);
@@ -31,9 +31,9 @@ const ok = { at: 'The Mill', from: '00:00', to: '02:00', days: 0, repeat: 'daily
 const mill = { kind: 'location', slug: 'mill' } as const;
 // A window is a pair: the note at its start; at its end that note struck, what it did, and the consequence call.
 assert.deepStrictEqual(answer([ok]), [
-  { id: `q-${DAY}-start`, linkedQuest: 'q', source: 'plan', triggers: [{ world_time_reached: DAY }], effects: [{ type: 'notes:add', entity: mill, body: 'It is here.' }] },
-  { id: `q-${DAY}-end`, linkedQuest: 'q', source: 'plan', triggers: [{ world_time_reached: DAY + 2 * H }], effects: [
-    { type: 'notes:strike', entity: mill, event: `q-${DAY}-start` },
+  { id: `q-plan-${DAY}-start`, linkedQuest: 'q', source: 'plan', triggers: [{ world_time_reached: DAY }], effects: [{ type: 'notes:add', entity: mill, body: 'It is here.' }] },
+  { id: `q-plan-${DAY}-end`, linkedQuest: 'q', source: 'plan', triggers: [{ world_time_reached: DAY + 2 * H }], effects: [
+    { type: 'notes:strike', entity: mill, event: `q-plan-${DAY}-start` },
     { type: 'notes:add', entity: mill, body: 'It came and went.' },
     { type: 'consequence', quest: 'q', missed: 'It came and went.', repeat: { entity: mill, from: 0, to: 2 * H, happens: 'It is here.', missed: 'It came and went.' } },
   ] },
@@ -52,6 +52,8 @@ assert.strictEqual(answer([{ ...ok, to: null }]).length, 0, 'half a window is dr
 assert.strictEqual(answer([{ ...ok, at: null, from: null, to: null }]).length, 0, 'no place and no time is dropped');
 assert.strictEqual(answer([ok, ok, ok]).length, 4, 'at most two events: two pairs');
 assert.deepStrictEqual(readEventsAnswer('not json', 'q', places, 0), []);
+// A scene's pair and a plan's pair starting at once keep apart.
+assert.ok(!windowPair('q', mill, { from: DAY, to: DAY + H }, 'a', 'b', 'world').some(e => answer([ok]).some(x => x.id === e.id)), 'world and plan pairs never share an id');
 // The starting scene's window: from play's start to "until", held 2–10 hours, past midnight too.
 assert.deepStrictEqual(sceneWindow(9 * H, '15:00'), { from: 9 * H, to: 15 * H });
 assert.deepStrictEqual(sceneWindow(9 * H, '10:00'), { from: 9 * H, to: 11 * H }, 'too short: held to 2 hours');
