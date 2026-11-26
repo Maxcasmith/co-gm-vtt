@@ -583,6 +583,8 @@ export interface ClientToServerEvents {
   "chat:message": (payload: { text: string; senderName: string }) => void;
   /** Adventure Log input activity — re-sent as a heartbeat while typing, false on send/clear. */
   "chat:typing": (typing: boolean) => void;
+  /** Adventure Log "Continue": nobody speaks — the scene plays on one beat through the people around the party. */
+  "chat:continue": () => void;
   /** This player's pointer on the map they're viewing; null when it leaves the map. */
   "cursor:move": (cursor: CursorPos | null) => void;
   /** A long-press ping at a spot on the map this player is viewing. */

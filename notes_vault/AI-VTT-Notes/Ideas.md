@@ -1,13 +1,13 @@
 ----
 We can also look at events adding map tokens to settlements, We should also provide map tokens around settlements in general, adding more when buildings become discovered.
 
-In Veyr c3 you'll notice there was a moment where all I did was say "Yeah!" and "You tell em!". for moments where I don't need to input we should find a way to allow the story to unravel without my input. Maybe a sequence of cutscene based fetch requests, means we wouldn't need to have all the character prompts or input. we could have a much shorter input mostly narrative to help the scene move forward without player interaction.
-
 We should do a mobile version of this so people can play on their phones. no need to ensure shortcuts work, let's just ensure full combat works, character sheet and other game overlays etc.
 
 ----
 ### to check
 Are BBEG milestone events published? We should get the first milestone event set at game start
+
+Check what world map events we have going, what roll tables, do we have points of interest or just rumors and settlements
 
 
 -----
@@ -30,3 +30,5 @@ A side note is maybe we should create event areas in town that have this happeni
 For multiple people messaging the VDM all repeatedly in the same group we currently have a throttle to help group things together. If messages aren't sent within the throttle can we actually run a hold on the output until all messages are resolved then send a final very cheap call with only the visible output of all the calls and a very short input instruction to blend them together seamlessly in a way that is clear and easy to understand. It's a bit longer on the wait but it prevents the plethora of output batches that occur. We could also have a pip for each request present (Only if multiple), red until we get a response where it goes green. We can limit concurrent calls to 3. disabling input and enter for everyone if 3 requests are currently sent until the response comes back. (items that send during throttled threshold I think should count as one since they fall under one call). Keep the pips easy to see and ensure they don't break styling.
 
 Can we have the narrator in AI workflows be a global narrator. If narration ai enabled in AI workflows can we show a section in Game settings for a narrator dropdown set to "global narrator"
+
+In Veyr c3 you'll notice there was a moment where all I did was say "Yeah!" and "You tell em!". for moments where I don't need to input we should find a way to allow the story to unravel without my input. Maybe a sequence of cutscene based fetch requests, means we wouldn't need to have all the character prompts or input. we could have a much shorter input mostly narrative to help the scene move forward without player interaction.

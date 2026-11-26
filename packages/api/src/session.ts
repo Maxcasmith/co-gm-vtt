@@ -539,6 +539,22 @@ export function dispatchDMResponse(cid: string, audience: ChatAudience, combatEn
   }).catch(err => logError('session:dispatchDMResponse', err));
 }
 
+/** The DM-only line a Continue beat answers (bracketed: never shown — partyGroups.ts history filter). */
+const BEAT_LINE = '[Nobody at the table speaks — the scene plays on.]';
+/** How a Continue beat is told: appended last (prompt cache order), the same for any scene. */
+const BEAT_NOTE = 'Nobody at the table spoke: the players are letting the scene play on. Carry it one beat further through the people and world around them — what follows from the last exchange. Never write what any player character says, does, decides or feels, and ask for no roll. Stop where the moment turns to the party.';
+
+/** The Adventure Log's Continue: one beat of the scene with no player line. Nothing while this group's DM is already
+ * busy or a line is waiting in the batch window — what a player types always comes first. */
+export function continueScene(cid: string, audience: ChatAudience): void {
+  if (!activeSessions.has(cid)) return;
+  void audienceTracks(cid, audience).then(async tracks => {
+    const key = dmQueueKey(cid, tracks);
+    if (dmBatch.has(key) || turnsView(key).turns.some(done => !done)) return;
+    dispatchToTracks(cid, audience, tracks, await toTracks(cid, tracks), undefined, undefined, undefined, true);
+  }).catch(err => logError('session:continueScene', err));
+}
+
 function dmQueueKey(cid: string, tracks: GroupColor[] | null): string {
   return tracks ? `${cid}:${[...tracks].sort().join(',')}` : cid;
 }
@@ -564,11 +580,14 @@ export function alreadyAnswered(log: ChatPayload[], prev?: LastReply): boolean {
 /** The tags a world turn may carry — what the world does; never a player's pickup, purchase, spell or journey. */
 const WORLD_TURN_EFFECTS = new Set<TagEffect['type']>(['npc_rel', 'npc_state', 'npc_met', 'scene_state', 'room_detail', 'rumor', 'conversation_enter', 'conversation_leave', 'combat_init']);
 
-function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColor[] | null, to: Audience, combatEndedNear?: { gx: number; gy: number }[], world?: string[], begun?: Turn): void {
+/** `beat` — the Adventure Log's Continue (continueScene): nobody spoke, the scene plays on through the people around the
+ * party. Run like a world turn — no player line, no action, no Director — told under BEAT_NOTE. */
+function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColor[] | null, to: Audience, combatEndedNear?: { gx: number; gy: number }[], world?: string[], begun?: Turn, beat = false): void {
   to.emit('dm:thinking', true);
   const key = dmQueueKey(cid, tracks);
+  const quiet = !!world || beat;
   // Its reply is held until every turn queued with it is done, then goes out with theirs (dmHold.ts).
-  const held = begun ?? beginTurn(key, !combatEndedNear && !world);
+  const held = begun ?? beginTurn(key, !combatEndedNear && !quiet);
   to.emit('dm:turns', turnsView(key));
   queueDMResponse(key, () => heldTurn.run(key, async () => {
     let turnKey = '';
@@ -579,10 +598,11 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       // one reply covering both, then the second turn's reply repeated it, tags and all — the Castle Black cellar
       // key and wine went into inventory twice. Nothing since that reply, and every line before it read → skip.
       // A Director reaction (world) is its own turn — there's no player line to have answered.
-      if (!combatEndedNear && !world && alreadyAnswered(await readChatContext(cid, audience), lastReply.get(key))) return;
+      if (!combatEndedNear && !quiet && alreadyAnswered(await readChatContext(cid, audience), lastReply.get(key))) return;
       // The narrator answers the chat it reads — a DM-only line (bracketed, never broadcast) gives it a turn to answer.
       // Posted here, in the queue, so it lands after any player turn queued ahead of it, not before that turn's reply.
       if (world) await appendChatLog(cid, { text: '[Something in the dungeon just changed — narrate it now.]', senderName: 'System', timestamp: Date.now(), ...await tagForSplit(cid, tracks) });
+      else if (beat) await appendChatLog(cid, { text: BEAT_LINE, senderName: 'System', timestamp: Date.now(), ...await tagForSplit(cid, tracks) });
       // Only this audience's own group — a split group's narrator mustn't treat the others' tokens
       // as "the party", and it only ever describes the map its own group is standing on.
       const groups = await getPartyGroups(cid);
@@ -617,7 +637,8 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       const factsFrom = dungeon?.facts?.length ?? 0;
       turnKey = dungeon ? `${cid}:${dungeon.id}` : '';
       if (turnKey) turnsInFlight.add(turnKey);
-      const said = playerTurn(await readChatContext(cid, audience));
+      // A beat answers no player line: the last one was answered already.
+      const said = beat ? undefined : playerTurn(await readChatContext(cid, audience));
       if (said && !world) dropRecruitRoll(cid, said.speaker);
       // A held cored wand weighs what its holder just did (wandJudge.ts) — out of a fight; in one, at the end of their turn.
       if (said && !world && !combatActive) void judgeWandTurn(cid, said.speaker, await readChatContext(cid, audience));
@@ -630,7 +651,7 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       } : null;
       const [verdict, scored] = await Promise.all([
         // Its facts are this turn's: the turn's own Director run, next, reacts to them.
-        !combatActive && !world ? reacting.run('turn', () => twoPassAction(cid, audience, dungeon)) : null,
+        !combatActive && !quiet ? reacting.run('turn', () => twoPassAction(cid, audience, dungeon)) : null,
         talking ? scoreTalkLine(cid, talking.dungeon, tracks, said!.speaker, said!.said, talking.recent, talking.provider) : null,
       ]);
       const talkTurn = talking && scored ? await conversationTurn(cid, talking.dungeon, tracks, said!.speaker, said!.said, talking.recent, talking.provider, scored) : null;
@@ -648,11 +669,11 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       // recruiting roll waits — its facts stay unseen until the roll's turn.
       // The climax still being written: the turn waits for it, behind the loading screen (dungeon/climax.ts).
       if (dungeon && !world) await waitForClimax(cid, dungeon);
-      const directed = world ?? (dungeon && !combatActive && !combatEndedNear && !awaitingRecruitRoll(cid, ourPlayers)
+      const directed = world ?? (dungeon && !beat && !combatActive && !combatEndedNear && !awaitingRecruitRoll(cid, ourPlayers)
         ? await reacting.run('turn', async () => directDungeon(cid, dungeon, ourPlayers, await readChatContext(cid, audience), getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse')), !verdict || ('note' in verdict && !('question' in verdict)), await talkingWith(cid, tracks)))
         : []);
       if (talkTurn?.turned) directed.push(`${talkTurn.npc} has had enough of talk — they attack ${said!.speaker}`);
-      const game = directed.length ? { ...(turn ?? { speaker: 'the party' }), world: directed, fallback: turn?.fallback ?? 'Something in the dungeon changes.' } : turn;
+      const game = beat ? { speaker: 'the party', note: BEAT_NOTE } : directed.length ? { ...(turn ?? { speaker: 'the party' }), world: directed, fallback: turn?.fallback ?? 'Something in the dungeon changes.' } : turn;
       const readUpTo = (await readChatContext(cid, audience)).at(-1)?.timestamp ?? 0;
       const response = dungeon
         ? await getDungeonNarrationResponse(cid, dungeon, groundTruth!, combatActive, audience, game)
@@ -692,7 +713,9 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       }
       // A world turn narrates the dungeon's move, not a player's: the model re-telling the last player line (Castle
       // Black pantry: "I take the potion" answered twice, the potion added twice) must not run that action again.
-      if (world) effects = effects.filter(e => WORLD_TURN_EFFECTS.has(e.type));
+      if (quiet) effects = effects.filter(e => WORLD_TURN_EFFECTS.has(e.type));
+      // A beat is the people around the party: no hero rolls in it.
+      if (beat) checkRequests = [];
       // A question never triggers the asker's roll (the classifier's "ask"), whatever the narration tagged.
       if (verdict && 'question' in verdict) checkRequests = checkRequests.filter(r => r.player.trim().toLowerCase() !== verdict.speaker.trim().toLowerCase());
       // Nor does asking about a job take it on (quests/effects.ts onlyAsks).
@@ -752,7 +775,7 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       // instruction, not a guarantee. When narration reads like a pickup and no tag fired, run a
       // second, narrow extraction pass on the flagged text and apply whatever it finds — a repair,
       // not just a log, so a skipped tag doesn't silently leave the item out of inventory.
-      if (!twoPass && !effects.some(e => e.type === 'inventory_add') && /\b(you (take|pick up|pocket|grab)|picks? up (a|an|the|some)|stashes? (it|them|the) (in|into)|slips? (it|them) into (your|his|her|their) (pack|pocket|bag))\b/i.test(cleanResponse)) {
+      if (!twoPass && !beat && !effects.some(e => e.type === 'inventory_add') && /\b(you (take|pick up|pocket|grab)|picks? up (a|an|the|some)|stashes? (it|them|the) (in|into)|slips? (it|them) into (your|his|her|their) (pack|pocket|bag))\b/i.test(cleanResponse)) {
         console.warn(`[dm] cid=${cid} narration reads like an item pickup but no PICKED_UP_* tag was emitted — attempting repair: "${cleanResponse.slice(0, 200)}"`);
         if (hasFeatureProvider(config, 'tagEffectProcessing')) {
           void inFlight(cid, repairMissedPickup(cleanResponse, getFeatureProvider(config, 'tagEffectProcessing')).then(async repaired => {
@@ -770,7 +793,7 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       }
 
       // Narration that walked the party to a place of their town with no TRAVEL moves them there (townDirections.ts arrivedAt).
-      if (!effects.some(e => e.type === 'travel' || e.type === 'leave' || e.type === 'dungeon_gen' || e.type === 'scene_build')) {
+      if (!beat && !effects.some(e => e.type === 'travel' || e.type === 'leave' || e.type === 'dungeon_gen' || e.type === 'scene_build')) {
         const reached = await arrivedAt(cid, tracks, cleanResponse).catch(err => { logError('session:arrivedAt', err); return null; });
         if (reached) { logTagDebug(`travel backup — the narration brought the party to ${reached}`); await applyEffects(cid, [{ type: 'travel', locationName: reached }], audience); }
       }
@@ -795,7 +818,7 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
         if (settled.length) { logTagDebug(`ooc/where backup — ${settled.map(e => e.type === 'npc_build' || e.type === 'npc_state' ? `${e.type} ${e.npcName}` : '').join(', ')}`); await applyEffects(cid, settled, audience); }
       }
 
-      const missedChecks = detectMissedSkillCheck(recentLog, checkRequests);
+      const missedChecks = beat ? [] : detectMissedSkillCheck(recentLog, checkRequests);
       const finalCheckRequests = [...checkRequests, ...missedChecks];
       rememberCheckRequests(cid, finalCheckRequests); // their DCs wait for the rolls (rollDcs.ts)
       // Help lasts for the helped one's next check: answered without a roll, it's gone (help.ts).

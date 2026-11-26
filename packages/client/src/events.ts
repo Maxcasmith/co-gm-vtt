@@ -270,6 +270,8 @@ export interface VTTEventMap {
   'vtt:chat:message-received':  ChatMessageReceivedPayload;
   /** Local player's Adventure Log input activity — bridged to the chat:typing socket event. */
   'vtt:chat:typing':            { typing: boolean };
+  /** The Adventure Log's Continue — bridged to the chat:continue socket event. */
+  'vtt:chat:continue':          Record<string, never>;
   /** Local pointer on the battle, world or town map — bridged to the cursor:move socket event. */
   'vtt:cursor:send':            { cursor: CursorPos | null };
   /** Another player's pointer, relayed from cursor:move. */

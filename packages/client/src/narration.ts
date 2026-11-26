@@ -39,10 +39,12 @@ export function setGameNarrator(voiceName: string | undefined): void {
 /** Whether an enabled audio workflow owns `feature` — nothing is spoken for it otherwise. */
 export const hasVoice = (feature: AudioFeature) => !!state.voices[feature];
 
-/** The voice a chat line is read in: its own, or the DM's for a DM line ("<NPC> (Virtual DM)" is still the DM). */
+/** A line the DM wrote — "<NPC> (Virtual DM)" is still the DM. */
+export const isDmLine = (senderName: string) => senderName === 'Virtual DM' || senderName.endsWith('(Virtual DM)');
+
+/** The voice a chat line is read in: its own, or the DM's for a DM line. */
 export function voiceFor(msg: { senderName: string; voiceAs?: AudioFeature | undefined }): AudioFeature | undefined {
-  const dm = msg.senderName === 'Virtual DM' || msg.senderName.endsWith('(Virtual DM)');
-  return msg.voiceAs ?? (dm ? 'dmNarration' : undefined);
+  return msg.voiceAs ?? (isDmLine(msg.senderName) ? 'dmNarration' : undefined);
 }
 
 /** Queues `text`; resolves once it has been spoken, cut off or dropped (immediately if `feature` has no voice).

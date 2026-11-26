@@ -253,6 +253,7 @@ useEffect(() => {
       setTypers(prev => prev.filter(n => n !== name));
     }
     const unsubTyping = on('vtt:chat:typing', ({ typing }) => socket.emit('chat:typing', typing));
+    const unsubContinue = on('vtt:chat:continue', () => socket.emit('chat:continue'));
     const unsubCursor = on('vtt:cursor:send', ({ cursor }) => socket.emit('cursor:move', cursor));
     socket.on('cursor:move', payload => dispatch('vtt:cursor:received', payload));
     const unsubPing = on('vtt:ping:send', ({ ping }) => socket.emit('cursor:ping', ping));
@@ -567,6 +568,7 @@ useEffect(() => {
       unsubCastExploration();
       unsubChat();
       unsubTyping();
+      unsubContinue();
       unsubCursor();
       unsubPing();
       typingTimers.forEach(clearTimeout);

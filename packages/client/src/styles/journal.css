@@ -318,6 +318,18 @@
   flex-shrink: 0;
 }
 
+/* Continue: there when the scene can play on, quiet until you reach for it. */
+.journal-continue-btn {
+  color: var(--text-muted);
+  opacity: 0.7;
+  transition: opacity 0.15s;
+}
+
+.journal-continue-btn:hover,
+.journal-continue-btn:focus-visible {
+  opacity: 1;
+}
+
 .journal-input {
   flex: 1;
   background: var(--bg);

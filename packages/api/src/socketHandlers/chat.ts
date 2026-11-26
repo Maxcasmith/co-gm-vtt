@@ -24,7 +24,7 @@ import { rollSavingThrow } from '../combat/runtime/rolls.ts';
 import { resolvePlayerItemUse } from './inventory.ts';
 import { participantsNearPoint, trySpendAction, resolvePlayerAttack, resolvePlayerSpellAttack, resolvePlayerSpellCast, resolvePlayerAbilityUse } from './combat.ts';
 import { nearbyObjects, roomAt } from '../dungeon/index.ts';
-import { dispatchDMResponse } from '../session.ts';
+import { continueScene, dispatchDMResponse } from '../session.ts';
 import { postChat, audienceTracks, toTracks, readChatContext } from '../partyGroups.ts';
 import type { JoinContext } from './context.ts';
 import { runRoll } from '@/combat/runtime/rollPipeline.ts';
@@ -140,6 +140,17 @@ export function registerChatHandlers(ctx: JoinContext): void {
       const to = await toTracks(campaignId, await audienceTracks(campaignId, [player]));
       to.except(socket.id).emit('cursor:ping', { name: player, ping });
     })();
+  });
+
+  // The Adventure Log's Continue: the scene plays on one beat without anyone speaking (session.ts continueScene).
+  socket.on('chat:continue', () => {
+    void (async () => {
+      if (!inSession(ctx) || fightOf(campaignId, player)) return;
+      const me = await getCharacter(campaignId, charId);
+      if (!me || me.deathState || (me.currentHp ?? 1) <= 0) return;
+      newClockTurn(campaignId);
+      continueScene(campaignId, [player]);
+    })().catch(err => logError('chat:continue', err));
   });
 
   socket.on('chat:message', ({ text }) => {

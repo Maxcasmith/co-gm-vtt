@@ -9,7 +9,7 @@ import { Pagination } from './components/Pagination/Pagination.tsx';
 import SplitBlock from './SplitBlock.tsx';
 import { RollTooltip } from './RollBreakdown.tsx';
 import { useAutosize } from './useAutosize.ts';
-import { hasVoice, narrate, voiceFor } from './narration.ts';
+import { hasVoice, isDmLine, narrate, voiceFor } from './narration.ts';
 import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
 const SAVE_STAT: Record<string, string> = {
@@ -67,6 +67,8 @@ interface Props {
   typers: string[];
   /** The live Party Groups split, if any — its block renders expanded. */
   liveSplitId?: string | undefined;
+  /** A fight is on — the combat UI owns turns, so there's no scene to let play on. */
+  combatActive: boolean;
 }
 
 function formatSender(name: string): React.ReactNode {
@@ -88,7 +90,7 @@ const PAGE_SIZE = 50;
 // Heartbeat interval while typing — receivers expire a typer after 4s without one (see GamePage).
 const TYPING_HEARTBEAT_MS = 2000;
 
-export default function JournalOverlay({ open, variant = 'full', onClose, character, sessionActive, dead = false, down = false, dmThinking, dmTurns, typers, liveSplitId }: Props) {
+export default function JournalOverlay({ open, variant = 'full', onClose, character, sessionActive, dead = false, down = false, dmThinking, dmTurns, typers, liveSplitId, combatActive }: Props) {
   const [input, setInput] = useState('');
   // A boss finale: only the PC it's asking may write — everyone else waits, and nobody while the DM narrates.
   const [cinematic, setCinematic] = useState<{ active: boolean; promptedName: string | null }>({ active: false, promptedName: null });
@@ -279,6 +281,8 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
   const currentPage = Math.min(page, pageCount - 1);
   const pageEnd = messages.length - currentPage * PAGE_SIZE;
   const pageStart = Math.max(0, pageEnd - PAGE_SIZE);
+  // Continue: only once the DM has the last word and nobody is about to speak — typing always comes first.
+  const canContinue = !blocked && !combatActive && !dmThinking && !input.trim() && !typers.length && isDmLine(messages.at(-1)?.senderName ?? '');
 
   return (
     <div className={variant === 'side' ? `journal-dock${open ? ' journal-dock--open' : ''}` : 'journal-scrim'} aria-hidden={variant === 'side' ? !open : undefined}>
@@ -341,6 +345,11 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
             placeholder={dead ? 'The dead cannot speak' : down ? `${character.name} is unconscious` : dmTurns.locked ? 'The DM is catching up…' : waiting ? (cinematic.promptedName ? `${cinematic.promptedName} has the moment…` : 'The DM is narrating…') : sessionActive ? 'Say something…' : 'Session hasn\'t started yet'}
             disabled={blocked}
           />
+          {canContinue && (
+            <Tooltip as={Button} text={"Let the scene play on\nThe people around you carry on without you."} variant="ghost" className="journal-continue-btn" onClick={() => dispatch('vtt:chat:continue', {})}>
+              Continue
+            </Tooltip>
+          )}
           <Button onClick={send} disabled={blocked || !input.trim()}>Send</Button>
         </div>
       </div>

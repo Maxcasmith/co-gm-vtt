@@ -873,6 +873,20 @@ and `alreadyAnswered` still skips covered turns. Intended side effects, not bugs
   client-side only: a message that gets through anyway just queues.
 - The blended reply carries no tags (they were applied per turn) and the last reply's speaker and split tags.
 
+### Continue — the scene plays on without a player line — confirmed design, 2026-11-26
+
+The Adventure Log's Continue button (`chat:continue` → `session.ts` `continueScene`) runs one narrator turn with no
+player line, for moments the party only watches (Veyr c3: "Yeah!", "You tell em Mara"). Run as a `beat` through
+`dispatchToTracks`, like a world turn: a DM-only `BEAT_LINE` gives the narrator a turn to answer, `BEAT_NOTE` rides on
+`game.note` (appended last, so the cached prompt holds), and there's no classifier, talk judge or Director. Intended limits,
+not bugs:
+- A beat applies only `WORLD_TURN_EFFECTS` (NPC talk, state, conversation, combat start). No quest hand-in, gold,
+  items, travel, and no rolls: payoffs wait for the party's next typed turn. The pickup and travel backups skip it too.
+- No auto-chaining and no cap: each beat is one press (Max, 2026-11-26). The button shows only when the DM has the last
+  word, the input is empty, nobody is typing and no fight is on; the server drops a press while that group's DM is
+  busy or a typed line waits in the batch window. Typing always comes first.
+- Not counted as a player turn for the input lock (dmHold.ts).
+
 ### Undiscovered quests are scoped to where the party is — intentional (2026-09-25)
 
 `session-processor/index.ts` `buildEntitySummaries` only shows the DM undiscovered quests whose
