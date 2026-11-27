@@ -3,7 +3,7 @@ import type { LoadingScreens, LoadingTipKind } from 'shared';
 
 const API = `http://${window.location.hostname}:3001`;
 
-const TIP_MS = 6000;
+const TIP_MS = 11000;
 const SLIDE_MS = 8000;
 
 /** `i` advances every `ms` through `n` entries, from a random start once the list is there. */
