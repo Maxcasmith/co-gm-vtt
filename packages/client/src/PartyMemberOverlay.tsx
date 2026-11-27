@@ -41,7 +41,7 @@ export default function PartyMemberOverlay({ characterId, campaignId, onClose }:
 
   if (playing && storyboard) {
     const queue: StoryboardQueuePayload = {
-      entries: [{ characterId: character.id, characterName: character.name, slides: storyboard.slides }],
+      entries: [{ characterId: character.id, characterName: character.name, slides: storyboard.slides, ...(character.voice ? { voice: character.voice } : {}) }],
     };
     return <StoryboardOverlay queue={queue} onDone={() => setPlaying(false)} />;
   }
@@ -62,7 +62,7 @@ export default function PartyMemberOverlay({ characterId, campaignId, onClose }:
               Level {character.level ?? 1} {character.class} · {character.species} · {character.background}
             </p>
           </div>
-          <ReadBackstoryButton key={character.id} backstory={character.backstory} voice={character.voice} />
+          <ReadBackstoryButton key={character.id} backstory={character.backstory} />
           {storyboard && (
             <Button variant="outline" onClick={() => setPlaying(true)}>▶ Play Backstory</Button>
           )}

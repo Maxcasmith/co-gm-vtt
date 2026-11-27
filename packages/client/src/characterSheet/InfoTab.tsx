@@ -39,7 +39,7 @@ export function InfoTab({ character, onPlay, showBackstory }: Props) {
           <div className="sheet-info-header">
             <p className="sheet-feature-group-title">Backstory</p>
             <span className="sheet-info-actions">
-              <ReadBackstoryButton backstory={character.backstory} voice={character.voice} />
+              <ReadBackstoryButton backstory={character.backstory} />
               {storyboard && (
                 <Button variant="outline" onClick={() => onPlay(storyboard)}>
                   ▶ Play Backstory
@@ -56,9 +56,8 @@ export function InfoTab({ character, onPlay, showBackstory }: Props) {
   );
 }
 
-/** Reads the backstory aloud with the Backstory Read-Aloud voice — in the character's own voice (picked in character
- * creation) when they have one; hidden when no audio workflow owns it. */
-export function ReadBackstoryButton({ backstory, voice }: { backstory: string | undefined; voice?: string | undefined }) {
+/** Reads the backstory aloud with the Backstory Read-Aloud voice; hidden when no audio workflow owns it. */
+export function ReadBackstoryButton({ backstory }: { backstory: string | undefined }) {
   const [reading, setReading] = useState(false);
   // Closing the sheet mid-read shouldn't leave the backstory talking over the game.
   useEffect(() => () => stopNarration("backstoryVoice"), []);
@@ -68,7 +67,7 @@ export function ReadBackstoryButton({ backstory, voice }: { backstory: string | 
   async function toggle() {
     if (reading) { stopNarration("backstoryVoice"); return; }
     setReading(true);
-    await narrate(text!, "backstoryVoice", undefined, voice);
+    await narrate(text!, "backstoryVoice");
     setReading(false);
   }
 
