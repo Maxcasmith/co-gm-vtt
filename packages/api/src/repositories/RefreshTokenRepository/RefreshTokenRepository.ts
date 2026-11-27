@@ -15,6 +15,7 @@ export interface IRefreshTokenRepository extends Repository<RefreshToken> {
   findTokenChain(tokenId: string): Promise<RefreshToken[]>;
   findActiveSuccessor(tokenId: string): Promise<RefreshToken | null>;
   revokeTokenChain(tokenId: string): Promise<void>;
+  revokeAllForUser(userId: string): Promise<void>;
   cleanupExpired(): Promise<void>;
 }
 
@@ -234,6 +235,11 @@ export class RefreshTokenRepository implements IRefreshTokenRepository {
     `;
 
     await db.execute(query, tokenIds);
+  }
+
+  // Signs the user out everywhere (a password reset).
+  async revokeAllForUser(userId: string): Promise<void> {
+    await getDatabase().execute("DELETE FROM refresh_tokens WHERE userId = ?", [userId]);
   }
 
   async cleanupExpired(): Promise<void> {

@@ -12,11 +12,11 @@ const API = `http://${window.location.hostname}:3001`;
 interface PropSpriteItem { slug: string; url: string }
 
 interface Props {
-  password: string;
+  adminToken: string;
   onHome: () => void;
 }
 
-export default function AdminPropsPage({ password, onHome }: Props) {
+export default function AdminPropsPage({ adminToken, onHome }: Props) {
   const [propsSources, setPropsSources] = useState<string[]>([]);
   const [propsReloadKey, setPropsReloadKey] = useState(0);
   const [propsPageSize, setPropsPageSize] = useState(24);
@@ -80,7 +80,7 @@ export default function AdminPropsPage({ password, onHome }: Props) {
 
     <GeneratePropsSidebar
       open={generatePropsOpen}
-      password={password}
+      adminToken={adminToken}
       onClose={() => setGeneratePropsOpen(false)}
       onGenerated={sourceFile => {
         setPropsReloadKey(k => k + 1);
@@ -91,7 +91,7 @@ export default function AdminPropsPage({ password, onHome }: Props) {
 
     <PreviewCellsModal
       file={previewFile}
-      password={password}
+      adminToken={adminToken}
       onClose={() => setPreviewFile(null)}
     />
     </>

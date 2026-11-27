@@ -48,13 +48,13 @@ export default function AdminTestBattlePage({ onHome }: { onHome: () => void }) 
 
   const loadRoster = useCallback(() => {
     fetch(`${API}/api/test-battle/roster`)
-      .then(r => r.json())
+      .then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status))))
       .then((d: { party: PartyMember[] }) => setParty(d.party))
       .catch(() => setError('Could not load the roster'));
   }, []);
   const loadPremades = useCallback(() => {
     fetch(`${API}/api/test-battle/premades`)
-      .then(r => r.json())
+      .then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status))))
       .then((d: { heroes: string[]; bosses: BossEntry[] }) => { setHeroes(d.heroes); setBosses(d.bosses); setPremade(p => p || (d.heroes[0] ?? '')); })
       .catch(() => setError('Could not load the premades'));
   }, []);

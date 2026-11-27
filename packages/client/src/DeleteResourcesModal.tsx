@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Button } from './components/Button/Button.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 interface Props {
   open: boolean;
   name: string;
   deleteUrl: string;
-  password?: string;
-  /** Extra request headers — the lobby's game password (login.ts gameHeaders). */
+  adminToken?: string;
+  /** Extra request headers — the lobby's game adminToken (login.ts gameHeaders). */
   headers?: Record<string, string>;
   onClose: () => void;
   onDeleted: () => void;
@@ -14,7 +15,7 @@ interface Props {
 
 const API = `http://${window.location.hostname}:3001`;
 
-export default function DeleteResourcesModal({ open, name, deleteUrl, password, headers, onClose, onDeleted }: Props) {
+export default function DeleteResourcesModal({ open, name, deleteUrl, adminToken, headers, onClose, onDeleted }: Props) {
   const [tiles, setTiles] = useState(false);
   const [creatures, setCreatures] = useState(false);
   const [propsChecked, setPropsChecked] = useState(false);
@@ -43,7 +44,7 @@ export default function DeleteResourcesModal({ open, name, deleteUrl, password, 
     try {
       const res = await fetch(`${API}${deleteUrl}`, {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json', ...(password ? { 'x-admin-password': password } : {}), ...headers },
+        headers: { 'Content-Type': 'application/json', ...(adminToken ? adminTokenHeader(adminToken) : {}), ...headers },
         body: JSON.stringify({ resources: { tiles, creatures, props: propsChecked } }),
       });
       const data = await res.json() as { ok?: boolean; messages?: string[]; error?: string };

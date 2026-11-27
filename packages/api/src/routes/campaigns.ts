@@ -34,7 +34,7 @@ import { buildConceptsPrompt, buildWorldGenPrompt, buildBackstoryCheckPrompt, bu
 import { generateDmBrief } from '../session-processor/index.ts';
 import { processPortrait } from '../utils/image.ts';
 import { gamePasswordMatches, hashPassword, issueToken, passwordMatches, publicCharacter, tokenMatches } from '../characterAuth.ts';
-import { getAdminPassword } from './admin.ts';
+import { isAdminRequest } from '@/adminAuth.ts';
 import { requireGamePassword } from './requireGamePassword.ts';
 import path from 'path';
 import { parseLlmJson } from '../utils/llmJson.ts';
@@ -170,7 +170,7 @@ campaignsRouter.post('/:id/auth', async (req, res) => {
 campaignsRouter.get('/:id/game-password', async (req, res) => {
   const meta = await getWorldMeta(req.params.id ?? '');
   if (!meta) { res.status(404).json({ error: 'Campaign not found' }); return; }
-  const isAdmin = req.headers['x-admin-password'] === await getAdminPassword();
+  const isAdmin = isAdminRequest(req);
   res.json({ hasPassword: !!meta.gamePassword, ...(isAdmin ? { gamePassword: meta.gamePassword ?? '' } : {}) });
 });
 

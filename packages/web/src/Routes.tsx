@@ -4,6 +4,8 @@ import { GameListings } from "./pages/GameListings/GameListings";
 import { GameSystems } from "./pages/GameSystems/GameSystems";
 import { Home } from "./pages/Home/Home";
 import { Login } from "./pages/Login/Login";
+import { ForgotPassword } from "./pages/ForgotPassword/ForgotPassword";
+import { ResetPassword } from "./pages/ResetPassword/ResetPassword";
 import { Products } from "./pages/Products/Products";
 import { Profile } from "./pages/Profile/Profile";
 import { Settings } from "./pages/Settings/Settings";
@@ -24,6 +26,8 @@ export function Router() {
         <Route path="/">
           <Route index element={<Home />} />
           <Route path="login" element={<Login />} />
+          <Route path="forgot-password" element={<ForgotPassword />} />
+          <Route path="reset-password" element={<ResetPassword />} />
           <Route path="signup" element={<Signup />} />
           <Route path="products" element={<Products />} />
           <Route path="systems" element={<GameSystems />} />

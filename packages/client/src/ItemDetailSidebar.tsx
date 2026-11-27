@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { iconSlug } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import ItemIcon from './ItemIcon.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 export interface DetailSubject {
   name: string;
@@ -16,7 +17,7 @@ export interface DetailSubject {
 
 interface Props {
   subject: DetailSubject | null;
-  password: string;
+  adminToken: string;
   onClose: () => void;
   onIconChanged: () => void;
 }
@@ -30,7 +31,7 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
-export default function ItemDetailSidebar({ subject, password, onClose, onIconChanged }: Props) {
+export default function ItemDetailSidebar({ subject, adminToken, onClose, onIconChanged }: Props) {
   const [busy, setBusy] = useState(false);
 
   async function generateIcon() {
@@ -39,7 +40,7 @@ export default function ItemDetailSidebar({ subject, password, onClose, onIconCh
     try {
       const res = await fetch(`${API}/api/admin/icons/generate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+        headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
         body: JSON.stringify({ items: [{ name: subject.name, description: subject.description }] }),
       });
       // Single item — just drain the SSE stream to completion, no progress log needed here.
@@ -57,7 +58,7 @@ export default function ItemDetailSidebar({ subject, password, onClose, onIconCh
     if (!subject) return;
     setBusy(true);
     try {
-      await fetch(`${API}/api/admin/icons/${iconSlug(subject.name)}`, { method: 'DELETE', headers: { 'x-admin-password': password } });
+      await fetch(`${API}/api/admin/icons/${iconSlug(subject.name)}`, { method: 'DELETE', headers: { ...adminTokenHeader(adminToken) } });
       onIconChanged();
     } finally {
       setBusy(false);

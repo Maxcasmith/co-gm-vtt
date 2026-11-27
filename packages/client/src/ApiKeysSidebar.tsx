@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import type { AppConfig } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { useAppMeta } from './AppMetaContext.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 interface Props {
   open: boolean;
-  password: string;
+  adminToken: string;
   /** Last saved config — keys save on top of it, so unsaved workflow edits never ride along. */
   config: AppConfig;
   onClose: () => void;
@@ -22,7 +23,7 @@ const KEY_FIELDS: { key: keyof AppConfig['apiKeys']; label: string; placeholder:
   { key: 'qwen', label: 'Qwen (Alibaba)', placeholder: 'sk-...' },
 ];
 
-export default function ApiKeysSidebar({ open, password, config, onClose, onSaved }: Props) {
+export default function ApiKeysSidebar({ open, adminToken, config, onClose, onSaved }: Props) {
   const [keys, setKeys] = useState(config.apiKeys);
   const [error, setError] = useState('');
   // SaaS keys come from server env (packages/api/env-example); only desktop edits them here.
@@ -39,11 +40,11 @@ export default function ApiKeysSidebar({ open, password, config, onClose, onSave
     try {
       const r = await fetch(`${API}/api/config`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+        headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
         body: JSON.stringify(next),
       });
       if (!r.ok) {
-        setError(r.status === 401 ? 'Incorrect admin password — keys were not saved.' : 'Failed to save API keys.');
+        setError(r.status === 401 ? 'Admin login expired, log in again — keys were not saved.' : 'Failed to save API keys.');
         return;
       }
       onSaved(next);

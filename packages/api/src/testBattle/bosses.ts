@@ -18,7 +18,8 @@ import { ROSTER_ID } from './session.ts';
  */
 
 export const COUNT_ID = 'the-pale-count';
-const CASTLE_BLACK = new URL('../../storage/saved-adventures/castle-black/dungeons/3afd2268-6fc7-46c1-bd9d-776b04bcd6d6.json', import.meta.url);
+// The committed fixture, not the saved adventure in storage/ (gitignored, so a local cleanup could delete it).
+const CASTLE_BLACK = new URL('../dungeon/fixtures/castle-black.json', import.meta.url);
 const BOSS_DIR = 'test-bosses';
 /** Each generated boss is a folder: its kit's files (dungeon/bossKit.ts) and boss.json, the fighting whole. */
 const folderOf = (id: string) => `${BOSS_DIR}/${id}`;

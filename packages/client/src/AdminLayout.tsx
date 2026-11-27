@@ -28,7 +28,8 @@ export type AdminTab =
 
 export default function AdminLayout({ initialTab }: { initialTab: AdminTab }) {
   const [password, setPassword] = useState('');
-  const [authed, setAuthed]     = useState(false);
+  // Issued by /api/admin/auth for the license owner's account password; '' until then.
+  const [adminToken, setAdminToken] = useState('');
   const [error, setError]       = useState('');
   const [tab, setTab]           = useState<AdminTab>(initialTab);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -39,9 +40,10 @@ export default function AdminLayout({ initialTab }: { initialTab: AdminTab }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password }),
     });
-    const data = await r.json() as { ok: boolean };
-    if (r.ok && data.ok) {
-      setAuthed(true);
+    const data = await r.json() as { ok: boolean; token?: string };
+    if (r.ok && data.ok && data.token) {
+      setAdminToken(data.token);
+      setPassword('');
       setError('');
     } else {
       setError('Incorrect password');
@@ -54,14 +56,14 @@ export default function AdminLayout({ initialTab }: { initialTab: AdminTab }) {
     window.history.pushState({}, '', next === 'home' ? '/admin' : `/admin/${next}`);
   }
 
-  if (!authed) {
+  if (!adminToken) {
     return (
       <div className="admin-gate">
         <div className="admin-gate-card">
           <span className="admin-gate-icon" aria-hidden="true">🔒</span>
           <span className="home-eyebrow">Restricted Chamber</span>
           <h1 className="admin-title">Dungeon Master&apos;s Study</h1>
-          <p className="admin-gate-sub">Speak the password to enter.</p>
+          <p className="admin-gate-sub">Enter the password of the account this license belongs to.</p>
           {error && <p className="admin-error">{error}</p>}
           <input
             className="modal-input admin-pw-input"
@@ -84,29 +86,28 @@ export default function AdminLayout({ initialTab }: { initialTab: AdminTab }) {
   return (
     <>
       {tab === 'home' && <AdminHomePage onNavigate={goTo} onOpenSettings={() => setSettingsOpen(true)} />}
-      {tab === 'campaigns' && <AdminCampaignsPage password={password} onHome={onHome} />}
-      {tab === 'saved-adventures' && <AdminSavedAdventuresPage password={password} onHome={onHome} />}
-      {tab === 'modules' && <AdminModulesPage password={password} onHome={onHome} />}
-      {tab === 'content-sources' && <AdminContentSourcesPage password={password} onHome={onHome} />}
-      {tab === 'tiles' && <AdminTilesPage password={password} onHome={onHome} />}
-      {tab === 'props' && <AdminPropsPage password={password} onHome={onHome} />}
+      {tab === 'campaigns' && <AdminCampaignsPage adminToken={adminToken} onHome={onHome} />}
+      {tab === 'saved-adventures' && <AdminSavedAdventuresPage adminToken={adminToken} onHome={onHome} />}
+      {tab === 'modules' && <AdminModulesPage adminToken={adminToken} onHome={onHome} />}
+      {tab === 'content-sources' && <AdminContentSourcesPage adminToken={adminToken} onHome={onHome} />}
+      {tab === 'tiles' && <AdminTilesPage adminToken={adminToken} onHome={onHome} />}
+      {tab === 'props' && <AdminPropsPage adminToken={adminToken} onHome={onHome} />}
       {tab === 'icons' && <AdminIconsPage onHome={onHome} />}
-      {tab === 'items' && <AdminItemsPage password={password} onHome={onHome} />}
-      {tab === 'bestiary' && <AdminBestiaryPage password={password} onHome={onHome} />}
-      {tab === 'faces' && <AdminFacesPage password={password} onHome={onHome} />}
-      {tab === 'jukebox' && <AdminJukeboxPage password={password} onHome={onHome} />}
-      {tab === 'loading' && <AdminLoadingPage password={password} onHome={onHome} />}
-      {tab === 'plot-hooks' &&<AdminPlotHooksPage password={password} onHome={onHome} />}
-      {tab === 'puzzles' && <AdminPuzzlesPage password={password} onHome={onHome} />}
-      {tab === 'workflows' && <AiWorkflowsPage password={password} onHome={onHome} onOpenCustomProviders={() => goTo('custom-providers')} />}
+      {tab === 'items' && <AdminItemsPage adminToken={adminToken} onHome={onHome} />}
+      {tab === 'bestiary' && <AdminBestiaryPage adminToken={adminToken} onHome={onHome} />}
+      {tab === 'faces' && <AdminFacesPage adminToken={adminToken} onHome={onHome} />}
+      {tab === 'jukebox' && <AdminJukeboxPage adminToken={adminToken} onHome={onHome} />}
+      {tab === 'loading' && <AdminLoadingPage adminToken={adminToken} onHome={onHome} />}
+      {tab === 'plot-hooks' &&<AdminPlotHooksPage adminToken={adminToken} onHome={onHome} />}
+      {tab === 'puzzles' && <AdminPuzzlesPage adminToken={adminToken} onHome={onHome} />}
+      {tab === 'workflows' && <AiWorkflowsPage adminToken={adminToken} onHome={onHome} onOpenCustomProviders={() => goTo('custom-providers')} />}
       {tab === 'test-battle' && <AdminTestBattlePage onHome={onHome} />}
-      {tab === 'custom-providers' && <CustomProvidersPage password={password} onBack={() => goTo('workflows')} />}
+      {tab === 'custom-providers' && <CustomProvidersPage adminToken={adminToken} onBack={() => goTo('workflows')} />}
 
       <SettingsSidebar
         open={settingsOpen}
-        password={password}
+        adminToken={adminToken}
         onClose={() => setSettingsOpen(false)}
-        onPasswordChanged={setPassword}
       />
     </>
   );

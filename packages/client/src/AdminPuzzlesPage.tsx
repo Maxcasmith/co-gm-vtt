@@ -3,17 +3,18 @@ import type { PuzzleTemplate } from 'shared';
 import AdminPageShell from './AdminPageShell.tsx';
 import Paginated, { PageSizeSelect } from './Paginated.tsx';
 import { Button } from './components/Button/Button.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 
 interface Props {
-  password: string;
+  adminToken: string;
   onHome: () => void;
 }
 
 /** The puzzle pool (api dungeon/puzzlePool.ts) — write a puzzle you ran; it's stripped into a template that dungeon
  * generation dresses for each place. Same flow as the plot hook pool (PlotHooksTab.tsx). */
-export default function AdminPuzzlesPage({ password, onHome }: Props) {
+export default function AdminPuzzlesPage({ adminToken, onHome }: Props) {
   const [pageSize, setPageSize] = useState(10);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -27,7 +28,7 @@ export default function AdminPuzzlesPage({ password, onHome }: Props) {
   const [resetKey, setResetKey] = useState(0);
 
   function fetchPage(page: number, pageSize: number) {
-    return fetch(`${API}/api/admin/puzzle-templates?page=${page}&pageSize=${pageSize}`, { headers: { 'x-admin-password': password } })
+    return fetch(`${API}/api/admin/puzzle-templates?page=${page}&pageSize=${pageSize}`, { headers: { ...adminTokenHeader(adminToken) } })
       .then(r => r.json() as Promise<{ items: PuzzleTemplate[]; total: number }>);
   }
 
@@ -38,7 +39,7 @@ export default function AdminPuzzlesPage({ password, onHome }: Props) {
     try {
       const r = await fetch(`${API}/api/admin/puzzle-templates`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+        headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
         body: JSON.stringify({ rawText: newText }),
       });
       if (!r.ok) { setError('Normalization failed — check the server log.'); return; }
@@ -59,7 +60,7 @@ export default function AdminPuzzlesPage({ password, onHome }: Props) {
     try {
       const r = await fetch(`${API}/api/admin/puzzle-templates/${id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+        headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
         body: JSON.stringify({ rawText }),
       });
       if (!r.ok) { setError('Re-normalization failed — check the server log.'); return; }
@@ -75,7 +76,7 @@ export default function AdminPuzzlesPage({ password, onHome }: Props) {
     if (!window.confirm('Permanently delete this puzzle? This cannot be undone.')) return;
     const r = await fetch(`${API}/api/admin/puzzle-templates/${id}`, {
       method: 'DELETE',
-      headers: { 'x-admin-password': password },
+      headers: { ...adminTokenHeader(adminToken) },
     });
     if (r.ok) setReloadKey(k => k + 1);
   }

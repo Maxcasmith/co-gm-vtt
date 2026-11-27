@@ -1,14 +1,15 @@
 import { useRef, useState } from 'react';
 import type { CompendiumMeta } from 'shared';
 import { Button } from './components/Button/Button.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 interface Props {
   open: boolean;
   onClose: () => void;
   onUploaded: () => void;
   resumeAdventure?: CompendiumMeta | null;
-  /** Admin password — uploads, pauses and resumes are admin-only (api routes/compendium.ts). */
-  password: string;
+  /** Admin adminToken — uploads, pauses and resumes are admin-only (api routes/compendium.ts). */
+  adminToken: string;
 }
 
 const API = `http://${window.location.hostname}:3001`;
@@ -17,7 +18,7 @@ function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
-export default function UploadModuleModal({ open, onClose, onUploaded, resumeAdventure, password }: Props) {
+export default function UploadModuleModal({ open, onClose, onUploaded, resumeAdventure, adminToken }: Props) {
   const streamRef = useRef<HTMLPreElement>(null);
   const rawStreamRef = useRef<HTMLPreElement>(null);
   const [name, setName] = useState('');
@@ -60,7 +61,7 @@ export default function UploadModuleModal({ open, onClose, onUploaded, resumeAdv
   async function handlePause() {
     if (!activeSlug || pausing) return;
     setPausing(true);
-    await fetch(`${API}/api/compendium/${activeSlug}/pause`, { method: 'POST', headers: { 'x-admin-password': password } });
+    await fetch(`${API}/api/compendium/${activeSlug}/pause`, { method: 'POST', headers: { ...adminTokenHeader(adminToken) } });
   }
 
   async function handleUpload() {
@@ -78,10 +79,10 @@ export default function UploadModuleModal({ open, onClose, onUploaded, resumeAdv
     setDone(false);
 
     const res = resuming
-      ? await fetch(`${API}/api/compendium/${slug}/resume`, { method: 'POST', headers: { 'x-admin-password': password } })
+      ? await fetch(`${API}/api/compendium/${slug}/resume`, { method: 'POST', headers: { ...adminTokenHeader(adminToken) } })
       : await fetch(`${API}/api/compendium/upload`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+          headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
           body: JSON.stringify({ markdown: await file!.text(), name }),
         });
 

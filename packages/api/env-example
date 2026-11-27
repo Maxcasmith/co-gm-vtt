@@ -47,9 +47,6 @@ KIMI_API_KEY=your-kimi-api-key
 # Qwen (Alibaba)
 QWEN_API_KEY=your-qwen-api-key
 
-# Admin panel password fallback — only used if no admin password is set in-app (Settings)
-ADMIN_PASSWORD=admin
-
 # Storage backend — 'local' (default) or 's3', set independently per store
 STORAGE_TEXT_BACKEND=local
 STORAGE_MEDIA_BACKEND=local
@@ -58,6 +55,14 @@ STORAGE_MEDIA_BACKEND=local
 AWS_REGION=us-east-1
 S3_TEXT_BUCKET=your-text-bucket-name
 S3_MEDIA_BUCKET=your-media-bucket-name
+
+# Password reset emails (src/services/EmailService). EMAIL_PROVIDER: console (default; logs the
+# link to the api console) or ses (Amazon SES, uses AWS_REGION + the standard AWS credential chain).
+EMAIL_PROVIDER=console
+EMAIL_FROM=
+# Web app origin the reset link points at (it serves /reset-password).
+WEB_URL=http://localhost:5174
+PASSWORD_RESET_TTL_MINUTES=30
 
 # Seeded superadmin account (`pnpm seed`). Leave blank to skip. Re-seeding resets its password to this.
 SUPERADMIN_EMAIL=

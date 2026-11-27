@@ -35,7 +35,6 @@ const DEFAULT_CONFIG: AppConfig = {
     { id: 'default-combat', name: 'Combat & World', type: 'text', enabled: true, models: [{ provider: 'openai', model: 'gpt-4o-mini' }], features: WORLD_AND_COMBAT_FEATURES },
   ],
   apiKeys:  { openai: '', anthropic: '', deepseek: '', kimi: '', qwen: '' },
-  adminPassword: '',
   dmBatchWindowSeconds: 2,
   enabledSources: ['homebrew'], // our own material is on by default; the SRD always is
   devSkipSessionProcessing: false,
@@ -108,6 +107,13 @@ function envApiKeys(): ApiKeys {
   };
 }
 
+// The admin panel used to unlock with a shared `adminPassword` kept here; it unlocks with the license owner's
+// account password now (adminAuth.ts). An old config's value is dropped on read, and so off disk on the next save.
+function dropAdminPassword(config: AppConfig & { adminPassword?: string }): AppConfig {
+  const { adminPassword: _old, ...rest } = config;
+  return rest;
+}
+
 export async function getConfig(): Promise<AppConfig> {
   const config = { ...await readConfig(), customProviders: await readCustomProviders() };
   // LLM_STUB stands in for text models only — image, TTS and describe calls read the keys straight
@@ -121,11 +127,11 @@ async function readConfig(): Promise<AppConfig> {
     const raw = await getTextStore().get(CONFIG_KEY);
     if (raw === null) return DEFAULT_CONFIG;
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    if ('tiers' in parsed && !('workflows' in parsed)) return migrateCoverArt(migrateImage(migrateNarration(migrateLegacyConfig(parsed))));
+    if ('tiers' in parsed && !('workflows' in parsed)) return dropAdminPassword(migrateCoverArt(migrateImage(migrateNarration(migrateLegacyConfig(parsed)))));
     // Workflows saved before the text/audio split carry no `type` — they were all text.
     // Image workflows saved before image chains had no `models` — they drew with OpenAI's default model.
     const workflows = ((parsed.workflows ?? DEFAULT_CONFIG.workflows) as AiWorkflow[]).map(w => ({ ...w, type: w.type ?? 'text', ...(w.type === 'image' && !Array.isArray(w.models) ? { models: [OPENAI_IMAGE_TIER] } : {}) }) as AiWorkflow);
-    return migrateCoverArt(migrateImage(migrateNarration({ ...DEFAULT_CONFIG, ...parsed, workflows } as AppConfig)));
+    return dropAdminPassword(migrateCoverArt(migrateImage(migrateNarration({ ...DEFAULT_CONFIG, ...parsed, workflows } as AppConfig))));
   } catch (err) {
     logError('storage:getConfig', err);
     return DEFAULT_CONFIG;

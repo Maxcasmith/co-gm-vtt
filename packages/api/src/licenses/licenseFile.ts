@@ -34,6 +34,14 @@ export async function redeemLicenseCode(code: string): Promise<boolean> {
   return true;
 }
 
+// The admin is whoever owns this install's license: their account (same email) holds the admin password.
+// Null with no license file, or one whose code is unknown or revoked.
+export async function storedLicenseEmail(): Promise<string | null> {
+  const code = await readStoredCode();
+  if (!code) return null;
+  return (await findLicenseByCode(code))?.emailAddress ?? null;
+}
+
 // App boot: license file already exists, re-validate its code against the SQL server.
 export async function checkStoredLicense(): Promise<boolean> {
   const code = await readStoredCode();

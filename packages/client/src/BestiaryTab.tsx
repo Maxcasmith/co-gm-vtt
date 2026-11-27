@@ -4,6 +4,7 @@ import CreatureDetailModal from './CreatureDetailModal.tsx';
 import type { CreatureDetail as BestiaryCreature } from './CreatureDetailModal.tsx';
 import { CREATURE_SIZES, CREATURE_TYPES, GENRE_SETTINGS, GENRE_TONES } from 'shared';
 import { Tooltip } from './components/Tooltip/Tooltip.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -30,10 +31,10 @@ interface UsageRef {
 }
 
 interface BestiaryTabProps {
-  password: string;
+  adminToken: string;
 }
 
-export default function BestiaryTab({ password }: BestiaryTabProps) {
+export default function BestiaryTab({ adminToken }: BestiaryTabProps) {
   const [creatures, setCreatures] = useState<BestiaryCreature[]>([]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<BestiaryCreature | null>(null);
@@ -52,7 +53,7 @@ export default function BestiaryTab({ password }: BestiaryTabProps) {
     setDeleteError(f => { const n = { ...f }; delete n[slug]; return n; });
     const r = await fetch(`${API}/api/admin/creatures/${slug}`, {
       method: 'DELETE',
-      headers: { 'x-admin-password': password },
+      headers: { ...adminTokenHeader(adminToken) },
     });
     if (r.ok) {
       setCreatures(cs => cs.filter(c => c.slug !== slug));

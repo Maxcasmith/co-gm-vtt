@@ -4,17 +4,18 @@ import AdminPageShell from './AdminPageShell.tsx';
 import GenerateTilesetModal from './GenerateTilesetModal.tsx';
 import { titleCase } from './adminUtils.ts';
 import { Tooltip } from './components/Tooltip/Tooltip.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 
 type TilesetManifest = Record<string, Record<string, string[]>>;
 
 interface Props {
-  password: string;
+  adminToken: string;
   onHome: () => void;
 }
 
-export default function AdminTilesPage({ password, onHome }: Props) {
+export default function AdminTilesPage({ adminToken, onHome }: Props) {
   const [manifest, setManifest] = useState<TilesetManifest>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [generateOpen, setGenerateOpen] = useState(false);
@@ -44,7 +45,7 @@ export default function AdminTilesPage({ password, onHome }: Props) {
     try {
       const r = await fetch(`${API}/api/admin/tilesets/${deleteTarget}`, {
         method: 'DELETE',
-        headers: { 'x-admin-password': password },
+        headers: { ...adminTokenHeader(adminToken) },
       });
       if (r.ok) {
         setManifest(m => { const n = { ...m }; delete n[deleteTarget]; return n; });
@@ -128,7 +129,7 @@ export default function AdminTilesPage({ password, onHome }: Props) {
 
     <GenerateTilesetModal
       open={generateOpen}
-      password={password}
+      adminToken={adminToken}
       onClose={() => setGenerateOpen(false)}
       onGenerated={fetchManifest}
     />

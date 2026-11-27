@@ -1,6 +1,7 @@
 import type { AiWorkflow, AudioFeature, CustomProvider, VoiceTier } from 'shared';
 import { lineVoiceName, narratorWorkflow, speechSegments } from 'shared';
 import { API } from './characterSheet/helpers.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 interface State {
   /** Each audio feature's voice, from the enabled audio workflow that owns it. Missing = silent. */
@@ -85,14 +86,14 @@ export function sampleVoice(workflows: AiWorkflow[], name: string, text: string)
   return voice ? playText(text, withVoiceName(voice, name), 'dmNarration') : Promise.resolve();
 }
 
-/** `adminPassword` is only used by custom voices, whose host the API only fetches for the admin. */
-export async function previewVoice(voice: VoiceTier, adminPassword: string): Promise<void> {
+/** `adminToken` is only used by custom voices, whose host the API only fetches for the admin. */
+export async function previewVoice(voice: VoiceTier, adminToken: string): Promise<void> {
   const name = voice.provider === 'openai' || voice.provider === 'customProvider' ? voice.voice : voice.provider === 'custom' ? voice.voiceName : 'your browser';
   const text = `Hi, I'm ${name}, I will be your narrator today.`;
   if (voice.provider !== 'custom' && voice.provider !== 'customProvider') { await playText(text, voice, 'dmNarration'); return; }
   const r = await fetch(`${API}/api/narration/tts/custom/preview`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-admin-password': adminPassword },
+    headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
     body: JSON.stringify({ text, voice }),
   }).catch(() => null);
   if (!r?.ok) return;

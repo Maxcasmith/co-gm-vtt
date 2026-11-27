@@ -1600,11 +1600,12 @@ Decided with Max; don't re-flag:
   shared rules, rejects invalid or missing picks, checks XP and multiclass requirements, rolls HP
   by house rule, and saves. There is no PATCH route.
 - **REST:** character responses never carry password/token hashes; the game password is readable
-  only with the admin password (others see `hasPassword`); portraits need the character's token
+  only with the admin token (others see `hasPassword`); portraits need the character's token
   (or the game password before the character exists); creation and its AI helpers need the game
   password; so do game settings (password, house rules, calendar), deleting the game and jukebox edits
-  (`x-game-password` header, `api/src/routes/requireGamePassword.ts`; the admin password also passes);
-  compendium/adventure writes need the admin password; `/admin` chat commands and the
+  (`x-game-password` header, `api/src/routes/requireGamePassword.ts`; the admin token also passes);
+  compendium/adventure writes need the admin token (`x-admin-token`, from `POST /api/admin/auth` with the
+  license owner's account password, plus `admin.access` on SaaS: `api/src/adminAuth.ts`); `/admin` chat commands and the
   perf-log route are development-only.
 - **Tests:** `LLM_STUB=1 npx tsx src/auth.integration.selfcheck.ts` (api) drives every player
   endpoint and the refusals over a real in-process server. Under `LLM_STUB` the config hands out no

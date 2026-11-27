@@ -3869,3 +3869,27 @@ of the hero (build the prompt per card).
 
 **Revisit when:** a staff queue starts serving attachments (serve as downloads with `Content-Disposition: attachment`
 and a sniffed type, never inline), one account posts many reports in a day, or reports need files bigger than 5 MB.
+
+---
+
+### Password reset and admin login: what's simplified for now (2026-11-27)
+
+**What we accepted:**
+- **No rate limit** on `POST /api/auth/forgot-password`, `POST /api/auth/reset-password` or `POST /api/admin/auth`.
+  Anyone can trigger reset emails to a known address over and over (cost on SES, inbox spam), and the admin login
+  can be guessed at the speed bcrypt allows. The old shared admin password had no limit either.
+- **Admin tokens are signed with a per-process random secret** (`api/src/adminAuth.ts`). A restart signs every
+  admin out, and two api instances can't accept each other's tokens.
+- **An issued admin token is not re-checked** against the license or the account for its 8 hours: revoking the
+  license or changing the password stops new admin logins, not one already open.
+- **Old reset-token rows are never cleaned up** (`password_reset_tokens`): spent and expired rows stay. Small rows,
+  one per request.
+
+**Why deferred:** one SaaS instance today, a single superadmin, and no sign of abuse. Each fix is cheap to add once it's needed.
+
+**Revisit when:** SaaS runs more than one api instance (move the admin secret to config), SES bills or bounce reports
+show repeated reset emails to one address, the admin login sees failed attempts in the logs, or
+`password_reset_tokens` reaches tens of thousands of rows (delete rows past expiry on a schedule).
+
+**Progress log:**
+- 2026-11-27: built with the forgot-password flow and the account-password admin login.

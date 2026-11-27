@@ -4,11 +4,12 @@ import AdminPageShell from './AdminPageShell.tsx';
 import { Button } from './components/Button/Button.tsx';
 import { genId } from './genId.ts';
 import { Tooltip } from './components/Tooltip/Tooltip.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 
 interface Props {
-  password: string;
+  adminToken: string;
   /** Back to AI Workflows, where the new providers show up. */
   onBack: () => void;
 }
@@ -81,7 +82,7 @@ function ParamList({ params, onChange }: { params: CustomParam[]; onChange: (p: 
   );
 }
 
-export default function CustomProvidersPage({ password, onBack }: Props) {
+export default function CustomProvidersPage({ adminToken, onBack }: Props) {
   const [saved, setSaved] = useState<CustomProvider[]>([]);
   const [draft, setDraft] = useState<CustomProvider[]>([]);
   const [workflows, setWorkflows] = useState<AiWorkflow[]>([]);
@@ -90,7 +91,7 @@ export default function CustomProvidersPage({ password, onBack }: Props) {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    fetch(`${API}/api/config/custom-providers`, { headers: { 'x-admin-password': password } })
+    fetch(`${API}/api/config/custom-providers`, { headers: { ...adminTokenHeader(adminToken) } })
       .then(r => r.ok ? r.json() as Promise<CustomProvider[]> : Promise.reject(new Error(r.status === 404 ? 'Custom providers are desktop-only.' : 'Failed to load custom providers.')))
       .then(list => { setSaved(list); setDraft(list); })
       .catch((err: Error) => setError(err.message));
@@ -98,7 +99,7 @@ export default function CustomProvidersPage({ password, onBack }: Props) {
       .then(r => r.json() as Promise<AppConfig>)
       .then(c => setWorkflows(c.workflows))
       .catch(() => { });
-  }, [password]);
+  }, [adminToken]);
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
@@ -126,7 +127,7 @@ export default function CustomProvidersPage({ password, onBack }: Props) {
     try {
       const r = await fetch(`${API}/api/config/custom-providers`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+        headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
         body: JSON.stringify(draft),
       });
       if (!r.ok) {

@@ -164,7 +164,6 @@ export interface AppConfig {
   /** Merged in from the local custom-providers file on read, stripped on save. API keys are blanked in GET /api/config. */
   customProviders: CustomProvider[];
   apiKeys: ApiKeys;
-  adminPassword: string;
   /** How long the DM waits for more player messages on the same track before replying, so near-simultaneous posts get one response. 0 = reply immediately. */
   dmBatchWindowSeconds: number;
   /** Content sources players may pick from (contentSources.ts) — the SRD is always on whatever this holds. Global for now. */

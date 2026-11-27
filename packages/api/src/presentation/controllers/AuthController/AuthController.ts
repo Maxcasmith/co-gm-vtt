@@ -2,6 +2,8 @@ import type { Request, Response } from "express";
 import type { IAuthContainer } from "@containers/AuthContainer";
 import type { AuthenticatedRequest } from "@/presentation/middleware/AuthMiddleware/AuthMiddleware";
 import { clearAuthCookies, REFRESH_COOKIE, setAuthCookies } from "@/presentation/authCookies";
+import { ForgotPasswordRequest, ResetPasswordRequest } from "shared";
+import { MIN_PASSWORD_LENGTH } from "@commands/Auth/ResetPasswordCommand/ResetPasswordCommandHandler";
 
 // Tokens go into httpOnly cookies and never into the JSON body — page JavaScript must not be able
 // to read them (see presentation/authCookies.ts). The body only says how long the access token lasts.
@@ -207,35 +209,43 @@ export class AuthController {
     }
   }
 
-  async changePassword(req: AuthenticatedRequest, res: Response): Promise<void> {
+  // Same reply whether or not the email has an account, and even if sending fails: the caller must
+  // not be able to tell which emails are registered.
+  async forgotPassword(req: Request, res: Response): Promise<void> {
+    const parsed = ForgotPasswordRequest.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "email is required" });
+      return;
+    }
+
     try {
-      if (!req.user) {
-        res.status(401).json({ error: "User not authenticated" });
-        return;
-      }
+      await this.authContainer.requestPasswordResetHandler.handle({ email: parsed.data.email });
+    } catch (error) {
+      console.error("Forgot password error:", error);
+    }
+    res.json({ message: "If that email is registered, a reset link is on its way." });
+  }
 
-      const { currentPassword, newPassword } = req.body;
+  async resetPassword(req: Request, res: Response): Promise<void> {
+    const parsed = ResetPasswordRequest.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "token and newPassword are required" });
+      return;
+    }
 
-      if (!currentPassword || !newPassword) {
-        res.status(400).json({ error: "currentPassword and newPassword are required" });
-        return;
-      }
-
-      await this.authContainer.changePasswordHandler.handle({
-        userId: req.user.sub,
-        currentPassword,
-        newPassword,
-      });
-
-      res.json({ message: "Password changed successfully" });
+    try {
+      await this.authContainer.resetPasswordHandler.handle(parsed.data);
+      res.json({ message: "Password reset" });
     } catch (error) {
       const errorMessage = (error as Error).message;
 
-      if (errorMessage === "INVALID_CREDENTIALS") {
-        res.status(401).json({ error: "Current password is incorrect" });
+      if (errorMessage === "INVALID_RESET_TOKEN") {
+        res.status(400).json({ error: "This reset link is invalid or has expired", code: errorMessage });
+      } else if (errorMessage === "WEAK_PASSWORD") {
+        res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters`, code: errorMessage });
       } else {
-        console.error("Change password error:", error);
-        res.status(500).json({ error: "Failed to change password" });
+        console.error("Reset password error:", error);
+        res.status(500).json({ error: "Failed to reset password" });
       }
     }
   }

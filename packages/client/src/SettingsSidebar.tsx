@@ -2,19 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { AppConfig } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { useAppMeta } from './AppMetaContext.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 interface Props {
   open: boolean;
-  password: string;
+  adminToken: string;
   onClose: () => void;
-  onPasswordChanged: (password: string) => void;
 }
 
 const DEFAULT_CONFIG: AppConfig = {
   workflows: [],
   customProviders: [],
   apiKeys: { openai: '', anthropic: '', deepseek: '', kimi: '', qwen: '' },
-  adminPassword: '',
   dmBatchWindowSeconds: 2,
   enabledSources: ['homebrew'],
   devSkipSessionProcessing: false,
@@ -25,7 +24,7 @@ const DEFAULT_CONFIG: AppConfig = {
 
 const API = `http://${window.location.hostname}:3001`;
 
-export default function SettingsSidebar({ open, password, onClose, onPasswordChanged }: Props) {
+export default function SettingsSidebar({ open, adminToken, onClose }: Props) {
   const [config, setConfig] = useState<AppConfig>(DEFAULT_CONFIG);
   const [saved, setSaved] = useState<AppConfig>(DEFAULT_CONFIG);
   const [applyError, setApplyError] = useState('');
@@ -57,16 +56,15 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
   async function handleApply() {
     const r = await fetch(`${API}/api/config`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+      headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
       body: JSON.stringify(config),
     });
     if (!r.ok) {
       const reason = r.status === 400 ? ((await r.json().catch(() => ({}))) as { error?: string }).error : undefined;
-      setApplyError(r.status === 401 ? 'Incorrect admin password — changes were not saved.' : reason ? `Not saved: ${reason}` : 'Failed to save settings.');
+      setApplyError(r.status === 401 ? 'Admin login expired, log in again — changes were not saved.' : reason ? `Not saved: ${reason}` : 'Failed to save settings.');
       return;
     }
     setApplyError('');
-    if (config.adminPassword.trim()) onPasswordChanged(config.adminPassword);
     setSaved(config);
     onClose();
   }
@@ -80,23 +78,6 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
         </div>
 
         <div className="settings-body">
-          <section className="settings-section">
-            <h3 className="settings-section-title">Admin Password</h3>
-            <label className="modal-label">
-              New Password
-              <input
-                className="modal-input"
-                type="password"
-                value={config.adminPassword}
-                onChange={e => setConfig(c => ({ ...c, adminPassword: e.target.value }))}
-                placeholder="Leave blank to keep the current password"
-                autoComplete="new-password"
-              />
-            </label>
-          </section>
-
-          <div className="settings-divider" />
-
           <section className="settings-section">
             <h3 className="settings-section-title">Virtual DM</h3>
             <div className="settings-toggle-row">

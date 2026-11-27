@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { LOADING_TIP_KINDS, type LoadingScreens, type LoadingTipKind } from 'shared';
 import AdminPageShell from './AdminPageShell.tsx';
 import { Button } from './components/Button/Button.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -66,7 +67,7 @@ function TipList({ title, tips, busy, onSave }: TipListProps) {
 }
 
 /** The loading screens' tips and art (api loadingScreens.ts). */
-export default function AdminLoadingPage({ password, onHome }: { password: string; onHome: () => void }) {
+export default function AdminLoadingPage({ adminToken, onHome }: { adminToken: string; onHome: () => void }) {
   const [data, setData] = useState<LoadingScreens | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -75,7 +76,7 @@ export default function AdminLoadingPage({ password, onHome }: { password: strin
   async function send(path: string, init: RequestInit = {}): Promise<boolean> {
     setError('');
     setBusy(true);
-    const r = await fetch(`${API}/api/loading${path}`, { ...init, headers: { 'Content-Type': 'application/json', 'x-admin-password': password } }).catch(() => null);
+    const r = await fetch(`${API}/api/loading${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) } }).catch(() => null);
     const body = await r?.json().catch(() => null) as LoadingScreens | { error?: string } | null;
     setBusy(false);
     if (!r?.ok || !body) { setError((body as { error?: string } | null)?.error ?? 'Request failed'); return false; }

@@ -19,9 +19,14 @@ export const AuthLoginRequest = z.object({
   password: z.string(),
 });
 
-export const ChangePasswordRequest = z.object({
-  currentPassword: z.string(),
-  newPassword: z.string(),
+export const ForgotPasswordRequest = z.object({
+  email: z.string().min(1),
+});
+
+// newPassword's minimum length is enforced by the api (ResetPasswordCommandHandler), which answers 400.
+export const ResetPasswordRequest = z.object({
+  token: z.string().min(1),
+  newPassword: z.string().min(1),
 });
 
 // What login/signup/Google sign-in/refresh reply with. The tokens themselves are set as httpOnly

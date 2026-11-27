@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Button } from './components/Button/Button.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 interface Props {
   file: string | null;
-  password: string;
+  adminToken: string;
   onClose: () => void;
 }
 
 const API = `http://${window.location.hostname}:3001`;
 
-export default function PreviewCellsModal({ file, password, onClose }: Props) {
+export default function PreviewCellsModal({ file, adminToken, onClose }: Props) {
   const [cells, setCells] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -19,7 +20,7 @@ export default function PreviewCellsModal({ file, password, onClose }: Props) {
     setLoading(true);
     setError('');
     setCells([]);
-    fetch(`${API}/api/admin/props/preview-cells/${file}`, { headers: { 'x-admin-password': password } })
+    fetch(`${API}/api/admin/props/preview-cells/${file}`, { headers: { ...adminTokenHeader(adminToken) } })
       .then(async r => {
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Preview failed');
         return r.json() as Promise<{ cells: string[] }>;
@@ -27,7 +28,7 @@ export default function PreviewCellsModal({ file, password, onClose }: Props) {
       .then(data => setCells(data.cells))
       .catch(err => setError(err instanceof Error ? err.message : 'Preview failed'))
       .finally(() => setLoading(false));
-  }, [file, password]);
+  }, [file, adminToken]);
 
   if (!file) return null;
 

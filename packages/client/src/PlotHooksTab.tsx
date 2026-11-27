@@ -2,14 +2,15 @@ import { useState } from 'react';
 import type { PlotHook } from 'shared';
 import Paginated, { PageSizeSelect } from './Paginated.tsx';
 import { Button } from './components/Button/Button.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 
 interface PlotHooksTabProps {
-  password: string;
+  adminToken: string;
 }
 
-export default function PlotHooksTab({ password }: PlotHooksTabProps) {
+export default function PlotHooksTab({ adminToken }: PlotHooksTabProps) {
   const [pageSize, setPageSize] = useState(10);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -23,7 +24,7 @@ export default function PlotHooksTab({ password }: PlotHooksTabProps) {
   const [resetKey, setResetKey] = useState(0);
 
   function fetchPage(page: number, pageSize: number) {
-    return fetch(`${API}/api/admin/plot-hooks?page=${page}&pageSize=${pageSize}`, { headers: { 'x-admin-password': password } })
+    return fetch(`${API}/api/admin/plot-hooks?page=${page}&pageSize=${pageSize}`, { headers: { ...adminTokenHeader(adminToken) } })
       .then(r => r.json() as Promise<{ items: PlotHook[]; total: number }>);
   }
 
@@ -34,7 +35,7 @@ export default function PlotHooksTab({ password }: PlotHooksTabProps) {
     try {
       const r = await fetch(`${API}/api/admin/plot-hooks`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+        headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
         body: JSON.stringify({ rawText: newText }),
       });
       if (!r.ok) { setError('Normalization failed — check the server log.'); return; }
@@ -55,7 +56,7 @@ export default function PlotHooksTab({ password }: PlotHooksTabProps) {
     try {
       const r = await fetch(`${API}/api/admin/plot-hooks/${id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+        headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
         body: JSON.stringify({ rawText }),
       });
       if (!r.ok) { setError('Re-normalization failed — check the server log.'); return; }
@@ -71,7 +72,7 @@ export default function PlotHooksTab({ password }: PlotHooksTabProps) {
     if (!window.confirm('Permanently delete this plot hook? This cannot be undone.')) return;
     const r = await fetch(`${API}/api/admin/plot-hooks/${id}`, {
       method: 'DELETE',
-      headers: { 'x-admin-password': password },
+      headers: { ...adminTokenHeader(adminToken) },
     });
     if (r.ok) setReloadKey(k => k + 1);
   }

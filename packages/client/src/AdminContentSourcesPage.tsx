@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import AdminPageShell from './AdminPageShell.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -12,7 +13,7 @@ interface SourceRow {
 }
 
 interface Props {
-  password: string;
+  adminToken: string;
   onHome: () => void;
 }
 
@@ -21,7 +22,7 @@ const COUNT_LABELS: [keyof SourceRow['counts'], string][] = [
 ];
 
 /** Which rules sources players may pick from — global. The SRD is always on; a character keeps what it already has when its source goes off. */
-export default function AdminContentSourcesPage({ password, onHome }: Props) {
+export default function AdminContentSourcesPage({ adminToken, onHome }: Props) {
   const [sources, setSources] = useState<SourceRow[]>([]);
   const [error, setError] = useState('');
 
@@ -36,7 +37,7 @@ export default function AdminContentSourcesPage({ password, onHome }: Props) {
     const next = sources.map(s => (s.id === id ? { ...s, enabled: !s.enabled } : s));
     const r = await fetch(`${API}/api/config/sources`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+      headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
       body: JSON.stringify({ enabledSources: next.filter(s => s.enabled).map(s => s.id) }),
     });
     if (!r.ok) { setError('Saving failed'); return; }

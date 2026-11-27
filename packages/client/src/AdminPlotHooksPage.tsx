@@ -2,14 +2,14 @@ import AdminPageShell from './AdminPageShell.tsx';
 import PlotHooksTab from './PlotHooksTab.tsx';
 
 interface Props {
-  password: string;
+  adminToken: string;
   onHome: () => void;
 }
 
-export default function AdminPlotHooksPage({ password, onHome }: Props) {
+export default function AdminPlotHooksPage({ adminToken, onHome }: Props) {
   return (
     <AdminPageShell title="Plot Hooks" onHome={onHome}>
-      <PlotHooksTab password={password} />
+      <PlotHooksTab adminToken={adminToken} />
     </AdminPageShell>
   );
 }

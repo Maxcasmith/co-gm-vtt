@@ -8,11 +8,11 @@ import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 const API = `http://${window.location.hostname}:3001`;
 
 interface Props {
-  password: string;
+  adminToken: string;
   onHome: () => void;
 }
 
-export default function AdminSavedAdventuresPage({ password, onHome }: Props) {
+export default function AdminSavedAdventuresPage({ adminToken, onHome }: Props) {
   const [adventures, setAdventures]     = useState<SavedAdventureMeta[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<SavedAdventureMeta | null>(null);
 
@@ -59,7 +59,7 @@ export default function AdminSavedAdventuresPage({ password, onHome }: Props) {
       open={deleteTarget !== null}
       name={deleteTarget?.name ?? ''}
       deleteUrl={`/api/adventures/${deleteTarget?.slug ?? ''}`}
-      password={password}
+      adminToken={adminToken}
       onClose={() => setDeleteTarget(null)}
       onDeleted={() => {
         if (!deleteTarget) return;

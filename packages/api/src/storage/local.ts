@@ -8,7 +8,8 @@ import type { TextStore, MediaStore } from './types.ts';
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 // Same physical directory the old flat storage.ts always used — keeps existing on-disk data
 // valid with zero migration when STORAGE_TEXT_BACKEND/STORAGE_MEDIA_BACKEND are left at `local`.
-export const STORAGE_ROOT = path.resolve(__dir, '../../storage');
+// STORAGE_ROOT env: tests point it at a temp dir so admin-route tests never touch real data.
+export const STORAGE_ROOT = process.env.STORAGE_ROOT ? path.resolve(process.env.STORAGE_ROOT) : path.resolve(__dir, '../../storage');
 
 const TMP_SUFFIX = '.tmp';
 

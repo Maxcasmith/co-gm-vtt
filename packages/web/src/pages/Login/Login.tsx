@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/Button/Button';
 import { ContinueWithGoogleButton } from '../../components/Button/ContinueWithGoogle/ContinueWithGoogle';
 import { Submit } from '../../components/Button/Submit/Submit';
@@ -69,6 +69,7 @@ export function Login() {
             {loginError && <p className="login--panel--error">{loginError}</p>}
             <Submit className="login--panel--submit">Log In</Submit>
           </Form>
+          <Link className="login--panel--link" to="/forgot-password">Forgot password?</Link>
 
           <div className="login--panel--divider">
             <hr />

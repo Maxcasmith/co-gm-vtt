@@ -6,19 +6,20 @@ import AdminPageShell from './AdminPageShell.tsx';
 import SaveAdventureModal from './SaveAdventureModal.tsx';
 import DeleteResourcesModal from './DeleteResourcesModal.tsx';
 import Paginated, { PageSizeSelect } from './Paginated.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 
-function adminHeaders(password: string) {
-  return { 'Content-Type': 'application/json', 'x-admin-password': password };
+function adminHeaders(adminToken: string) {
+  return { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) };
 }
 
 interface Props {
-  password: string;
+  adminToken: string;
   onHome: () => void;
 }
 
-export default function AdminCampaignsPage({ password, onHome }: Props) {
+export default function AdminCampaignsPage({ adminToken, onHome }: Props) {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [feedback, setFeedback]   = useState<Record<string, string>>({});
   const [saveAdventureCampaign, setSaveAdventureCampaign] = useState<Campaign | null>(null);
@@ -33,7 +34,7 @@ export default function AdminCampaignsPage({ password, onHome }: Props) {
   }
 
   function fetchCampaigns() {
-    fetch(`${API}/api/admin/campaigns`, { headers: adminHeaders(password) })
+    fetch(`${API}/api/admin/campaigns`, { headers: adminHeaders(adminToken) })
       .then(r => r.json())
       .then((data: Campaign[]) => setCampaigns(data))
       .catch(() => {});
@@ -49,7 +50,7 @@ export default function AdminCampaignsPage({ password, onHome }: Props) {
 
   async function toggleReveal(campaignId: string) {
     if (!revealed[campaignId] && !(campaignId in gamePasswords)) {
-      const r = await fetch(`${API}/api/campaigns/${campaignId}/game-password`, { headers: adminHeaders(password) });
+      const r = await fetch(`${API}/api/campaigns/${campaignId}/game-password`, { headers: adminHeaders(adminToken) });
       const { gamePassword } = await r.json() as { gamePassword?: string };
       setGamePasswords(p => ({ ...p, [campaignId]: gamePassword ?? '' }));
     }
@@ -59,7 +60,7 @@ export default function AdminCampaignsPage({ password, onHome }: Props) {
   async function copyPassword(campaignId: string) {
     let value = gamePasswords[campaignId];
     if (value === undefined) {
-      const r = await fetch(`${API}/api/campaigns/${campaignId}/game-password`, { headers: adminHeaders(password) });
+      const r = await fetch(`${API}/api/campaigns/${campaignId}/game-password`, { headers: adminHeaders(adminToken) });
       const { gamePassword } = await r.json() as { gamePassword?: string };
       value = gamePassword ?? '';
       setGamePasswords(p => ({ ...p, [campaignId]: value }));
@@ -75,7 +76,7 @@ export default function AdminCampaignsPage({ password, onHome }: Props) {
     if (!window.confirm(`Permanently delete ${label} for "${campaignId}"? This cannot be undone.`)) return;
     const r = await fetch(`${API}/api/admin/campaigns/${campaignId}/${type}`, {
       method: 'DELETE',
-      headers: adminHeaders(password),
+      headers: adminHeaders(adminToken),
     });
     const key = `${campaignId}:${type}`;
     setFeedback(f => ({ ...f, [key]: r.ok ? 'Erased' : 'Failed' }));
@@ -157,7 +158,7 @@ export default function AdminCampaignsPage({ password, onHome }: Props) {
       open={deleteCampaignTarget !== null}
       name={deleteCampaignTarget?.name ?? ''}
       deleteUrl={`/api/admin/campaigns/${deleteCampaignTarget?.id ?? ''}`}
-      password={password}
+      adminToken={adminToken}
       onClose={() => setDeleteCampaignTarget(null)}
       onDeleted={() => { if (deleteCampaignTarget) onCampaignDeleted(deleteCampaignTarget.id); }}
     />

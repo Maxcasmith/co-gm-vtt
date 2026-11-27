@@ -7,7 +7,8 @@ import {
   type AuthSSOGoogleRequest,
   type AuthSignupRequest,
   type AuthLoginRequest,
-  type ChangePasswordRequest,
+  type ForgotPasswordRequest,
+  type ResetPasswordRequest,
 } from "shared";
 import { writeUserSession, clearUserSession } from "../../userSession";
 
@@ -82,9 +83,13 @@ export class AuthService {
     await this.client.post(endpoint, {});
   }
 
-  async changePassword(payload: z.infer<typeof ChangePasswordRequest>) {
-    const endpoint = "auth/change-password";
-    await this.client.post(endpoint, payload);
+  // Always resolves the same way whether or not the email has an account (the api never says).
+  async forgotPassword(payload: z.infer<typeof ForgotPasswordRequest>) {
+    await this.client.post("auth/forgot-password", payload);
+  }
+
+  async resetPassword(payload: z.infer<typeof ResetPasswordRequest>) {
+    await this.client.post("auth/reset-password", payload);
   }
 
   // Server-side logout: revokes this browser's session and clears the cookies.

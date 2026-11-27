@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { iconSlug } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { Tooltip } from './components/Tooltip/Tooltip.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 export interface IconCandidate {
   name: string;
@@ -10,7 +11,7 @@ export interface IconCandidate {
 
 interface Props {
   open: boolean;
-  password: string;
+  adminToken: string;
   candidates: IconCandidate[];
   onClose: () => void;
   onGenerated: () => void;
@@ -20,7 +21,7 @@ const API = `http://${window.location.hostname}:3001`;
 
 type Step = 'select' | 'generating' | 'confirm';
 
-export default function CreateIconsModal({ open, password, candidates, onClose, onGenerated }: Props) {
+export default function CreateIconsModal({ open, adminToken, candidates, onClose, onGenerated }: Props) {
   const streamRef = useRef<HTMLPreElement>(null);
 
   const [step, setStep] = useState<Step>('select');
@@ -88,7 +89,7 @@ export default function CreateIconsModal({ open, password, candidates, onClose, 
     try {
       const res = await fetch(`${API}/api/admin/icons/generate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+        headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
         body: JSON.stringify({ items: selected }),
       });
 
@@ -137,7 +138,7 @@ export default function CreateIconsModal({ open, password, candidates, onClose, 
     try {
       const discarded = generated.filter(c => !keep.has(c.name));
       await Promise.all(discarded.map(c =>
-        fetch(`${API}/api/admin/icons/${iconSlug(c.name)}`, { method: 'DELETE', headers: { 'x-admin-password': password } }),
+        fetch(`${API}/api/admin/icons/${iconSlug(c.name)}`, { method: 'DELETE', headers: { ...adminTokenHeader(adminToken) } }),
       ));
       onGenerated();
       handleClose();

@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
 import type { DungeonMaterialSpec } from 'shared';
 import { Button } from './components/Button/Button.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 interface Props {
   open: boolean;
-  password: string;
+  adminToken: string;
   onClose: () => void;
   onGenerated: () => void;
 }
@@ -14,7 +15,7 @@ const MAX_MATERIALS = 16;
 
 type Step = 'form' | 'generating';
 
-export default function GenerateTilesetModal({ open, password, onClose, onGenerated }: Props) {
+export default function GenerateTilesetModal({ open, adminToken, onClose, onGenerated }: Props) {
   const streamRef = useRef<HTMLPreElement>(null);
 
   const [step, setStep] = useState<Step>('form');
@@ -64,7 +65,7 @@ export default function GenerateTilesetModal({ open, password, onClose, onGenera
     try {
       const res = await fetch(`${API}/api/admin/tilesets/generate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+        headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
         body: JSON.stringify({ title, theme, materials: validMaterials }),
       });
 

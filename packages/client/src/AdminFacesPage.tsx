@@ -4,12 +4,13 @@ import { Button } from './components/Button/Button.tsx';
 import AdminPageShell from './AdminPageShell.tsx';
 import { useAppMeta } from './AppMetaContext.tsx';
 import { Tooltip } from './components/Tooltip/Tooltip.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 const GENDERS: NpcFaceGender[] = ['Male', 'Female'];
 
 interface Props {
-  password: string;
+  adminToken: string;
   onHome: () => void;
 }
 
@@ -21,7 +22,7 @@ const faceSrc = (species: string, gender: NpcFaceGender, setId: string, face: st
 // NPC face sets (api npcFaces.ts): species on the left, that species' lineage tabs and Male and Female sets in the
 // middle, the chosen set's 25 faces on the right. A friendly humanoid NPC in a dungeon wears one of these as its token.
 // Non-SRD species and lineages only show in development, badged so the release essentials stand out.
-export default function AdminFacesPage({ password, onHome }: Props) {
+export default function AdminFacesPage({ adminToken, onHome }: Props) {
   const { enabledSources } = useAppMeta();
   const { species: allSpecies } = playable(enabledSources);
   const [map, setMap] = useState<NpcFaceMap>({});
@@ -32,14 +33,14 @@ export default function AdminFacesPage({ password, onHome }: Props) {
   const [selected, setSelected] = useState<Selected | null>(null);
   const [generating, setGenerating] = useState<NpcFaceGender | null>(null);
   const [error, setError] = useState('');
-  const headers = { 'Content-Type': 'application/json', 'x-admin-password': password };
+  const headers = { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) };
 
   useEffect(() => {
-    fetch(`${API}/api/npc-faces`, { headers: { 'x-admin-password': password } })
+    fetch(`${API}/api/npc-faces`, { headers: { ...adminTokenHeader(adminToken) } })
       .then(r => r.json() as Promise<{ map: NpcFaceMap; hasStyleRef: boolean }>)
       .then(d => { setMap(d.map); setHasStyleRef(d.hasStyleRef); })
       .catch(() => setError('Could not load face sets'));
-  }, [password]);
+  }, [adminToken]);
 
   async function send(url: string, init: RequestInit): Promise<{ map?: NpcFaceMap; id?: string } | null> {
     setError('');

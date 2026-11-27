@@ -11,7 +11,10 @@ import { GoogleSigninCommandHandler } from "@commands/Auth/GoogleSigninCommand/G
 import { RefreshTokenCommandHandler } from "@commands/Auth/RefreshTokenCommand/RefreshTokenCommandHandler";
 import { CreateUserCommandHandler } from "@commands/Auth/CreateUserCommand/CreateUserCommandHandler";
 import { LoginCommandHandler } from "@commands/Auth/LoginCommand/LoginCommandHandler";
-import { ChangePasswordCommandHandler } from "@commands/Auth/ChangePasswordCommand/ChangePasswordCommandHandler";
+import { RequestPasswordResetCommandHandler } from "@commands/Auth/RequestPasswordResetCommand/RequestPasswordResetCommandHandler";
+import { ResetPasswordCommandHandler } from "@commands/Auth/ResetPasswordCommand/ResetPasswordCommandHandler";
+import { PasswordResetTokenRepository } from "@repositories/PasswordResetTokenRepository/PasswordResetTokenRepository";
+import { createEmailSender } from "@/services/EmailService/EmailService";
 
 export interface IAuthContainer {
   authService: IAuthService;
@@ -24,7 +27,8 @@ export interface IAuthContainer {
   refreshTokenHandler: RefreshTokenCommandHandler;
   createUserHandler: CreateUserCommandHandler;
   loginHandler: LoginCommandHandler;
-  changePasswordHandler: ChangePasswordCommandHandler;
+  requestPasswordResetHandler: RequestPasswordResetCommandHandler;
+  resetPasswordHandler: ResetPasswordCommandHandler;
 }
 
 export class AuthContainer implements IAuthContainer {
@@ -38,7 +42,9 @@ export class AuthContainer implements IAuthContainer {
   private _refreshTokenHandler!: RefreshTokenCommandHandler;
   private _createUserHandler!: CreateUserCommandHandler;
   private _loginHandler!: LoginCommandHandler;
-  private _changePasswordHandler!: ChangePasswordCommandHandler;
+  private _requestPasswordResetHandler!: RequestPasswordResetCommandHandler;
+  private _resetPasswordHandler!: ResetPasswordCommandHandler;
+  private _passwordResetTokenRepository!: PasswordResetTokenRepository;
 
   get authService(): IAuthService {
     if (!this._authService) {
@@ -128,10 +134,36 @@ export class AuthContainer implements IAuthContainer {
     return this._loginHandler;
   }
 
-  get changePasswordHandler(): ChangePasswordCommandHandler {
-    if (!this._changePasswordHandler) {
-      this._changePasswordHandler = new ChangePasswordCommandHandler(this.userRepository);
+  get passwordResetTokenRepository(): PasswordResetTokenRepository {
+    if (!this._passwordResetTokenRepository) {
+      this._passwordResetTokenRepository = new PasswordResetTokenRepository();
     }
-    return this._changePasswordHandler;
+    return this._passwordResetTokenRepository;
+  }
+
+  get requestPasswordResetHandler(): RequestPasswordResetCommandHandler {
+    if (!this._requestPasswordResetHandler) {
+      this._requestPasswordResetHandler = new RequestPasswordResetCommandHandler(
+        this.userRepository,
+        this.passwordResetTokenRepository,
+        createEmailSender(),
+        {
+          ttlMinutes: Number(process.env.PASSWORD_RESET_TTL_MINUTES) || 30,
+          webUrl: process.env.WEB_URL || "http://localhost:5174",
+        },
+      );
+    }
+    return this._requestPasswordResetHandler;
+  }
+
+  get resetPasswordHandler(): ResetPasswordCommandHandler {
+    if (!this._resetPasswordHandler) {
+      this._resetPasswordHandler = new ResetPasswordCommandHandler(
+        this.userRepository,
+        this.passwordResetTokenRepository,
+        this.refreshTokenRepository,
+      );
+    }
+    return this._resetPasswordHandler;
   }
 }

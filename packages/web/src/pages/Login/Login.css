@@ -68,6 +68,14 @@
   text-align: left;
 }
 
+.login--panel--link {
+  display: inline-block;
+  margin-top: 16px;
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 14px;
+  color: var(--maroon);
+}
+
 .login--panel--submit {
   width: 100%;
 }

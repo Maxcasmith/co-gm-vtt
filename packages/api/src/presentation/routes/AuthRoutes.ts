@@ -27,6 +27,14 @@ router.post("/auth/logout", (req, res) =>
   authController.logout(req, res),
 );
 
+router.post("/auth/forgot-password", (req, res) =>
+  authController.forgotPassword(req, res),
+);
+
+router.post("/auth/reset-password", (req, res) =>
+  authController.resetPassword(req, res),
+);
+
 // PROTECTED routes (require valid access token)
 router.get("/auth/me", jwtMiddleware, (req, res) =>
   authController.getCurrentUser(req, res),
@@ -38,10 +46,6 @@ router.get("/auth/sessions", jwtMiddleware, (req, res) =>
 
 router.post("/auth/sessions/:sessionId/revoke", jwtMiddleware, (req, res) =>
   authController.revokeSession(req, res),
-);
-
-router.post("/auth/change-password", jwtMiddleware, (req, res) =>
-  authController.changePassword(req, res),
 );
 
 export default router;

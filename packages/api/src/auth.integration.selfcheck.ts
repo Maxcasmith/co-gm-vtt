@@ -20,7 +20,7 @@ import { campaignsRouter } from './routes/campaigns.ts';
 import { compendiumRouter } from './routes/compendium.ts';
 import { adventuresRouter } from './routes/adventures.ts';
 import { jukeboxRouter } from './routes/jukebox.ts';
-import { getAdminPassword } from './routes/admin.ts';
+import { ADMIN_TOKEN_HEADER, issueAdminToken } from './adminAuth.ts';
 import { findSpell } from './routes/spells.ts';
 
 if (!LLM_STUB) throw new Error('run with LLM_STUB=1 — this check must never call a real model');
@@ -147,7 +147,8 @@ async function levelUp(socket: Socket, session: Session, className: string, pick
   return inbox[session.name]!.filter(r => r.ev === 'character:levelUp:result').at(-1)!.args[0] as { ok: boolean; error?: string };
 }
 
-const adminHeaders = async () => ({ 'x-admin-password': await getAdminPassword() });
+// In-process, so it mints the token directly; logging in as the license owner is covered by routes/adminGate.test.ts.
+const adminHeaders = async () => ({ [ADMIN_TOKEN_HEADER]: issueAdminToken() });
 
 // ── run ─────────────────────────────────────────────────────────────────────────────────────
 async function main(): Promise<void> {
@@ -218,7 +219,7 @@ async function main(): Promise<void> {
     assert.equal(r.status, 200, JSON.stringify(r.json));
   });
 
-  await check('admin-only deletes work with the admin password', async () => {
+  await check('admin-only deletes work with the admin token', async () => {
     const a = await http('DELETE', '/compendium/__no-such-module__', undefined, await adminHeaders());
     assert.ok(a.status !== 401 && a.status !== 403, `compendium delete refused: ${a.status}`);
     const b = await http('DELETE', '/adventures/__no-such-adventure__', undefined, await adminHeaders());
@@ -472,7 +473,7 @@ async function main(): Promise<void> {
     assert.equal((await http('DELETE', `/campaigns/${SLUG}/jukebox/battle`, undefined, wrong)).status, 401);
     assert.equal((await http('POST', `/campaigns/${SLUG}/jukebox/battle`, { name: 'x', ext: 'mp3', base64: 'AA==' }, wrong)).status, 401);
     assert.equal(await hasGamePassword(), true, 'a refused write changed the password');
-    // The right password and the admin password both get through (a bad calendar is a 400, past the check).
+    // The right game password and the admin token both get through (a bad calendar is a 400, past the check).
     assert.equal((await http('PUT', `/campaigns/${SLUG}/calendar`, { system: 'x' }, { 'x-game-password': GAME_PASSWORD })).status, 400);
     assert.equal((await http('PUT', `/campaigns/${SLUG}/calendar`, { system: 'x' }, await adminHeaders())).status, 400);
   });
@@ -540,7 +541,7 @@ async function main(): Promise<void> {
     assert.equal(tool.status, 401, 'AI creation tool without the game password');
   });
 
-  await check('admin-only routes refuse without the admin password', async () => {
+  await check('admin-only routes refuse without the admin token', async () => {
     assert.equal((await http('DELETE', '/compendium/__no-such-module__')).status, 401);
     assert.equal((await http('DELETE', '/adventures/__no-such-adventure__')).status, 401);
     assert.equal((await http('POST', `/campaigns/${SLUG}/session/process`)).status, 404, 'session/process should be gone');

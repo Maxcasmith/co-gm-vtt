@@ -35,7 +35,7 @@ function IconCell({ name, iconPath, onClick }: { name: string; iconPath?: string
 }
 
 interface Props {
-  password: string;
+  adminToken: string;
   onHome: () => void;
 }
 
@@ -64,7 +64,7 @@ const DOCK_ONLY_ICONS = [
 // (the same stock the Test Battle shop shows, api shops/state.ts). One cell per item id.
 const ALL_ITEMS = [...new Map([...CHARACTER_CREATION_SHOP.items, ...tradeGoods(TRADES, Object.keys(SPELL_MATERIALS))].map(i => [i.id, i])).values()];
 
-export default function AdminItemsPage({ password, onHome }: Props) {
+export default function AdminItemsPage({ adminToken, onHome }: Props) {
   const [createIconsOpen, setCreateIconsOpen] = useState(false);
   const [iconsRefreshKey, setIconsRefreshKey] = useState(0);
   const [detailSubject, setDetailSubject] = useState<DetailSubject | null>(null);
@@ -117,7 +117,7 @@ export default function AdminItemsPage({ password, onHome }: Props) {
 
     <CreateIconsModal
       open={createIconsOpen}
-      password={password}
+      adminToken={adminToken}
       candidates={iconCandidates}
       onClose={() => setCreateIconsOpen(false)}
       onGenerated={() => setIconsRefreshKey(k => k + 1)}
@@ -125,7 +125,7 @@ export default function AdminItemsPage({ password, onHome }: Props) {
 
     <ItemDetailSidebar
       subject={detailSubject}
-      password={password}
+      adminToken={adminToken}
       onClose={() => setDetailSubject(null)}
       onIconChanged={() => setIconsRefreshKey(k => k + 1)}
     />

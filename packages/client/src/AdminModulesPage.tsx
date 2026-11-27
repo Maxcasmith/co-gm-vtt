@@ -4,15 +4,16 @@ import { Button } from './components/Button/Button.tsx';
 import AdminPageShell from './AdminPageShell.tsx';
 import UploadModuleModal from './UploadModuleModal.tsx';
 import Paginated, { PageSizeSelect } from './Paginated.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 
 interface Props {
-  password: string;
+  adminToken: string;
   onHome: () => void;
 }
 
-export default function AdminModulesPage({ password, onHome }: Props) {
+export default function AdminModulesPage({ adminToken, onHome }: Props) {
   const [adventures, setAdventures] = useState<CompendiumMeta[]>([]);
   const [feedback, setFeedback]     = useState<Record<string, string>>({});
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -35,7 +36,7 @@ export default function AdminModulesPage({ password, onHome }: Props) {
 
   async function deleteAdventure(slug: string, name: string) {
     if (!window.confirm(`Permanently delete the module "${name}"? This cannot be undone.`)) return;
-    const r = await fetch(`${API}/api/compendium/${slug}`, { method: 'DELETE', headers: { 'x-admin-password': password } });
+    const r = await fetch(`${API}/api/compendium/${slug}`, { method: 'DELETE', headers: { ...adminTokenHeader(adminToken) } });
     if (r.ok) setAdventures(a => a.filter(x => x.slug !== slug));
     else setFeedback(f => ({ ...f, [`module:${slug}`]: 'Failed' }));
   }
@@ -99,7 +100,7 @@ export default function AdminModulesPage({ password, onHome }: Props) {
       onClose={() => { setUploadOpen(false); setResumeAdventure(null); }}
       onUploaded={fetchAdventures}
       resumeAdventure={resumeAdventure}
-      password={password}
+      adminToken={adminToken}
     />
     </>
   );

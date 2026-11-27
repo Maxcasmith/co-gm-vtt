@@ -18,7 +18,8 @@ Copy `env-example` to `.env` and fill in real values. Grouped below by what each
 | `TOKEN_ENCRYPTION_KEY` | Encrypts stored Google OAuth tokens at rest. **Must be exactly 32 characters** — a module throws at import time if it's missing or the wrong length, so the process won't boot without it. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth app credentials. |
 | `GOOGLE_REDIRECT_URI` | Defaults to `"postmessage"` if unset (the value the Google Identity SDK expects for a popup flow). |
-| `ADMIN_PASSWORD` | Fallback password for the `/admin` panel — only used if no admin password has been set yet in-app (Settings). Defaults to `"admin"` if this is also unset. Once a real password is saved in Settings, this env var is ignored. |
+| `EMAIL_PROVIDER`, `EMAIL_FROM` | Password-reset email sender: `console` (default, logs the link) or `ses` (Amazon SES; `EMAIL_FROM` required, region from `AWS_REGION`). |
+| `WEB_URL`, `PASSWORD_RESET_TTL_MINUTES` | Web origin the reset link points at (serves `/reset-password`), and how long a link lasts (default 30). |
 
 ## Database
 

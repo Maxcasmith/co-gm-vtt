@@ -1,64 +1,41 @@
 import { useEffect, useState } from 'react';
-import { Form, useFormContext } from '../../components/Form/Form';
-import { Input } from '../../components/Input/Input';
-import { Submit } from '../../components/Button/Submit/Submit';
 import { Button } from '../../components/Button/Button';
 import { Tome } from '../../components/Tome/Tome';
 import api from '../../api/client';
+import { readUserSession } from '../../api/userSession';
 import './Settings.css';
 
-const defaultPasswordForm = { currentPassword: '', newPassword: '', confirmPassword: '' };
-type PasswordField = keyof typeof defaultPasswordForm;
-
-function ChangePasswordSection() {
+// No in-app password change: a new password always goes through the emailed reset link.
+function PasswordSection() {
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState(false);
+  const [sentTo, setSentTo] = useState('');
+  const [sending, setSending] = useState(false);
 
-  async function submit(form: typeof defaultPasswordForm) {
+  async function sendResetLink() {
     setError('');
-    setSuccess(false);
-
-    if (form.newPassword !== form.confirmPassword) {
-      setError('New passwords do not match');
-      return;
-    }
-
+    setSending(true);
     try {
-      await api.auth.changePassword({
-        currentPassword: form.currentPassword,
-        newPassword: form.newPassword,
-      });
-      setSuccess(true);
+      const { email } = readUserSession() ?? await api.auth.me();
+      await api.auth.forgotPassword({ email });
+      setSentTo(email);
     } catch (err) {
-      console.error('Change password failed:', err);
-      setError('Current password is incorrect');
+      console.error('Reset link failed:', err);
+      setError('Could not send the reset link. Try again.');
+    } finally {
+      setSending(false);
     }
   }
 
   return (
     <section className="tome--section">
-      <h2 className="tome--heading">Change password</h2>
-      <Form defaultFormObject={defaultPasswordForm} submitAction={submit}>
-        <PasswordFields error={error} success={success} />
-      </Form>
+      <h2 className="tome--heading">Password</h2>
+      <p className="tome--text">We will email you a link to choose a new password.</p>
+      <div className="settings--password-form">
+        {error && <p className="settings--password-error">{error}</p>}
+        {sentTo && <p className="settings--password-success">Reset link sent to {sentTo}.</p>}
+        <Button disabled={sending} onClick={sendResetLink}>Email me a reset link</Button>
+      </div>
     </section>
-  );
-}
-
-function PasswordFields({ error, success }: { error: string; success: boolean }) {
-  const formContext = useFormContext() as
-    | { form: typeof defaultPasswordForm; formActive: boolean }
-    | undefined;
-
-  return (
-    <div className="settings--password-form">
-      <Input<PasswordField> name="currentPassword" label="Current Password" type="password" placeholder="••••••••" />
-      <Input<PasswordField> name="newPassword" label="New Password" type="password" placeholder="••••••••" />
-      <Input<PasswordField> name="confirmPassword" label="Confirm New Password" type="password" placeholder="••••••••" />
-      {error && <p className="settings--password-error">{error}</p>}
-      {success && <p className="settings--password-success">Password updated.</p>}
-      <Submit disabled={!formContext?.formActive}>Update Password</Submit>
-    </div>
   );
 }
 
@@ -125,7 +102,7 @@ function SessionsSection() {
 export function Settings() {
   return (
     <Tome title="Settings">
-      <ChangePasswordSection />
+      <PasswordSection />
       <SessionsSection />
     </Tome>
   );

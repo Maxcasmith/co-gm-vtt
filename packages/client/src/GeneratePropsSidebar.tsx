@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from './components/Button/Button.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 interface PropRow {
   slug: string;
@@ -9,7 +10,7 @@ interface PropRow {
 
 interface Props {
   open: boolean;
-  password: string;
+  adminToken: string;
   onClose: () => void;
   onGenerated: (sourceFile: string | null) => void;
 }
@@ -34,7 +35,7 @@ function extractSourceFile(progressLines: string[]): string | null {
   return null;
 }
 
-export default function GeneratePropsSidebar({ open, password, onClose, onGenerated }: Props) {
+export default function GeneratePropsSidebar({ open, adminToken, onClose, onGenerated }: Props) {
   const streamRef = useRef<HTMLPreElement>(null);
 
   const [step, setStep] = useState<Step>('form');
@@ -47,13 +48,13 @@ export default function GeneratePropsSidebar({ open, password, onClose, onGenera
   // doesn't require spending money generating a whole new dungeon just to get a batch of names.
   useEffect(() => {
     if (!open) return;
-    fetch(`${API}/api/admin/props/test-manifest`, { headers: { 'x-admin-password': password } })
+    fetch(`${API}/api/admin/props/test-manifest`, { headers: { ...adminTokenHeader(adminToken) } })
       .then(r => r.json())
       .then((data: { props?: PropRow[] }) => {
         if (data.props?.length) setRows(data.props);
       })
       .catch(() => {});
-  }, [open, password]);
+  }, [open, adminToken]);
 
   function reset() {
     setStep('form');
@@ -96,7 +97,7 @@ export default function GeneratePropsSidebar({ open, password, onClose, onGenera
     try {
       const res = await fetch(`${API}/api/admin/props/generate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+        headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
         body: JSON.stringify({ props: validRows }),
       });
 

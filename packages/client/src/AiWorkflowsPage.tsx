@@ -10,10 +10,11 @@ import { previewVoice } from './narration.ts';
 import { genId } from './genId.ts';
 import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 import { ImageChainEditor } from './ImageChainEditor.tsx';
+import { adminTokenHeader } from './adminAuth.ts';
 
 interface Props {
   /** Custom-voice previews send an unsaved host to the API, which only fetches it for the admin. */
-  password: string;
+  adminToken: string;
   onHome: () => void;
   onOpenCustomProviders: () => void;
 }
@@ -301,7 +302,7 @@ function newWorkflow(type: WorkflowType): AiWorkflow {
 
 type NodeStatus = 'neutral' | 'testing' | 'ok' | 'fail';
 
-export default function AiWorkflowsPage({ password, onHome, onOpenCustomProviders }: Props) {
+export default function AiWorkflowsPage({ adminToken, onHome, onOpenCustomProviders }: Props) {
   const storyProviders = useModelCatalog();
   const [saved, setSaved] = useState<AppConfig | null>(null);
   const [draft, setDraft] = useState<AiWorkflow[]>([]);
@@ -348,12 +349,12 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
     try {
       const r = await fetch(`${API}/api/config`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+        headers: { 'Content-Type': 'application/json', ...adminTokenHeader(adminToken) },
         body: JSON.stringify({ ...saved, workflows: draft }),
       });
       if (!r.ok) {
         const reason = r.status === 400 ? ((await r.json().catch(() => ({}))) as { error?: string }).error : undefined;
-        setError(r.status === 401 ? 'Incorrect admin password — changes were not saved.' : reason ? `Not saved: ${reason}` : 'Failed to save workflows.');
+        setError(r.status === 401 ? 'Admin login expired, log in again — changes were not saved.' : reason ? `Not saved: ${reason}` : 'Failed to save workflows.');
         return;
       }
       onHome();
@@ -433,7 +434,7 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
 
   async function handlePreview(voice: VoiceTier) {
     setPreviewing(true);
-    await previewVoice(voice, password);
+    await previewVoice(voice, adminToken);
     setPreviewing(false);
   }
 
@@ -872,7 +873,7 @@ export default function AiWorkflowsPage({ password, onHome, onOpenCustomProvider
       {saved && (
         <ApiKeysSidebar
           open={keysOpen}
-          password={password}
+          adminToken={adminToken}
           config={saved}
           onClose={() => setKeysOpen(false)}
           onSaved={c => { setSaved(c); setKeysOpen(false); }}

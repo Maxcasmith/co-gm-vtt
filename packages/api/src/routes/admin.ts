@@ -22,26 +22,28 @@ import { parseLlmJson } from '../utils/llmJson.ts';
 import { parsePageParams } from '../utils/pagination.ts';
 import { logError } from '../logger.ts';
 import { clearCampaignRuntimeState } from '../state.ts';
+import { isAdminRequest, issueAdminToken, verifyAdminLogin } from '@/adminAuth.ts';
 
 export const adminRouter = Router();
 
-// Settings-configured password wins once set; env var / 'admin' is the pre-settings-UI fallback.
-export async function getAdminPassword(): Promise<string> {
-  const config = await getConfig();
-  return config.adminPassword || process.env.ADMIN_PASSWORD || 'admin';
-}
-
+// Async so its callers, which all await it, stay unchanged.
 export async function requireAdmin(req: Request, res: Response): Promise<boolean> {
-  if (req.headers['x-admin-password'] !== await getAdminPassword()) {
+  if (!isAdminRequest(req)) {
     res.status(401).json({ error: 'Unauthorized' });
     return false;
   }
   return true;
 }
 
+// The license owner's account password (see adminAuth.ts) in, a short-lived admin token out.
 adminRouter.post('/auth', async (req, res) => {
-  const { password } = req.body as { password?: string };
-  res.json({ ok: password === await getAdminPassword() });
+  const { password } = (req.body ?? {}) as { password?: unknown };
+  try {
+    if (await verifyAdminLogin(password)) { res.json({ ok: true, token: issueAdminToken() }); return; }
+  } catch (err) {
+    logError('routes/admin:auth', err);
+  }
+  res.json({ ok: false });
 });
 
 adminRouter.get('/campaigns', async (req, res) => {

@@ -28,7 +28,7 @@ configRouter.get('/', async (_req, res) => {
     : config.apiKeys;
   // Custom provider keys are only read back through the admin-gated /custom-providers route.
   const customProviders = config.customProviders.map(p => p.type === 'audio' ? p : { ...p, apiKey: '' });
-  res.json({ ...config, apiKeys, customProviders, adminPassword: '', platform, isDev: process.env.NODE_ENV === 'development', enabledSources: [...enabledSourceSet(config.enabledSources)] });
+  res.json({ ...config, apiKeys, customProviders, platform, isDev: process.env.NODE_ENV === 'development', enabledSources: [...enabledSourceSet(config.enabledSources)] });
 });
 
 const isHttpUrl = (s: string | undefined) => { try { return /^https?:$/.test(new URL(s ?? '').protocol); } catch { return false; } };
@@ -174,11 +174,6 @@ configRouter.put('/', async (req, res) => {
   // Providers come from the local file, never the client (its copy has the keys blanked).
   const invalid = workflowsError(incoming.workflows ?? [], await readCustomProviders());
   if (invalid) { res.status(400).json({ error: invalid }); return; }
-  // Blank adminPassword field means "leave it as-is" (the current one is never sent back to the client to prefill).
-  if (!incoming.adminPassword?.trim()) {
-    const current = await getConfig();
-    incoming.adminPassword = current.adminPassword;
-  }
   await saveConfig(incoming);
   res.json({ ok: true });
 });
