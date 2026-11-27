@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { gamePasswordFor } from '../login.ts';
 import { Button } from '../components/Button/Button.tsx';
-import { CHARACTER_GENDERS } from 'shared';
+import { CHARACTER_GENDERS, characterVoiceOptions, type AiWorkflow } from 'shared';
+import { sampleVoice } from '../narration.ts';
 import { useCharacter } from './CharacterContext.tsx';
 import TileGrid from './TileGrid.tsx';
 import HelpBlock, { HelpText } from './HelpBlock.tsx';
@@ -9,6 +10,15 @@ import HelpBlock, { HelpText } from './HelpBlock.tsx';
 const API = `http://${window.location.hostname}:3001`;
 
 interface CheckResult { score: number; verdict: string; issues: string[]; suggestions: string[] }
+
+// Read in the picked voice on Preview, one at random each time.
+const SAMPLE_LINES = [
+  'Well met, traveller. The road behind me was long, and the one ahead looks longer.',
+  'Keep your blade close and your wits closer.',
+  "I've heard that story before, but never told quite like that.",
+  "Sit a while. The fire's warm, and I have questions of my own.",
+  "Ready when you are. Let's see what this day brings.",
+];
 
 /** `showBackstory` off (dungeon crawls): gender and appearance only — backstory feeds campaign world lore. */
 export default function InfoTab({ campaignId, showBackstory }: { campaignId: string; showBackstory: boolean }) {
@@ -20,6 +30,30 @@ export default function InfoTab({ campaignId, showBackstory }: { campaignId: str
   const [generateError, setGenerateError] = useState('');
   const [rewriting, setRewriting] = useState(false);
   const [rewriteError, setRewriteError] = useState('');
+  // The narration workflow's voice lists: the Voice picker shows only when it has some (audio on in AI Workflows).
+  const [workflows, setWorkflows] = useState<AiWorkflow[]>([]);
+  const [previewing, setPreviewing] = useState(false);
+  const [lastSample, setLastSample] = useState(-1);
+  useEffect(() => {
+    fetch(`${API}/api/config`).then(r => r.json()).then((cfg: { workflows?: AiWorkflow[] }) => setWorkflows(cfg.workflows ?? [])).catch(() => {});
+  }, []);
+  const voiceOptions = characterVoiceOptions(workflows, c.gender || undefined);
+  const voicesOn = characterVoiceOptions(workflows, undefined).length > 0;
+
+  function selectGender(gender: typeof c.gender) {
+    c.set('gender', gender);
+    // A voice from the other list doesn't follow a change of gender.
+    if (c.voice && !characterVoiceOptions(workflows, gender || undefined).includes(c.voice)) c.set('voice', '');
+  }
+
+  async function preview() {
+    let i = Math.floor(Math.random() * SAMPLE_LINES.length);
+    if (i === lastSample) i = (i + 1) % SAMPLE_LINES.length;
+    setLastSample(i);
+    setPreviewing(true);
+    await sampleVoice(workflows, c.voice, SAMPLE_LINES[i]!);
+    setPreviewing(false);
+  }
 
   async function checkConcept() {
     setChecking(true);
@@ -124,9 +158,24 @@ export default function InfoTab({ campaignId, showBackstory }: { campaignId: str
         <TileGrid
           items={CHARACTER_GENDERS.map(g => ({ id: g, name: g }))}
           selectedId={c.gender}
-          onSelect={id => c.set('gender', id as typeof c.gender)}
+          onSelect={id => selectGender(id as typeof c.gender)}
         />
       </div>
+
+      {voicesOn && (
+        <div className="select-section">
+          <span className="modal-label">Voice (optional)</span>
+          <div className="cc-voice-row">
+            <select className="modal-select" aria-label="Voice" value={c.voice} onChange={e => c.set('voice', e.target.value)}>
+              <option value="">None</option>
+              {voiceOptions.map(v => <option key={v} value={v}>{v}</option>)}
+            </select>
+            <Button variant="outline" color="secondary" size="sm" disabled={!c.voice || previewing} onClick={() => void preview()}>
+              {previewing ? '▶ Playing…' : '▶ Preview'}
+            </Button>
+          </div>
+        </div>
+      )}
 
       <section className="spells-section">
         <div className="spells-section-header">

@@ -120,6 +120,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
           speciesOriginFeat: c.speciesOriginFeat,
           backstory: c.backstory,
           ...(c.gender ? { gender: c.gender } : {}),
+          ...(c.voice ? { voice: c.voice } : {}),
           ...(c.appearance.trim() ? { appearance: c.appearance.trim() } : {}),
           stats: c.toStats(),
           skillProficiencies: [

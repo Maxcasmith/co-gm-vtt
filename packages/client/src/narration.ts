@@ -1,12 +1,12 @@
 import type { AiWorkflow, AudioFeature, CustomProvider, VoiceTier } from 'shared';
-import { lineVoiceName, speechSegments } from 'shared';
+import { lineVoiceName, narratorWorkflow, speechSegments } from 'shared';
 import { API } from './characterSheet/helpers.tsx';
 
 interface State {
   /** Each audio feature's voice, from the enabled audio workflow that owns it. Missing = silent. */
   voices: Partial<Record<AudioFeature, VoiceTier>>;
   /** One queue for every feature, so a combat line never talks over the DM. */
-  queue: { text: string; feature: AudioFeature; npcVoice: string | undefined; done: () => void }[];
+  queue: { text: string; feature: AudioFeature; npcVoice: string | undefined; lineVoice: string | undefined; done: () => void }[];
   playing: boolean;
   /** The line being spoken right now, and how to cut it off. */
   current: { feature: AudioFeature; text: string; stop: () => void } | null;
@@ -48,11 +48,12 @@ export function voiceFor(msg: { senderName: string; voiceAs?: AudioFeature | und
 }
 
 /** Queues `text`; resolves once it has been spoken, cut off or dropped (immediately if `feature` has no voice).
- * `npcVoice` (ChatPayload.npcVoice) reads it in that NPC's voice name instead of the feature's own. */
-export function narrate(text: string, feature: AudioFeature, npcVoice?: string): Promise<void> {
+ * `npcVoice` (ChatPayload.npcVoice) reads its quoted words in that NPC's voice; `lineVoice` reads the whole line in
+ * that voice name (a character's own, for their storyboard). */
+export function narrate(text: string, feature: AudioFeature, npcVoice?: string, lineVoice?: string): Promise<void> {
   if (!state.voices[feature]) return Promise.resolve();
   return new Promise(done => {
-    state.queue.push({ text, feature, npcVoice, done });
+    state.queue.push({ text, feature, npcVoice, lineVoice, done });
     if (!state.playing) void drain();
   });
 }
@@ -75,6 +76,13 @@ export function stopLine(text: string): void {
 export function holdNarrationFor(feature: AudioFeature | null): void {
   state.exclusive = feature;
   if (!state.playing) void drain();
+}
+
+/** Plays `text` in voice `name` of the narration workflow's provider — character creation's voice preview. Anyone may:
+ * the API only takes a name its lists hold (routes/narration.ts). */
+export function sampleVoice(workflows: AiWorkflow[], name: string, text: string): Promise<void> {
+  const voice = narratorWorkflow(workflows)?.voices[0];
+  return voice ? playText(text, withVoiceName(voice, name), 'dmNarration') : Promise.resolve();
 }
 
 /** `adminPassword` is only used by custom voices, whose host the API only fetches for the admin. */
@@ -101,7 +109,9 @@ async function drain(): Promise<void> {
   const voice = state.voices[line.feature];
   if (voice) {
     // A line the DM spoke as an NPC: their quoted words in their voice, the narration around them in the narrator's.
-    const narrator = withVoiceName(voice, lineVoiceName(line.feature, undefined, state.gameNarrator, state.workflows, state.providers));
+    // A line's own voice (a character's) is a name on the narration workflow's lists: only that workflow can read it.
+    const own = line.lineVoice && narratorWorkflow(state.workflows)?.features.includes(line.feature) ? line.lineVoice : undefined;
+    const narrator = withVoiceName(voice, own ?? lineVoiceName(line.feature, undefined, state.gameNarrator, state.workflows, state.providers));
     const parts = line.npcVoice && voice.provider !== 'browser'
       ? speechSegments(line.text).map(p => ({ text: p.text, voice: p.quoted ? withVoiceName(voice, line.npcVoice) : narrator }))
       : [{ text: line.text, voice: narrator }];

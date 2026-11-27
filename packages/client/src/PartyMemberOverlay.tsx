@@ -62,7 +62,7 @@ export default function PartyMemberOverlay({ characterId, campaignId, onClose }:
               Level {character.level ?? 1} {character.class} · {character.species} · {character.background}
             </p>
           </div>
-          <ReadBackstoryButton key={character.id} backstory={character.backstory} />
+          <ReadBackstoryButton key={character.id} backstory={character.backstory} voice={character.voice} />
           {storyboard && (
             <Button variant="outline" onClick={() => setPlaying(true)}>▶ Play Backstory</Button>
           )}

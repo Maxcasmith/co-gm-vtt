@@ -1,6 +1,6 @@
 // `npx tsx src/narrator.selfcheck.ts` from packages/shared — the game-narrator voice rule (narrator.ts).
 import type { AiWorkflow, CustomProvider } from "./types/config.ts";
-import { lineVoiceName, narratorVoiceOptions, narratorWorkflow, speechSegments } from "./narrator.ts";
+import { characterVoiceOptions, lineVoiceName, narratorVoiceOptions, narratorWorkflow, speechSegments } from "./narrator.ts";
 
 const openai: AiWorkflow = { id: "n", name: "Narration", type: "audio", enabled: true, features: ["dmNarration", "combatVoice"], voices: [{ provider: "openai", model: "gpt-4o-mini-tts", voice: "cedar" }] };
 const other: AiWorkflow = { id: "s", name: "Story", type: "audio", enabled: true, features: ["storyboardVoice"], voices: [{ provider: "openai", model: "gpt-4o-mini-tts", voice: "nova" }] };
@@ -30,4 +30,12 @@ assert.deepEqual(speechSegments('She leans in. "Three silver," she says, “and 
 assert.deepEqual(speechSegments('"Hello."'), [{ text: "Hello.", quoted: true }], "all dialogue");
 assert.deepEqual(speechSegments("The door creaks open."), [{ text: "The door creaks open.", quoted: false }], "no dialogue");
 assert.deepEqual(speechSegments('He mutters "never mind'), [{ text: 'He mutters "never mind', quoted: false }], "unclosed quote stays narration");
+// Character creation's voice picker: the gender's list, both for Other or none yet, nothing for browser speech.
+const listed = { ...openai, npcVoices: { male: ["onyx", "ash"], female: ["nova", "onyx"] } } as AiWorkflow;
+assert.deepEqual(characterVoiceOptions([listed], "Male"), ["onyx", "ash"]);
+assert.deepEqual(characterVoiceOptions([listed], "Female"), ["nova", "onyx"]);
+assert.deepEqual(characterVoiceOptions([listed], "Other"), ["onyx", "ash", "nova"], "Other gets both lists, once each");
+assert.deepEqual(characterVoiceOptions([listed], undefined), ["onyx", "ash", "nova"]);
+assert.deepEqual(characterVoiceOptions([{ ...listed, voices: [{ provider: "browser" }] } as AiWorkflow], "Male"), [], "browser speech has no names");
+assert.deepEqual(characterVoiceOptions([openai], "Male"), [], "no lists, no picker");
 console.log("narrator selfcheck ok");

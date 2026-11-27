@@ -101,7 +101,7 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
       if (!slide?.caption) { later(advance, BARE_SLIDE_MS); return; }
       if (!hasVoice('storyboardVoice')) { later(advance, SLIDE_DURATION_MS); return; }
       const minShown = new Promise<void>(r => later(r, MIN_SLIDE_MS));
-      void Promise.all([narrate(slide.caption, 'storyboardVoice'), minShown]).then(() => later(advance, CAPTION_TAIL_MS));
+      void Promise.all([narrate(slide.caption, 'storyboardVoice', undefined, entry?.voice), minShown]).then(() => later(advance, CAPTION_TAIL_MS));
     }, 50);
     return () => { cancelled = true; timers.forEach(clearTimeout); stopNarration('storyboardVoice'); };
   }, [charIndex, slideIndex, showCard, done]);

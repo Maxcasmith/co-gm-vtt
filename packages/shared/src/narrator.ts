@@ -9,6 +9,16 @@ export function narratorWorkflow(workflows: AiWorkflow[]): AudioWorkflow | undef
   return workflows.find((w): w is AudioWorkflow => w.type === "audio" && w.enabled && w.features.includes("dmNarration") && !!w.voices[0]);
 }
 
+/** The voices a character of `gender` can pick in character creation: the narration workflow's Masculine or Feminine
+ * list, both for Other (or no gender yet). Empty when narration is off, reads with browser speech, or has no lists. */
+export function characterVoiceOptions(workflows: AiWorkflow[], gender: string | undefined): string[] {
+  const w = narratorWorkflow(workflows);
+  if (!w || w.voices[0]?.provider === "browser") return []; // browser speech has no voice names
+  const lists = w.npcVoices;
+  const male = lists?.male.filter(v => v.trim()) ?? [], female = lists?.female.filter(v => v.trim()) ?? [];
+  return gender === "Male" ? male : gender === "Female" ? female : [...new Set([...male, ...female])];
+}
+
 /** The voice names a game can pick as its narrator: the narrator's provider's voices. Browser speech and an inline
  * custom voice have no list to pick from, so none. */
 export function narratorVoiceOptions(workflows: AiWorkflow[], providers: CustomProvider[]): string[] {

@@ -1,7 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { randomUUID } from 'crypto';
 import type { WorldConcept, Character, Quest, HouseRules, WorldGenFailure, CrawlCombat, PuzzleDifficulty } from 'shared';
-import { CALENDARS, CRAWL_COMBAT_SHARE, PUZZLE_DIFFICULTY, DEFAULT_HOUSE_RULES, WORLD_GEN_STEPS, convertCalendar, grantComponentPouch, type CalendarSystem, creationLanguages } from 'shared';
+import { CALENDARS, CRAWL_COMBAT_SHARE, PUZZLE_DIFFICULTY, DEFAULT_HOUSE_RULES, WORLD_GEN_STEPS, convertCalendar, grantComponentPouch, type CalendarSystem, creationLanguages, characterVoiceOptions } from 'shared';
 import {
   CAMPAIGNS_DIR,
   getConfig, writeCampaignFile, listCampaigns,
@@ -496,6 +496,7 @@ campaignsRouter.post('/:id/party', async (req, res) => {
     res.status(400).json({ error: 'That character name is not allowed' });
     return;
   }
+  if (data.voice && !characterVoiceOptions((await getConfig()).workflows, data.gender).includes(data.voice)) delete data.voice;
   const existing = await listCharacters(slug, { includeDead: true });
   if (existing.some(c => c.name.toLowerCase() === data.name?.toLowerCase())) {
     res.status(409).json({ error: 'A character with that name already exists in this campaign' });

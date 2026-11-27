@@ -21,6 +21,8 @@ export interface StoryboardQueueEntry {
   characterId: string;
   characterName: string;
   slides: StoryboardSlide[];
+  /** The character's own voice (Character.voice, picked in character creation) — their slides are read in it. */
+  voice?: string;
 }
 
 export interface StoryboardQueuePayload {

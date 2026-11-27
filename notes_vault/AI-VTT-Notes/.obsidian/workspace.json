@@ -83,12 +83,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Session notes.md",
+                "file": "Ideas.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "Session notes"
+              "title": "Ideas"
             }
           },
           {
@@ -305,11 +305,11 @@
   },
   "active": "fa6e3e3ece40c609",
   "lastOpenFiles": [
+    "Session notes.md",
     "Ideas.md",
     "Pre Closed Testing Release List.md",
     "Post Closed Testing Release New feature list.md",
     "Homebrew/Optional Game Rules/Rogue.md",
-    "Session notes.md",
     "Character creation notes.md",
     "Homebrew/Classes/Rogue - Spy.md",
     "Homebrew/Optional Game Rules",

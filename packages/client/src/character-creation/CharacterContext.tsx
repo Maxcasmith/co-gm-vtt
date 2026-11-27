@@ -41,6 +41,8 @@ export interface CharacterDraft {
   learnedSpells: Record<string, string>; // spell name → source label (class name or feat name)
   backstory: string;
   gender: CharacterGender | '';
+  /** A voice name from the narration workflow's lists, or '' for None. */
+  voice: string;
   appearance: string;
   aiConcept: string;
   aiConceptSuggestions: ConceptSuggestions | null;
@@ -102,6 +104,7 @@ const BLANK: Omit<CharacterDraft, 'id'> = {
   learnedSpells: {},
   backstory: '',
   gender: '',
+  voice: '',
   appearance: '',
   aiConcept: '',
   aiConceptSuggestions: null,

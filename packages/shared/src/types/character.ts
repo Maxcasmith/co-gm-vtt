@@ -69,6 +69,9 @@ export interface Character {
   classes?: CharacterClassLevel[];
   backstory?: string;
   gender?: CharacterGender;
+  /** The TTS voice picked in character creation (Info, under Gender) from the narration workflow's NPC voice lists —
+   * their storyboard is read in it. Absent ("None") = no voice of their own. */
+  voice?: string;
   /** Player-written description of looks and clothing — optional. */
   appearance?: string;
   stats: CharacterStats;

@@ -184,7 +184,7 @@ export async function getStoryboardQueue(campaignId: string): Promise<Storyboard
     Promise.all(characters.map(async character => {
       const storyboard = await getCharacterStoryboard(campaignId, character.id);
       if (!storyboard || storyboard.slides.length !== SLIDE_COUNT) return null;
-      return { characterId: character.id, characterName: character.name, slides: storyboard.slides };
+      return { characterId: character.id, characterName: character.name, slides: storyboard.slides, ...(character.voice ? { voice: character.voice } : {}) };
     })),
   ]);
 

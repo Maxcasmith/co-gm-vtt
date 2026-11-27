@@ -125,6 +125,17 @@
 .field-group--row .modal-label { flex: 1; }
 
 /* ── stacked select sections ── */
+/* Info tab: the optional voice picker and its Preview, side by side. */
+.cc-voice-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-voice-row .modal-select {
+  width: 240px;
+}
+
 .select-section {
   display: flex;
   flex-direction: column;
