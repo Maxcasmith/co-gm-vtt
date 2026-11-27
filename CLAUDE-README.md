@@ -2684,3 +2684,17 @@ right (`client/src/info/gameInfo.ts`), one search box filtering both. **Keep it 
 - `CONDITION_INFO` (shared `types/conditionInfo.ts`) is keyed by every `Condition`: a new condition fails typecheck until it
   is described. Its "Here:" lines say what the engine doesn't do yet — change them when a condition's rules change.
 - Text is the 2024 SRD in short, plus "Here:" where this game differs; the SRD 5.2.1 CC-BY notice sits at its foot.
+
+### Homebrew Origin feats: Spellbreaker and Cursed Blood — decided 2026-11-27
+Spellbreaker (Witch Hunter) is `spellbreakerLines` / `isMagicalEffect` (api `runtime/rolls.ts`); Cursed Blood (Lycanthrope)
+is shared `types/werewolf.ts` plus api `runtime/werewolf.ts`, `runtime/feralTurn.ts` and `hooks/WerewolfHooks.ts`. Tests:
+`api/src/combat/classes/originFeats.test.ts`. **Intentional, not bugs:**
+- Spellbreaker is saves only, no AC against spell attacks. "Magic" means a catalogue spell by name, any damage other than
+  B/P/S, or an effect with no damage at all (a debuff). A dragon's Fire breath counts.
+- Weapons and creature attacks carry hidden `silvered` / `magic` flags, and a +N weapon is magic too (`isMagicWeapon`).
+  Only weapon hits are tagged `nonmagical`. Everything else counts as magical, so a werewolf doesn't resist a trap or a fall.
+- The werewolf form is combat only and drops when the fight ends. A form you choose stays until you leave it. Below half
+  HP the curse takes over (forced), and that form drops only at half HP or more, or at 0.
+- A forced turn is played by the engine. It attacks the closest creature it can see, an ally included. A claw on a hero
+  goes through `resolveOpportunityAttack` (the one swing that can land on a player), so Vex doesn't apply to it.
+- The token art stays the hero's own; only a wolf badge marks the form. Like Rage's flame, the badge isn't replayed on reload.

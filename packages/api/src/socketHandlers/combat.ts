@@ -77,6 +77,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       // in the open world, has no position here to move.
       const dungeon = dungeonOf(campaignId, tokenId);
       if (!dungeon) return;
+      if (tokenId === ctx.player && feral()) return refuse();
       const positions = dungeon.positions ??= {};
       const origin = positions[tokenId];
 
@@ -139,6 +140,8 @@ export function registerCombatHandlers(ctx: JoinContext): void {
 
   // A refused door or stairs click tells the clicker why and is logged — silent no-ops read as a
   // broken game (Castle Black: "I can't open the chamber door or go downstairs").
+  /** Cursed Blood: the curse has this turn (feralTurn.ts) — the player's own inputs are refused until it's done. */
+  const feral = () => !!fightOf(campaignId, charId)?.findParticipant(charId)?.feral;
   const refuseMapUse = (what: string, reason: string | null) => {
     if (!reason) return;
     logDebug(`[dungeon] ${ctx.player} ${what} refused: ${reason}`);
@@ -343,7 +346,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
 
   socket.on('combat:attack', ({ cleave, ...payload }: { attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; unarmedMode?: UnarmedMode; targetPart?: string; cleave?: boolean; flurry?: boolean }) => {
     if (payload.attackerId !== charId || payload.attackerName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
-    if (!inSession(ctx)) return;
+    if (!inSession(ctx) || feral()) return;
     void (cleave ? resolveCleave(campaignId, payload) : resolvePlayerAttack(campaignId, payload));
   });
 
@@ -459,7 +462,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // Bolt/Chromatic Orb's dice-triggered leap pushes extra entries onto the queue mid-resolution.
   socket.on('combat:spell:attack', (payload: { casterId: string; casterName: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string; targetPart?: string; metamagic?: string[]; scrollId?: string; itemCast?: { itemId: string; part: number } }) => {
     if (payload.casterId !== charId || payload.casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
-    if (!inSession(ctx)) return;
+    if (!inSession(ctx) || feral()) return;
     const { scrollId, itemCast, metamagic: _m, ...cast } = payload;
     if (itemCast) { void castFromItemPart(itemCast, (spell, slotLevel) => resolvePlayerSpellAttack(campaignId, { ...cast, spell, slotLevel })); return; }
     if (!scrollId) { void withOverchannel(campaignId, payload.casterId, payload.spell, payload.slotLevel, () => resolvePlayerSpellAttack(campaignId, payload)); return; }
@@ -468,7 +471,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
 
   socket.on('combat:spell:cast', payload => {
     if (payload.casterId !== charId || payload.casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
-    if (!inSession(ctx)) return;
+    if (!inSession(ctx) || feral()) return;
     const { scrollId, itemCast, ritual: _r, metamagic: _m, ...cast } = payload;
     if (itemCast) { void castFromItemPart(itemCast, (spell, slotLevel) => resolvePlayerSpellCast(campaignId, { ...cast, spell, slotLevel })); return; }
     if (!scrollId) { void withOverchannel(campaignId, payload.casterId, payload.spell, payload.slotLevel, () => resolvePlayerSpellCast(campaignId, payload)); return; }
@@ -492,7 +495,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // Generic "use ability" action — see resolvePlayerAbilityUse.
   socket.on('combat:ability:use', ({ casterId, casterName, abilityKey, targetId, chosenItem, chosenAmount, cureCondition }: { casterId: string; casterName: string; abilityKey: string; targetId?: string; chosenItem?: string; chosenAmount?: number; cureCondition?: Condition }) => {
     if (casterId !== charId || casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
-    if (!inSession(ctx)) return;
+    if (!inSession(ctx) || feral()) return;
     void resolvePlayerAbilityUse(campaignId, { casterId, abilityKey, targetId, chosenItem, chosenAmount, cureCondition });
   });
 
@@ -632,7 +635,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     console.log(`[turn] combat:turn:end received — currentActor=${actor?.name ?? 'none'} isPlayer=${actor?.isPlayer}`);
     // Only the actor can end their own turn — a late click from someone whose fight was just merged
     // into this one must not skip whoever's actually up.
-    if (actor?.isPlayer && actor.id === charId && !encounter?.cinematic) {
+    if (actor?.isPlayer && actor.id === charId && !encounter?.cinematic && !actor.feral) {
       // Unused on-hit buffs (e.g. Divine Smite) expire if not spent by end of turn — advanceTurn drops them.
       if (encounter) advanceTurn(campaignId, encounter);
       // A held cored wand weighs the turn just ended (wandJudge.ts).

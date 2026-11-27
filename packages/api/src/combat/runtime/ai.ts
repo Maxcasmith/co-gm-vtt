@@ -20,6 +20,7 @@ import { creatureKit } from '../tactics/creatureKit.ts';
 import { endBossTurn, startBossTurn } from '../battlefield.ts';
 import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty } from './damage.ts';
 import { attackRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
+import { SILVERED_WEAPONS } from '../stateEngine/hooks/WerewolfHooks.ts';
 import { advanceTurn } from './lifecycle.ts';
 import { walkParticipant } from './movement.ts';
 import { refreshLegendary } from '../legendary.ts';
@@ -176,7 +177,7 @@ export async function runPlayerTactics(cid: string, actor: Participant): Promise
  * familiar's Reaction attack (combat:familiar:attack).
  */
 export async function resolveCreatureAttack(
-  cid: string, actor: Participant, creature: Creature, atk: { name: string; bonus: number; damage: string; range?: number },
+  cid: string, actor: Participant, creature: Creature, atk: { name: string; bonus: number; damage: string; range?: number; magic?: boolean; silvered?: boolean },
   targetParticipant: Participant, positions: Record<string, { gx: number; gy: number }>, targetPos: { gx: number; gy: number } | undefined,
 ): Promise<void> {
   const encounter = fightOf(cid, actor.id);
@@ -296,6 +297,7 @@ export async function resolveCreatureAttack(
   if (hit) {
     if (isCrit) ({ total: damageRoll, critRolls } = rollCritDamage(atk.damage, !!houseRules.perkinsCrit));
     else damageRoll = rollDice(atk.damage);
+    const silverSetback = engine.hasHookOwnedBy(actor.id, SILVERED_WEAPONS); // a boss setback's "silvered"
     const dmgCtx = await engine.trigger('beforeDamage', {
       sourceId: actor.id,
       targetId: targetKeyId,
@@ -304,6 +306,7 @@ export async function resolveCreatureAttack(
       damageType,
       sourceName: atk.name,
       isMelee: (atk.range ?? 5) <= 10, // a reach (10 ft) attack is melee too — Armor of Agathys, Deflect Attacks' redirect read it
+      nonmagical: !atk.magic && !silverSetback, silvered: !!atk.silvered || silverSetback,
     });
     damage = Math.max(0, dmgCtx.amount);
     resistances = dmgCtx.resistances;

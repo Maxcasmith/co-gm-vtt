@@ -309,6 +309,7 @@ useEffect(() => {
     socket.on('combat:concentration', data => dispatch('vtt:combat:concentration', data));
     socket.on('combat:mark', data => dispatch('vtt:combat:mark', data));
     socket.on('combat:raging', data => dispatch('vtt:combat:raging', data));
+    socket.on('combat:werewolf', data => dispatch('vtt:combat:werewolf', data));
     socket.on('combat:invisible', data => dispatch('vtt:combat:invisible', data));
     socket.on('combat:player:damage', data => {
       dispatch('vtt:combat:player:damage', data);

@@ -47,6 +47,8 @@ export function useCombatEffects(
   // drawTokenIconStack's 'raging' icon. Only ever set true (Rage's endOfCombat hooks have no
   // early-end tracking, see abilities.ts) — cleared on combat end below.
   const [raging, setRaging] = useState<Record<string, boolean>>({});
+  // Who's in Cursed Blood's werewolf form, keyed by id and name — the 'werewolf' token icon. Combat only, cleared with it.
+  const [werewolf, setWerewolf] = useState<Record<string, boolean>>({});
   // Who is Invisible right now, keyed by both id and name like `raging`. Unlike the others it outlives a fight (it is a condition), so combat ending does not clear it.
   const [invisible, setInvisible] = useState<Record<string, boolean>>({});
   const [animTick, setAnimTick] = useState(0);
@@ -276,6 +278,14 @@ export function useCombatEffects(
       return next;
     });
   }), []);
+  useEffect(() => on('vtt:combat:werewolf', ({ targetId, targetName, active }) => {
+    setWerewolf(prev => {
+      const next = { ...prev };
+      if (!active) { delete next[targetId]; delete next[targetName]; }
+      else { next[targetId] = true; next[targetName] = true; }
+      return next;
+    });
+  }), []);
   useEffect(() => on('vtt:combat:invisible', ({ targetId, targetName, active }) => {
     setInvisible(prev => {
       const next = { ...prev };
@@ -295,7 +305,7 @@ export function useCombatEffects(
     if (released) kickAnimLoop();
   }, [encounter]);
 
-  useEffect(() => on('vtt:combat:state', ({ active }) => { if (!active) { setMarks({}); setRaging({}); grapplesRef.current.clear(); } }), []);
+  useEffect(() => on('vtt:combat:state', ({ active }) => { if (!active) { setMarks({}); setRaging({}); setWerewolf({}); grapplesRef.current.clear(); } }), []);
 
-  return { floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, grapplesRef, holdUntil, concentrating, marks, raging, invisible, animTick };
+  return { floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, grapplesRef, holdUntil, concentrating, marks, raging, werewolf, invisible, animTick };
 }

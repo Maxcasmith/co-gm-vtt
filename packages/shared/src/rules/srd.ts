@@ -800,7 +800,7 @@ export const ORIGIN_FEAT_DETAILS: Record<string, BackgroundFeat> = {
   "Cursed Blood": {
     name: "Cursed Blood",
     description:
-      "You begin play afflicted with lycanthropy. (Effects to be defined.)",
+      "You begin play afflicted with lycanthropy. In combat, while above half your Hit Points, you can take or drop your werewolf form as a Bonus Action and stay in control. When your Hit Points fall below half, the curse takes you: you change (if you hadn't), lose control and attack the closest creature you can see, enemy or ally. In werewolf form you resist nonmagical Bludgeoning, Piercing and Slashing damage, your AC is 10 + Con + Dex, you regain Hit Points equal to your Con modifier + your level at the start of each turn, and your claws attack with your Action and your Bonus Action (1d6 + Str or Dex Slashing, Vex mastery). The form drops at 0 Hit Points, when your Hit Points rise back to half or more after the curse took you, and when the fight ends. A hit from a silvered weapon stops you regaining Hit Points until the start of the attacker's next turn.",
   },
   Tough: {
     name: "Tough",

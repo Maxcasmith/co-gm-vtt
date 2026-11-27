@@ -1,5 +1,5 @@
 import type { Ammunition, AmmoHeadKey, Item, DamageContext, Weapon, WeaponMastery, Spell, RollModifier, CreatureType, Character, AbilityKey, UnarmedMode, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, critThreshold, overwhelmingStrike, empoweredStrikeType, hasFeature, hasFightingStyle, speedFt, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS, SHIELD_BASH_ID, shieldBashFor, offHandAsWielded, effectiveArmorTraining } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, isMagicWeapon, WEREWOLF_CLAWS_ID, critThreshold, overwhelmingStrike, empoweredStrikeType, hasFeature, hasFightingStyle, speedFt, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS, SHIELD_BASH_ID, shieldBashFor, offHandAsWielded, effectiveArmorTraining } from 'shared';
 import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
 import { landCoating } from '@/combat/runtime/potions.ts';
 import { resolveAmmoHead } from '@/combat/runtime/ammoHeads.ts';
@@ -543,7 +543,7 @@ export async function resolvePlayerAttack(
         if (usesSavageAttacker && attackerParticipant) attackerParticipant.savageAttackerUsed = true;
         // Two-Weapon Fighting: the off-hand attack skips the ability-mod damage bonus unless the
         // attacker has the Two-Weapon Fighting style.
-        const offhandStatBonus = !isOffhand || hasFightingStyle(char, 'Two-Weapon Fighting');
+        const offhandStatBonus = !isOffhand || hasFightingStyle(char, 'Two-Weapon Fighting') || weapon.id === WEREWOLF_CLAWS_ID; // Cursed Blood's claws add it either hand
         // A spell-imbued weapon adds the casting modifier to damage only if the spell says so (Magic Stone yes, Produce Flame no).
         // A magic weapon's +N (2024 PHB) adds to its damage as well as the attack roll — folded into the flat bonus.
         // Cleave's extra swing adds the ability modifier only when it's negative.
@@ -754,6 +754,7 @@ export async function resolvePlayerAttack(
             ?? empoweredStrikeType(char, weapon.id, weaponDamageType(char, weapon), shrugs)
             ?? weaponDamageType(char, weapon), sourceName: weapon.name,
           weaponId: weapon.id, isMelee, weaponTwoHanded: weapon.twoHanded, hasOffhandWeapon, fromAttackRoll: true,
+          nonmagical: !isMagicWeapon(weapon), silvered: !!weapon.silvered,
           attackRollMode: breakdown.mode, attackAbility: ability,
           crit: isCrit ? (houseRules.perkinsCrit ? 'perkins' : 'rolled') : undefined,
           isFinesseOrRangedWeapon: weapon.isFinesse || !isMelee,

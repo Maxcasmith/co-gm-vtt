@@ -6,7 +6,7 @@
  * needs its own hand-placed offset.
  */
 
-export type TokenIconKey = 'concentrating' | 'marked' | 'raging' | 'invisible';
+export type TokenIconKey = 'concentrating' | 'marked' | 'raging' | 'werewolf' | 'invisible';
 
 /** Gold diamond with a "C" — the concentration mark D&D spell lists use. */
 function drawConcentrationIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
@@ -94,10 +94,40 @@ function drawInvisibleIcon(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.stroke();
 }
 
+/** Wolf head (two ears, a snout) in a circle — Cursed Blood's werewolf form. The token art itself stays the hero's. */
+function drawWerewolfIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(10,8,16,0.85)';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, r * 0.2);
+  ctx.strokeStyle = '#b7b7c9';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(x - r * 0.55, y - r * 0.15);
+  ctx.lineTo(x - r * 0.45, y - r * 0.7); // left ear
+  ctx.lineTo(x - r * 0.15, y - r * 0.35);
+  ctx.lineTo(x + r * 0.15, y - r * 0.35);
+  ctx.lineTo(x + r * 0.45, y - r * 0.7); // right ear
+  ctx.lineTo(x + r * 0.55, y - r * 0.15);
+  ctx.lineTo(x + r * 0.3, y + r * 0.2);
+  ctx.lineTo(x, y + r * 0.65); // snout
+  ctx.lineTo(x - r * 0.3, y + r * 0.2);
+  ctx.closePath();
+  ctx.fillStyle = '#d9d9e8';
+  ctx.fill();
+
+  ctx.fillStyle = '#c0392b'; // eyes
+  ctx.beginPath(); ctx.arc(x - r * 0.2, y - r * 0.05, r * 0.09, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + r * 0.2, y - r * 0.05, r * 0.09, 0, Math.PI * 2); ctx.fill();
+}
+
 const ICON_DRAWERS: Record<TokenIconKey, (ctx: CanvasRenderingContext2D, x: number, y: number, r: number) => void> = {
   concentrating: drawConcentrationIcon,
   marked: drawCrosshairIcon,
   raging: drawFlameIcon,
+  werewolf: drawWerewolfIcon,
   invisible: drawInvisibleIcon,
 };
 

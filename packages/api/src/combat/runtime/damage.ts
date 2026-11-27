@@ -31,6 +31,7 @@ import { dispatchDMResponse } from '../../session.ts';
 import { breakConcentration, checkConcentration } from './concentration.ts';
 import { applyCondition } from './statusEffects.ts';
 import { endWildShape } from './wildShape.ts';
+import { werewolfHpCheck } from './werewolf.ts';
 import { endOnCasterIncapacitated } from './spellEnd.ts';
 import { endSpellEarly, sameTeam } from './spellEnd.ts';
 import { endTethersOnAllyDamage } from './tether.ts';
@@ -177,6 +178,7 @@ export async function applyDamageToPlayer(
   void updateCharacter(cid, charId, c => ({ ...c, currentHp: participant.currentHp, tempHp: participant.tempHp, ...(death && { death }) }));
   // Dropping to 0 HP is Unconscious in all but the condition list: what ends on Incapacitated ends here too (Wild Shape, Turn Undead).
   if (death) { await endWildShape(cid, charId); await endOnCasterIncapacitated(cid, charId); }
+  await werewolfHpCheck(cid, charId); // Cursed Blood: below half the curse takes over, at 0 the form drops
   io.to(campaignRoom(cid)).emit('combat:player:damage', {
     characterId: charId,
     characterName: participant.name,
@@ -287,6 +289,7 @@ export function applyHealingToPlayer(cid: string, participant: Participant, char
     maxHp: participant.maxHp,
     sourceName,
   });
+  void werewolfHpCheck(cid, charId); // Cursed Blood: healed back to half, a forced form drops
 }
 
 /** Same as applyHealingToPlayer but for an NPC/ally creature target. */

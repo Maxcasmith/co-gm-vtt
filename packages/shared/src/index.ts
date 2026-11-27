@@ -23,6 +23,7 @@ export * from "./types/runes.ts";
 export * from "./types/abilities.ts";
 export * from "./types/featureSpells.ts";
 export * from "./types/wildShape.ts";
+export * from "./types/werewolf.ts";
 export * from "./types/metamagic.ts";
 export * from "./types/dungeon.ts";
 export * from "./types/threads.ts";

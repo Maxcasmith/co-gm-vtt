@@ -109,6 +109,8 @@ export interface DrawSceneParams {
   marks: Record<string, string>;
   /** Who's currently raging — drives the 'raging' token icon; see tokenIcons.ts. */
   raging: Record<string, boolean>;
+  /** Who's in Cursed Blood's werewolf form — the 'werewolf' token icon. */
+  werewolf: Record<string, boolean>;
   /** Who is Invisible, by id and name: other tokens that are invisible are not drawn; your own is drawn faint with an icon. */
   invisible: Record<string, boolean>;
   deadCreatureIds?: Set<string>;
@@ -171,7 +173,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
   const __meta: Record<string, number | string> = {};
   const {
     showBattleMap, dungeon, encounter, hoveredTokenKey, tokenPositions, player, characterId, movementRemaining,
-    targeting, connected, deadPlayerNames, downPlayerNames, concentrating, marks, raging, invisible, deadCreatureIds,
+    targeting, connected, deadPlayerNames, downPlayerNames, concentrating, marks, raging, werewolf, invisible, deadCreatureIds,
     companions, visiblePolygon, litCells, lightSources, senses, elevations, visibleCells,
     hoverHitChance, multiTargetCursor, multiTargetsPicked,
     floorVariantRef, dungeonZoomRef, dungeonPanRef, dragRef, reachableRef, combatReachableRef, groundCacheRef, aoeMouseRef,
@@ -555,7 +557,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             if (isDead) drawDeadMarker(ctx, x, y, tokenR);
             if (concentrating[name] && hoveredTokenKey === name) drawConcentrationLabel(ctx, x, y, tokenR, concentrating[name], zoom);
             const markIcon = marks[name] && markIconFor(marks[name]);
-            const icons: TokenIconKey[] = [...(concentrating[name] ? ['concentrating' as const] : []), ...(raging[name] ? ['raging' as const] : []), ...(markIcon ? [markIcon] : [])];
+            const icons: TokenIconKey[] = [...(concentrating[name] ? ['concentrating' as const] : []), ...(raging[name] ? ['raging' as const] : []), ...(werewolf[name] ? ['werewolf' as const] : []), ...(markIcon ? [markIcon] : [])];
             if (icons.length) drawTokenIconStack(ctx, x, y, tokenR, icons);
           });
         });
@@ -745,7 +747,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             if (isDead) drawDeadMarker(ctx, x, y, tokenR);
             if (concentrating[player] && hoveredTokenKey === player) drawConcentrationLabel(ctx, x, y, tokenR, concentrating[player], zoom);
             const markIcon = marks[player] && markIconFor(marks[player]);
-            const icons: TokenIconKey[] = [...(concentrating[player] ? ['concentrating' as const] : []), ...(raging[player] ? ['raging' as const] : []), ...(invisible[player] ? ['invisible' as const] : []), ...(markIcon ? [markIcon] : [])];
+            const icons: TokenIconKey[] = [...(concentrating[player] ? ['concentrating' as const] : []), ...(raging[player] ? ['raging' as const] : []), ...(werewolf[player] ? ['werewolf' as const] : []), ...(invisible[player] ? ['invisible' as const] : []), ...(markIcon ? [markIcon] : [])];
             if (icons.length) drawTokenIconStack(ctx, x, y, tokenR, icons);
           });
         }

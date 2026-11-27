@@ -287,7 +287,7 @@ export type SetbackRole = (typeof SETBACK_ROLES)[number];
 
 /** What the fight can change, in plain words — so a concept is one its commands can build. */
 const SETBACK_CAN = `Build them only from what the game can change in a fight — any mix of these, now, for a few rounds, or every time something happens (when it hits, when it is hit, at the start of its turn, at the start of each hero's turn):
-- it attacks more times a turn, gains armour, resists damage types, moves faster, or attacks with advantage
+- it attacks more times a turn, gains armour, resists damage types, moves faster, attacks with advantage, or its weapons turn silver and magical
 - it acts more often, between the heroes' turns (a legendary action)
 - it heals, or gains temporary hit points
 - its hits deal extra damage of a type; whoever hits it takes damage back
@@ -349,7 +349,7 @@ Each command is {"when": ..., "effect": {...}, "duration": {"rounds": N}}. Go th
 With a trigger, the effect happens each time it fires, for the rest of the fight. Give a duration only when the idea says the change itself ends after some rounds — never to say how long each firing lasts.
 One command per change: "two allies appear" is one spawn, not two.
 "effect" — any of these, together if the idea needs them:
-- on the boss: "multiattack_count" (attacks a turn), "ac_add", "resistance_add" (a list of damage types), "speed_add" (feet), "advantage": true (on its attacks), "legendary": true (it acts again between the heroes' turns), "heal", "tmp_hp", "bonus_damage": {"type": damage type} (on its hits), "retaliate": {"type": damage type} (on whoever hits it)
+- on the boss: "multiattack_count" (attacks a turn), "ac_add", "resistance_add" (a list of damage types), "speed_add" (feet), "advantage": true (on its attacks), "silvered": true (its weapons count as silver and magical), "legendary": true (it acts again between the heroes' turns), "heal", "tmp_hp", "bonus_damage": {"type": damage type} (on its hits), "retaliate": {"type": damage type} (on whoever hits it)
 - on the heroes: "save": {"ability": "str|dex|con|int|wis|cha", "damage_type": type, "condition": one of prone, restrained, blinded, poisoned, frightened, slowed, wet — optional}
 - creatures arrive: "spawn": {"kind": "${SETBACK_ROLES.join('|')}"}
 - on the room: "light": "${SETBACK_LIGHTS.join('|')}", "tint": "#rrggbb" (the colour its light turns), "air": {"kind": "${ROOM_AIR_KINDS.join('|')}" (fog is any mist, smoke or steam), "color": "#rrggbb" — optional}

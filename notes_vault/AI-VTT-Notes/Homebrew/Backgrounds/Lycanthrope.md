@@ -1,2 +1,2 @@
 Str, Dex, Con
-Cursed Blood
+[[Cursed Blood]]

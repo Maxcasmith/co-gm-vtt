@@ -6,7 +6,7 @@ import { fightOf } from '../../../state.ts';
 import { rollDice, fmtMod } from '../../dice.ts';
 import { applyDamageToCreature, applyDamageToPlayer, grantTempHpToPlayer } from '../../runtime/damage.ts';
 import { applyCondition, clearCondition } from '../../runtime/statusEffects.ts';
-import { rollSavingThrow, rollSkillCheck, emitCombatRoll } from '../../runtime/rolls.ts';
+import { rollSavingThrow, rollSkillCheck, emitCombatRoll, isMagicalEffect } from '../../runtime/rolls.ts';
 import { adv } from '../../dice.ts';
 import { endSpellEarly } from '../../runtime/spellEnd.ts';
 
@@ -173,7 +173,7 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     const cid = engine.campaignId;
     const participant = fightOf(cid, this.ownerId)?.findParticipant(this.ownerId);
     if (!participant || participant.isDead()) return false;
-    const { saved, roll, bonus, total, breakdown } = await rollSavingThrow(cid, this.ownerId, this.saveToEnd.ability, this.dc, this.conditionNames, this.resavesOnDamage.advantage ? [adv(this.source)] : []);
+    const { saved, roll, bonus, total, breakdown } = await rollSavingThrow(cid, this.ownerId, this.saveToEnd.ability, this.dc, this.conditionNames, this.resavesOnDamage.advantage ? [adv(this.source)] : [], isMagicalEffect(this.source, this.damageType));
     console.log(`[hook] ${participant.name} save (damaged) vs ${this.source} DC${this.dc}: d20=${roll}${fmtMod(bonus)}=${total} — ${saved ? 'ENDS' : 'CONTINUES'}`);
     emitCombatRoll(cid, this.ownerId, { actorName: participant.name, label: `${this.saveToEnd.ability.toUpperCase()} save after damage vs ${this.source}`, dc: this.dc, success: saved, breakdown });
     return saved;
@@ -231,7 +231,7 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     }
 
     if (!this.saveToEnd || this.dc === undefined) return;
-    const { saved, roll, bonus, total, breakdown } = await rollSavingThrow(cid, this.ownerId, this.saveToEnd.ability, this.dc, this.conditionNames);
+    const { saved, roll, bonus, total, breakdown } = await rollSavingThrow(cid, this.ownerId, this.saveToEnd.ability, this.dc, this.conditionNames, [], isMagicalEffect(this.source, this.damageType));
     console.log(`[hook] ${participant.name} save vs ${this.source} DC${this.dc}: d20=${roll}${fmtMod(bonus)}=${total} — ${saved ? 'ENDS' : 'CONTINUES'}`);
     emitCombatRoll(cid, this.ownerId, { actorName: participant.name, label: `${this.saveToEnd.ability.toUpperCase()} save to end ${this.source}`, dc: this.dc, success: saved, breakdown });
     if (saved) {

@@ -1,7 +1,7 @@
 import type { ActionResource, EffectSpec, HookSpec, Spell } from "./spells.ts";
 import { actionCostFromCastingTime } from "./spells.ts";
 import { DAMAGE_TYPES } from "./combat.ts";
-import { RESOURCE_DEFS, classLevel, hasClassLevel, resourceCurrent, resourceMax, spellSlotsLeft, type AbilityKey, type Character } from "./character.ts";
+import { RESOURCE_DEFS, classLevel, hasClassLevel, hasOriginFeat, resourceCurrent, resourceMax, spellSlotsLeft, type AbilityKey, type Character } from "./character.ts";
 import type { Condition } from "./conditions.ts";
 import { FEATURE_SPELLS } from "./featureSpells.ts";
 import { hasFeature } from "../rules/features.ts";
@@ -44,6 +44,10 @@ export interface AbilityDef {
   formChoice?: true;
   /** Leave Wild Shape: only offered while in a form. */
   leavesWildShape?: true;
+  /** Owner by Origin feat (hasOriginFeat — background, Human pick or ASI): Cursed Blood's werewolf form. */
+  originFeat?: string;
+  /** Cursed Blood: into the werewolf form ('enter', above half HP only) or out of a form taken by choice ('leave'). */
+  werewolf?: "enter" | "leave";
   /** Takes the Disengage action too (Patient Defense, Step of the Wind). */
   grantsDisengage?: true;
   /** Font of Magic: a spell slot into Sorcery Points ('toPoints'), or points into a slot ('toSlot') — the slot level is the pick (abilityChoices). */
@@ -128,6 +132,7 @@ export function paysWhenEmpty(character: Character, ability: AbilityDef): boolea
 /** Class abilities count from any class the character has levels in, not just the first (a Barbarian multiclassed into Fighter gets Second Wind). */
 export function ownsAbility(character: Pick<Character, "class" | "level" | "classes" | "species">, ability: AbilityDef): boolean {
   if (ability.species) return character.species === ability.species;
+  if (ability.originFeat) return hasOriginFeat(character as Character, ability.originFeat);
   if (ability.feature) return hasFeature(character, ability.feature);
   return !!ability.class && hasClassLevel(character, ability.class) && classLevel(character, ability.class) >= (ability.minLevel ?? 1);
 }
@@ -141,6 +146,8 @@ export function abilityUsesLeft(character: Character, ability: AbilityDef): numb
 /** Owned, its pool (if any) exists at this level, and it makes sense right now — what the HUD and the AI offer. */
 export function abilityAvailable(character: Character, ability: AbilityDef): boolean {
   if (ability.leavesWildShape && !character.wildShape) return false;
+  if (ability.werewolf === "enter" && (character.werewolf || character.wildShape)) return false;
+  if (ability.werewolf === "leave" && (!character.werewolf || character.werewolf.forced)) return false;
   if (ability.formChoice && !knownWildShapeForms(character).length) return false;
   return ownsAbility(character, ability) && (!ability.resourceKey || resourceMax(character, ability.resourceKey) > 0);
 }
@@ -300,6 +307,16 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
     target: "self",
     onUse: [],
     formChoice: true,
+  },
+  // Cursed Blood (homebrew Origin feat): a Bonus Action into or out of werewolf form while above half HP (api
+  // runtime/werewolf.ts). Below half the curse takes it over by itself — no ability for that, and no way out.
+  werewolfForm: {
+    key: "werewolfForm", label: "Werewolf Form", originFeat: "Cursed Blood",
+    actionCost: "bonusAction", target: "self", onUse: [], werewolf: "enter",
+  },
+  leaveWerewolfForm: {
+    key: "leaveWerewolfForm", label: "Leave Werewolf Form", originFeat: "Cursed Blood",
+    actionCost: "bonusAction", target: "self", onUse: [], werewolf: "leave",
   },
   leaveWildShape: {
     key: "leaveWildShape",

@@ -17,7 +17,7 @@ import { posOf, sizeOf, tokenKey } from './ai/planEvaluator.ts';
 import { delay } from './runtime/shared.ts';
 import { dealDamage } from './ai/executor.ts';
 import { clearHazardsOf } from './runtime/hazards.ts';
-import { rollSavingThrow, emitCombatRoll } from './runtime/rolls.ts';
+import { rollSavingThrow, emitCombatRoll, isMagicalEffect } from './runtime/rolls.ts';
 import { applyCondition } from './runtime/statusEffects.ts';
 import { walkParticipant } from './runtime/movement.ts';
 import { restrictionsOf } from './conditions/restrictions.ts';
@@ -335,7 +335,7 @@ export async function landArea(cid: string, actor: Participant, creature: Creatu
   const round = encounter.currentRound?.number ?? 1;
   const fared: Fared[] = [];
   for (const p of caught) {
-    const { saved, breakdown } = await rollSavingThrow(cid, p.id, action.save, action.dc);
+    const { saved, breakdown } = await rollSavingThrow(cid, p.id, action.save, action.dc, [], [], isMagicalEffect(action.name, action.damageType));
     emitCombatRoll(cid, p.id, { actorName: p.name, label: `${action.save.toUpperCase()} save vs ${action.name}`, dc: action.dc, success: saved, breakdown });
     const rolled = rollDice(action.damage);
     const damage = await damageAfterSave(cid, p.id, action.save, rolled, saved, !!action.halfOnSave);

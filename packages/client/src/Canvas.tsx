@@ -150,7 +150,7 @@ export default function Canvas({ player, characterId, character, connected, show
   useEnvironmentVfx(envRef, ref, dungeon?.rooms, weather, dungeon?.cells, visiblePolygon, dungeonPanRef, dungeonZoomRef, !!showBattleMap && !!dungeon);
 
   const {
-    floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, grapplesRef, holdUntil, concentrating, marks, raging, invisible, animTick,
+    floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, grapplesRef, holdUntil, concentrating, marks, raging, werewolf, invisible, animTick,
   } = useCombatEffects(tokenPositionsRef, vfxRef, diceRef, isEnemyRef, movingUntil, encounter);
   swingHoldRef.current = holdUntil;
 
@@ -404,7 +404,7 @@ export default function Canvas({ player, characterId, character, connected, show
 
     latestDrawParamsRef.current = {
       showBattleMap, dungeon, encounter, hoveredTokenKey, tokenPositions, drawPos, player, characterId, movementRemaining,
-      targeting, connected, deadPlayerNames, downPlayerNames, concentrating, marks, raging, invisible, deadCreatureIds,
+      targeting, connected, deadPlayerNames, downPlayerNames, concentrating, marks, raging, werewolf, invisible, deadCreatureIds,
       companions, visiblePolygon, litCells, lightSources, senses, elevations, visibleCells,
       hoverHitChance, multiTargetCursor, multiTargetsPicked,
       floorVariantRef, dungeonZoomRef, dungeonPanRef, dragRef, reachableRef, combatReachableRef, groundCacheRef, aoeMouseRef,
@@ -412,7 +412,7 @@ export default function Canvas({ player, characterId, character, connected, show
     };
 
     scheduleDraw();
-  }, [player, connected, showBattleMap, encounter, tokenCacheVer, tokenPositions, dragTick, targeting, movementRemaining, downPlayerNames, deadPlayerNames, animTick, dungeon, sizeTick, aoeTick, visibleCells, visiblePolygon, senses, hoverHitChance, hoveredTokenKey, multiTargetsPicked, multiTargetCursor, concentrating, marks, raging, invisible, turnActor]);
+  }, [player, connected, showBattleMap, encounter, tokenCacheVer, tokenPositions, dragTick, targeting, movementRemaining, downPlayerNames, deadPlayerNames, animTick, dungeon, sizeTick, aoeTick, visibleCells, visiblePolygon, senses, hoverHitChance, hoveredTokenKey, multiTargetsPicked, multiTargetCursor, concentrating, marks, raging, werewolf, invisible, turnActor]);
 
   function scheduleDraw() {
     if (drawRafPendingRef.current) return;

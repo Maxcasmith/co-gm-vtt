@@ -396,6 +396,8 @@ export interface SetbackEffectSpec {
   faster?: true;
   /** Its attacks have Advantage. */
   advantage?: true;
+  /** Its weapons count as silvered and magical (Cursed Blood's werewolf: no resistance, no healing after the hit). */
+  silvered?: true;
   heal?: true;
   tmpHp?: true;
   /** Its hits deal extra damage of this type. */
@@ -522,7 +524,9 @@ export interface EnemyStatBlock {
   speed: number;
   stats: CharacterStats;
   /** damageType is optional — most generated blocks predate it; see attackDamageType for the fallback. */
-  attacks: { name: string; bonus: number; damage: string; damageType?: string; /** Feet. Omitted = melee (5ft); a bow or thrown weapon sets its real range. */ range?: number }[];
+  attacks: { name: string; bonus: number; damage: string; damageType?: string; /** Feet. Omitted = melee (5ft); a bow or thrown weapon sets its real range. */ range?: number;
+    /** Hidden: a silvered weapon (Cursed Blood's werewolf can't heal after its hit). */ silvered?: boolean;
+    /** Hidden: a magic weapon — no werewolf resistance against it. */ magic?: boolean }[];
   /** An attack it never makes on its own turn — only when its owner forgoes one of theirs (Pact of the Chain familiar), spending its Reaction. The AI never sees it. */
   reactionAttack?: { name: string; bonus: number; damage: string; damageType?: string };
   /** Summoned by Find Familiar — a caster has at most one, so a new summon replaces the one tagged here. */

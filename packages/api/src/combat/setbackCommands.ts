@@ -9,12 +9,13 @@ import { setRoomLook } from '@/dungeon/roomLook.ts';
 import { rollDice } from './dice.ts';
 import { dealDamage, executeSpecialAction } from './ai/executor.ts';
 import { applyHealingToCreature } from './runtime/damage.ts';
-import { rollSavingThrow, emitCombatRoll } from './runtime/rolls.ts';
+import { rollSavingThrow, emitCombatRoll, isMagicalEffect } from './runtime/rolls.ts';
 import { applyCondition } from './runtime/statusEffects.ts';
 import { AcModifierHook } from './stateEngine/hooks/AcModifierHook.ts';
 import { DamageResistanceHook } from './stateEngine/hooks/DamageResistanceHook.ts';
 import { SpeedModifierHook } from './stateEngine/hooks/SpeedModifierHook.ts';
 import { GrantAdvantageHook } from './stateEngine/hooks/GrantAdvantageHook.ts';
+import { SILVERED_WEAPONS, SilveredWeaponsHook } from './stateEngine/hooks/WerewolfHooks.ts';
 import { RoundExpiryHook } from './stateEngine/hooks/ExpiryHook.ts';
 import { SetbackOnDamageHook, SetbackOnDeathHook, SetbackOnTurnHook } from './stateEngine/hooks/SetbackTriggerHooks.ts';
 import { registerLegendary } from './legendary.ts';
@@ -67,6 +68,7 @@ export function readCommands(raw: unknown): SetbackCommand[] {
     if (resist.length) effect.resist = [...new Set(resist)].slice(0, 2);
     if ((typeof e.speed_add === 'number' && e.speed_add > 0) || e.faster) effect.faster = true;
     if (e.advantage) effect.advantage = true;
+    if (e.silvered || e.silver) effect.silvered = true;
     if (e.legendary || e.legendary_action || e.legendary_actions) effect.legendary = true;
     if (e.heal !== undefined && e.heal !== false) effect.heal = true;
     if ((e.tmp_hp ?? e.tmpHp) !== undefined) effect.tmpHp = true;
@@ -140,12 +142,14 @@ function statHooks(boss: Creature, e: SetbackEffectSpec, source: string): Hook[]
     ...(e.resist ?? []).map(t => new DamageResistanceHook({ ...base, kind: 'damageResistance', damageType: t, mode: 'resistance' })),
     ...(e.faster ? [new SpeedModifierHook({ ...base, kind: 'speedModifier', bonusFt: 10 })] : []),
     ...(e.advantage ? [new GrantAdvantageHook({ ...base, kind: 'grantAdvantageSelf', self: true })] : []),
+    // Query-only marker: resolveCreatureAttack reads it (silveredWeapons) — its hits are silvered and magical.
+    ...(e.silvered ? [new SilveredWeaponsHook({ ...base, kind: SILVERED_WEAPONS })] : []),
   ];
 }
 
 async function saveAgainst(cid: string, boss: Creature, source: string, hero: Participant, save: NonNullable<SetbackEffectSpec['save']>, dice: string, dc: number): Promise<void> {
   if (hero.isDown()) return;
-  const { saved, breakdown } = await rollSavingThrow(cid, hero.id, save.ability, dc);
+  const { saved, breakdown } = await rollSavingThrow(cid, hero.id, save.ability, dc, [], [], isMagicalEffect(source, save.damageType));
   emitCombatRoll(cid, hero.id, { actorName: hero.name, label: `${save.ability.toUpperCase()} save vs ${source}`, dc, success: saved, breakdown });
   if (saved) return;
   if (save.damageType) await dealDamage(cid, boss.id, source, hero, rollDice(dice), save.damageType);

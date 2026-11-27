@@ -428,6 +428,8 @@ export interface ServerToClientEvents {
     spellName: string;
     active: boolean;
   }) => void;
+  /** Cursed Blood's werewolf form taken or dropped — drives the "werewolf" token icon. */
+  "combat:werewolf": (data: { targetId: string; targetName: string; active: boolean; /** The curse is playing this turn — the HUD locks the player out. */ feral?: boolean }) => void;
   /** Rage activating/ending on a creature — drives the "raging" token icon. */
   "combat:raging": (data: {
     targetId: string;

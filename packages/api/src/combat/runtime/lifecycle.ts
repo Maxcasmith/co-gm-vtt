@@ -40,6 +40,8 @@ import { findOpenAdjacent } from '../ai/executor.ts';
 import { runEnemyAI, runPlayerTactics } from './ai.ts';
 import { pickUpPlantedShield } from './shields.ts';
 import { enforceActionLocks, restrictionsFor, effectiveSpeedFor, revealHidden, clearCondition } from './statusEffects.ts';
+import { leaveWerewolf, werewolfHpCheck } from './werewolf.ts';
+import { runFeralTurn } from './feralTurn.ts';
 import { endTethersAtTurnEnd } from './tether.ts';
 import { breakConcentration, isConcentratingOn } from './concentration.ts';
 import { applyDamageToCreature, bumpScore } from './damage.ts';
@@ -179,7 +181,18 @@ export function emitTurn(cid: string, encounter: Encounter) {
       // Nothing left to do on this turn (Sleep'd, paralysed, ...): pass it rather than wait on a client that can't act.
       const r = await restrictionsFor(cid, actor.id);
       if (r.noActions && await effectiveSpeedFor(cid, actor.id, 30) === 0) { setTimeout(() => advanceTurn(cid, encounter), 800); return; }
+      // Cursed Blood below half HP: the curse plays this turn (after any change its turn-start regeneration queued).
+      await werewolfHpCheck(cid, actor.id);
       const char = await getCharacter(cid, actor.id);
+      if (char?.werewolf?.forced) {
+        actor.feral = true;
+        toFight(encounter).emit('combat:werewolf', { targetId: actor.id, targetName: actor.name, active: true, feral: true });
+        setTimeout(() => void runFeralTurn(cid, actor).finally(() => { actor.feral = false; }).catch(err => {
+          console.error(`[werewolf] ${actor.name}'s feral turn threw — passing it`, err);
+          if (!encounter.ended && encounter.currentActor === actor) advanceTurn(cid, encounter);
+        }), 800);
+        return;
+      }
       if (char?.aiControlled && !connected.has(actor.name)) setTimeout(() => void runPlayerTactics(cid, actor), 800);
     })();
   }
@@ -305,6 +318,8 @@ export async function endCombat(cid: string, encounter: Encounter): Promise<void
 
   // Wet dries with the fight: its round timer has no rounds to run against after it.
   for (const p of encounter.players) if (p.isPlayer) await clearCondition(cid, p.id, 'Wet');
+  // Cursed Blood's werewolf form is combat only (for now): back to their own shape with the fight.
+  for (const p of encounter.players) if (p.isPlayer) await leaveWerewolf(cid, p.id);
 
   // A creature's Concentrating (an ally's, an enemy's) lives on the fight's own copy of it and ends with the fight —
   // its icon goes too. A character's outlasts the fight (concentration.ts), so the client keeps those.

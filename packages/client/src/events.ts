@@ -93,6 +93,7 @@ export interface CombatConcentrationPayload { targetId: string; targetName: stri
 export interface CombatMarkPayload { casterId: string; targetId: string; targetName: string; spellName: string; active: boolean }
 export interface CombatInvisiblePayload { targetId: string; targetName: string; active: boolean }
 export interface CombatRagingPayload { targetId: string; targetName: string; active: boolean }
+export interface CombatWerewolfPayload { targetId: string; targetName: string; active: boolean; feral?: boolean | undefined }
 export interface PlayerSlotsPayload { characterId: string; spellSlotsUsed: number[]; pactSlotsUsed: number }
 export interface RestResultPayload { resting: boolean; restType: 'short' | 'long'; currentHp?: number; maxHp?: number; hpGained?: number; spellSlotsUsed?: number[]; pactSlotsUsed?: number; worldEvents?: string; hungry?: boolean; exhaustion?: number }
 export interface DeathSavePayload { characterName: string; roll: number; isNatural20: boolean; isNatural1: boolean; success: boolean; successes: number; failures: number; stable: boolean; dead: boolean }
@@ -364,6 +365,7 @@ export interface VTTEventMap {
   'vtt:combat:concentration':   CombatConcentrationPayload;
   'vtt:combat:mark':            CombatMarkPayload;
   'vtt:combat:raging':          CombatRagingPayload;
+  'vtt:combat:werewolf':        CombatWerewolfPayload;
   'vtt:combat:invisible':       CombatInvisiblePayload;
   'vtt:combat:player:slots':    PlayerSlotsPayload;
   'vtt:rest:result':            RestResultPayload;

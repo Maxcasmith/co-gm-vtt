@@ -4,6 +4,7 @@
 import type { Character } from "../types/character.ts";
 import type { Weapon } from "../types/items.ts";
 import { SRD_WEAPONS } from "../types/itemCatalog.ts";
+import { WEREWOLF_CLAWS_ID } from "../types/werewolf.ts";
 import type { ChoiceOption, LevelChoice } from "./classes/common.ts";
 
 export const WEAPON_MASTERY_KEY = "Weapon Mastery";
@@ -40,7 +41,8 @@ export const weaponMasteryChoice = (className: string, count: number): LevelChoi
 
 /** The Mastery property `character` can use with `weapon` — its kind has to be one they picked — else undefined.
  * A weapon saved before it carried its kind falls back to its name, and its property to the SRD table. */
-export function activeMastery(character: Pick<Character, "featureChoices">, weapon: Pick<Weapon, "name" | "mastery" | "baseWeapon">): WeaponMastery | undefined {
+export function activeMastery(character: Pick<Character, "featureChoices">, weapon: Pick<Weapon, "name" | "mastery" | "baseWeapon"> & { id?: string }): WeaponMastery | undefined {
+  if (weapon.id === WEREWOLF_CLAWS_ID) return "Vex"; // WEREWOLF_CLAWS_MASTERY — Cursed Blood's Claws carry Vex for anyone
   const kind = weapon.baseWeapon ?? weapon.name;
   if (!character.featureChoices?.[WEAPON_MASTERY_KEY]?.includes(kind)) return undefined;
   const mastery = weapon.mastery ?? SRD_WEAPONS[kind]?.mastery;

@@ -1,2 +1,2 @@
 Dex, Int, Wis
-Spellbreaker
+[[Spellbreaker]]

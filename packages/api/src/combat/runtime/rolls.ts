@@ -1,5 +1,5 @@
 import type { AbilityKey, ActiveCondition, Character, CharacterStats, CombatRollEvent, EffectSpec, HookSpec, RollBreakdown, RollModifier } from 'shared';
-import { BACKGROUND_SKILLS, hasFeature, itemBonusLines, statMod, classLevel, jackOfAllTrades, proficientSaves, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines, stealthDisadvantageFrom } from 'shared';
+import { BACKGROUND_SKILLS, hasFeature, hasOriginFeat, itemBonusLines, statMod, classLevel, jackOfAllTrades, proficientSaves, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines, stealthDisadvantageFrom } from 'shared';
 import { failsSaveOutright, restrictionsOf } from '../conditions/restrictions.ts';
 import { getCharacter } from '../../storage.ts';
 import { fightOf, toFight, getStateEngine, STAT_FULL } from '../../state.ts';
@@ -13,6 +13,22 @@ import { legendaryResists } from '../legendary.ts';
 import { isRaging } from '@/combat/stateEngine/passiveClassHooks.ts';
 import { runRoll } from './rollPipeline.ts';
 import { auraSaveLines } from '@/combat/runtime/auras.ts';
+import { findSpell } from '../../routes/spells.ts';
+
+const PHYSICAL_DAMAGE = ['bludgeoning', 'piercing', 'slashing'];
+
+/**
+ * Magic for Spellbreaker (homebrew): a catalogue spell by name, anything dealing non-physical damage (an enemy's Fire
+ * blast), or an effect with no damage at all (a curse-style debuff). Bludgeoning/piercing/slashing alone is not.
+ */
+export function isMagicalEffect(name: string, damageType: string | undefined): boolean {
+  return !!findSpell(name) || !PHYSICAL_DAMAGE.includes(damageType?.toLowerCase() ?? '');
+}
+
+/** Spellbreaker (homebrew Origin feat, Witch Hunter): +1 to saving throws against spells and magical effects. */
+export function spellbreakerLines(char: Character | undefined, vsMagic: boolean): RollModifier[] {
+  return vsMagic && char && hasOriginFeat(char, 'Spellbreaker') ? [{ label: 'Spellbreaker', value: 1 }] : [];
+}
 
 function abilityLine(stats: CharacterStats, ability: AbilityKey): RollModifier {
   return { label: STAT_FULL[ability.toUpperCase()] ?? ability.toUpperCase(), value: statMod(stats[ability]) };
@@ -117,6 +133,8 @@ export function rollCheck(engine: StateEngine, ownerId: string, stats: Character
 export async function rollSavingThrow(
   cid: string, targetId: string, ability: AbilityKey, dc: number, againstConditions: readonly string[] = [],
   extraSources: Parameters<typeof rollD20>[0] = [],
+  /** The save is against a spell or magical effect (isMagicalEffect) — Spellbreaker's +1. */
+  vsMagic = false,
 ): Promise<{ saved: boolean; roll: number; bonus: number; total: number; breakdown: RollBreakdown | undefined }> {
   const participant = fightOf(cid, targetId)?.findParticipant(targetId);
   const creature = participant?.creature;
@@ -129,7 +147,7 @@ export async function rollSavingThrow(
   const weak = weakness?.kind === 'condition' && againstConditions.includes(weakness.condition) ? [dis(`Weak to ${weakness.condition}`)] : [];
   const aura = await auraSaveLines(cid, targetId, ability);
   const { breakdown } = await runRoll(cid, { rollerId: targetId, rollerName: participant?.name ?? char?.name ?? targetId, kind: 'save', label: `${STAT_FULL[ability.toUpperCase()] ?? ability} save`, ability, dcs: [dc] },
-    () => rollSave(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, [...extraSources, ...weak], againstConditions, aura));
+    () => rollSave(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, [...extraSources, ...weak], againstConditions, [...aura, ...spellbreakerLines(char, vsMagic)]));
   const roll = keptDie(breakdown);
   // Paralyzed, Petrified, Stunned, Unconscious: a Strength or Dexterity save fails outright (the roll still shows). A boss
   // may still turn a failed save that would lay a condition into a success (combat/legendary.ts).

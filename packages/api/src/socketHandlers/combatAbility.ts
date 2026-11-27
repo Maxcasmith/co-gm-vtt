@@ -1,5 +1,5 @@
 import type { AbilityDef, Character, Condition, EffectSpec, Dungeon } from 'shared';
-import { abilityChoices, bardicDie, hasFeature, classLevel, slotForUseBlocker, isWeapon, speedFt, abilityUsesLeft, fontOfMagicLevel, SLOT_CREATION_COST, spendSpellSlot, resourceMax, resolveSpellDamageDice, ABILITY_DEFS, RESOURCE_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, ownsAbility, statMod, paysWhenEmpty, spellListAllows, martialArtsDie, monkLevel, curableConditions } from 'shared';
+import { abilityChoices, bardicDie, hasFeature, classLevel, slotForUseBlocker, isWeapon, speedFt, abilityUsesLeft, fontOfMagicLevel, SLOT_CREATION_COST, spendSpellSlot, resourceMax, resolveSpellDamageDice, ABILITY_DEFS, RESOURCE_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, ownsAbility, statMod, paysWhenEmpty, spellListAllows, martialArtsDie, monkLevel, curableConditions, belowHalfHp } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter } from '../storage.ts';
@@ -16,6 +16,7 @@ import { releaseGrapple } from '@/combat/runtime/grapple.ts';
 import { inShadow } from '@/combat/runtime/nightSpirit.ts';
 import { emitResources } from '../combat/runtime/shared.ts';
 import { applyWildShape } from '../combat/runtime/wildShape.ts';
+import { enterWerewolf, leaveWerewolf } from '../combat/runtime/werewolf.ts';
 import { resolvePlayerAttack } from './combatAttack.ts';
 import { resolvePlayerSpellAttack } from './combatSpellAttack.ts';
 
@@ -68,6 +69,10 @@ export async function resolvePlayerAbilityUse(
     : ability.activeEffect && casterParticipant.activeEffects.includes(ability.activeEffect) ? `${ability.label} is already on`
     : ability.firstAttackOnly && casterParticipant.attackRolledThisTurn ? `${ability.label} is decided on your first attack roll of the turn`
     : ability.leavesWildShape && !char.wildShape ? 'You are not in Wild Shape'
+    : ability.werewolf === 'enter' && (char.werewolf || char.wildShape) ? (char.werewolf ? 'You are already in werewolf form' : 'Not while in Wild Shape')
+    : ability.werewolf === 'leave' && !char.werewolf ? 'You are not in werewolf form'
+    : ability.werewolf === 'leave' && char.werewolf?.forced ? 'The curse has you — heal to half your Hit Points to come back'
+    : ability.werewolf === 'enter' && belowHalfHp(casterParticipant.currentHp, casterParticipant.maxHp) ? 'Below half your Hit Points the curse decides'
     : ability.formChoice && !form ? 'Pick a Beast form you know'
     : ability.wildShapeToSlot && !(chosenItem && choices?.includes(chosenItem)) ? 'Pick a slot level your Wild Shape uses cover'
     : ability.fontOfMagic && !(chosenItem && choices?.includes(chosenItem)) ? (ability.fontOfMagic === 'toPoints' ? 'Pick a spell slot you have left' : 'Pick a slot level you have the Sorcery Points for')
@@ -146,6 +151,8 @@ export async function resolvePlayerAbilityUse(
   if (ability.slotForUse) await slotForUse(cid, char.id, ability.slotForUse.resource, fontOfMagicLevel(chosenItem)!);
   if (ability.useForSlot) await useForSlot(cid, char.id, ability.useForSlot);
   if (form || ability.leavesWildShape) await applyWildShape(cid, casterId, form ?? null);
+  if (ability.werewolf === 'enter') await enterWerewolf(cid, casterId, false);
+  if (ability.werewolf === 'leave') await leaveWerewolf(cid, casterId);
   if (ability.grantsAction || ability.activeEffect || ability.grantsDisengage || ability.flurry) emitResources(cid, casterParticipant);
 
   // Second Wind's "1d10 + Fighter level" reuses the ability-mod dice idiom (base die +

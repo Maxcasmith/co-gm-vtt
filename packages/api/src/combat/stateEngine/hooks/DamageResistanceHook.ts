@@ -35,9 +35,11 @@ export class DamageResistanceHook extends Hook<'beforeDamage'> {
   private readonly oncePerTurn: boolean;
   /** Spent by the first hit it applies to (Feather Fall: "the spell ends for that creature" once it lands). */
   private readonly consumeOnUse: boolean;
+  /** Only a nonmagical weapon hit (DamageContext.nonmagical) — Cursed Blood's werewolf. */
+  private readonly nonmagicalOnly: boolean;
   private lastTurnKey: string | undefined;
 
-  constructor(props: HookProps & { damageType?: string | undefined; spellName?: string | undefined; mode: 'resistance' | 'vulnerability' | 'immunity' | 'reduceFlat'; reduceDieSize?: number | undefined; oncePerTurn?: boolean | undefined; consumeOnUse?: boolean | undefined }) {
+  constructor(props: HookProps & { damageType?: string | undefined; spellName?: string | undefined; mode: 'resistance' | 'vulnerability' | 'immunity' | 'reduceFlat'; reduceDieSize?: number | undefined; oncePerTurn?: boolean | undefined; consumeOnUse?: boolean | undefined; nonmagicalOnly?: boolean | undefined }) {
     super(props);
     this.damageType = props.damageType;
     this.spellName = props.spellName;
@@ -45,10 +47,12 @@ export class DamageResistanceHook extends Hook<'beforeDamage'> {
     this.reduceDieSize = props.reduceDieSize;
     this.oncePerTurn = props.oncePerTurn ?? false;
     this.consumeOnUse = props.consumeOnUse ?? false;
+    this.nonmagicalOnly = props.nonmagicalOnly ?? false;
   }
 
   matches(ctx: DamageContext): boolean {
     if (ctx.targetId !== this.ownerId) return false;
+    if (this.nonmagicalOnly && !ctx.nonmagical) return false;
     if (this.spellName) return ctx.sourceName === this.spellName;
     return !!ctx.damageType && !!this.damageType && ctx.damageType.toLowerCase() === this.damageType.toLowerCase();
   }

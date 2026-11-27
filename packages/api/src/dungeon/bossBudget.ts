@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, DamageContext, PartyMeasure, Spell } from 'shared';
-import { overwhelmingStrike, proficientSaves, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, attacksPerAction, critThreshold, featurePick, hasFeature, hasFightingStyle, huntersPrey, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
+import { CURSED_BLOOD, hasOriginFeat, overwhelmingStrike, proficientSaves, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, attacksPerAction, critThreshold, featurePick, hasFeature, hasFightingStyle, huntersPrey, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { SPELL_DAMAGE_BONUSES } from '@/combat/stateEngine/hooks/SpellDamageBonusHook.ts';
@@ -99,6 +99,12 @@ export function measureHero(c: Character) {
       type: w.damageType ?? 'Bludgeoning', sneaky: !melee || !!w.isFinesse, strong: melee && mod === str,
     };
   });
+  // Cursed Blood's werewolf claws (homebrew Origin feat): 1d6 + the better of Str/Dex, every attack of the Action plus
+  // the Bonus Action's (both add the modifier — combatAttack.ts). Counted as a swing they'd pick when it's their best.
+  if (hasOriginFeat(c, CURSED_BLOOD)) {
+    const clawHit = 3.5 + Math.max(str, dex);
+    swings.push({ avg: clawHit * (attacksPerAction(c) + 1), oneHit: clawHit, hit: Math.max(str, dex) + prof, type: 'Slashing', sneaky: true, strong: str >= dex });
+  }
   const cantrip = bestCantrip(c);
   const monk = monkLevel(c);
   const monkUnarmed = !!monk && monkMartialArtsActive(c);

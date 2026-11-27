@@ -158,6 +158,8 @@ export class Participant {
   /** Boon of the Night Spirit — Merge with Shadows: Invisible by it, and whether an action, Bonus Action or Reaction has been
    * spent since (it ends at that turn's end — runtime/nightSpirit.ts). */
   shadowMerged = false;
+  /** Cursed Blood: the curse is playing this turn (feralTurn.ts) — the player's own attacks, casts, moves and End Turn are refused. */
+  feral = false;
   shadowActed = false;
   /** Arcane Apotheosis (Sorcerer 20): the turn its free Metamagic option was used in (fight:round:actor). */
   apotheosisTurn: string | undefined = undefined;

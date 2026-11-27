@@ -6,6 +6,7 @@ import type { Manoeuvre } from "./tactics.ts";
 import type { CharacterMark } from "./threads.ts";
 import type { ActivePotion } from "./magicItems.ts";
 import type { WildShapeState } from "./wildShape.ts";
+import type { WerewolfState } from "./werewolf.ts";
 import type { EnemySkill } from "./combat.ts";
 import type { Trade } from "./shopGoods.ts";
 import { RESOURCE_DEFS, magicInitiateKeyForSpell, resourceCurrent } from './characterResources.ts';
@@ -163,6 +164,8 @@ export interface Character {
   languages?: string[];
   /** Druid Wild Shape: the Beast form worn and what it replaced on the sheet (wildShape.ts). Unset in the druid's own shape. */
   wildShape?: WildShapeState | undefined;
+  /** Cursed Blood: in werewolf form, and what the Claws replaced in hand (werewolf.ts). Unset in their own shape. Combat only. */
+  werewolf?: WerewolfState | undefined;
   /** Eldritch Invocations picked at creation (Warlock's level 1 choice, choose 1 in 2024). See ELDRITCH_INVOCATIONS (client srd.ts) for where each is wired. */
   invocations?: string[];
   /** Familiars this character has summoned before (Find Familiar modal's "stored familiars") — upserted by name on every summon. `form` is a PACT_FAMILIAR_FORMS key, or unset for the default Familiar. */

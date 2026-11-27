@@ -1,7 +1,8 @@
 import { sacredDamageType, sacredWeaponLine } from '@/combat/stateEngine/hooks/SacredWeaponHook.ts';
 import type { AbilityKey, Character, ActiveCondition, CreatureSize, DamageContext, RollModifier } from 'shared';
 import { attackRollStages } from './rollPipeline.ts';
-import { COVER_BONUS, SIZE_CELLS, critThreshold, attackDamageType, covers, footprint, gap3dFt, gapFt, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, empoweredStrikeType, featurePick } from 'shared';
+import { COVER_BONUS, SIZE_CELLS, isMagicWeapon, critThreshold, attackDamageType, covers, footprint, gap3dFt, gapFt, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, empoweredStrikeType, featurePick } from 'shared';
+import { SILVERED_WEAPONS } from '../stateEngine/hooks/WerewolfHooks.ts';
 import { getCharacter, listCharacters, getHouseRules, saveDungeon } from '../../storage.ts';
 import { broadcastDungeon } from '../../dungeon/index.ts';
 import { Participant, type Encounter } from '../../domain/encounter.ts';
@@ -310,7 +311,7 @@ async function reactorReachFt(cid: string, reactor: Participant): Promise<number
  * identically (hit flash, floating damage) with no client changes needed.
  */
 /** One melee attack by `reactor` at `target` with the weapon in hand (or its first attack) — an Opportunity Attack, or Retaliation's swing. The caller spends the Reaction. */
-export async function resolveOpportunityAttack(cid: string, reactor: Participant, target: Participant): Promise<void> {
+export async function resolveOpportunityAttack(cid: string, reactor: Participant, target: Participant, /** What the chat calls the swing (a feral werewolf's claw). */ what = 'an Opportunity Attack'): Promise<void> {
   const engine = getStateEngine(cid);
   const encounter = fightOf(cid, reactor.id);
   if (!encounter) return;
@@ -322,6 +323,7 @@ export async function resolveOpportunityAttack(cid: string, reactor: Participant
   let statBonus = 0;
   // A magic weapon's +N (2024 PHB): to the attack roll and to its damage.
   let magicBonus = 0;
+  let weaponFlags: { nonmagical: boolean; silvered: boolean } = { nonmagical: true, silvered: false };
   let weaponId: string | undefined; // the player reactor's weapon — a kill with it feeds its legend
   let statName = 'Strength';
   let attackAbility: AbilityKey | undefined; // a player reactor's Str/Dex/Cha — untrained armor penalises only Str/Dex
@@ -357,6 +359,7 @@ export async function resolveOpportunityAttack(cid: string, reactor: Participant
       ...exhaustionLine(char),
     ];
     magicBonus = weapon?.attackBonus || 0;
+    weaponFlags = { nonmagical: !weapon || !isMagicWeapon(weapon), silvered: !!weapon?.silvered };
     weaponId = weapon?.id;
     weaponName = effectiveWeapon.name;
     damageFormula = monkActive && isMonkWeapon(effectiveWeapon) ? martialArtsDie(monkLevel(char)) : effectiveWeapon.damage;
@@ -372,6 +375,8 @@ export async function resolveOpportunityAttack(cid: string, reactor: Participant
     damageFormula = atk.damage;
     damageType = attackDamageType(atk);
     toHitLines = [{ label: 'Attack bonus', value: atk.bonus }];
+    const silverSetback = getStateEngine(cid).hasHookOwnedBy(reactor.id, SILVERED_WEAPONS); // a boss setback's "silvered"
+    weaponFlags = { nonmagical: !atk.magic && !silverSetback, silvered: !!atk.silvered || silverSetback };
     statName = 'Attack';
   } else {
     return;
@@ -443,6 +448,7 @@ export async function resolveOpportunityAttack(cid: string, reactor: Participant
       amount: damageRoll + (damageStatBonus ?? 0),
       damageType, sourceName: weaponName, weaponId, attackAbility, crit: isCrit ? (houseRules.perkinsCrit ? 'perkins' : 'rolled') : undefined,
       isMelee: true, // an Opportunity Attack is a melee weapon attack: Divine Favor's rider rides it
+      ...weaponFlags,
     });
     damage = Math.max(0, dmgCtx.amount);
     resistances = dmgCtx.resistances;
@@ -466,7 +472,7 @@ export async function resolveOpportunityAttack(cid: string, reactor: Participant
     ...(cover !== 'none' ? { cover } : {}), total: atkCtx.total, ac: targetAc, hit: atkCtx.hit, isCrit, damage, damageRoll, damageType: atkCtx.hit ? damageType : undefined, damageFormula: atkCtx.hit ? damageFormula : undefined,
     damageStatBonus, critRolls, resistances, remainingHp, targetDead,
   });
-  const msg = { text: `${reactor.name} makes an Opportunity Attack on ${target.name}${atkCtx.hit ? ` — hit for ${damage}!` : ' — misses.'}`, senderName: 'System', timestamp: Date.now(), breakdown };
+  const msg = { text: `${reactor.name} makes ${what} on ${target.name}${atkCtx.hit ? ` — hit for ${damage}!` : ' — misses.'}`, senderName: 'System', timestamp: Date.now(), breakdown };
   void postChat(cid, msg, [reactor.id]);
 }
 

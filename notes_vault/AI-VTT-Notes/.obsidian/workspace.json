@@ -83,12 +83,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Ideas.md",
+                "file": "Pre Closed Testing Release List.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "Ideas"
+              "title": "Pre Closed Testing Release List"
             }
           },
           {
@@ -291,8 +291,12 @@
   },
   "active": "b3067efc163386de",
   "lastOpenFiles": [
-    "Homebrew/Classes/Paladin -.md",
     "Ideas.md",
+    "Homebrew/Feats/Origin/Cursed Blood.md",
+    "Homebrew/Feats/Origin/Spellbreaker.md",
+    "Homebrew/Backgrounds/Witch Hunter.md",
+    "Homebrew/Backgrounds/Lycanthrope.md",
+    "Homebrew/Classes/Paladin -.md",
     "Character creation notes.md",
     "Pre Closed Testing Release List.md",
     "Post Closed Testing Release New feature list.md",
@@ -308,12 +312,8 @@
     "Homebrew/Classes/Warlock -.md",
     "Homebrew/Classes/Fighter -.md",
     "Homebrew/Classes/Barbarian -.md",
-    "Homebrew/Backgrounds/Witch Hunter.md",
-    "Homebrew/Backgrounds/Lycanthrope.md",
     "Homebrew/Classes/Ranger -.md",
     "Homebrew/Classes/Wizard -.md",
-    "Homebrew/Feats/Origin/Spellbreaker.md",
-    "Homebrew/Feats/Origin/Cursed Blood.md",
     "Homebrew/Feats/General",
     "Homebrew/Feats/Origin",
     "Homebrew/Backgrounds",

@@ -158,6 +158,10 @@ export class Weapon extends Item {
   legend?: number;
   /** The runes set in its slots, in order (runes.ts) — never more than its legend tier. A saved key is a built-in rune. */
   runes?: RuneEntry[];
+  /** Hidden from the player: a silvered weapon's hits stop a werewolf healing (Cursed Blood). */
+  silvered?: boolean;
+  /** Hidden from the player: magical even without a +N — a werewolf doesn't resist it (isMagicWeapon). */
+  magic?: boolean;
 
   constructor(props: Omit<ItemProps, "type"> & {
     damage: string;
@@ -173,6 +177,8 @@ export class Weapon extends Item {
     ammoSlug?: string;
     legend?: number;
     runes?: RuneEntry[];
+    silvered?: boolean;
+    magic?: boolean;
   }) {
     super({ ...props, type: "weapon" as const });
     this.damage = props.damage;
@@ -188,7 +194,14 @@ export class Weapon extends Item {
     this.ammoSlug = props.ammoSlug;
     this.legend = props.legend;
     this.runes = props.runes;
+    if (props.silvered) this.silvered = true;
+    if (props.magic) this.magic = true;
   }
+}
+
+/** A magic weapon: flagged so, or carrying a +N (2024 PHB — a +1 weapon is magical). */
+export function isMagicWeapon(w: Pick<Weapon, "magic" | "attackBonus">): boolean {
+  return !!w.magic || (w.attackBonus ?? 0) > 0;
 }
 
 export class Armor extends Item {

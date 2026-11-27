@@ -3,6 +3,7 @@ import { isWeapon, isArmor } from "./items.ts";
 import { type AbilityKey, type Character, characterClasses, hasClassLevel, isPactWeapon } from './character.ts';
 import { deadWandBlocker } from "./wandCores.ts";
 import { wildShapeForm } from "./wildShape.ts";
+import { werewolfAc } from "./werewolf.ts";
 import { armorLegend, armorLegendTier } from "../rules/armorLegend.ts";
 import { equippedShield } from "../rules/shields.ts";
 import { hasFeature, hasFightingStyle } from "../rules/features.ts";
@@ -506,7 +507,10 @@ export interface SpellAcEffect {
 export function calcACBreakdown(character: Character, effects: SpellAcEffect[] = []): ACBreakdown {
   // Wild Shape: the Beast's own AC replaces armor; spell AC effects (Barkskin) still apply on top.
   const form = wildShapeForm(character);
-  let { total, parts } = form ? { total: form.ac, parts: [{ label: `${form.name} (Wild Shape)`, value: form.ac }] } : armorAC(character);
+  // Cursed Blood's werewolf form: 10 + Con + Dex in place of armor.
+  let { total, parts } = form ? { total: form.ac, parts: [{ label: `${form.name} (Wild Shape)`, value: form.ac }] }
+    : character.werewolf ? { total: werewolfAc(character), parts: [{ label: "Werewolf form (10 + Con + Dex)", value: werewolfAc(character) }] }
+    : armorAC(character);
   const dex = statMod(character.stats.dex);
   const shield = parts.find(p => p.label.startsWith("Shield ("));
   for (const e of effects) {

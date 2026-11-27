@@ -22,7 +22,7 @@ import { applyCondition, breakSanctuaryOn, revealHidden, effectiveSpeedFor } fro
 import { startConcentrating, isConcentratingOn, breakConcentration } from '../combat/runtime/concentration.ts';
 import { revealToCaster } from '../combat/runtime/senses.ts';
 import { placeIllusion } from '../combat/runtime/illusions.ts';
-import { rollSave, effectConditions } from '../combat/runtime/rolls.ts';
+import { rollSave, effectConditions, spellbreakerLines } from '../combat/runtime/rolls.ts';
 import { auraSaveLines } from '@/combat/runtime/auras.ts';
 import { checkTrapAt } from '../combat/runtime/traps.ts';
 import type { CastMarkerHook } from '../combat/stateEngine/hooks/CastMarkerHook.ts';
@@ -745,7 +745,7 @@ export async function resolvePlayerSpellCast(
         // Same modifier set every other save reads (rollSave) — Bless/Bane/Mind Sliver included.
         const aura = await auraSaveLines(cid, targetId, saveAbility);
         let breakdown = (await runRoll(cid, { rollerId: targetId, rollerName: participant.name, kind: 'save', label: `${spell.name} save`, ability: saveAbility, dcs: [dc] },
-          () => rollSave(engine, targetId, saveStats, targetChar ?? participant.creature ?? {}, targetChar, saveAbility, [combat?.advantageIfFighting && hostileToCaster.has(targetId) && adv(`${casterName} is fighting it`), heightened === targetId && dis('Heightened Spell')], effectConditions(effectiveOnHit, effectiveHooks), [...coverEffect.modifiers, ...aura]))).breakdown;
+          () => rollSave(engine, targetId, saveStats, targetChar ?? participant.creature ?? {}, targetChar, saveAbility, [combat?.advantageIfFighting && hostileToCaster.has(targetId) && adv(`${casterName} is fighting it`), heightened === targetId && dis('Heightened Spell')], effectConditions(effectiveOnHit, effectiveHooks), [...coverEffect.modifiers, ...aura, ...spellbreakerLines(targetChar, true)]))).breakdown;
         const d20 = keptDie(breakdown);
         const saveBonus = breakdown.total - d20;
         // Friends: automatic success against a non-Humanoid, against someone you're fighting, or on a
