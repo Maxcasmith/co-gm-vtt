@@ -1,7 +1,7 @@
 import type { GenreTone, PlayerTownMap, TownCell, TownGrid, TownPoint } from 'shared';
 import { TOWN_HEX_M, TOWN_LANE_HALF as LANE_HALF, TOWN_STEP_M, TOWN_STREET_HALF as STREET_HALF, pointInPolygon, seededRandom, townPointOf } from 'shared';
 import { drawTimeOfDay } from '../worldMap/terrainArt.ts';
-import { drawToken } from '../canvas/drawToken.ts';
+import { drawToken, flushNameplates } from '../canvas/drawToken.ts';
 import { toScreen, toWorld, type Camera } from '../worldMap/useMapCamera.ts';
 import { drawBoardMarker } from './boardMarker.ts';
 import { drawPoiMarkers } from './poiMarker.ts';
@@ -25,6 +25,8 @@ export const MAX_ZOOM = 60;
 const GRID_MIN_PX = 14, HOVER_MIN_PX = 6;
 
 const INK = '#2b2520';
+/** A street figure's ring: no group colour, plain parchment brown. */
+const FIGURE_RING = '#8a7a63';
 const WALL_STONE = '#a7a596';
 /** How far a found place's roof is lifted toward white — enough to spot, not enough to break the picture. */
 const FOUND_ROOF = 0.22;
@@ -222,6 +224,10 @@ export interface DrawTownInput {
   drag?: { from: TownCell; at: TownPoint; to: TownCell | null; ft: number | null } | null | undefined;
   /** Every character's token where it's drawn this frame (mid-walk too), ringed in its group's colour. */
   tokens: Array<{ name: string; at: TownPoint; colour: string; img?: HTMLImageElement | undefined }>;
+  /** People in the streets (TownState.figures): a token each, like a player's, with a plain ring; the hovered one's
+   * name shows. */
+  figures?: Array<{ name: string; at: TownPoint; img?: HTMLImageElement | undefined }> | undefined;
+  litFigure?: number | undefined;
   tone?: GenreTone | undefined;
   hour?: number | undefined;
 }
@@ -399,10 +405,12 @@ export interface TownDrawn {
   board: { x0: number; x1: number; y0: number; y1: number } | null;
   /** Points of interest's markers as drawn, each with its building. */
   marks: Array<{ building: number; x0: number; x1: number; y0: number; y1: number }>;
+  /** People in the streets as drawn, in TownState.figures order. */
+  figures: Array<{ x: number; y: number; r: number }>;
 }
 
 /** Draws the town. */
-export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, goldRoofs = [], litWay = -1, litBoard = false, drag, tokens, tone = 'standard', hour }: DrawTownInput): TownDrawn {
+export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, goldRoofs = [], litWay = -1, litBoard = false, drag, tokens, figures = [], litFigure = -1, tone = 'standard', hour }: DrawTownInput): TownDrawn {
   const art = decor(town, tone);
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -566,6 +574,18 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, gol
   // Tokens: sharing a cell, they stand in a row across it.
   // A token fills most of its hex at any zoom, never smaller than a dot you can grab.
   const r = Math.max(8, cellPx * 0.4);
+  // People in the streets first, under the party: a plain ring, their face if they have one, a name on hover.
+  const figureBoxes: TownDrawn['figures'] = [];
+  figures.forEach((f, i) => {
+    const at = toScreen(cam, width, height, f.at);
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, r + 2, 0, Math.PI * 2);
+    ctx.fillStyle = FIGURE_RING;
+    ctx.fill();
+    drawToken(ctx, at.x, at.y, (f.name[0] ?? '?').toUpperCase(), f.name, FIGURE_RING, r, i === litFigure, 1, f.img);
+    figureBoxes.push({ x: at.x, y: at.y, r: r + 2 });
+  });
+  flushNameplates(ctx);
   const byCell = new Map<string, DrawTownInput['tokens']>();
   for (const t of tokens) {
     const key = `${Math.round(t.at.x)},${Math.round(t.at.y)}`;
@@ -618,5 +638,5 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, gol
   ctx.beginPath(); ctx.moveTo(cx, cy - 22); ctx.lineTo(cx + 5, cy); ctx.lineTo(cx, cy + 22); ctx.lineTo(cx - 5, cy); ctx.closePath(); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(cx, cy - 22); ctx.lineTo(cx + 5, cy); ctx.lineTo(cx - 5, cy); ctx.closePath(); ctx.fill();
   compassLabel('N', { x: cx, y: cy - 24 }, COMPASS_FONT, 0);
-  return { tokens: drawn, labels: labelBoxes, streets: streetBoxes, board, marks };
+  return { tokens: drawn, labels: labelBoxes, streets: streetBoxes, board, marks, figures: figureBoxes };
 }

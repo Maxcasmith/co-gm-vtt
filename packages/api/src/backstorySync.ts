@@ -10,6 +10,7 @@ import { getFeatureProvider } from './providers/index.ts';
 import { planningStream } from './planningProgress.ts';
 import { parseLlmJson } from './utils/llmJson.ts';
 import { logError } from './logger.ts';
+import { npcPortrait } from './npcPortrait.ts';
 
 // A finished character's backstory, turned into world content. Every NPC ends up at a real place on
 // the world map (an existing one, or a new one the backstory implied), and every quest hangs off an
@@ -105,6 +106,7 @@ async function applyPlan(slug: string, character: Character, plan: Plan, fallbac
       await writeEntityPart(slug, 'npc', npcSlug, 'profile',
         `# ${npc.name}\n\n**Role:** ${npc.role ?? ''} | **Race:** ${npc.race ?? ''} | **Gender:** ${npc.gender ?? ''} | **Occupation:** ${npc.occupation ?? ''}\n**Found at:** [[${place}]]\n\n**Personality:** ${npc.personality ?? ''}\n**Motivation:** ${npc.motivation ?? ''}\n**Secret:** ${npc.secret ?? ''}\n**Faction:** ${npc.factionAffiliation ?? 'Independent'}\n${hold}`);
       await appendEntityNotes(slug, 'npc', npcSlug, `Connected to ${character.name} (${character.class})`, '## Observed');
+      await npcPortrait(slug, npcSlug);
     } else {
       // Already on file (an earlier run, or an established NPC): only wire it up if nothing placed it yet.
       const md = await readEntity(slug, 'npc', npcSlug, ['profile']);

@@ -19,6 +19,7 @@ import { getFeatureProvider } from './providers/index.ts';
 import { planningStream } from './planningProgress.ts';
 import { parseLlmJson } from './utils/llmJson.ts';
 import { logError, logTagDebug } from './logger.ts';
+import { npcPortrait } from './npcPortrait.ts';
 
 /** `quest`: a notice posting one of the town's hidden quests, as it is (its giver, its trouble) — taking it opens that quest.
  * `real`: the notice is a cover, and this is the job its poster really wants done (DM eyes only until they say it). */
@@ -414,5 +415,6 @@ async function fleshOutMissive(cid: string, settlement: string, missive: Missive
         ? writeEntityPart(cid, 'location', address, 'profile', `# ${map?.locations[address]?.name ?? missive.address}\n\n${got.address.description}\n\n## DM Notes\n**Kind:** ${got.address.kind ?? 'residence'} | **In:** [[${settlement}]]\n**People here:** [[${npc}]]\n`)
         : null,
     ]);
+    await npcPortrait(cid, npc);
   } catch (err) { logError('missives:fleshOut', err); }
 }

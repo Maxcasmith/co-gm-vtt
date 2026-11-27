@@ -4,6 +4,7 @@
 
 import { EventEmitter } from 'node:events';
 import type { AppConfig, ContinentInfo, WorldBuildProgress, WorldGenFailure } from 'shared';
+import { npcPortrait } from './npcPortrait.ts';
 import type { ContinentCell } from './worldMap.ts';
 import { listEntitySlugs, listQuestIds, QUEST_STATUSES, readCampaignFile, readWorldMap, upsertQuests, writeCampaignFile, writeEntityPart } from './storage.ts';
 import { getFeatureProvider, hasFeatureProvider, type StoryProviderAdapter } from './providers/index.ts';
@@ -303,6 +304,8 @@ export async function writeNpc(slug: string, books: Books, n: GenNpc & { slug: s
       `# ${n.name}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Gender:** ${n.gender ?? ''} | **Occupation:** ${n.occupation ?? ''}\n**Found at:** [[${locSlug}]]\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n**Faction:** ${n.factionAffiliation ?? 'Independent'}${cross}\n`),
     holder ? writeEntityPart(slug, 'npc', n.slug, 'background', holderText(holder)) : null,
   ]);
+  // Their face, from the race and gender just written (npcPortrait.ts) — their token wherever they're seen.
+  await npcPortrait(slug, n.slug);
   if (quest) {
     await upsertQuests(slug, [{
       id: books.quest.claim(quest.id || quest.name, n.slug), name: quest.name, description: quest.description,

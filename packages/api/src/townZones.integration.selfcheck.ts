@@ -12,7 +12,9 @@ import { io as connect, type Socket } from 'socket.io-client';
 import type { Character, TownMap, TownState, TownZone } from 'shared';
 import { townGrid, townZoneAt, trackTown } from 'shared';
 import { LLM_STUB } from './providers/stub.ts';
-import { deleteCampaign, emptyManifest, readCampaignFile, readManifest, readWorldMap, updateCharacter, writeCharacter, writeManifest, writeWorldMap } from './storage.ts';
+import { deleteCampaign, emptyManifest, readCampaignFile, readManifest, readWorldMap, updateCharacter, updateEntityMeta, writeCharacter, writeEntityPart, writeManifest, writeWorldMap } from './storage.ts';
+import { addEvents } from './storyEvents/store.ts';
+import { advanceClock } from './effects.ts';
 import { activeSessions, httpServer } from './state.ts';
 import { registerSocketHandlers } from './socketHandlers/index.ts';
 import { issueToken } from './characterAuth.ts';
@@ -145,6 +147,28 @@ async function main(): Promise<void> {
     sockets.Bex.emit('town:move', { gx: door.gx, gy: door.gy });
     const place = (await town()).buildings[door.building]!.place;
     await waitFor('group inside', async () => (await location()) === place);
+  });
+
+  await check('an event stands Odo outside the inn, wearing his face, unnamed until met; its end takes him away', async () => {
+    await writeEntityPart(SLUG, 'npc', 'odo', 'profile', '# Odo\n\n**Gender:** Male\n**Species:** Human\n');
+    await updateEntityMeta(SLUG, 'npc', 'odo', m => { m.portrait = '/api/npc-faces/Human/Male/x/face_01.jpg'; });
+    const now = (await readManifest(SLUG))!.worldTimeSecs!;
+    await addEvents(SLUG, [
+      { id: 'q-start', linkedQuest: 'q', source: 'plan', triggers: [{ world_time_reached: now + 60 }], effects: [{ type: 'figures:add', place: 'the-crossed-keys', npcs: ['odo'] }] },
+      { id: 'q-end', linkedQuest: 'q', source: 'plan', triggers: [{ world_time_reached: now + 600 }], effects: [{ type: 'figures:remove', event: 'q-start' }] },
+    ]);
+    clear();
+    await advanceClock(SLUG, 120);
+    const figures = () => inbox.Bex.filter(r => r.ev === 'town:state').map(r => (r.args[0] as TownState).figures ?? []).at(-1);
+    await waitFor('Odo in the street', () => !!figures()?.length);
+    const [odo] = figures()!;
+    assert.deepStrictEqual([odo!.name, odo!.portrait], ['Someone', '/api/npc-faces/Human/Male/x/face_01.jpg'], 'his face, no name yet');
+    const t = await town(), g = townGrid(t), i = t.buildings.findIndex(b => b.place === 'the-crossed-keys');
+    const door = g.zones.find(z => z.kind === 'door' && z.building === i)!;
+    assert.ok(Math.hypot(odo!.gx - door.gx, odo!.gy - door.gy) <= 3 && g.cells[odo!.gy]![odo!.gx] === 1 && !townZoneAt(g, odo!.gx, odo!.gy), 'on the street by the door');
+    clear();
+    await advanceClock(SLUG, 600);
+    await waitFor('Odo gone', () => figures() !== undefined && !figures()!.length);
   });
 
   await check('Aria steps away: the group is back out in the town', async () => {

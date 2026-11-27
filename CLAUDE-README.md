@@ -301,6 +301,13 @@ of the hex map. Layout in `api/src/townMap.ts` (pure, seeded), glue + per-track 
   reward are written once (`poiContent.ts`): the chat comes first in the call's input — on 20b, last, it was ignored
   (`experiments/poi/content.ts`). The reward counts as given on the first matching payout tag while the group is at
   or beside it: any coin for a coin reward, the item by name, the clue's place by name.
+- **Event figures — people in the street, never markers (Max, 2026-11-27):** the events call (`storyEvents/write.ts`)
+  says who of the quest's people (giver, witnesses, informants, the one behind it) stands outside a town place while a
+  window goes on (`"outside"`). That's a `figures:add` on the start event and a `figures:remove` on the end, carried into
+  a daily window's next pair; the engine keeps them on `WorldMapState.figures`. The town map draws each as an NPC token
+  by the place's door (`eventFigures.ts`), like a player's with a plain ring: their face, "Someone" until met. Indoors is
+  theatre of the mind (nobody outside). No quest or event markers anywhere — only people the party could see. Not for
+  DM `EVENT_ADD` notes or events planned before this.
 - **Unlit places are just buildings** — their names never reach the browser (`playerTownMap`).
 - **Streets have names and houses have numbers (2026-11-20).** `townAddresses.ts` `nameTown`: the main-street
   polylines running straightest through each junction are chained into one named street (`TownMap.ways`, `major`);
@@ -2594,7 +2601,10 @@ Max's call, after the boss kit split worked: "start with the most calls and focu
 Max removed the on-screen conversation portrait (and its Game Settings frame/background, the frame generator and
 world-NPC face picking): it took away from the story, and picking a face up front fixed a random race and gender into
 the NPC's profile that the DM then followed (a "his" shopkeeper became an old woman). Face sets stay for dungeon NPC
-tokens. Don't re-add a portrait without asking. The NPC half of this rule ("nothing decided before the narration says
+tokens. Don't re-add a portrait without asking. **Tokens are the exception (Max, 2026-11-27):** every NPC now gets a
+face when it's made (`npcPortrait.ts`: world gen, first contact, NPC_BUILD with a gender, missive posters, backstory
+NPCs) for its town-map token — picked from its species and gender *after* the story wrote them, fixed by its slug, kept
+in `meta.json`; the conversation portrait stays off. The NPC half of this rule ("nothing decided before the narration says
 it", renaming a placeholder into whoever the DM names) is replaced by first-contact building, 2026-11-27 below;
 `session-processor/npcNaming.ts` stays only as a fallback. The `npc:conversation`
 event stays, for knowing when a talk starts and ends.

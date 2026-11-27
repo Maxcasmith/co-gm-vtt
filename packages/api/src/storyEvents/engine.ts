@@ -6,7 +6,7 @@
 // The world moves on while the party sleeps: nothing here waits for them (Max, 2026-11-20).
 import type { EntityRef, EventArea, EventEffect, EventTrigger, GroupColor, PartyGroups, SessionManifest, TownMap, WorldEvent, WorldMapState } from 'shared';
 import { formatWorldTime, hexDistance, townDistance, trackTown } from 'shared';
-import { appendEntityNotes, listCharacters, readEntity, readManifest, readQuestsById, readTownMap, readWorldMap, updateEntityPart, writeEntityPart } from '@/storage.ts';
+import { appendEntityNotes, listCharacters, readEntity, readManifest, readQuestsById, readTownMap, readWorldMap, updateEntityPart, updateWorldMap, writeEntityPart } from '@/storage.ts';
 import { getPartyGroups, sceneFor } from '@/partyGroups.ts';
 import { hubOf } from '@/townMap.ts';
 import { gridOf } from '@/townZones.ts';
@@ -117,6 +117,17 @@ async function runEffect(cid: string, e: WorldEvent, fx: EventEffect, at: number
         return m && l.includes(noteTag(fx.event)) && !l.includes('~~') ? `- ~~${m[1]}~~ (no longer)` : l;
       }).join('\n'));
       return;
+    // People seen outside a town place while the scene goes on (eventFigures.ts) — their tokens on the town map.
+    case 'figures:add':
+    case 'figures:remove': {
+      await updateWorldMap(cid, map => {
+        const kept = (map.figures ?? []).filter(f => f.event !== (fx.type === 'figures:add' ? e.id : fx.event));
+        map.figures = fx.type === 'figures:add' ? [...kept, { event: e.id, place: fx.place, npcs: fx.npcs }] : kept;
+      });
+      const { broadcastWorldMap } = await import('@/socketHandlers/worldMap.ts');
+      await broadcastWorldMap(cid);
+      return;
+    }
     case 'quest:update':
       await applyEffects(cid, [{ type: 'quest_update', id: fx.quest, entry: fx.entry }], 'all');
       return;

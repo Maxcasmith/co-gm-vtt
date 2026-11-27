@@ -148,6 +148,9 @@ export interface WorldMapState {
   world?: WorldInfo | undefined;
   /** The whole party at sea or in the air, bound for another continent (voyage.ts). */
   voyage?: (Voyage & { event?: VoyageEvent | undefined }) | undefined;
+  /** People a world event has standing outside a town place right now (figures:add, until its figures:remove) — drawn
+   * as NPC tokens by the place (api eventFigures.ts). Server-only: players get them as tokens in TownState. */
+  figures?: Array<{ event: string; place: string; npcs: string[] }> | undefined;
 }
 
 /** Something on a voyage's day: the server picks the kind, who and why; the DM plays it. Server-only. */

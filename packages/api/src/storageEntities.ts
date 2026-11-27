@@ -86,6 +86,8 @@ export interface EntityMeta {
   speaksCommon?: boolean;
   /** The TTS voice name it speaks in (npcVoice.ts) — picked at random once, re-picked if it leaves the workflow's list. */
   voice?: string;
+  /** Its portrait, a face URL (npcPortrait.ts) — its token on the town map. Picked once its species and gender are known. */
+  portrait?: string;
   /** What it trades (shops/npcTrade.ts) — decided once, the first time someone asks to buy from it, and kept; [] for none. */
   trades?: string[];
   /** Its trade's lifestyle (prices, purse), rolled with its town's tier when its trades were decided. */

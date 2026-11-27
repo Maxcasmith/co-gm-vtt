@@ -27,6 +27,8 @@ const whatOf = (fx: EventEffect) =>
   : fx.type === 'quest:fail' ? `${fx.quest} fails: ${fx.why}`
   : fx.type === 'events:cancel' ? `cancel ${fx.ids.join(', ')}`
   : fx.type === 'events:add' ? `add ${fx.event.id}`
+  : fx.type === 'figures:add' ? `${fx.npcs.join(', ')} outside ${fx.place}`
+  : fx.type === 'figures:remove' ? `${fx.event}'s people leave`
   : `consequence call${fx.repeat ? ' (daily)' : ''}`;
 
 function EventRow({ e }: { e: WorldEvent }) {

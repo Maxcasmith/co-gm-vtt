@@ -44,6 +44,8 @@ export interface EventRepeat {
   to: number;
   happens: string;
   missed: string;
+  /** Who stands outside the place while it goes on (figures:add), NPC slugs — carried into each day's pair. */
+  figures?: string[];
 }
 
 export type EventEffect =
@@ -51,6 +53,11 @@ export type EventEffect =
   | { type: "notes:add"; entity: EntityRef; body: string }
   /** Strikes the line another event added — "it is here" stops reading as now once it has gone. */
   | { type: "notes:strike"; entity: EntityRef; event: string }
+  /** NPCs (slugs) seen standing outside a town place while the scene goes on — their tokens on the town map
+   * (WorldMapState.figures), with no marker: the party sees people, not an event. */
+  | { type: "figures:add"; place: string; npcs: string[] }
+  /** Takes away the figures another event added (the scene is over). */
+  | { type: "figures:remove"; event: string }
   | { type: "quest:update"; quest: string; entry: string }
   | { type: "quest:fail"; quest: string; why: string }
   | { type: "events:cancel"; ids: string[] }

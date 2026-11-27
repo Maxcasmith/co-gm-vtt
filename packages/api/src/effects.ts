@@ -10,6 +10,7 @@ import { buildEncounters } from '@/dungeon/encounterBuild.ts';
 import { generateDungeonQuests } from './session-processor/index.ts';
 import { firstMeeting } from './session-processor/firstMeeting.ts';
 import { fileGender, npcVoice } from './npcVoice.ts';
+import { npcPortrait } from './npcPortrait.ts';
 import { applyNpcRel, ensureNpc, feelingsOf, itemNamed, npcGains, npcLoses, queueNpcDigest, seedRegard } from './session-processor/npcMemory.ts';
 import { holdingTalker, startingHostility } from './dungeon/hostility.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from './domain/encounter.ts';
@@ -446,7 +447,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       // First contact builds them (firstMeeting.ts); after that the DM's facts are added as they come out.
       await firstMeeting(cid, effect.npcName, tracks, audience, effect.detail);
       if (!(await readEntity(cid, 'npc', npcSlug))) await writeEntityPart(cid, 'npc', npcSlug, 'profile', `# ${effect.npcName}\n`);
-      if (effect.gender) { await fileGender(cid, npcSlug, effect.gender); await npcVoice(cid, effect.npcName, await getConfig()); }
+      if (effect.gender) { await fileGender(cid, npcSlug, effect.gender); await npcVoice(cid, effect.npcName, await getConfig()); await npcPortrait(cid, npcSlug); }
       await appendEntityNotes(cid, 'npc', npcSlug, effect.detail, '## Observed');
       console.log(`[npc] updated npc notes: ${npcSlug}`);
 

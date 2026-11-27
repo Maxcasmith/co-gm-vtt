@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { EnvironmentVfx, GenreTone, GroupColor, LocationDetail, PlayerTownMap, TownPoint } from 'shared';
+import type { EnvironmentVfx, GenreTone, GroupColor, LocationDetail, PlayerTownMap, TownPoint, TownState } from 'shared';
 import { TOWN_STEP_FT, townBuildingAt, townCellOf, townDropTarget, townGrid, townPath, townPointOf, townWalkLine } from 'shared';
 import { toScreen, toWorld, useMapCamera } from '../worldMap/useMapCamera.ts';
 import { useMapPresence } from '../canvas/remoteCursors.ts';
@@ -47,12 +47,14 @@ interface Props {
   onAddNote: (text: string) => void;
   /** The board's icon clicked from inside its place — opens the board. */
   onReadBoard: () => void;
+  /** People in the streets right now (TownState.figures). */
+  figures?: TownState['figures'];
 }
 
 /** The town map — shown instead of the world map while my group is in a town. Every character stands on the town's
  * grid (shared townGrid.ts); drag your own token to walk it, or tell the Adventure Log where you're going. Right-drag the
  * map to pan, wheel or +/− to zoom. */
-export default function TownMapCanvas({ player, town, hub, myTrack, party, onMove, canMove, tokenUrls, weather, tone, hour: clockHour, selected, detail, onSelect, onAddNote, onReadBoard }: Props) {
+export default function TownMapCanvas({ player, town, hub, myTrack, party, onMove, canMove, tokenUrls, weather, tone, hour: clockHour, selected, detail, onSelect, onAddNote, onReadBoard, figures = [] }: Props) {
   const hour = useEasedHour(clockHour);
   const probeRef = useRef<HTMLSpanElement>(null);
   // `party` is a fresh array every GamePage render — key effects on its contents, not its identity.
@@ -130,6 +132,20 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [namesKey, tokenUrls]);
+  // Street figures' faces, keyed by URL — two of them may both be "Someone".
+  const faceImgs = useRef<Record<string, HTMLImageElement>>({});
+  const facesKey = figures.map(f => f.portrait ?? '').join('|');
+  useEffect(() => {
+    for (const url of new Set(figures.flatMap(f => (f.portrait ? [f.portrait] : [])))) {
+      if (faceImgs.current[url]) continue;
+      const img = new Image();
+      img.onload = () => { faceImgs.current[url] = img; setStep(s => s + 1); };
+      img.src = url;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [facesKey]);
+  /** The street figure under the pointer (its index in `figures`), -1 for none — its name shows. */
+  const [overFigure, setOverFigure] = useState(-1);
 
   // Tokens walk their route to a new cell instead of jumping; a new town, or a cell with no route, snaps.
   const walksRef = useRef(new Map<string, { pts: TownPoint[]; start: number; dur: number }>());
@@ -172,7 +188,7 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
   // Dragging my own token: it follows the pointer, and a drop on a cell with a route there asks the server to walk it.
   const dragRef = useRef<TownPoint | null>(null);
   /** Token circles and place-name boxes on screen as last drawn. */
-  const drawnRef = useRef<TownDrawn>({ tokens: {}, labels: [], streets: [], board: null, marks: [] });
+  const drawnRef = useRef<TownDrawn>({ tokens: {}, labels: [], streets: [], board: null, marks: [], figures: [] });
   /** Open hand over my token, closed while dragging it or panning, a pointer over a building; the plain arrow otherwise. */
   const [cursor, setCursor] = useState<'grab' | 'grabbing' | 'pointer' | null>(null);
   /** The roof under the pointer, and the building whose panel is open — both lit gold. -1 / null for none. */
@@ -250,6 +266,9 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
     }
     handlers.onPointerMove(e);
     if (cursor === 'grabbing') return; // panning
+    // A street figure under the pointer shows its name.
+    const rect = canvasRef.current!.getBoundingClientRect(), px = e.clientX - rect.left, py = e.clientY - rect.top;
+    setOverFigure(overMe(e) ? -1 : drawnRef.current.figures.findIndex(f => Math.hypot(px - f.x, py - f.y) <= f.r));
     // The board's icon sits on its wall at any zoom, and wins the pointer over the roof under it.
     const onBoard = !overMe(e) && boardAt(e);
     setOverBoard(onBoard);
@@ -348,11 +367,12 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
         colour: party.includes(name) ? partyColour : OTHER_GROUP,
         img: imgsRef.current[name],
       }));
-      drawnRef.current = drawTownMap({ ctx, width, height, dpr, cam: camRef.current, town, hub, grid, goldRoofs: [roof, picked ?? -1, ...found].filter(b => b >= 0), litWay: overWay, litBoard: overBoard, tokens, tone, hour, drag: mine && dragRef.current ? { from: mine, at: dragRef.current, to: hover?.cell ?? null, ft: hover?.ft ?? null } : null });
+      const people = figures.map(f => ({ name: f.name, at: townPointOf(grid, f), img: f.portrait ? faceImgs.current[f.portrait] : undefined }));
+      drawnRef.current = drawTownMap({ ctx, width, height, dpr, cam: camRef.current, town, hub, grid, goldRoofs: [roof, picked ?? -1, ...found].filter(b => b >= 0), litWay: overWay, litBoard: overBoard, tokens, figures: people, litFigure: overFigure, tone, hour, drag: mine && dragRef.current ? { from: mine, at: dragRef.current, to: hover?.cell ?? null, ft: hover?.ft ?? null } : null });
     });
     return () => cancelAnimationFrame(frameRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [town, hub, partyKey, tick, step, tone, hour, hover, roof, picked, overWay, overBoard, found]);
+  }, [town, hub, partyKey, tick, step, tone, hour, hover, roof, picked, overWay, overBoard, found, figures, overFigure]);
 
   return (
     <div className="town-map">

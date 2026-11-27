@@ -694,6 +694,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           hour={(shownTime % 86400) / 3600}
           town={townState.town}
           hub={townState.hub}
+          figures={townState.figures}
           onMove={cell => socketRef.current?.emit('town:move', cell)}
           canMove={sessionActive}
           selected={selectedPlace}

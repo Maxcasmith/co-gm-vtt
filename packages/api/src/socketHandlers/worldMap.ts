@@ -14,6 +14,7 @@ import { nameTown, wayNamed } from '../townAddresses.ts';
 import { ensureBoard } from '../missives.ts';
 import { playerQuest } from '../quests/questLog.ts';
 import { claimBuilding, entityField, hubOf, namedNeighbour, layoutTown, playerTownMap, townGates, townEntrance, townHubs, townRivers, townTier } from '../townMap.ts';
+import { townFigures } from '@/eventFigures.ts';
 import { rollCheck } from '../combat/runtime/rolls.ts';
 import { seatTokens } from '../townZones.ts';
 import { keptDie } from '../combat/dice.ts';
@@ -66,7 +67,9 @@ async function townStateFor(cid: string, map: WorldMapState, track: GroupColor, 
     seatTokens(cid, t, (await listCharacters(cid)).map(c => c.name).filter(name => trackOf(groups, name) === track), hub, townEntrance(t, map, track));
     return t;
   });
-  return { town: town && playerTownMap(town, map, await ensureBoard(cid, map, settlement)), hub };
+  // People a world event has standing in the streets right now (eventFigures.ts).
+  const figures = town ? await townFigures(cid, map, town, settlement) : [];
+  return { town: town && playerTownMap(town, map, await ensureBoard(cid, map, settlement)), hub, ...(figures.length ? { figures } : {}) };
 }
 
 /** A visible place's (or region's) panel — null for anything hidden, so nothing about an unseen

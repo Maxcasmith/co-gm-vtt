@@ -144,6 +144,10 @@ stakes raised, a daily window written again for the next day) or the chance is g
 **Wait** — the classifier's `wait` command: the game moves the clock to the time asked, stopping at the next event due
 where the group stands.
 
+**Event figures** — the quest's people a window has standing outside a town place while it goes on (`figures:add`,
+removed by its end's `figures:remove`), drawn as NPC tokens by the place (`eventFigures.ts`). People to notice, not a
+marker: nothing says an event is there.
+
 **EVENT_ADD / EVENT_CANCEL / EVENT_LEARNED** — the Playing VDM's tags: schedule a note for a time ("come back at noon"),
 cancel events the party stopped, and record that the party found out when one happens (the quest log's "When").
 

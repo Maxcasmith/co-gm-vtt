@@ -90,4 +90,7 @@ export interface PlayerTownMap extends Omit<TownMap, "seed" | "hubs"> {
 export interface TownState {
   town: PlayerTownMap | null;
   hub: string | null;
+  /** People standing about in the streets right now (a world event's figures): a token each, drawn like a player's.
+   * `name` is theirs once the party has met them, "Someone" before; `portrait` their face, when they have one. */
+  figures?: Array<{ name: string; portrait?: string | undefined; gx: number; gy: number }> | undefined;
 }

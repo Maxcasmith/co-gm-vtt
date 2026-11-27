@@ -48,6 +48,11 @@ assert.deepStrictEqual(answer([{ ...ok, from: null, to: null }]), [{ id: 'q-mill
 // A deadline anywhere: its notes go on the town.
 assert.ok(answer([{ ...ok, at: null }]).every(e => e.effects.every(fx => !('entity' in fx) || fx.entity.slug === 'town')), 'a deadline\'s notes are the town\'s');
 assert.strictEqual(answer([{ ...ok, at: 'Nowhere Inn' }]).length, 0, 'a place not offered is dropped');
+assert.strictEqual(answer([{ ...ok, at: 'Mill' }])[0]?.effects[0]?.type === 'notes:add' && (answer([{ ...ok, at: 'Mill' }])[0]!.effects[0] as { entity: { slug: string } }).entity.slug, 'mill', 'a leading "The" left off is the same place');
+assert.strictEqual(answer([{ ...ok, at: 'The Old Barrow' }]).length, 2, 'and one put on is too');
+const noEnd = answer([{ ...ok, missed: '' }]);
+assert.deepStrictEqual(noEnd[1]!.effects[1], { type: 'notes:add', entity: mill, body: 'Over now, with nobody to stop it: It is here.' }, 'an empty end note: the scene, over');
+assert.strictEqual(answer([{ ...ok, happens: '' }]).length, 0, 'no start note is still dropped');
 assert.strictEqual(answer([{ ...ok, to: null }]).length, 0, 'half a window is dropped');
 assert.strictEqual(answer([{ ...ok, at: null, from: null, to: null }]).length, 0, 'no place and no time is dropped');
 assert.strictEqual(answer([ok, ok, ok]).length, 4, 'at most two events: two pairs');
@@ -64,4 +69,20 @@ assert.deepStrictEqual(sceneWindow(9 * H, 'soon'), { from: 9 * H, to: 15 * H }, 
 const plan = { truth: 't', wants: 'w', stakes: 's' } as Parameters<typeof buildEventsPrompt>[0];
 assert.ok(buildEventsPrompt(plan, 'Q', ['The Mill'], '09:00', '- q-1-end (q): at Day 1').includes('## Already scheduled (decided — never write these again'));
 assert.ok(!buildEventsPrompt(plan, 'Q', ['The Mill'], '09:00').includes('Already scheduled'));
+
+// Figures: who the planner sees outside a town place stands there from the start and leaves at the end — only names
+// offered, only at a place in a town, and carried into tomorrow's pair.
+const cast = new Map([['odo-fenn', 'odo-fenn'], ['mara', 'mara-of-the-mill']]);
+const seen = readEventsAnswer(JSON.stringify({ events: [{ ...ok, outside: ['Odo Fenn', 'Mara', 'A Stranger', 'Odo Fenn'] }] }), 'q', places, 18 * H, 'town', cast);
+assert.deepStrictEqual(seen[0]!.effects[1], { type: 'figures:add', place: 'mill', npcs: ['odo-fenn', 'mara-of-the-mill'] }, 'named, offered, once each');
+assert.deepStrictEqual(seen[1]!.effects[1], { type: 'figures:remove', event: `q-plan-${DAY}-start` }, 'gone at the end');
+const again = seen[1]!.effects.find(fx => fx.type === 'consequence') as { repeat?: { figures?: string[] } };
+assert.deepStrictEqual(again.repeat?.figures, ['odo-fenn', 'mara-of-the-mill'], 'kept for tomorrow');
+assert.ok(repeatPair('q', again.repeat as never, DAY + 2 * H)[0]!.effects.some(fx => fx.type === 'figures:add'), "tomorrow's pair has them");
+const outdoorsWorld = readEventsAnswer(JSON.stringify({ events: [{ ...ok, at: 'Old Barrow', outside: ['Mara'] }] }), 'q', places, 18 * H, 'town', cast);
+assert.ok(!JSON.stringify(outdoorsWorld).includes('figures'), 'a world-map place: no figures');
+assert.ok(!JSON.stringify(readEventsAnswer(JSON.stringify({ events: [{ ...ok, outside: [] }] }), 'q', places, 18 * H, 'town', cast)).includes('figures'), 'nobody outside: no figures');
+assert.ok(!JSON.stringify(answer([ok])).includes('figures'), 'no outside field: no figures');
+assert.ok(buildEventsPrompt(plan, 'Q', ['The Mill'], '09:00', null, ['Odo Fenn']).includes('## People in it\n- Odo Fenn'), 'the cast is listed');
+assert.ok(!buildEventsPrompt(plan, 'Q', ['The Mill'], '09:00').includes('## People in it'), 'no cast, no section');
 console.log('storyEvents write selfcheck ok');

@@ -17,6 +17,7 @@ import { toSlug } from '@/combat/dice.ts';
 import { logError } from '@/logger.ts';
 import { isPlaceholder } from '@/session-processor/npcNaming.ts';
 import { asGender, npcVoice, profileGender, textGender } from '@/npcVoice.ts';
+import { npcPortrait } from '@/npcPortrait.ts';
 
 const clean = (text: string) => text.replace(/\[\[[^\]]*\]\]/g, '').replace(/\s+/g, ' ').trim();
 
@@ -106,6 +107,7 @@ async function fill(cid: string, name: string, f: { gender: string | undefined; 
     return `${md.trim() ? md.trimEnd() : `# ${name}`}\n\n${add.join('\n')}\n`;
   });
   await npcVoice(cid, name, await getConfig());
+  await npcPortrait(cid, slug);
   console.log(`[npc] filled in ${name} on first contact (${f.gender ?? 'gender unknown'})`);
 }
 
@@ -117,6 +119,7 @@ async function file(cid: string, name: string, gender: string | undefined, town:
   // Met in Common, before they had a file: they speak it from now on (npcLanguages.ts, EntityMeta.speaksCommon).
   await updateEntityMeta(cid, 'npc', slug, m => { m.speaksCommon = true; });
   await npcVoice(cid, name, await getConfig());
+  await npcPortrait(cid, slug);
   console.log(`[npc] built ${name} on first contact (${gender ?? 'gender unknown'}${town ? `, ${town}` : ''})`);
 }
 
