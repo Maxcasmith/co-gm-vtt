@@ -30,7 +30,7 @@ export type PlanningEvent =
   /** null once the world is finished. */
   | { type: 'world'; world: WorldBuildProgress | null };
 
-export const WORLD_GEN_STEPS = ['regionsFrame', 'regionSettlements', 'map', 'regionLore', 'settlementLore', 'worldLore', 'worldState', 'seedSettlement', 'sites'] as const;
+export const WORLD_GEN_STEPS = ['regionsFrame', 'regionSettlements', 'map', 'regionLore', 'settlementLore', 'worldLore', 'worldState', 'seedSettlement', 'sites', 'pois'] as const;
 
 /** A world-generation step that failed and stays undone until it's retried. */
 export interface WorldGenFailure {

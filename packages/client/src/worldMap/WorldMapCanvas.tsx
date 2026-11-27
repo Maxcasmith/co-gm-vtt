@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EnvironmentVfx, GenreTone, GroupColor, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
 import { GROUP_COLORS, MARCH_STEP_MS, MAX_MARCH_HOURS, SAFE_MARCH_HOURS, terrainHours, hexDistance, hexEquals, hexKey, hexToPixel, isWorldMapPoint, marchUsed, overtimeHours } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
+import { on } from '../events.ts';
 import LocationPanel from './LocationPanel.tsx';
 import { HEX, HEX_PICK_ZOOM, MAX_ZOOM, MIN_ZOOM, drawWorldMap, hexAtScreen, pinsByHex, planRoute, type HexInfo } from './drawWorldMap.ts';
 import { toScreen, toWorld, useMapCamera } from './useMapCamera.ts';
 import { useMapPresence } from '../canvas/remoteCursors.ts';
 import { useScreenVfx } from '../canvas/environmentVfx.ts';
+import { useEasedHour } from '../canvas/useEasedHour.ts';
 import { TerrainIcon } from './TerrainIcon.tsx';
 import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 
@@ -51,7 +53,7 @@ type Pending = { hours: number; overtime: number; go: () => void };
 
 /** The world hex map — the canvas outside combat and dungeons. Click a hex to open its panel (and
  * the place on it) and plan a route there; drag to pan, wheel to zoom. */
-export default function WorldMapCanvas({ map, info, player, myTrack, previews, selected, detail, hexNotes, travelBlocked, weather, onSelect, onPreview, onTravel, onSearch, onAddNote, onOpenWorld, tone, hour }: Props) {
+export default function WorldMapCanvas({ map, info, player, myTrack, previews, selected, detail, hexNotes, travelBlocked, weather, onSelect, onPreview, onTravel, onSearch, onAddNote, onOpenWorld, tone, hour: clockHour }: Props) {
   const probeRefs = useRef<Partial<Record<GroupColor, HTMLSpanElement | null>>>({});
   const frameRef = useRef(0);
   const previousMap = useRef<PlayerWorldMap | null>(null);
@@ -66,6 +68,8 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
   useScreenVfx(weatherRef, weather);
   const myHex = myTrack ? map.groupHexes[myTrack] : undefined;
   const savedMarch = myTrack ? map.marches?.[myTrack] : undefined;
+  // Dusk falls while the march is drawn, not the instant the server's clock jumps.
+  const hour = useEasedHour(clockHour, savedMarch?.walked.length ? savedMarch.startedAt + savedMarch.walked.length * MARCH_STEP_MS : 0);
   const remaining = myHex && savedMarch?.walked.length && hexEquals(myHex, savedMarch.walked.at(-1)!) ? savedMarch.remaining : undefined;
   const savedRoute = myHex && remaining?.length && planRoute(info, myHex, remaining.at(-1)!);
   const myPreview = previews.find(p => p.track === myTrack && p.player === player && p.hexes.length)
@@ -121,11 +125,14 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
     const previous = previousMap.current;
     if (previous && previous.seed === map.seed && previous !== map) {
       const now = Date.now();
+      let panned = false;
       for (const [slug, location] of Object.entries(map.locations)) {
         if (previous.locations[slug] || !isWorldMapPoint(map, slug)) continue;
         // Reveal feedback lands when the party finishes the walk that uncovered it.
         const arrival = Math.max(now, ...Object.values(map.marches ?? {}).map(m => m ? m.startedAt + m.walked.length * MARCH_STEP_MS : now));
         flashes.current.push({ hex: location.hex, startedAt: arrival });
+        // Heard of, not walked past (no march under way): the view goes to it, so nobody has to hunt for it.
+        if (!panned && arrival === now) { moveTo(hexToPixel(location.hex, HEX)); panned = true; }
       }
     }
     previousMap.current = map;
@@ -203,6 +210,8 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
   const regionName = shownInfo?.region ? map.locations[shownInfo.region]?.name : undefined;
 
   function closePanel() { setPicked(null); onSelect(null); onPreview([]); }
+  // A party vote takes the screen: the place panel shuts for everyone when one opens.
+  useEffect(() => on('vtt:poll:update', p => { if (!p.voters.length) closePanel(); }), []); // eslint-disable-line react-hooks/exhaustive-deps
   /** Runs `go`, or asks first when it would take the group past a safe day's march. */
   function withMarchCheck(hours: number, go: () => void) {
     const overtime = overtimeHours(used, hours);

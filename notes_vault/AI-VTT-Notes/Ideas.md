@@ -3,13 +3,6 @@ We can also look at events adding map tokens to settlements, We should also prov
 
 We should do a mobile version of this so people can play on their phones. no need to ensure shortcuts work, let's just ensure full combat works, character sheet and other game overlays etc.
 
-We should smooth the lighting and the weather effects
-We should add a group vote upon leaving town and leaving dungeons (I think we already have this)
-
-The group vote call should remove the sidebar for all players
-
-Can we click on the calendar image and have it show in an overlay that can be closed
-
 ----
 ### to check
 Are BBEG milestone events published? We should get the first milestone event set at game start

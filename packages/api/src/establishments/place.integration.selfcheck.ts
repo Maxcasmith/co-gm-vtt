@@ -99,12 +99,15 @@ try {
   await explore(SLUG, null);
   assert.strictEqual((await near()).filter(([, l]) => l.visitedAt === undefined).length, 3, 'the street tops back up to three untried doors');
 
-  // Leaving town: the classifier may answer leave in a town (not mid-talk), and the game walks the group out.
+  // Leaving town: the classifier may answer leave in a town (not mid-talk), and the party votes first (exitRoute.ts
+  // leaveVote, 2026-11-27) — still in town until it passes; a Yes is the voted LEAVE, which walks the group out.
   const townScene = { speaker: 'Aria', place: 'Market Square', here: [], carries: {}, usable: [], town: true as const };
   assert.ok(fromClassifier(townScene, { intent: 'act', commands: [{ cmd: 'leave' }] }).act, 'leave is offered in a town');
   assert.ok(!fromClassifier({ ...townScene, talkingWith: 'Tam' }, { intent: 'act', commands: [{ cmd: 'leave' }] }).act, 'not mid-talk');
   const out = await runActions(SLUG, 'all', townScene, [{ cmd: 'leave' }], { complete: async () => '{}', stream: async () => {} } as never);
-  assert.match(out.results[0] ?? '', /^moved the group out of Saundersfoot/, out.results[0]);
+  assert.match(out.results[0] ?? '', /^the way out of Saundersfoot is open, and the party is voting on leaving Saundersfoot/, out.results[0]);
+  assert.ok(trackTown((await readWorldMap(SLUG))!, 'red'), 'still in town while the vote is open');
+  await applyEffects(SLUG, [{ type: 'leave', locationName: 'Saundersfoot', voted: true }], 'all');
   assert.ok(!trackTown((await readWorldMap(SLUG))!, 'red'), 'no longer in town');
   assert.strictEqual((await readManifest(SLUG))?.currentLocation, null, 'standing outside, no place');
 

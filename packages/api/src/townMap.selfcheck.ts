@@ -3,8 +3,9 @@
 // or a street, nothing stands in the water, every hub has a building, the same seed gives the same
 // town, and a new place takes an empty building (or a new one) without moving anything else.
 import assert from 'node:assert';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { pointInPolygon, type TownMap, type TownPoint } from 'shared';
-import { claimBuilding, layoutTown, namedNeighbour, segmentsCross, townEntrance, type TownInput } from './townMap.ts';
+import { POI_SIZE, claimBuilding, layoutTown, namedNeighbour, segmentsCross, townEntrance, type TownInput } from './townMap.ts';
 import { addressOf, nameTown, streetPart, wayNamed } from './townAddresses.ts';
 
 // Arrival uses the last hex of the approach, including bends in a longer march.
@@ -157,4 +158,69 @@ console.log('townMap selfcheck passed');
   const way = home.way!;
   const claimed = claimBuilding(old, 'poster-home', { x: 999, y: 999 }, way);
   assert.ok(claimed.way === way || !old.buildings.some(b => b.way === way && b !== claimed && !b.place), 'claimed on the asked-for way');
+}
+
+// Points of interest (pointOfInterest.ts): never a house. At layout one stands by its own stop; claimed in play it gets a small spot
+// at a street's edge near the asked-for point. Nothing else moves, claiming twice is a no-op, the same claims give the
+// same spots, and every spot is dry, on a way, clear of buildings, streets and walls. Then the same on every saved town.
+{
+  const near = (a: TownPoint, b: TownPoint) => Math.hypot(a.x - b.x, a.y - b.y);
+  /** One spot against the town around it (saved towns predate this check, so only the new spot is judged). */
+  const spotOk = (t: TownMap, s: TownMap['buildings'][number], label: string) => {
+    const sh = shrink(s);
+    assert.ok(s.poi && s.w === POI_SIZE && s.h === POI_SIZE && s.way !== undefined, `${label}: a small poi spot on a way`);
+    for (const o of t.buildings) if (o !== s) assert.ok(!overlap(sh, shrink(o)), `${label}: overlaps ${o.place ?? 'a building'}`);
+    for (const g of segments(t)) assert.ok(!edgesOf(sh).some(([p, q]) => segmentsCross(p, q, g.p, g.q)), `${label}: sits on a street`);
+    for (const w of t.water) assert.ok(!sh.some(p => pointInPolygon(p, w)), `${label}: in the water`);
+    const wallSegs = (t.walls ?? []).flatMap(run => run.slice(1).map((p, k) => [run[k]!, p] as const));
+    assert.ok(!edgesOf(sh).some(([p, q]) => wallSegs.some(([r, w]) => segmentsCross(p, q, r, w))), `${label}: straddles the wall`);
+  };
+
+  for (const [tier, water, seed] of [['town', undefined, 'o1'], ['city', 'coast', 'o2'], ['capital', 'lake', 'o3']] as const) {
+    const label = `poi ${tier}/${seed}`;
+    const inp = input(tier, water, 12, seed);
+    inp.hubs[1]!.poi = 'well';
+    inp.hubs[4]!.poi = 'bell';
+    const t = layoutTown(inp);
+    check(t, label);
+    for (const slug of ['place-1', 'place-4']) {
+      const s = t.buildings.find(b => b.place === slug)!, hub = t.hubs.find(h => h.slug === slug)!;
+      spotOk(t, s, `${label} ${slug}`);
+      assert.ok(near(s, hub) < 30, `${label}: ${slug} stands by its stop (${near(s, hub).toFixed(1)} m)`);
+    }
+    assert.strictEqual(JSON.stringify(layoutTown(inp)), JSON.stringify(t), `${label}: same seed, same spots`);
+
+    // In play: no house is taken and nothing moves.
+    const houses = t.buildings.filter(b => !b.place).length, was = JSON.stringify(t.buildings);
+    const first = claimBuilding(t, 'new-well', t.hubs[2]!, undefined, 'well');
+    assert.strictEqual(t.buildings.filter(b => !b.place).length, houses, `${label}: no house taken`);
+    assert.strictEqual(JSON.stringify(t.buildings.slice(0, -1)), was, `${label}: nothing moved`);
+    assert.strictEqual(claimBuilding(t, 'new-well', { x: 999, y: 999 }, undefined, 'well'), first, `${label}: claiming twice is a no-op`);
+    assert.ok(near(first, t.hubs[2]!) < 40, `${label}: near where asked (${near(first, t.hubs[2]!).toFixed(1)} m)`);
+    spotOk(t, first, `${label} new-well`);
+    const at = { ...first };
+    for (let i = 0; i < 20; i++) {
+      const hub = t.hubs[i % t.hubs.length]!;
+      if (i % 3) spotOk(t, claimBuilding(t, `spot-${i}`, hub, undefined, 'other'), `${label} spot-${i}`);
+      else claimBuilding(t, `house-${i}`, hub);
+    }
+    assert.deepStrictEqual({ ...first }, at, `${label}: the first spot never moved`);
+    check(t, `${label} after claims`);
+    console.log(`${label}: spots ${near(first, t.hubs[2]!).toFixed(1)} m from where asked`);
+  }
+
+  // Every saved town: 15 spots claimed near its places, each one judged against the town as saved.
+  const root = 'storage/campaigns';
+  let towns = 0;
+  for (const cid of existsSync(root) ? readdirSync(root) : []) {
+    const dir = `${root}/${cid}/town-maps`;
+    if (!existsSync(dir)) continue;
+    for (const file of readdirSync(dir).filter(f => f.endsWith('.json'))) {
+      const t = JSON.parse(readFileSync(`${dir}/${file}`, 'utf8')) as TownMap;
+      const places = t.buildings.filter(b => b.place);
+      for (let i = 0; i < 15; i++) spotOk(t, claimBuilding(t, `selfcheck-spot-${i}`, places[(i * 7) % places.length] ?? { x: 0, y: 0 }, undefined, 'well'), `${cid}/${file} spot ${i}`);
+      towns++;
+    }
+  }
+  console.log(`points of interest: 15 spots each in ${towns} saved towns`);
 }

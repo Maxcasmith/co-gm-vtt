@@ -10,6 +10,32 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### Points of interest: an unknown one's town spot reaches the browser, and every one has a house number
+
+**What we accepted:** a point of interest in a town (a well, a bell post — `pointOfInterest.ts`) is an entry in
+`TownMap.buildings`. `playerTownMap` sends an unknown one with `poi` set and no `place`, so building indices match the server's grid. The
+client draws nothing for it, but its position is in the socket payload, and a token dropped on that cell walks into it,
+like an unmarked house door. Naming gives it a house number like any building. The hover hides the number, but the
+DM's street list (`townStreets.ts`) and directions can still say "4 Mill Lane" for a well. The form call also adds one
+model call's wait to the turn whose SCENE_BUILD makes a new place in town.
+
+A point of interest's reward counts as given on the first matching payout while the group is at or beside it — any
+`CURRENCY_ADD` for a coin reward, even a shopkeeper's change in the same turn. And the hook call is one more model
+call per point of interest found (on its rumor, or the first narrator turn beside it).
+
+**Why deferred:** hidden houses already reach the browser the same way. A number on a well reads oddly but routes
+correctly (2026-11-27). A coin payout beside a POI is rare outside its own scene.
+
+**Trigger to revisit:** a player finds hidden places by walking onto blank street cells, directions read wrong in play
+("number 4" for a well), the SCENE_BUILD pause is noticeable on the narrator's model, or a POI's reward shows as
+found when nobody found it (match the payout to the narration, or a game action for "search it").
+
+**Progress log:**
+- 2026-11-27: built with open places (phase 1 of settlement markers); renamed points of interest the same day, the
+  marker moved from the profile's `**Form:**` line to `MapLocation.poi`.
+
+---
+
 ### Loading screens: every image downloads each time, and uploads grow the repo
 
 **What we accepted:** `LoadingShowcase.tsx` renders every uploaded image at once, so each client downloads all of them

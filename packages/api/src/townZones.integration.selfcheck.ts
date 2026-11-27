@@ -39,7 +39,7 @@ const map = buildWorldMap('town-zones-seed', [
     { slug: 'brook', name: 'Brook', kind: 'settlement', hint: 'north-east, 4 leagues', known: true },
   ] },
 ], 'ashford', START_SECS);
-addPlacesInside(map, 'ashford', [{ slug: 'the-crossed-keys', name: 'The Crossed Keys' }]);
+addPlacesInside(map, 'ashford', [{ slug: 'the-crossed-keys', name: 'The Crossed Keys' }, { slug: 'the-old-pump', name: 'The Old Pump', poi: 'well', concealed: true }]);
 
 type Received = { ev: string; args: unknown[] };
 const inbox: Record<Name, Received[]> = { Aria: [], Bex: [] };
@@ -123,6 +123,21 @@ async function main(): Promise<void> {
     assert.ok(place, 'the building is a place now');
     assert.ok((await readWorldMap(SLUG))!.locations[place]!.visitedAt !== undefined, 'visited');
     assert.strictEqual(await location(), 'ashford', 'Bex is still outside, so the group is too');
+  });
+
+  await check('a hidden point of interest is a street spot nobody sees, until Bex walks past it', async () => {
+    const t = await town(), i = t.buildings.findIndex(b => b.place === 'the-old-pump');
+    assert.ok(i >= 0 && t.buildings[i]!.poi === 'well', 'the pump has a spot, not a house');
+    const sent = () => inbox.Bex.filter(r => r.ev === 'town:state').map(r => (r.args[0] as TownState).town).at(-1)!;
+    assert.ok(sent().buildings[i]!.poi && !sent().buildings[i]!.place, 'sent without its name while hidden');
+    assert.ok(!sent().names['the-old-pump'], 'no name sent');
+    clear();
+    const g = townGrid(t), spot = g.zones.find(z => z.kind === 'door' && z.building === i)!;
+    const near = [...Array(5)].flatMap((_, dy) => [...Array(5)].map((__, dx) => ({ gx: spot.gx + dx - 2, gy: spot.gy + dy - 2 })))
+      .find(c => g.cells[c.gy]?.[c.gx] === 1 && !townZoneAt(g, c.gx, c.gy))!;
+    sockets.Bex.emit('town:move', near);
+    await waitFor('the pump is found', async () => (await readWorldMap(SLUG))!.locations['the-old-pump']!.revealed);
+    await waitFor('and sent by name', () => got('Bex', 'town:state', a => !!(a[0] as TownState).town?.names['the-old-pump']));
   });
 
   await check('Bex joins at the door: the group is inside', async () => {

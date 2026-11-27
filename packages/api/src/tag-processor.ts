@@ -49,7 +49,8 @@ export type TagEffect =
   | { type: 'clock'; secs: number }
   | { type: 'rumor'; locationName: string; hint?: string }
   | { type: 'travel'; locationName: string }
-  | { type: 'leave'; locationName: string }
+  /** voted: the party's leave vote passed (exitRoute.ts leaveVote) — unset, the tag only opens that vote. */
+  | { type: 'leave'; locationName: string; voted?: true }
   | { type: 'place_name'; name: string }
   | { type: 'nemesis_create'; boundTo: string; name: string; detail: string; statBlock?: EnemyStatBlock }
   | { type: 'nemesis_retire'; name: string }

@@ -11,10 +11,11 @@
 // discovery with the rest of the route kept, a search finds a hidden cave then hits the March cap, and
 // the sealed starting town catches a way out until its gates open.
 import assert from 'node:assert';
+import { answerPoll, openPollOf } from './polls.ts';
 import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
 import type { Character, LocationDetail, PlayerWorldMap, RoutePreview, TownMap, TownState } from 'shared';
-import { findRoute, hexDistance, hexEquals, hexNeighbours, trackTown } from 'shared';
+import { MARCH_STEP_MS, findRoute, hexDistance, hexEquals, hexNeighbours, trackTown } from 'shared';
 import { LLM_STUB } from './providers/stub.ts';
 import { deleteCampaign, readCampaignFile, getCharacter, writeCharacter, updateCharacter, updateWorldMap, writeWorldMap, writeManifest, emptyManifest, readWorldMap, readManifest, readEntity, listEntitySlugs, writeEntityPart, upsertQuests, writeWorldMeta, getWorldMeta, updateWorldMeta } from './storage.ts';
 import { applyEffects, triesToLeaveSealedTown } from './effects.ts';
@@ -61,6 +62,12 @@ async function waitFor(what: string, pred: () => boolean, ms = 8000): Promise<vo
     if (Date.now() > until) throw new Error(`timed out waiting for: ${what}`);
     await sleep(50);
   }
+}
+/** Red's last trip finished walking on the server's clock — a new trip mid-march is refused ("still marching"), and the
+ * checks run faster than a march walks. */
+async function marchDone(): Promise<void> {
+  const walking = (await readWorldMap(SLUG))!.marches?.red;
+  if (walking) await sleep(Math.max(0, walking.startedAt + walking.walked.length * MARCH_STEP_MS - Date.now()) + 50);
 }
 const got = (n: Name, ev: string, match: (a: unknown[]) => boolean = () => true) => inbox[n].some(r => r.ev === ev && match(r.args));
 const last = <T>(n: Name, ev: string) => inbox[n].filter(r => r.ev === ev).at(-1)?.args[0] as T | undefined;
@@ -168,6 +175,11 @@ async function main(): Promise<void> {
     assert.deepStrictEqual((await readWorldMap(SLUG))!.groupHexes.red ?? map.groupHexes.blue, map.groupHexes.blue, 'red did not move');
     const { effects } = await processVdmResponse('You pass the gatehouse. [[LEAVE:Saundersfoot]]', { complete: async () => '{}', stream: async () => {} } as never);
     await applyEffects(SLUG, effects, ['Aria']);
+    assert.strictEqual(trackTown((await readWorldMap(SLUG))!, 'red'), 'saundersfoot', 'LEAVE only opens the vote');
+    await waitFor('the leave vote', () => !!openPollOf(SLUG, 'town-leave')?.eligible.length);
+    const vote = openPollOf(SLUG, 'town-leave')!;
+    for (const id of vote.eligible) await answerPoll(SLUG, vote.id, id, 'Yes');
+    for (const until = Date.now() + 8000; (await getPartyGroups(SLUG)).scenes?.red?.currentLocation !== null && Date.now() < until;) await sleep(50);
     const after = (await readWorldMap(SLUG))!;
     assert.strictEqual(after.towns?.red, undefined, 'red is out');
     assert.strictEqual(after.towns?.blue, 'saundersfoot', 'blue is still in town');
@@ -289,7 +301,7 @@ async function main(): Promise<void> {
 
   await check('red walks out of Tenby', async () => {
     assert.ok(trackTown((await readWorldMap(SLUG))!, 'red'), 'TRAVEL to the inn put red in town');
-    await applyEffects(SLUG, [{ type: 'leave', locationName: 'Tenby' }], ['Aria']);
+    await applyEffects(SLUG, [{ type: 'leave', locationName: 'Tenby', voted: true }], ['Aria']);
     assert.strictEqual(trackTown((await readWorldMap(SLUG))!, 'red'), undefined);
   });
 
@@ -310,6 +322,8 @@ async function main(): Promise<void> {
     const route2 = findRoute(terrainFor((await readWorldMap(SLUG))!), from, m.locations['saundersfoot']!.hex)!;
     const stopAt = route2.hexes.findIndex(h => hexDistance(h, campHex) <= 1);
     assert.ok(stopAt >= 0 && stopAt < route2.hexes.length - 1, 'route passes the camp before the end');
+    // The trip to Tenby may still be walking on the server's clock — a new trip mid-march is refused ("still marching").
+    await marchDone();
     sockets.Aria.emit('map:travel', { hexes: route2.hexes });
     await waitFor('discovery line', () => got('Aria', 'chat:message', a => (a[0] as { senderName: string; text: string }).senderName === 'Virtual DM' && (a[0] as { text: string }).text.includes('discovered Blackmere Camp')));
     const after = (await readWorldMap(SLUG))!;
@@ -348,6 +362,7 @@ async function main(): Promise<void> {
     const from = trackHex(m, 'red');
     const route = findRoute(terrainFor(m), from, m.locations['saundersfoot']!.hex)!;
     await updateWorldMap(SLUG, mm => { mm.marchHours = {}; });
+    await marchDone();
     sockets.Aria.emit('map:travel', { hexes: route.hexes, forceEvent: true });
     await waitFor('event line', () => got('Aria', 'chat:message', a => (a[0] as { senderName: string; text: string }).senderName === 'Virtual DM' && (a[0] as { text: string }).text.includes('brings them up short')));
     const after = (await readWorldMap(SLUG))!;

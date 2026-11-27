@@ -5,6 +5,7 @@ import { listEntitySlugs, readEntity, writeEntityPart, resolveLocationSlug, read
 import { getTextStore } from '../storage/index.ts';
 import { type StoryProviderAdapter } from '../providers/index.ts';
 import { sceneFor, audienceTracks, groupTrack, type ChatAudience } from '../partyGroups.ts';
+import { buildPoiContent, poisHere } from '@/poiContent.ts';
 import { eventBrief, insideSettlement, mapContext, voyageContext, nearbyPlaceSlugs, placeAt, playerDescription, settlementOf, trackHex } from '../worldMap.ts';
 import { vibeLine } from '@/establishments/place.ts';
 import { ensureBoard, expireBoard, stockBoard } from '../missives.ts';
@@ -355,6 +356,13 @@ In ${worldMap!.locations[town!]?.name ?? town}: at ${worldMap!.locations[board]?
   // Only while in the town itself (trackTown is the explicit "in town", not just its hex).
   const streets = worldMap && town ? await townStreetsContext(campaignSlug, worldMap, town, here.currentLocation ?? null) : null;
   if (streets) lines.push(streets);
+
+  // Points of interest here (poiContent.ts): the place the group is at, and any out in the world on or beside its hex —
+  // each one's hook and reward written now if no rumor wrote them first. The current place's shows with it below.
+  const pois = worldMap ? await poisHere(campaignSlug, audience) : [];
+  await Promise.all(pois.map(slug => buildPoiContent(campaignSlug, slug, audience)));
+  const aside = (await Promise.all(pois.filter(s => s !== here.currentLocation).map(s => readEntity(campaignSlug, 'location', s, ['profile', 'poi'])))).filter(Boolean);
+  if (aside.length) lines.push(`### Points of interest beside the group (they see it from here)\n${aside.join('\n\n')}`);
 
   // Current location — full content (scene text + DM notes)
   const locContent = here.currentLocation && await readEntity(campaignSlug, 'location', here.currentLocation);

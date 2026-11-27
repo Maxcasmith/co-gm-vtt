@@ -112,7 +112,7 @@ async function main(): Promise<void> {
   await writeCampaignFile(SLUG, 'worldgen.json', JSON.stringify({
     world: { name: 'Testworld', overview: 'A test world.', currentState: 'Trouble.', hooks: [] }, startSlug: 'home-city', regionCount: 1, test: true, startGate: 0,
     regions: [], pass1: { stocked: true, finished: true, seal: '', worldTimeSecs: START }, pass15: { frame: true, regions: [], map: true },
-    pass2: { regions: [], settlements: [], world: true, worldState: true }, pass3: { settlements: [], sites: [] }, failures: [] as WorldGenFailure[], done: true, continents: world.continents,
+    pass2: { regions: [], settlements: [], world: true, worldState: true }, pass3: { settlements: [], sites: [], pois: [] }, failures: [] as WorldGenFailure[], done: true, continents: world.continents,
   } satisfies WorldGenState));
   for (const n of ['Aria', 'Bex']) await writeCharacter(SLUG, `fixture-${n.toLowerCase()}`, character(n));
 

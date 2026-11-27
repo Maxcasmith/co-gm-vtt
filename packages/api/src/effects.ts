@@ -40,7 +40,9 @@ import { exitBlockedFor, leaveVote } from './dungeon/exitRoute.ts';
 import { endRecruiting } from './recruit.ts';
 import { noteItemGone, noteItemsHeld } from './dungeon/facts.ts';
 import { broadcastWorldMap } from './socketHandlers/worldMap.ts';
-import { leaveTown, placeAtGroup, rumor, settlementOf, trackHex, travelTo } from './worldMap.ts';
+import { leaveTown, placeAtGroup, rumor, rumorInTown, settlementOf, trackHex, travelTo } from './worldMap.ts';
+import { poiMarks, rumoredInTown } from './pointOfInterest.ts';
+import { buildPoiContent, markPoiRewards } from './poiContent.ts';
 import { applyQuestEffects, coinFromGiver, isQuestEffect, type QuestEffect } from '@/quests/effects.ts';
 import { linkedQuestFor, onDungeonEnded, questContextFor } from '@/quests/progress.ts';
 import { namePlace } from './establishments/place.ts';
@@ -273,7 +275,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
   }
   // Same for the world map, and first: a TRAVEL must land before a same-turn SCENE_BUILD places
   // the new scene on the group's hex.
-  if (mapEffects.length) await applyMapEffects(cid, mapEffects, tracks);
+  if (mapEffects.length) await applyMapEffects(cid, mapEffects, tracks, audience);
   // After the map (a TRAVEL then ENTER talks at the new place), before the parallel batch below —
   // updateScene is a read-modify-write.
   await applyConversation(cid, consolidated, tracks, audience);
@@ -405,7 +407,15 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       const existing = await readEntity(cid, 'location', locationSlug);
       const now = (await readManifest(cid))?.worldTimeSecs ?? 43200;
       const track = await groupTrack(cid, tracks);
-      await updateWorldMap(cid, map => placeAtGroup(map, track, locationSlug, effect.locationName, now));
+      // Whether it's a new place inside a town, read in the same write.
+      const inTown = !!(await updateWorldMap(cid, m => {
+        const parent = placeAtGroup(m, track, locationSlug, effect.locationName, now) ? m.locations[locationSlug]?.parent : undefined;
+        return !!parent && m.locations[parent]?.kind === 'settlement';
+      }));
+      // A new place in a town gets its marker before the broadcast below gives it a spot: a point of interest (a well,
+      // a bell post) stands on the street instead of taking a house.
+      const [mark] = inTown ? await poiMarks([{ name: effect.locationName, description: effect.detail }]) : [null];
+      if (mark) await updateWorldMap(cid, m => { const l = m.locations[locationSlug]; if (l) l.poi = mark; });
       if (!existing) await writeEntityPart(cid, 'location', locationSlug, 'profile', `# ${effect.locationName}\n`);
       await appendEntityNotes(cid, 'location', locationSlug, effect.detail, '## Scene Notes');
       const updated = (await readEntity(cid, 'location', locationSlug)) ?? '';
@@ -640,6 +650,8 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       console.log(`[ally] ${ally.name} learned ${effect.attackName}`);
     }
   }));
+  // A point of interest's reward paid out here (coin, its item, its clue) is marked found (poiContent.ts).
+  await markPoiRewards(cid, effects, audience).catch(err => logError('effects:markPoiRewards', err));
 }
 
 /**
@@ -706,77 +718,6 @@ export async function resolveSpellCast(cid: string, playerName: string, spellNam
       });
     }
     return { ok: true, charId: caster.id };
-  }
-}
-
-function buildAdminEffect(tagType: string, name: string, detail: string, player: string): TagEffect | null {
-  const id = randomUUID();
-  switch (tagType) {
-    case 'ADD_INVENTORY_CONSUMABLE':
-      return { type: 'inventory_add', player, items: [{ id, type: 'consumable', name, description: detail, quantity: 1, effect: detail, actionCost: 'action' } as AcquiredItem] };
-    case 'ADD_INVENTORY_ITEM':
-      return { type: 'inventory_add', player, items: [{ id, type: 'item', name, description: detail, quantity: 1 } as AcquiredItem] };
-    case 'ADD_INVENTORY_WEAPON':
-      return { type: 'inventory_add', player, items: [{ id, type: 'weapon', name, description: detail, quantity: 1, damage: '1d4', damageType: 'bludgeoning', attackBonus: 0, range: 5, properties: [], isFinesse: false } as AcquiredItem] };
-    case 'ADD_INVENTORY_AMMO':
-      return { type: 'inventory_add', player, items: [{ id, type: 'ammunition', name, description: detail, quantity: parseInt(detail) || 20 } as AcquiredItem] };
-    default:
-      return null;
-  }
-}
-
-const ADMIN_HELP = `Admin commands:
-• /admin help — show this list
-• /admin say "text" — force the Virtual DM to say exactly that text
-• /admin [[ADD_INVENTORY_CONSUMABLE:name|description]] — add a consumable to your inventory
-• /admin [[ADD_INVENTORY_ITEM:name|description]] — add a generic item to your inventory
-• /admin [[ADD_INVENTORY_WEAPON:name|description]] — add a weapon (1d4 bludgeoning, range 5) to your inventory
-• /admin [[ADD_INVENTORY_AMMO:name|quantity]] — add ammunition to your inventory
-
-World-building (written to entity files, injected into future DM context):
-• [[SCENE_BUILD:Location Name:physical details]] — add spatial facts to a location
-• [[NPC_BUILD:NPC Name:observed detail]] — add observed facts to an NPC
-• [[SCENE_STATE:Location Name:current state]] / [[NPC_STATE:NPC Name:current state]] — replace its ## Current State
-• [[RUMOR:Place Name:hint]] — light a place on the world map (new places placed along the hint)
-• [[TRAVEL:Place Name]] — move your group to a place already on the world map
-• [[LEAVE:Town Name]] — walk your group out of its town into open country (hex travel works again)
-• [[ROOM_DETAIL:PlayerName|detail]] — dungeon only: a lasting change to the room that player stands in, told on the next walk-in`;
-
-export async function handleAdminCommand(cid: string, senderId: string, senderName: string, command: string): Promise<void> {
-  if (command === 'help') {
-    const sid = playerSocketIds.get(senderId);
-    if (sid) io.to(sid).emit('chat:message', { text: ADMIN_HELP, senderName: 'System', timestamp: Date.now() });
-    return;
-  }
-
-  const sayMatch = command.match(/^say\s+"([^"]+)"/);
-  if (sayMatch) {
-    const payload = { text: sayMatch[1]!, senderName: 'Virtual DM', timestamp: Date.now() };
-    await postChat(cid, payload, [senderName]);
-    console.log(`[admin] say: "${sayMatch[1]}"`);
-    return;
-  }
-
-  const ADMIN_TAG_RE = /\[\[([A-Z_]+):([^|[\]]+)\|([^\]]*)\]\]/g;
-  const matches = [...command.matchAll(ADMIN_TAG_RE)];
-  if (!matches.length) {
-    console.log(`[admin] unrecognised command from ${senderName}: ${command}`);
-    return;
-  }
-
-  const effects: TagEffect[] = [];
-  for (const match of matches) {
-    const tagType = match[1]!;
-    const name = match[2]!.trim();
-    const detail = match[3]!.trim();
-    const effect = buildAdminEffect(tagType, name, detail, senderName);
-    if (effect) effects.push(effect);
-    else console.log(`[admin] unknown tag type: ${tagType}`);
-  }
-
-  if (effects.length) {
-    await applyEffects(cid, effects, [senderName]);
-    console.log(`[admin] applied ${effects.length} effect(s) for ${senderName}`);
   }
 }
 
@@ -947,7 +888,7 @@ async function applyConversation(cid: string, effects: TagEffect[], tracks: Grou
   if (enter) console.log(`[talk] conversation with ${enter.npcName} started`);
 }
 
-async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupColor[] | null): Promise<void> {
+async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupColor[] | null, audience: ChatAudience): Promise<void> {
   const track = await groupTrack(cid, tracks);
   const now = (await readManifest(cid))?.worldTimeSecs ?? 43200;
   const before = await readWorldMap(cid);
@@ -962,6 +903,11 @@ async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupC
       continue;
     }
     if (effect.type === 'leave') {
+      if (!effect.voted) {
+        const voted = { ...effect, voted: true as const };
+        leaveVote(cid, audience, () => applyEffects(cid, [voted], audience), { kind: 'town-leave', name: effect.locationName });
+        continue;
+      }
       // Out through the gates: on the town's hex, but in open country — no place, nobody around.
       if (await updateWorldMap(cid, map => leaveTown(map, track))) {
         await updateScene(cid, tracks, scene => { scene.currentLocation = null; scene.npcs = []; scene.factions = []; scene.connectedZones = []; });
@@ -972,11 +918,18 @@ async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupC
     }
     const slug = await resolveLocationSlug(cid, effect.locationName);
     if (effect.type === 'rumor') {
-      const isNew = await updateWorldMap(cid, map => rumor(map, slug, effect.locationName, effect.hint, trackHex(map, track)));
+      // A new place heard of in town: one call says whether it's in this town, and whether it's a point of interest. A
+      // well down the lane goes on the town map with its marker; anywhere else goes out on the world map along the hint.
+      const before = await readWorldMap(cid);
+      const town = before && !before.locations[slug] ? trackTown(before, track) : null;
+      const here = town ? await rumoredInTown({ name: effect.locationName, description: effect.hint }, before!.locations[town]!.name) : null;
+      const isNew = await updateWorldMap(cid, map => here && town ? rumorInTown(map, town, slug, effect.locationName, here.mark) : rumor(map, slug, effect.locationName, effect.hint, trackHex(map, track)));
       if (isNew && !(await readEntity(cid, 'location', slug))) {
         await writeEntityPart(cid, 'location', slug, 'profile', `# ${effect.locationName}\n`);
         await appendEntityNotes(cid, 'location', slug, `Heard of${effect.hint ? `: ${effect.hint}` : ''}.`, '## Scene Notes');
       }
+      // A point of interest heard of: its hook and reward written now, while the chat that mentioned it is fresh.
+      if ((await readWorldMap(cid))?.locations[slug]?.poi) void buildPoiContent(cid, slug, audience);
     } else if (await updateWorldMap(cid, map => travelTo(map, track, slug, now))) {
       await updateScene(cid, tracks, scene => { scene.currentLocation = slug; scene.npcs = []; scene.factions = []; scene.connectedZones = []; });
       walkTo = slug;

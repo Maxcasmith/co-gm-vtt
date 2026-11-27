@@ -56,6 +56,8 @@ export default function CalendarOverlay({ open, onClose, calendar, worldTimeSecs
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [learned, setLearned] = useState<LearnedEvent[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  /** The month artwork shown full size over the calendar. */
+  const [artOpen, setArtOpen] = useState(false);
   const dismiss = useCallback((id: string) => setToasts(ts => ts.filter(t => t.id !== id)), []);
   const cancelDraft = useCallback(() => setDraft(null), []);
 
@@ -86,8 +88,12 @@ export default function CalendarOverlay({ open, onClose, calendar, worldTimeSecs
     setView({ year: today.year, page: todayPage });
     setDay(null);
     setDraft(null);
+    setArtOpen(false);
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      // Escape shuts the enlarged artwork first, then the calendar.
+      setArtOpen(art => { if (!art) onClose(); return false; });
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -106,6 +112,7 @@ export default function CalendarOverlay({ open, onClose, calendar, worldTimeSecs
   const shownDate = day === null ? null : calendarDate(calendar, day);
   const season = (shownDate?.segment ?? month).season;
   const artPage = shownDate ? pageOf(calendar.system, shownDate.year, shownDate.segmentIndex) : view.page;
+  const artUrl = theme && `http://${window.location.hostname}:3001/api/calendar-themes/${theme}/${String(artPage + 1).padStart(2, '0')}.jpg`;
 
   function turn(by: 1 | -1) {
     if (day !== null) { setDay(day + by * DAY); setDraft(null); return; }
@@ -177,7 +184,11 @@ export default function CalendarOverlay({ open, onClose, calendar, worldTimeSecs
           <div className="calendar-body">
             <aside className="calendar-side">
               <div className={`calendar-season calendar-season--${season.toLowerCase()}`}>
-                {theme && <img className="calendar-season-art" src={`http://${window.location.hostname}:3001/api/calendar-themes/${theme}/${String(artPage + 1).padStart(2, '0')}.jpg`} alt="" />}
+                {artUrl && (
+                  <button type="button" className="calendar-season-zoom" onClick={() => setArtOpen(true)} aria-label={`Enlarge ${month.name} artwork`}>
+                    <img className="calendar-season-art" src={artUrl} alt="" />
+                  </button>
+                )}
                 <span className="calendar-season-label">Season</span>
                 <span className="calendar-season-name">{season}</span>
               </div>
@@ -223,6 +234,12 @@ export default function CalendarOverlay({ open, onClose, calendar, worldTimeSecs
           </div>
         </div>
       </div>
+      {artOpen && artUrl && (
+        <div className="calendar-art-scrim" onClick={() => setArtOpen(false)}>
+          <img className="calendar-art-full" src={artUrl} alt={`${month.name} artwork`} onClick={e => e.stopPropagation()} />
+          <Button variant="outline" color="secondary" className="sheet-close calendar-art-close" onClick={() => setArtOpen(false)} aria-label="Close artwork">×</Button>
+        </div>
+      )}
       {draft && <ReminderForm key={draft.id ?? draft.at} draft={draft} onSave={save} onDelete={remove} onCancel={cancelDraft} />}
       {toastStack}
     </>

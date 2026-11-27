@@ -283,7 +283,7 @@ Only for a place already in "Known places". Pair it with a CLOCK tag for the tim
 
 Inside a town the players see its town map and can't travel the hex map — they tell you where they go, and your narration moves them. Going between the town's own places is ordinary narration (SCENE_BUILD or TRAVEL as usual). When the party walks out of the town into open country (through the gates, down the road, out onto the moor), emit:
 Format: [[LEAVE:Town Name]]
-They then stand just outside the town on the hex map, free to travel. Walking back in is a TRAVEL to the town or a place in it.
+It puts leaving to a party vote, so write them deciding to go, never already outside — a Yes stands them just outside the town on the hex map, free to travel. Walking back in is a TRAVEL to the town or a place in it.
 
 ## Dungeon generation tag
 When the players enter a dungeon, crypt, building interior, or any navigable enclosed space that warrants a grid map — emit a tag so the system can generate and display it.

@@ -52,7 +52,7 @@ async function townStateFor(cid: string, map: WorldMapState, track: GroupColor, 
     const t = current ?? layoutTown({
       slug: settlement, name: map.locations[settlement]!.name, seed: `${map.seed}:${settlement}`, water: map.locations[settlement]!.water,
       tier: townTier(map, settlement, await readEntity(cid, 'location', settlement)),
-      hubs: await Promise.all(hubs.map(async slug => ({ slug, kind: entityField(await readEntity(cid, 'location', slug), 'Kind') }))),
+      hubs: await Promise.all(hubs.map(async slug => ({ slug, kind: entityField(await readEntity(cid, 'location', slug), 'Kind'), poi: map.locations[slug]!.poi }))),
       gates: townGates(map, settlement), rivers: townRivers(map, settlement),
     });
     const near = t.buildings.find(b => hub && b.place === hub) ?? { x: 0, y: 0 };
@@ -61,7 +61,8 @@ async function townStateFor(cid: string, map: WorldMapState, track: GroupColor, 
     nameTown(t, names);
     // A place whose address names one of the town's streets ("Weirside Cot, Mill Lane" — its name or an alias) stands on that street.
     const wayOf = (h: string) => [names[h]!, ...(map.locations[h]!.aliases ?? [])].map(n => wayNamed(t, n)).find(w => w !== undefined);
-    for (const h of hubs) claimBuilding(t, h, namedNeighbour(t, names, h) ?? near, wayOf(h));
+    // A point of interest (a well, a bell post — MapLocation.poi) gets a street spot, not a house.
+    for (const h of hubs) claimBuilding(t, h, namedNeighbour(t, names, h) ?? near, wayOf(h), map.locations[h]!.poi);
     seatTokens(cid, t, (await listCharacters(cid)).map(c => c.name).filter(name => trackOf(groups, name) === track), hub, townEntrance(t, map, track));
     return t;
   });

@@ -4,7 +4,7 @@
 //
 // A group's place follows its tokens: it's inside a building once every one of its players stands at that door, and
 // back out in the town as soon as one of them steps away. Whoever reaches a door first hears it described, once.
-import { townCellOf, townDropTarget, townGrid, townNeighbours, townPath, townWalkSecs, townZoneAt, trackOf, trackTown, type GroupColor, type TownGrid, type TownMap, type TownPoint, type TownZone } from 'shared';
+import { isVisibleLocation, townCellOf, townDistance, townDropTarget, townGrid, townNeighbours, townPath, townWalkSecs, townZoneAt, trackOf, trackTown, type GroupColor, type TownGrid, type TownMap, type TownPoint, type TownZone } from 'shared';
 import { campaignPlayers, campaignRoom, connected, io } from './state.ts';
 import { getWorldMeta, readEntity, readManifest, readTownMap, readWorldMap, updateTownMap, updateWorldMap } from './storage.ts';
 import { audienceTracks, getPartyGroups, postChat, sceneFor, toTracks } from './partyGroups.ts';
@@ -84,7 +84,25 @@ async function walk(cid: string, player: string, cell: Cell): Promise<boolean> {
   io.to(campaignRoom(cid)).emit('town:moved', { town: settlement, name: player, gx: to.gx, gy: to.gy });
   await claimTurnTime(cid, townWalkSecs(walked.length), 'measured');
   await stepped(cid, track, town, player, from, to);
+  await passedPois(cid, town, player, [from, ...walked]);
   return true;
+}
+
+/** How near (grid hexes, ~9 m each) a walk must pass a hidden point of interest to spot it. */
+export const POI_SIGHT = 3;
+
+/** Hidden points of interest the walk passed within POI_SIGHT of: found, as if someone had pointed them out (the same
+ * RUMOR effect, so the map shows them and flashes). */
+async function passedPois(cid: string, town: TownMap, player: string, path: Cell[]): Promise<void> {
+  const map = await readWorldMap(cid);
+  if (!map) return;
+  const grid = gridOf(cid, town);
+  const seen = grid.zones.flatMap(z => {
+    const slug = z.kind === 'door' ? town.buildings[z.building]?.place : undefined;
+    const place = slug ? map.locations[slug] : undefined;
+    return z.kind === 'door' && place?.poi && !isVisibleLocation(place) && path.some(c => townDistance(c, z) <= POI_SIGHT) ? [place.name] : [];
+  });
+  if (seen.length) await applyEffects(cid, seen.map(locationName => ({ type: 'rumor' as const, locationName })), [player]);
 }
 
 /** What a step from `from` to `to` set off: the zone it left, then the one it landed in. */
@@ -138,7 +156,8 @@ async function atGate(cid: string, track: GroupColor, town: TownMap, player: str
   const positions = (await readTownMap(cid, town.slug))?.positions ?? {};
   if (!here.every(n => { const p = positions[n]; return p && townZoneAt(grid, p.gx, p.gy)?.kind === 'gate'; })) return;
   const name = (await readWorldMap(cid))?.locations[town.slug]?.name ?? 'town';
-  const effects = [{ type: 'leave' as const, locationName: name }];
+  // The whole group walking to the gate is its vote already — no poll.
+  const effects = [{ type: 'leave' as const, locationName: name, voted: true as const }];
   if (await triesToLeaveSealedTown(cid, effects, [player])) {
     await postChat(cid, { text: `The gates of ${name} are shut to you for now.`, senderName: 'Virtual DM', timestamp: Date.now() }, [player]);
     return;

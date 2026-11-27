@@ -26,17 +26,17 @@ export type Range = readonly [number, number];
  * for cheap test data. */
 export const SIZES = {
   full: {
-    regions: [10, 20], towns: [6, 12], lesserCity: 1 / 3, sites: [3, 6],
+    regions: [10, 20], towns: [6, 12], lesserCity: 1 / 3, sites: [3, 6], pois: [3, 5],
     locations: { capital: [14, 16], city: [12, 14], town: [10, 12] }, npcs: [1, 2],
     secrets: [1, 3], holders: [3, 6], additions: [0, 2],
   },
   test: {
-    regions: [2, 2], towns: [1, 1], lesserCity: 0, sites: [1, 1],
+    regions: [2, 2], towns: [1, 1], lesserCity: 0, sites: [1, 1], pois: [2, 2],
     locations: { capital: [3, 3], city: [3, 3], town: [3, 3] }, npcs: [1, 1],
     secrets: [1, 1], holders: [2, 2], additions: [0, 0],
   },
 } as const satisfies Record<string, {
-  regions: Range; towns: Range; lesserCity: number; sites: Range;
+  regions: Range; towns: Range; lesserCity: number; sites: Range; pois: Range;
   locations: Record<'capital' | 'city' | 'town', Range>; npcs: Range; secrets: Range; holders: Range; additions: Range;
 }>;
 export const sizesOf = (st: { test?: boolean | undefined }) => SIZES[st.test ? 'test' : 'full'];
@@ -95,7 +95,8 @@ export interface WorldGenState {
   /** `regions`: laid out (settlements and sites planned). `map`: the whole map is built — the gates open. */
   pass15: { frame: boolean; regions: string[]; map: boolean };
   pass2: { regions: string[]; settlements: string[]; world: boolean; worldState: boolean };
-  pass3: { settlements: string[]; sites: string[] };
+  /** `pois`: regions whose points of interest are seeded (pointOfInterest.ts) — never needed for `done`. */
+  pass3: { settlements: string[]; sites: string[]; pois: string[] };
   failures: WorldGenFailure[];
   done: boolean;
   /** Every continent's name and hook (continent campaigns — absent on older ones). */
@@ -118,6 +119,8 @@ export function loadState(raw: string): WorldGenState {
     startGate: st.startGate ?? 0,
     pass15: st.pass15 ?? { frame: true, regions: st.regions.map(r => r.slug), map: true },
     failures: st.failures ?? [],
+    // Saved before points of interest: those regions count as seeded, so an old world never grows them.
+    pass3: { ...st.pass3, pois: st.pass3.pois ?? st.regions.map(r => r.slug) },
   };
 }
 

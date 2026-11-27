@@ -212,8 +212,9 @@ export async function townDirectionsFor(cid: string, tracks: GroupColor[] | null
     const start = from ?? { x: 0, y: 0 };
     const startWay = from?.way ?? nearestWay(town.ways!, start)!.i;
     if (found.kind !== 'street') {
-      // A hidden address nobody has seen gets its building now — on its own street when its name has one.
-      const b = claimBuilding(town, found.place, start, wayNamed(town, map.locations[found.place]!.name));
+      // A hidden address nobody has seen gets its building now — on its own street when its name has one; a point of
+      // interest (a well, a bell post) its street spot instead.
+      const b = claimBuilding(town, found.place, start, wayNamed(town, map.locations[found.place]!.name), map.locations[found.place]!.poi);
       building = town.buildings.indexOf(b);
     }
     const lit = (slug: string) => !!map.locations[slug] && isVisibleLocation(map.locations[slug]!);

@@ -6,7 +6,7 @@
 // branch off them and buildings pack along both, far more than there are places, so places added
 // in play move into empty buildings instead of reshaping the town. Pure and seeded — the caller
 // saves the result whole (see townMapFor) so it never changes under the players.
-import type { GroupColor, PlayerTownMap, TownBuilding, TownGate, TownMap, TownPoint, TownTier, WaterHint, WorldMapState } from 'shared';
+import type { GroupColor, PoiMark, PlayerTownMap, TownBuilding, TownGate, TownMap, TownPoint, TownTier, WaterHint, WorldMapState } from 'shared';
 import { TOWN_LANE_HALF as LANE_HALF, TOWN_STREET_HALF as STREET_HALF, hexKey, hexNeighbours, hexToPixel, isVisibleLocation, pointInPolygon, seededRandom, segmentDistance, type Hex } from 'shared';
 import { nameTown, numberBuilding } from './townAddresses.ts';
 import { compassHeading, terrainFor } from './worldMap.ts';
@@ -17,7 +17,8 @@ export interface TownInput {
   tier: TownTier;
   seed: string;
   water?: WaterHint | undefined;
-  hubs: Array<{ slug: string; kind?: string | undefined }>;
+  /** `poi`: a point of interest (pointOfInterest.ts) — a small spot by its stop instead of a building. */
+  hubs: Array<{ slug: string; kind?: string | undefined; poi?: PoiMark | undefined }>;
   /** Where roads leave town: a compass heading and its angle (radians, 0 = east, +y south). */
   gates: Array<{ toward: string; angle: number }>;
   /** River size on each edge of the town's world hex, in hexNeighbours order (0 none, else 1–3). */
@@ -30,6 +31,8 @@ const CORE = /manor|keep|castle|palace|hall|guild|temple|cathedral|church|chapel
 const EDGE = /barrack|stable|farm|mill|dock|wharf|harbou?r|pier|warehouse|tannery|grave|cemetery|crypt|gate|camp|yard|kennel|slaughter|fort|garrison/i;
 const WATERSIDE = /dock|wharf|harbou?r|pier|port|quay|fish|ferry|boat/i;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+/** A point of interest's spot, metres square — under one grid hex, so it's a door of its own (shared/townGrid.ts). */
+export const POI_SIZE = 2.4;
 
 type Rect = { x: number; y: number; w: number; h: number; a: number };
 const dist = (a: TownPoint, b: TownPoint) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -290,10 +293,10 @@ export function layoutTown(input: TownInput): TownMap {
   for (const line of lanes) line.forEach((p, k) => k && obstacles.add(segmentRect(line[k - 1]!, p, LANE_HALF)));
   for (const g of gatePts) obstacles.add({ x: g.x, y: g.y, w: 16, h: 16, a: 0 });
   const buildings: TownBuilding[] = [];
-  const tryPlace = (r: Rect, place?: string): TownBuilding | null => {
+  const tryPlace = (r: Rect, place?: string, poi?: PoiMark): TownBuilding | null => {
     if (len(r) > R * 0.95 || corners(r).some(wet) || obstacles.hits(r)) return null;
     obstacles.add(r);
-    const b: TownBuilding = { x: r1(r.x), y: r1(r.y), w: r1(r.w), h: r1(r.h), a: Math.round(r.a * 1000) / 1000, ...(place ? { place } : {}) };
+    const b: TownBuilding = { x: r1(r.x), y: r1(r.y), w: r1(r.w), h: r1(r.h), a: Math.round(r.a * 1000) / 1000, ...(place ? { place } : {}), ...(poi ? { poi } : {}) };
     buildings.push(b);
     return b;
   };
@@ -309,10 +312,12 @@ export function layoutTown(input: TownInput): TownMap {
       let gap = -1;
       out.forEach((a, k) => { const next = out[(k + 1) % out.length]! + (k === out.length - 1 ? Math.PI * 2 : 0); if (next - a > gap) { gap = next - a; face = a + gap / 2; } });
     }
-    const [w, d] = h.ring === 0 ? [24, 18] : h.ring === 2 ? [18, 13] : [14, 11];
+    // A point of interest stands at the street's edge, right on the corner.
+    const [w, d] = h.poi ? [POI_SIZE, POI_SIZE] : h.ring === 0 ? [24, 18] : h.ring === 2 ? [18, 13] : [14, 11];
     for (const scale of [1, 0.75]) for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, Math.PI]) for (const extra of [0, 4, 9, 15]) {
-      const r = { ...polar(STREET_HALF + (d * scale) / 2 + 2 + extra, face + turn), w: w * scale, h: d * scale, a: face + turn + Math.PI / 2 };
-      if (tryPlace({ ...r, x: at.x + r.x, y: at.y + r.y }, h.slug)) return;
+      if (h.poi && scale !== 1) continue;
+      const r = { ...polar(STREET_HALF + (d * scale) / 2 + (h.poi ? 0.5 : 2) + extra, face + turn), w: w * scale, h: d * scale, a: face + turn + Math.PI / 2 };
+      if (tryPlace({ ...r, x: at.x + r.x, y: at.y + r.y }, h.slug, h.poi)) return;
     }
   });
 
@@ -341,7 +346,7 @@ export function layoutTown(input: TownInput): TownMap {
     hubs: order.map((h, i) => ({ slug: h.slug, ...rounded(stops[i]!) })),
     streets, lanes, buildings, water, gates: gatePts,
   };
-  for (const h of town.hubs) if (!buildings.some(b => b.place === h.slug)) claimBuilding(town, h.slug, h);
+  for (const h of town.hubs) if (!buildings.some(b => b.place === h.slug)) claimBuilding(town, h.slug, h, undefined, input.hubs.find(x => x.slug === h.slug)?.poi);
 
   // 6. Walls round a city, hugging the built-up core: the furthest building out in each direction,
   //    smoothed, stopping at the shore. Roads run on out through it to the gates.
@@ -393,11 +398,13 @@ function wallAround(buildings: TownBuilding[], R: number, wet: (p: TownPoint) =>
 /**
  * Gives `slug` a building near `near`: the nearest empty one, or — once the town is full — a new
  * one on the nearest free spot. Every other building stays put. Mutates `town`; returns the building.
- * `way` (a `town.ways` index) keeps it to that street while it has an empty building.
+ * `way` (a `town.ways` index) keeps it to that street while it has an empty building. `poi` (a point of interest,
+ * pointOfInterest.ts) never takes a building: it gets a small spot of its own at a street's edge (claimSpot).
  */
-export function claimBuilding(town: TownMap, slug: string, near: TownPoint, way?: number): TownBuilding {
+export function claimBuilding(town: TownMap, slug: string, near: TownPoint, way?: number, poi?: PoiMark): TownBuilding {
   const had = town.buildings.find(b => b.place === slug);
   if (had) return had;
+  if (poi) return claimSpot(town, slug, near, poi);
   const empties = town.buildings.filter(b => !b.place);
   const onWay = way === undefined ? [] : empties.filter(b => b.way === way);
   const empty = (onWay.length ? onWay : empties).sort((a, b) => dist(a, near) - dist(b, near))[0];
@@ -420,6 +427,40 @@ export function claimBuilding(town: TownMap, slug: string, near: TownPoint, way?
   numberBuilding(town, b);
   town.buildings.push(b);
   return b;
+}
+
+/** A point of interest's spot: the clear point at a street's edge nearest `near`, a corner where ways meet first (within
+ * JUNCTION_REACH of one, else JUNCTION_PULL metres further counts the same). Clear of buildings, other spots, streets,
+ * gates, walls and water. Mutates `town`; returns the new entry. */
+const JUNCTION_REACH = 10, JUNCTION_PULL = 30, SPOT_STEP = 3;
+function claimSpot(town: TownMap, slug: string, near: TownPoint, poi: PoiMark): TownBuilding {
+  const obstacles = new Obstacles();
+  for (const b of town.buildings) obstacles.add(b);
+  for (const [lines, half] of [[town.streets, STREET_HALF], [town.lanes, LANE_HALF]] as const) for (const line of lines) line.forEach((p, k) => k && obstacles.add(segmentRect(line[k - 1]!, p, half)));
+  for (const g of town.gates) obstacles.add({ x: g.x, y: g.y, w: 16, h: 16, a: 0 });
+  const wet = (p: TownPoint) => town.water.some(w => pointInPolygon(p, w));
+  const wallSegs = (town.walls ?? []).flatMap(run => run.slice(1).map((p, k) => [run[k]!, p] as const));
+  const onWall = (r: Rect) => { const c = corners(r); return c.some((p, i) => wallSegs.some(([s, t]) => segmentsCross(p, c[(i + 1) % 4]!, s, t))); };
+  const junctions = [...town.hubs, ...town.streets.flatMap(l => [l[0]!, l.at(-1)!]), ...town.lanes.map(l => l[0]!)];
+  const candidates: Array<{ r: Rect; score: number }> = [];
+  for (const [lines, half] of [[town.streets, STREET_HALF], [town.lanes, LANE_HALF]] as const) for (const line of lines) {
+    for (let k = 1; k < line.length; k++) {
+      const a = line[k - 1]!, b = line[k]!, seg = dist(a, b), tx = (b.x - a.x) / seg, ty = (b.y - a.y) / seg, off = half + POI_SIZE / 2 + 0.5;
+      for (let t = 0; t <= seg; t += SPOT_STEP) for (const side of [1, -1]) {
+        const p = { x: a.x + tx * t - ty * side * off, y: a.y + ty * t + tx * side * off };
+        const corner = junctions.some(j => dist(j, p) <= JUNCTION_REACH);
+        candidates.push({ r: { ...p, w: POI_SIZE, h: POI_SIZE, a: Math.atan2(ty, tx) }, score: dist(p, near) + (corner ? 0 : JUNCTION_PULL) });
+      }
+    }
+  }
+  candidates.sort((x, y) => x.score - y.score);
+  const found = candidates.find(({ r }) => len(r) < town.radius * 0.95 && !corners(r).some(wet) && !obstacles.hits(r) && !onWall(r))?.r;
+  // ponytail: no clear street edge anywhere (never in practice) — stand it where asked.
+  const r = found ?? { x: near.x, y: near.y, w: POI_SIZE, h: POI_SIZE, a: 0 };
+  const spot: TownBuilding = { x: r1(r.x), y: r1(r.y), w: POI_SIZE, h: POI_SIZE, a: Math.round(r.a * 1000) / 1000, place: slug, poi };
+  numberBuilding(town, spot);
+  town.buildings.push(spot);
+  return spot;
 }
 
 /** A place named after another of the town's ("the cot behind the Mill") goes beside that one's building, not beside

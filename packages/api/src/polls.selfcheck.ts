@@ -63,9 +63,17 @@ async function main() {
   await answerPoll(SLUG, openPollOf(SLUG, 'dungeon-leave')!.id, 'ava', 'Yes');
   await tick();
   assert.strictEqual(left, 1, 'Yes: leaves');
+
+  // Leaving a town: its own poll kind, named in the question.
+  assert.match(leaveVote(SLUG, 'all', leave, { kind: 'town-leave', name: 'Ashford' }), /leaving Ashford/);
+  await tick();
+  assert.strictEqual(openPollOf(SLUG, 'town-leave')?.question, 'Leave Ashford?');
+  await answerPoll(SLUG, openPollOf(SLUG, 'town-leave')!.id, 'ava', 'Yes');
+  await tick();
+  assert.strictEqual(left, 2, 'town Yes: leaves');
 }
 
 main()
-  .then(() => console.log('polls selfcheck: OK — majority decides early, ties and timeouts cancel, `all` waits for everyone online and stops waiting on who left, a dungeon leave vote opens once and resets on No.'))
+  .then(() => console.log('polls selfcheck: OK — majority decides early, ties and timeouts cancel, `all` waits for everyone online and stops waiting on who left, a dungeon leave vote opens once and resets on No, a town leave vote leaves on Yes.'))
   .catch(err => { console.error(err); process.exitCode = 1; })
   .finally(async () => { for (const id of ids) playerSocketIds.delete(id); await deleteCampaign(SLUG); process.exit(); });

@@ -84,15 +84,20 @@ export function exitBlockedFor(dungeon: Dungeon, leavers: string[]): string | nu
   return stopped.length ? stopped.join(' | ') : null;
 }
 
-/** "We leave the dungeon" asks the party first (Max, 2026-11-01): the first ask opens a Yes/No majority vote, any ask
- * while it's open is ignored, and only a Yes walks them out (`leave`, the DUNGEON_EXIT path again). No — or no majority —
- * closes the vote and the next ask opens a fresh one. Runs in the background; returns what the narrator is told. */
-export function leaveVote(cid: string, audience: ChatAudience, leave: () => Promise<void>): string {
-  if (openPollOf(cid, 'dungeon-leave')) return 'a vote on leaving the dungeon is already open — they are still inside';
-  void openPoll(cid, { kind: 'dungeon-leave', question: 'Leave the dungeon?', options: ['Yes', 'No'], rule: 'majority' })
+/** What a leave vote is about: its poll kind, and the place as the question and chat name it. */
+export interface LeaveFrom { kind: string; name: string }
+const DUNGEON: LeaveFrom = { kind: 'dungeon-leave', name: 'the dungeon' };
+
+/** "We leave the dungeon" (Max, 2026-11-01) — or the town (2026-11-27) — asks the party first: the first ask opens a
+ * Yes/No majority vote, any ask while it's open is ignored, and only a Yes walks them out (`leave`, the DUNGEON_EXIT or
+ * LEAVE path again). No — or no majority — closes the vote and the next ask opens a fresh one. Runs in the background;
+ * returns what the narrator is told. */
+export function leaveVote(cid: string, audience: ChatAudience, leave: () => Promise<void>, from: LeaveFrom = DUNGEON): string {
+  if (openPollOf(cid, from.kind)) return `a vote on leaving ${from.name} is already open — they are still inside`;
+  void openPoll(cid, { kind: from.kind, question: `Leave ${from.name}?`, options: ['Yes', 'No'], rule: 'majority' })
     .then(async r => {
       if (r.winner === 'Yes') return leave();
       await postChat(cid, { text: `The party chose to stay${r.outcome === 'cancelled' ? ' (no majority)' : ''}.`, senderName: 'System', timestamp: Date.now() }, audience);
     });
-  return 'the party is voting on leaving the dungeon now — they are still inside until it passes';
+  return `the party is voting on leaving ${from.name} now — they are still inside until it passes`;
 }

@@ -339,9 +339,10 @@ export async function runActions(
         say(`The way out of ${townName} is shut.`);
         continue;
       }
-      await applyEffects(cid, effects, audience);
-      out.results.push(`moved the group out of ${townName}: they stand just outside it, open country ahead. Narrate them walking out — no [[LEAVE]] tag, the game has done it`);
-      say(`${speaker} heads out of ${townName}.`);
+      // The party votes first, as on leaving a dungeon — a Yes walks them out through effects.ts.
+      const vote = leaveVote(cid, audience, () => applyEffects(cid, [{ type: 'leave', locationName: townName, voted: true }], audience), { kind: 'town-leave', name: townName });
+      out.results.push(`the way out of ${townName} is open, and ${vote}. Write ${speaker} calling to leave, nothing more — no one goes anywhere yet: no [[LEAVE]]`);
+      say(`${speaker} wants to leave ${townName}.`);
     } else if (c.cmd === 'travel' && c.into) {
       // Somewhere or someone by name: a known place or home is where they go; a name the game never gave them stops the
       // turn out of character rather than rolling a house for it (Max 2026-11-20).

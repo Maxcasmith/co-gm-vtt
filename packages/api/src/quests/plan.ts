@@ -14,6 +14,7 @@ import { placeAsObject } from '@/clearProse.ts';
 import { fleshOutPoster, parseReward } from '@/missives.ts';
 import { scheduledFor, writeStoryEvents } from '@/storyEvents/write.ts';
 import { addPlacesInside, hintedHex, settlementOf } from '@/worldMap.ts';
+import { poiMarks } from '@/pointOfInterest.ts';
 import { groupTrack } from '@/partyGroups.ts';
 import { logDebug, logError } from '@/logger.ts';
 import { toSlug } from '@/combat/dice.ts';
@@ -268,6 +269,11 @@ async function placePlan(cid: string, plan: QuestPlan, phases: Phases, site: Pre
     const names = [...new Set([...(site ? [site.name] : []), ...phases.leads.map(l => l.where)])];
     return new Map(await Promise.all(names.map(async n => [n, await resolveLocationSlug(cid, n)] as const)));
   })();
+  // A new lead place in the town is asked first whether it's a point of interest: one gets a street spot, not a house,
+  // and stays hidden until the party hears of it or walks near it.
+  const known = (await readWorldMap(cid))?.locations ?? {};
+  const fresh = town ? [...new Map(phases.leads.filter(l => l.inTown && !known[placeOf.get(l.where)!]).map(l => [l.where, l])).values()] : [];
+  const poiOf = new Map((await poiMarks(fresh.map(l => ({ name: l.where, description: l.tells })))).map((m, i) => [fresh[i]!.where, m]));
   await updateWorldMap(cid, map => {
     // No town (a quest taken out in the wilds): around the quest's own place, never the map's origin (autoplay 2026-11-23).
     const from = (town && map.locations[town]?.hex) || near || { q: 0, r: 0 };
@@ -282,7 +288,8 @@ async function placePlan(cid: string, plan: QuestPlan, phases: Phases, site: Pre
     for (const l of phases.leads) {
       const slug = placeOf.get(l.where)!;
       if (!map.locations[slug]) {
-        if (l.inTown && town) addPlacesInside(map, town, [{ slug, name: l.where }]);
+        const poi = poiOf.get(l.where) ?? null;
+        if (l.inTown && town) addPlacesInside(map, town, [{ slug, name: l.where, poi, ...(poi ? { concealed: true } : {}) }]);
         else hidden(slug, l.where, l.hint);
         newProfiles.push([slug, `# ${l.where}\n\n## DM Notes\n**Kind:** place${l.inTown && town ? ` | **In:** [[${town}]]` : ''}\n`]);
       }

@@ -5,6 +5,7 @@ import type { NotePayload } from "./types/events.ts";
 import { isSnowy, landTerrain, type LandSample, type Landmass, type WorldInfo } from "./landmass.ts";
 import { riversOf } from "./rivers.ts";
 import type { Voyage } from "./voyage.ts";
+import type { PoiMark } from "./townMap.ts";
 
 // The campaign world map: a hex grid, one hex = 1 league (3 miles). With `world` set (campaigns from
 // 2026-11-01) the land is shared/landmass.ts — continents and islands with ocean between; without it
@@ -83,6 +84,10 @@ export interface MapLocation {
   type?: PlaceType | undefined;
   /** Never seen in passing whatever its type — a missive's address, lit only by a RUMOR (someone told them). */
   concealed?: boolean | undefined;
+  /** A point of interest (docs/GLOSSARY.md): a small thing to explore, drawn as this marker — on the town map a street
+   * spot instead of a house, on the world map an icon instead of a dot. Kept here, not in the place's .md, which
+   * session end rewrites whole. */
+  poi?: PoiMark | undefined;
   /** Containing location's slug (a site's settlement, a settlement's region). */
   parent?: string;
   /** Famous enough that everyone has heard of it — always visible. */

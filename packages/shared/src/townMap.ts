@@ -28,9 +28,14 @@ export function segmentDistance(p: TownPoint, a: TownPoint, b: TownPoint): numbe
   return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
 
+/** A point of interest's marker icon (docs/GLOSSARY.md "Point of interest"): a small thing to explore, not a building. */
+export const POI_MARKS = ["well", "bell", "shrine", "other"] as const;
+export type PoiMark = (typeof POI_MARKS)[number];
+
 /** A rotated rectangle — centre, size, angle in radians. `place` = the hub (location slug) in it.
- * `way` = the index in `TownMap.ways` of the street or lane it stands on, `no` its house number there. */
-export interface TownBuilding { x: number; y: number; w: number; h: number; a: number; place?: string; way?: number; no?: number }
+ * `way` = the index in `TownMap.ways` of the street or lane it stands on, `no` its house number there.
+ * `poi` = a point of interest (a well, a bell on a post): a small spot on the street drawn as a marker, never a roof. */
+export interface TownBuilding { x: number; y: number; w: number; h: number; a: number; place?: string; way?: number; no?: number; poi?: PoiMark }
 
 /** A named way: a main street (street polylines chained straight on through their junctions) or a lane.
  * House numbers count along `path` from its first point, the end nearer the town centre. */
@@ -68,7 +73,8 @@ export interface TownMap {
 }
 
 /** What a player's browser gets: no seed, no hub junctions, and a building's `place` only when
- * that place is lit — hidden places never leave the server. */
+ * that place is lit — hidden places never leave the server. An unlit point of interest keeps its entry (so building
+ * indices match the server's grid) but the map draws nothing for a `poi` entry with no `place`. */
 export interface PlayerTownMap extends Omit<TownMap, "seed" | "hubs"> {
   names: Record<string, string>;
   /** The land of the town's own world-map hex — sets the map's palette, and whether trees grow. */

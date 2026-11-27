@@ -12,7 +12,8 @@ import { CAMPAIGNS_DIR } from './storage.ts';
  * `seal` — the starting town's alone: it's sealed, then that it isn't (worldGen.ts). Play, never
  * mirrored into the saved adventure. */
 /** `inventory` — what an NPC is carrying, a "## Carrying" list for the DM to read, written from inventory.json (npcInventory.ts). */
-export const ENTITY_PARTS = ['profile', 'background', 'current-state', 'notes', 'interactions', 'relationships', 'inventory', 'seal', 'missive-board'] as const;
+/** `poi` — a point of interest's hook, what looking closer finds and its reward, DM eyes only (poiContent.ts). */
+export const ENTITY_PARTS = ['profile', 'background', 'current-state', 'notes', 'interactions', 'relationships', 'inventory', 'seal', 'missive-board', 'poi'] as const;
 export type EntityPart = typeof ENTITY_PARTS[number];
 
 export const entityDir = (slug: string, type: string, entitySlug: string) => path.join(CAMPAIGNS_DIR, slug, 'entities', type, entitySlug);
@@ -89,6 +90,8 @@ export interface EntityMeta {
   trades?: string[];
   /** Its trade's lifestyle (prices, purse), rolled with its town's tier when its trades were decided. */
   lifestyle?: string;
+  /** A point of interest's reward (poiContent.ts): rolled once when its content is written; `given` once paid out. */
+  poiReward?: { kind: 'coin'; sp: number; given?: true } | { kind: 'item'; name: string; given?: true } | { kind: 'rumor'; target: string; name: string; given?: true };
 }
 
 export async function readEntityMeta(slug: string, type: string, entitySlug: string): Promise<EntityMeta> {

@@ -48,7 +48,7 @@ async function planContinent(cid: string, map: WorldMapState, to: string): Promi
     pass15: { frame: false, regions: [], map: false },
     // World lore and world state are the whole world's — written once, with the first continent.
     pass2: { regions: [], settlements: [], world: true, worldState: true },
-    pass3: { settlements: [], sites: [] },
+    pass3: { settlements: [], sites: [], pois: [] },
     failures: [], done: false,
     continents: [...continents.filter(c => c.id === to), ...continents.filter(c => c.id !== to)],
     cells, file: fileOf(to), journal: journalOf(to),

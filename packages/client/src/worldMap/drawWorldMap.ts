@@ -3,6 +3,7 @@ import { createTerrain, findRoute, type TerrainAt, landmassOf, hexEquals, hexKey
 import { toScreen, toWorld, type Camera } from './useMapCamera.ts';
 import { PALETTES } from './terrainPalettes.ts';
 import { drawCoast, drawMarks, drawRivers, drawShading, drawTimeOfDay, MARKS_FROM_R, shadeStep, type ArtHex } from './terrainArt.ts';
+import { drawPoiIcon } from '../townMap/poiMarker.ts';
 
 /** Hex size (centre to corner) in world pixels at zoom 1. */
 export const HEX = 16;
@@ -284,13 +285,18 @@ export function drawWorldMap(d: DrawInput): void {
     if (s.x < -50 || s.x > width + 50 || s.y < -50 || s.y > height + 50) continue;
     const size = (l.kind === 'settlement' ? 6 : 4) * Math.max(0.8, cam.zoom);
     const visited = l.visitedAt !== undefined;
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, size, 0, Math.PI * 2);
-    ctx.fillStyle = visited ? '#c9a84c' : 'rgba(23,20,30,0.85)';
-    ctx.fill();
-    ctx.lineWidth = slug === d.selected ? 3 : 1.5;
-    ctx.strokeStyle = slug === d.selected ? '#f0ebde' : '#c9a84c';
-    ctx.stroke();
+    // A point of interest out here is a landmark — free-form, so one standard marker for all, not a dot; it stays the
+    // same once explored.
+    if (l.poi) drawPoiIcon(ctx, 'landmark', { x: s.x, y: s.y - size }, Math.max(0.9, Math.min(1.6, cam.zoom)), slug === d.selected);
+    else {
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, size, 0, Math.PI * 2);
+      ctx.fillStyle = visited ? '#c9a84c' : 'rgba(23,20,30,0.85)';
+      ctx.fill();
+      ctx.lineWidth = slug === d.selected ? 3 : 1.5;
+      ctx.strokeStyle = slug === d.selected ? '#f0ebde' : '#c9a84c';
+      ctx.stroke();
+    }
     if (cam.zoom >= 0.55 || l.known) {
       ctx.font = `${l.kind === 'settlement' ? 600 : 400} ${Math.round(11 + 2 * cam.zoom)}px Cinzel, serif`;
       ctx.textAlign = 'center';

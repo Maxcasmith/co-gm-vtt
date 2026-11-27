@@ -17,8 +17,8 @@
 // only add places INSIDE a settlement or site — never a new hex, which would reshape the terrain
 // under the players.
 
-import type { Quest, WorldConcept, WorldGenFailure } from 'shared';
-import { hexDistance, landmassOf, type ContinentInfo } from 'shared';
+import type { PoiMark, Quest, WorldConcept, WorldGenFailure } from 'shared';
+import { hexDistance, landmassOf, seededRandom, type ContinentInfo } from 'shared';
 import {
   getConfig, getWorldMeta, listCampaigns, listEntitySlugs, readCampaignFile, readManifest,
   readEntity, readQuests, readWorldMap, readWorldVariables, updateCampaignFile, updateWorldMap, updateWorldMeta, updateWorldVariables, newQuest, upsertQuests, writeCampaignFile, writeEntityPart,
@@ -30,8 +30,9 @@ import {
   buildContinentsPrompt, buildSiteSeedPrompt, buildWorldLorePrompt, buildWorldSeedPrompt, STARTING_SCENES,
 } from './prompts.ts';
 import { syncPendingBackstories } from './backstorySync.ts';
-import { addPlacesInside, assignCells, cellsText, continentCells, pickCells, rebuildWorldMap, startMap } from './worldMap.ts';
+import { addPlacesInside, assignCells, cellsText, continentCells, hintedHex, pickCells, rebuildWorldMap, startMap } from './worldMap.ts';
 import { renderBoard } from './missives.ts';
+import { COMPASS, buildPoiSeedPrompt, poiMarks, readPoiSeeds } from './pointOfInterest.ts';
 import { generateWorldState } from './session-processor/imagePrompts.ts';
 import { serialized } from './dungeon/creatureCatalogue.ts';
 import { logError } from './logger.ts';
@@ -139,7 +140,7 @@ async function seedWorld(slug: string, input: Pass1Input, provider: StoryProvide
     pass1: { stocked: false, finished: false, seal: seed.town.seal?.trim() || 'The gates are shut, and nobody may leave until further notice.', worldTimeSecs },
     pass15: { frame: false, regions: [], map: false },
     pass2: { regions: [], settlements: [], world: false, worldState: false },
-    pass3: { settlements: [], sites: [] },
+    pass3: { settlements: [], sites: [], pois: [] },
     failures: [],
     done: false,
   };
@@ -286,6 +287,7 @@ export function stepDone(st: WorldGenState | null, id: string): boolean {
     case 'worldState': return st.pass2.worldState;
     case 'seedSettlement': return target === st.startSlug ? st.pass1.stocked : st.pass3.settlements.includes(target);
     case 'sites': return st.pass3.sites.includes(target);
+    case 'pois': return st.pass3.pois.includes(target);
     default: return false;
   }
 }
@@ -339,12 +341,15 @@ export async function seedSettlement(
 
   const startName = got.startingLocation?.name?.toLowerCase();
   let startSlug: string | undefined;
-  const placed: Array<{ slug: string; name: string }> = [];
-  for (const loc of got.locations ?? []) {
+  const placed: Array<{ slug: string; name: string; poi: PoiMark | null }> = [];
+  const locations = (got.locations ?? []).filter(l => l.name);
+  // Before they're on the map, so the town map gives a point of interest (a well, a bell post) a street spot, not a house.
+  const marks = await poiMarks(locations.map(l => ({ name: l.name!, kind: l.kind, description: l.description })));
+  for (const [i, loc] of locations.entries()) {
     const isStart = !!startName && loc.name?.toLowerCase() === startName;
     const locSlug = await writeLocation(slug, books, settlement, loc, undefined, settlement.cast);
     if (!locSlug) continue;
-    placed.push({ slug: locSlug, name: loc.name! });
+    placed.push({ slug: locSlug, name: loc.name!, poi: marks[i] ?? null });
     if (isStart) startSlug = locSlug;
   }
   await updateWorldMap(slug, map => addPlacesInside(map, settlement.slug, placed));
@@ -580,6 +585,7 @@ async function retryStep(slug: string, st: WorldGenState, step: WorldGenFailure[
     case 'worldState': await run('worldState', () => worldStateStep(slug, st, p)); break;
     case 'seedSettlement': if (place) await run(`seedSettlement.${place.settlement.slug}`, () => stockSettlement(slug, st, place.region, place.settlement, p, books)); break;
     case 'sites': if (region) await run(`sites.${region.slug}`, () => seedSites(slug, st, region, p, books)); break;
+    case 'pois': if (region) await run(`pois.${region.slug}`, () => seedPois(slug, st, region, p, books)); break;
   }
   st.done = isComplete(st);
   await save();
@@ -638,10 +644,11 @@ export async function settlementLore(slug: string, st: WorldGenState, region: Pl
         quest: h.quest?.name && h.quest.description ? { id: h.quest.id, name: h.quest.name, description: h.quest.description } : { name: `${settlement.name}: ${h.role}`, description: h.knows ?? '' },
       })));
     await writeEntityPart(slug, 'location', settlement.slug, 'background', settlementBackground(got.design ?? '', settlement.cast, got.background ?? ''));
-    for (const add of got.additions ?? []) {
-      if (!add.location?.name) continue;
+    const additions = (got.additions ?? []).filter(a => a.location?.name);
+    const marks = await poiMarks(additions.map(a => ({ name: a.location!.name!, kind: a.location!.kind, description: a.location!.description })));
+    for (const [i, add] of additions.entries()) {
       const locSlug = await writeLocation(slug, books, settlement, { ...add.location, npcs: add.npcs ?? [] });
-      if (locSlug) await updateWorldMap(slug, map => addPlacesInside(map, settlement.slug, [{ slug: locSlug, name: add.location!.name! }]));
+      if (locSlug) await updateWorldMap(slug, map => addPlacesInside(map, settlement.slug, [{ slug: locSlug, name: add.location!.name!, poi: marks[i] ?? null }]));
     }
     st.pass2.settlements.push(settlement.slug);
     succeeded(st, 'settlementLore', settlement.slug);
@@ -739,6 +746,39 @@ async function seedSites(slug: string, st: WorldGenState, region: PlannedRegion,
   } catch (err) { failed(st, 'sites', region.slug, `${region.name}: wilderness sites`, err); }
 }
 
+/** A region's points of interest — free-form landmarks (pass 3, pointOfInterest.ts): each near one of its settlements or sites, hidden until
+ * the party passes the next hex or hears of it; one with a trouble gets its quest, waiting undiscovered. Never throws —
+ * a region without them is still a whole world. */
+async function seedPois(slug: string, st: WorldGenState, region: PlannedRegion, p: WorldGenProviders, books: Books): Promise<void> {
+  try {
+    const lore = (await readEntity(slug, 'location', region.slug, ['background'])) ?? region.description;
+    const anchors = [...region.settlements, ...region.sites];
+    const names = anchors.map(a => a.name);
+    const got = await ask<unknown>(p.seed, buildPoiSeedPrompt(worldSummary(st), region.name, lore.slice(0, 4000), names, pick(sizesOf(st).pois)),
+      { slug, kind: 'pois', label: `${region.name}: points of interest` });
+    const rand = seededRandom(`${slug}:pois:${region.slug}`);
+    const placed = readPoiSeeds(got, names, () => COMPASS[Math.floor(rand() * COMPASS.length)]!)
+      .map(s => ({ s, at: books.location.claim(s.name, region.name), from: anchors.find(a => a.name === s.near)!.slug }));
+    await updateWorldMap(slug, map => {
+      for (const { s, at, from } of placed) {
+        const hex = map.locations[from]?.hex;
+        if (map.locations[at] || !hex) continue;
+        // No type: seen from the next hex, like a ruin. Added after the map, so it never reshapes terrain. A landmark has
+        // no marker kind — `other` only says it's a point of interest; the world map draws one standard marker for all.
+        map.locations[at] = { name: s.name, hex: hintedHex(map, hex, `${s.leagues} leagues ${s.direction}`, at), kind: 'site', known: false, revealed: false, addedInPlay: true, aliases: [], poi: 'other' };
+      }
+    });
+    await Promise.all(placed.map(({ s, at }) => writeEntityPart(slug, 'location', at, 'profile',
+      `# ${s.name}\n\n${s.description}\n\n## DM Notes\n**Kind:** point of interest | **Region:** [[${region.slug}]]\n${s.trouble ? `**Trouble:** ${s.trouble}\n` : ''}`)));
+    await upsertQuests(slug, placed.filter(({ s }) => s.quest).map(({ s, at }) => newQuest({
+      id: books.quest.claim(s.quest!.id, at), name: s.quest!.name, description: s.quest!.description, status: 'undiscovered', log: [], addedAt: today(), relatedLocation: at,
+    })));
+    st.pass3.pois.push(region.slug);
+    succeeded(st, 'pois', region.slug);
+    console.log(`[worldgen] ${slug}: ${region.name} — ${placed.length} points of interest, ${placed.filter(x => x.s.quest).length} with a quest`);
+  } catch (err) { failed(st, 'pois', region.slug, `${region.name}: points of interest`, err); }
+}
+
 export async function runPass3(slug: string, st: WorldGenState, p: WorldGenProviders, save: () => Promise<void>): Promise<void> {
   const books = await openBooks(slug);
   const step = stepper(slug, st, save);
@@ -756,6 +796,8 @@ export async function runPass3(slug: string, st: WorldGenState, p: WorldGenProvi
 
   await eachLimited(st.regions.filter(r => r.sites.length && !st.pass3.sites.includes(r.slug)), region =>
     step(`sites.${region.slug}`, () => seedSites(slug, st, region, p, books)));
+  await eachLimited(st.regions.filter(r => !st.pass3.pois.includes(r.slug)), region =>
+    step(`pois.${region.slug}`, () => seedPois(slug, st, region, p, books)));
 }
 
 /** Every faction's profile, for prompts that need the whole cast of powers. */

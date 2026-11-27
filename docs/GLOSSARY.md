@@ -147,6 +147,32 @@ where the group stands.
 **EVENT_ADD / EVENT_CANCEL / EVENT_LEARNED** — the Playing VDM's tags: schedule a note for a time ("come back at noon"),
 cancel events the party stopped, and record that the party found out when one happens (the quest log's "When").
 
+## Points of interest (`packages/api/src/pointOfInterest.ts`, `townMap.ts`)
+
+**Point of interest (POI)** — a small thing to explore on the town map or the world map: a well, a bell on a post, a
+wayside shrine, a spring. Worth a short scene and a little reward, not a session — though one can carry a quest (a
+sick child and a well). Stored as `MapLocation.poi` (its marker), never in the place's .md, which session end
+rewrites. New campaigns only (from 2026-11-27).
+- **Which places are one:** in a town, one small call when the place is made (world gen, SCENE_BUILD, a quest plan's
+  in-town lead, a RUMOR heard in town) asks whether it's a building or a thing standing in the open
+  (`poiMarks`). A RUMOR's call also says whether the place is in that town at all (`rumoredInTown`). No answer means a
+  building.
+- **On the town map** it gets a small spot at a street's edge, nearest a junction (`claimSpot`), instead of a house —
+  still an entry in `TownMap.buildings`, flagged `poi`, so zones, directions and events find it like any building.
+- **On the world map** they're **landmarks** — wonders and oddities, larger than life and free-form, nothing like a
+  town's well. World generation seeds 3–5 per region (`seedPois`, worldGen.ts), each near one of its settlements or
+  sites; about one in three has a **trouble** and a quest waiting undiscovered. No marker kinds: every one is drawn
+  with the same standard landmark marker (`poi` is stored as `other` only to say it is one).
+- **Found** by a rumor (the narrator's RUMOR, directions) or by proximity — on the world map from the next hex, in a
+  town by walking within 3 grid hexes (`passedPois`, townZones.ts). The map flashes it and pans to it.
+- **Its content** (`poiContent.ts`): what draws the eye, what looking closer finds, and its reward — written once, on
+  the rumor that reveals it (from the chat that mentioned it) or when the narrator first needs it. The game rolls the
+  reward: coin (3d6 sp per party level), a small item, or a clue to a hidden place nearby. The entity's `poi` part,
+  DM eyes only; marked found the first time the narrator pays it out.
+
+**POI marker** — its icon (`client/src/townMap/poiMarker.ts`): in a town `well`, `bell`, `shrine` or `other`; on the
+world map one standard landmark marker. Drawn only once the place is known.
+
 ## Known gaps
 
 None outstanding against the questline model (docs/QUESTLINES.md) as of 2026-11-10.

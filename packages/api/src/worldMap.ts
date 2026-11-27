@@ -1,4 +1,4 @@
-import type { GroupColor, Hex, Landmass, LandTerrain, MapLocation, PlaceType, Terrain, TravelEvent, WaterHint, WorldInfo, WorldMapState } from 'shared';
+import type { GroupColor, Hex, Landmass, LandTerrain, MapLocation, PlaceType, PoiMark, Terrain, TravelEvent, WaterHint, WorldInfo, WorldMapState } from 'shared';
 import {
   LAND_TERRAINS, MAX_MARCH_HOURS, continentAt, hexSpace, landTerrain, PERMANENT_GROUP_TRACKS, PLACE_TYPES, terrainHours, isSnowy, createTerrain, findRoute, hexDistance,
   hexEquals, hexKey, hexNeighbours, hexToPixel, hiddenAt, isConcealed, isWorldMapPoint, isPort, marchUsed, overtimeHours, pixelToHex, regionAt, trackTown,
@@ -271,16 +271,20 @@ export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: str
 
 /** Places inside a settlement or site (an inn in a town) — on its hex, so they never reshape the
  * terrain. Lit, and already visited, when the parent has been visited. Existing slugs untouched.
- * Mutates `map`. */
-export function addPlacesInside(map: WorldMapState, parentSlug: string, places: Array<{ slug: string; name: string }>): void {
+ * Mutates `map`. `poi`: a point of interest's marker (pointOfInterest.ts). `concealed`: lit only by a RUMOR or
+ * walking near it, whatever its parent. */
+export function addPlacesInside(map: WorldMapState, parentSlug: string, places: Array<{ slug: string; name: string; poi?: PoiMark | null | undefined; concealed?: boolean }>): void {
   const parent = map.locations[parentSlug];
   if (!parent) return;
   for (const p of places) {
     if (map.locations[p.slug]) continue;
+    const lit = parent.visitedAt !== undefined && !p.concealed;
     map.locations[p.slug] = {
       name: p.name, hex: parent.hex, kind: 'site', parent: parentSlug, known: false,
-      revealed: parent.visitedAt !== undefined, aliases: [],
-      ...(parent.visitedAt !== undefined ? { visitedAt: parent.visitedAt } : {}),
+      revealed: lit, aliases: [],
+      ...(lit ? { visitedAt: parent.visitedAt! } : {}),
+      ...(p.poi ? { poi: p.poi } : {}),
+      ...(p.concealed ? { concealed: true } : {}),
     };
   }
 }
@@ -636,6 +640,15 @@ export function rumor(map: WorldMapState, slug: string, name: string, hint: stri
   const existing = map.locations[slug];
   if (existing) { existing.revealed = true; return false; }
   map.locations[slug] = { name, hex: hintedHex(map, from, hint, slug), kind: 'site', known: false, revealed: true, addedInPlay: true, aliases: [] };
+  return true;
+}
+
+/** RUMOR for a new place in the town the group is in (pointOfInterest.ts rumoredInTown): one of its places, lit but not
+ * visited, with its marker when it's a point of interest. Returns false if the slug's taken or there's no such town.
+ * Mutates `map`. */
+export function rumorInTown(map: WorldMapState, town: string, slug: string, name: string, poi?: PoiMark | null): boolean {
+  if (map.locations[slug] || !map.locations[town]) return false;
+  map.locations[slug] = { name, hex: map.locations[town]!.hex, kind: 'site', parent: town, known: false, revealed: true, addedInPlay: true, aliases: [], ...(poi ? { poi } : {}) };
   return true;
 }
 

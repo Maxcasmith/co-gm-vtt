@@ -284,6 +284,23 @@ of the hex map. Layout in `api/src/townMap.ts` (pure, seeded), glue + per-track 
   only a full town grows a new building. Nothing else ever moves. Exception (2026-11-18): a place whose name contains
   another of the town's place names ("the cot behind the Mill") goes beside that one instead (`namedNeighbour`). Missive
   addresses are told to take names of their own. SCENE_BUILD walks the group's tokens to the place's door, as TRAVEL does.
+- **Points of interest aren't houses (2026-11-27, new campaigns only):** a place whose map entry has `poi` (a well,
+  a bell on a post — `pointOfInterest.ts`, decided when the place is made) gets a 2.4 m spot at a street's edge near a
+  junction (`claimSpot`), drawn as a marker (`poiMarker.ts`), never a roof. Saved towns keep what they have — a
+  world-gen one in an older campaign (veyr-c3's Split Bell) still has its house, intentional (Max). A point of
+  interest still gets a house number at naming; the hover shows its street only. Unknown, it draws nothing at all.
+  **A RUMOR heard in town makes it (Max):** a new place the party is told of while in a town gets one call
+  (`rumoredInTown`) — in this town, and whether it's a POI. In it: a place of the town, lit, not visited, given its spot (or
+  house) near the group on the next broadcast. Elsewhere, or a failed call: out on the world map along the hint, as
+  before. Before this, every new RUMOR place went out on the world map, even one down the lane.
+  **Intentional (Max, 2026-11-27):** a town's points of interest come only from rumors, plus a quest plan's in-town
+  lead that is one (placed hidden: `concealed`) — world gen seeds them on the world map only (`seedPois`). World-map
+  POIs are free-form landmarks with no marker kinds — one standard marker for all, intentional (Max): their range is
+  too wide for a fixed icon set. Walking within
+  3 grid hexes of a hidden one finds it (`passedPois`). A POI's marker stays the same once explored. Its hook and
+  reward are written once (`poiContent.ts`): the chat comes first in the call's input — on 20b, last, it was ignored
+  (`experiments/poi/content.ts`). The reward counts as given on the first matching payout tag while the group is at
+  or beside it: any coin for a coin reward, the item by name, the clue's place by name.
 - **Unlit places are just buildings** — their names never reach the browser (`playerTownMap`).
 - **Streets have names and houses have numbers (2026-11-20).** `townAddresses.ts` `nameTown`: the main-street
   polylines running straightest through each junction are chained into one named street (`TownMap.ways`, `major`);

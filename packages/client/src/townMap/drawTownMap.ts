@@ -4,6 +4,7 @@ import { drawTimeOfDay } from '../worldMap/terrainArt.ts';
 import { drawToken } from '../canvas/drawToken.ts';
 import { toScreen, toWorld, type Camera } from '../worldMap/useMapCamera.ts';
 import { drawBoardMarker } from './boardMarker.ts';
+import { drawPoiMarkers } from './poiMarker.ts';
 import { drawStreetLabels } from './streetLabels.ts';
 import { RED_ROOF_ODDS, brighter, townColour, townPalette } from './palette.ts';
 import { drawTownMarks, townMarks, type Mark } from './townMarks.ts';
@@ -308,7 +309,8 @@ function paintStatic(ctx: CanvasRenderingContext2D, town: PlayerTownMap, art: De
 
   // Buildings: a soft shadow down-right (up close), the roof, a chimney. Found places a shade brighter.
   town.buildings.forEach((b, i) => {
-    if (!seen(b, Math.max(b.w, b.h))) return;
+    // A point of interest has no roof: its marker is drawn in screen space (poiMarker.ts), or nothing while unknown.
+    if (b.poi || !seen(b, Math.max(b.w, b.h))) return;
     const look = art.roofs[i]!;
     ctx.save();
     ctx.translate(b.x, b.y);
@@ -395,6 +397,8 @@ export interface TownDrawn {
   streets: Array<{ way: number; x0: number; x1: number; y0: number; y1: number }>;
   /** The missive board's icon as drawn, null when not in view. */
   board: { x0: number; x1: number; y0: number; y1: number } | null;
+  /** Points of interest's markers as drawn, each with its building. */
+  marks: Array<{ building: number; x0: number; x1: number; y0: number; y1: number }>;
 }
 
 /** Draws the town. */
@@ -419,7 +423,7 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, gol
   } else paintStatic(ctx, town, art, z, { x0, x1, y0, y1 }, tone);
   for (const i of goldRoofs) {
     const b = town.buildings[i];
-    if (!b) continue;
+    if (!b || b.poi) continue;
     ctx.save();
     ctx.translate(b.x, b.y);
     ctx.rotate(b.a);
@@ -457,6 +461,9 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, gol
   // A pale outline separates the lettering from roofs and dark ground without a background.
   // Buildings and roads share typography, outlines and placement; the party's building gets first pick.
   const taken: Array<{ x0: number; x1: number; y0: number; y1: number }> = [];
+  // Points of interest's markers first: their names, and street names, keep clear of them.
+  const marks = drawPoiMarkers(ctx, town, cam, width, height, goldRoofs);
+  taken.push(...marks);
   const labelHeight = 28, padding = 5, gap = 6;
   ctx.font = LABEL_FONT;
   const named = town.buildings.map((b, i) => ({ b, i })).filter(({ b }) => b.place).sort((x, y) => Number(y.b.place === hub) - Number(x.b.place === hub));
@@ -465,7 +472,8 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, gol
     ...named.map(({ b, i }) => ({
       text: town.names[b.place!] ?? '',
       at: toScreen(cam, width, height, b),
-      reach: Math.max(b.w, b.h) * z / 2,
+      // A marker's label hangs off the marker, not the tiny spot under it.
+      reach: b.poi ? 14 : Math.max(b.w, b.h) * z / 2,
       current: b.place === hub,
       building: i,
     })),
@@ -610,5 +618,5 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, gol
   ctx.beginPath(); ctx.moveTo(cx, cy - 22); ctx.lineTo(cx + 5, cy); ctx.lineTo(cx, cy + 22); ctx.lineTo(cx - 5, cy); ctx.closePath(); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(cx, cy - 22); ctx.lineTo(cx + 5, cy); ctx.lineTo(cx - 5, cy); ctx.closePath(); ctx.fill();
   compassLabel('N', { x: cx, y: cy - 24 }, COMPASS_FONT, 0);
-  return { tokens: drawn, labels: labelBoxes, streets: streetBoxes, board };
+  return { tokens: drawn, labels: labelBoxes, streets: streetBoxes, board, marks };
 }

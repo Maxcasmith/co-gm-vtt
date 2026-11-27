@@ -1,9 +1,33 @@
-import { useEffect, useMemo, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
 import type { DungeonRoom, EnvironmentVfx } from 'shared';
 import { inRoom, roomVfx } from 'shared';
 import { CELL } from './constants.ts';
 
 type Point = { x: number; y: number };
+
+/** How long a sky change crossfades — the old weather thins out as the new one thickens, never a pop. */
+const FADE_MS = 2500;
+const NO_SKY: EnvironmentVfx[] = [];
+
+type Fade = { from: EnvironmentVfx[]; to: EnvironmentVfx[]; at: number };
+
+/** The sky being faded out and the one fading in, since the last change. Mount shows the sky at once (at = 0). */
+function useSkyFade(effects: EnvironmentVfx[]): Fade {
+  const [fade, setFade] = useState<Fade>({ from: [], to: effects, at: 0 });
+  useEffect(() => {
+    setFade(f => f.to === effects ? f : { from: f.to, to: effects, at: performance.now() });
+    const done = setTimeout(() => setFade(f => f.from.length ? { ...f, from: [] } : f), FADE_MS);
+    return () => clearTimeout(done);
+  }, [effects]);
+  return fade;
+}
+
+/** Both skies at time `now` (ms), each scaled by how far the fade has run. */
+function fadedAt({ from, to, at }: Fade, now: number): EnvironmentVfx[] {
+  const k = Math.min(1, (now - at) / FADE_MS);
+  if (k >= 1) return to;
+  return [...from.map(fx => ({ ...fx, opacity: fx.opacity * (1 - k) })), ...to.map(fx => ({ ...fx, opacity: fx.opacity * k }))];
+}
 
 /**
  * Room weather (rain, snow, fog, embers, motes), seen in depth from a camera over the screen centre — its own canvas just above the map, so the map never has to redraw per frame for it.
@@ -23,7 +47,9 @@ export function useEnvironmentVfx(
   zoomRef: { readonly current: number },
   active: boolean,
 ) {
-  const wet = useMemo(() => (rooms ?? []).filter(r => roomVfx(r, weather).length), [rooms, weather]);
+  const fade = useSkyFade(weather);
+  const anySky = useMemo(() => [...fade.from, ...fade.to], [fade]);
+  const wet = useMemo(() => (rooms ?? []).filter(r => roomVfx(r, anySky).length), [rooms, anySky]);
   // Only rooms the sight polygon can reach — decided per React change (a step, a door), never per frame.
   const inSight = useMemo(() => {
     if (!visiblePolygon) return wet;
@@ -35,8 +61,8 @@ export function useEnvironmentVfx(
   const draw = useMemo(() => !active || !cells || !inSight.length ? null : (ctx: CanvasRenderingContext2D, w: number, h: number, t: number) => {
     const rect = mapRef.current?.getBoundingClientRect();
     const view = { panX: (rect?.left ?? 0) + panRef.current.x, panY: (rect?.top ?? 0) + panRef.current.y, zoom: zoomRef.current };
-    drawEnvironmentVfx(ctx, inSight, weather, cells, visiblePolygon, view, w, h, t);
-  }, [mapRef, panRef, zoomRef, active, cells, inSight, weather, visiblePolygon]);
+    drawEnvironmentVfx(ctx, inSight, fadedAt(fade, t * 1000), cells, visiblePolygon, view, w, h, t);
+  }, [mapRef, panRef, zoomRef, active, cells, inSight, fade, visiblePolygon]);
   useAnimatedCanvas(canvasRef, draw);
 }
 
@@ -46,9 +72,10 @@ export function useEnvironmentVfx(
  * No effects = no loop.
  */
 export function useScreenVfx(canvasRef: RefObject<HTMLCanvasElement | null>, effects: EnvironmentVfx[] | undefined) {
-  const draw = useMemo(() => !effects?.length ? null : (ctx: CanvasRenderingContext2D, w: number, h: number, t: number) => {
+  const fade = useSkyFade(effects ?? NO_SKY);
+  const draw = useMemo(() => !fade.to.length && !fade.from.length ? null : (ctx: CanvasRenderingContext2D, w: number, h: number, t: number) => {
     const area: Area = { x: 0, y: 0, w, h, cells: (w * h) / (CELL * CELL), zoom: 1, t, cx: w / 2, cy: h / 2 };
-    for (const fx of effects) {
+    for (const fx of fadedAt(fade, t * 1000)) {
       ctx.globalCompositeOperation = 'source-over';
       ctx.save();
       // Pale rain needs a dark edge to remain visible over town parchment and snowy ground.
@@ -65,7 +92,7 @@ export function useScreenVfx(canvasRef: RefObject<HTMLCanvasElement | null>, eff
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-  }, [effects]);
+  }, [fade]);
   useAnimatedCanvas(canvasRef, draw);
 }
 
