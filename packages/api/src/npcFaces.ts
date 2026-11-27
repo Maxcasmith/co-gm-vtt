@@ -154,6 +154,7 @@ export async function generateFaceSet(species: string, gender: NpcFaceGender, su
   });
   if (!tiles) return undefined;
   const id = randomUUID();
+  // Numbered in reading order, which the prompt asks to be age order: face_01 youngest, face_25 oldest.
   const faces = tiles.map((_, i) => `face_${String(i + 1).padStart(2, '0')}.png`);
   await Promise.all(tiles.map(async (tile, i) => getMediaStore().put(path.join(setDir(species, gender, id), faces[i]!),
     await seatBust(await clearPaintedChecker(tile), FACE_SIZE))));

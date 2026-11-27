@@ -276,13 +276,17 @@ ${scaled
     ? '* **Horns, frills and crests** — size, shape and number'
     : `* **Hair** — length, texture, style, colour${look ? ' (within that look)' : ''}; some with none at all${facialHair(species, gender) ? `; ${facialHair(species, gender)}` : ''}`}
 * **${scaled ? 'Scales' : 'Skin'}** — ${look ? 'shade within that look' : `tone across the full natural range for a ${species}`}, and texture from smooth to weathered, scarred${scaled ? ' or chipped' : ', freckled or lined'}
-* **Age** — from young adult to elderly
+* **Age** — from young adult to elderly, **in order across the grid** (see AGE ORDER)
 * **Face shape** — narrow, broad, round, angular, long, square
 * **Build** — from gaunt to heavyset, with the face's fullness to match
 * **Eyes** — shape, set, size and colour
 * **Nose and lips** — shape and size
 * **Attractiveness** — from plain or rough-looking to striking, as in any real crowd
 * **Expression** — calm, wary, cheerful, stern, tired, curious
+
+# AGE ORDER
+
+Arrange the figures strictly by age in reading order — left to right, then top row to bottom row. The **top-left** figure is the youngest, each figure is the same age as or older than the one before it, and the **bottom-right** figure is the oldest. Spread the ages evenly: the top row are young adults, the middle row middle-aged, the bottom row elderly. Every other trait varies freely, whatever the age.
 
 ${PORTRAIT_CONTENT_GUIDELINES}
 
@@ -300,7 +304,8 @@ There must be:
 2. The thin magenta grid line is present, solid and unbroken on every interior cell boundary
 3. Every figure is clearly a ${person}, and all 25 are visibly different people${smooth ? ', every one with a smooth, bare chin, jaw and upper lip' : ''}
 4. Every figure fits inside its own cell with margin on all sides
-5. Fully transparent background in every cell, same art style and lighting`;
+5. Fully transparent background in every cell, same art style and lighting
+6. Ages ascend in reading order, youngest top-left to oldest bottom-right`;
 }
 
 export interface PropSpriteEntry {
