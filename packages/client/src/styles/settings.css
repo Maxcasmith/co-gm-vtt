@@ -682,3 +682,7 @@
 .dev-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .dev-slider-row { display: flex; align-items: center; gap: 10px; }
 .dev-slider { flex: 1; accent-color: var(--gold); }
+.dev-resolve-row { display: flex; align-items: flex-start; gap: 10px; }
+.dev-resolve-row details { flex: 1; }
+.dev-xp-row { display: flex; align-items: flex-end; gap: 10px; }
+.dev-xp-row > :first-child { flex: 1; }

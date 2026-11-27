@@ -3,7 +3,6 @@ import type { Character, CharacterClassLevel, CharacterStoryboard, Goal, HouseRu
 import { HIT_DICE, calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel, exhaustionPenalty, EXHAUSTION_MAX, flattenInventory, isArmor, isWeapon, isOrb, ladderKind, hasHeroicInspiration } from "shared";
 import { on, dispatch } from "./events.ts";
 import { Button } from "./components/Button/Button.tsx";
-import ItemIcon from "./ItemIcon.tsx";
 import { API, modNum } from "./characterSheet/helpers.tsx";
 import { AbilitiesTab } from "./characterSheet/AbilitiesTab.tsx";
 import { FeaturesTab } from "./characterSheet/FeaturesTab.tsx";
@@ -312,7 +311,7 @@ export default function CharacterSheetOverlay({
             </p>
             {hasHeroicInspiration(character) && (
               <Tooltip as="p" text="Spend it to reroll a failed d20 test — the new roll stands" className="sheet-inspiration">
-                <ItemIcon className="sheet-inspiration-icon" name="Heroic Inspiration" alt="" />
+                <span className="sheet-inspiration-star" aria-hidden="true">★</span>
                 Heroic Inspiration
               </Tooltip>
             )}
@@ -405,7 +404,7 @@ export default function CharacterSheetOverlay({
                 ? Math.min(currentXp - levelFloor, barMax)
                 : barMax;
             return (
-              <div className="sheet-xp">
+              <div className={`sheet-xp${canLevel ? " sheet-xp--ready" : ""}`}>
                 <progress
                   className="sheet-xp-bar"
                   max={barMax}

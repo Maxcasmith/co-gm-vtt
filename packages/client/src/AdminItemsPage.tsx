@@ -53,7 +53,6 @@ const DOCK_ONLY_ICONS = [
   { name: 'Extinguish', description: 'Extinguish, a combat action icon: rolling on the ground to put out flames.' },
   { name: 'Escape', description: 'Escape, a combat action icon: breaking free of bonds or restraints.' },
   { name: 'Jump', description: 'Jump, a combat movement icon.' },
-  { name: 'Heroic Inspiration', description: 'Heroic Inspiration, a combat icon: a spark of heroic resolve, a second chance at a failed roll.' },
   { name: "Hunter's Mark", description: "Hunter's Mark, a Ranger spell icon: marking prey for the hunt." },
   { name: 'Breath Weapon', description: 'Breath Weapon, a Dragonborn species combat ability icon.' },
   { name: 'Pact Weapon', description: 'Pact Weapon, a Warlock Pact of the Blade combat ability icon.' },

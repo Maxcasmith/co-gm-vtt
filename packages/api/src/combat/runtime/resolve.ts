@@ -44,6 +44,16 @@ export async function fillResolve(cid: string, charId: string, source: string): 
   await addResolve(cid, charId, RESOLVE_MAX, source);
 }
 
+/** Dev Tools only: a full meter empties, any other fills. Tells the player either way; leaves the tally alone. */
+export async function toggleResolve(cid: string, charId: string): Promise<void> {
+  let full = false;
+  await updateCharacter(cid, charId, c => {
+    full = (c.resolve ?? 0) < RESOLVE_MAX;
+    return { ...c, resolve: full ? RESOLVE_MAX : 0 };
+  });
+  tellReady(charId, full);
+}
+
 /** Spends Heroic Inspiration: empties a full meter. False (and nothing changes) when it wasn't full. */
 export async function spendResolve(cid: string, charId: string): Promise<boolean> {
   let spent = false;

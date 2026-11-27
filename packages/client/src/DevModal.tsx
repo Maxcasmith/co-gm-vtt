@@ -8,6 +8,7 @@ import { dispatch } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
 import { DevPlanningFeed } from './DevPlanningFeed.tsx';
 import { DevResolvePanel } from './DevResolvePanel.tsx';
+import { DevXpPanel } from './DevXpPanel.tsx';
 import { DevEventsPanel } from './DevEventsPanel.tsx';
 
 /** Local previews of things normally set by the campaign or the clock — nothing is sent to the server.
@@ -208,6 +209,7 @@ export default function DevModal({ open, campaignId, onClose, combatLogText, onC
           </div>
         </div>
         <DevResolvePanel campaignId={campaignId} />
+        <DevXpPanel campaignId={campaignId} />
         <DevEventsPanel campaignId={campaignId} />
         <div className="settings-toggle-row">
           <div className="settings-toggle-text">
