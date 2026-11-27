@@ -15,6 +15,7 @@ import { ensureBoard } from '../missives.ts';
 import { playerQuest } from '../quests/questLog.ts';
 import { claimBuilding, entityField, hubOf, namedNeighbour, layoutTown, playerTownMap, townGates, townEntrance, townHubs, townRivers, townTier } from '../townMap.ts';
 import { townFigures } from '@/eventFigures.ts';
+import { onMarch } from '@/storyEvents/engine.ts';
 import { rollCheck } from '../combat/runtime/rolls.ts';
 import { seatTokens } from '../townZones.ts';
 import { keptDie } from '../combat/dice.ts';
@@ -304,6 +305,8 @@ export function registerWorldMapHandlers(ctx: JoinContext): void {
       // Stopped short: the rest of the route stays drawn, ready to continue.
       (await toTracks(campaignId, [track])).emit('map:route:preview', { player, track, hexes: t.remaining, hours: next });
       await report(track, t.hours, t.overtime, message, t.event);
+      // What waits at a place for whoever comes (an arrival event): every hex walked is a step past it.
+      await onMarch(campaignId, track, t.walked);
     })().catch(err => logError('worldMap:travel', err));
   });
 

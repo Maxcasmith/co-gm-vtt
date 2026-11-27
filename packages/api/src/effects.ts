@@ -945,4 +945,6 @@ async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupC
   if (wasIn && wasIn !== nowIn) await clearTownTokens(cid, wasIn, track);
   await broadcastWorldMap(cid);
   if (walkTo && nowIn && wasIn === nowIn) await walkGroupTo(cid, track, walkTo);
+  // A narrated move is a step too: whatever waits there for whoever comes (an arrival event) fires.
+  else if (walkTo) await (await import('@/storyEvents/engine.ts')).onStep(cid, track);
 }

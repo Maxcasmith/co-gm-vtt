@@ -25,6 +25,7 @@ import { registerSocketHandlers } from './socketHandlers/index.ts';
 import { issueToken } from './characterAuth.ts';
 import { addPlacesInside, buildWorldMap, eventBrief, terrainFor, trackHex } from './worldMap.ts';
 import { getPartyGroups } from './partyGroups.ts';
+import { addEvents, readArchive, readEvents } from './storyEvents/store.ts';
 
 if (!LLM_STUB) throw new Error('run with LLM_STUB=1 — this check must never call a real model');
 
@@ -190,6 +191,14 @@ async function main(): Promise<void> {
 
   await check('red travels to Tenby: clock moves by the route hours, blue stays put, Aria\'s line is posted', async () => {
     clear();
+    // Something waiting on a hex the route passes (hidden: never sighted, so the trip doesn't stop) and one off it.
+    const mid = route.hexes[Math.floor(route.hexes.length / 2) - 1]!, far = { q: map.locations['tenby']!.hex.q + 12, r: map.locations['tenby']!.hex.r };
+    const site = (name: string, hex: typeof mid) => ({ name, hex, kind: 'site' as const, concealed: true, known: false, revealed: false, addedInPlay: true as const, aliases: [] });
+    await updateWorldMap(SLUG, mm => { mm.locations['toll-cairn'] = site('Toll Cairn', mid); mm.locations['far-cairn'] = site('Far Cairn', far); });
+    await addEvents(SLUG, [
+      { id: 'on-the-way', source: 'plan', triggers: [{ entered_area: { map: 'world', anchor: 'toll-cairn', radius: 0 } }], effects: [] },
+      { id: 'off-the-way', source: 'plan', triggers: [{ entered_area: { map: 'world', anchor: 'far-cairn', radius: 0 } }], effects: [] },
+    ]);
     sockets.Aria.emit('map:travel', { hexes: route.hexes });
     await waitFor('map:state after travel', () => got('Bex', 'map:state'));
     const m = last<PlayerWorldMap>('Bex', 'map:state')!;
@@ -200,6 +209,10 @@ async function main(): Promise<void> {
     await waitFor('Virtual DM travel line in chat', () => got('Aria', 'chat:message', a => (a[0] as { text: string; senderName: string }).senderName === 'Virtual DM' && (a[0] as { text: string }).text.includes('arriving at Tenby')));
     assert.strictEqual((await getPartyGroups(SLUG)).scenes?.red?.currentLocation, 'tenby');
     assert.ok((await readWorldMap(SLUG))!.locations['tenby']!.visitedAt === START_SECS + route.hours * 3600);
+    // A march is a step past every hex it walked: what waited on the way fired; what waits elsewhere still waits.
+    for (const until = Date.now() + 8000; !(await readArchive(SLUG)).some(e => e.id === 'on-the-way') && Date.now() < until;) await sleep(50);
+    assert.strictEqual((await readArchive(SLUG)).find(e => e.id === 'on-the-way')?.status, 'DEPLOYED', 'passed on the march: fired');
+    assert.ok((await readEvents(SLUG)).some(e => e.id === 'off-the-way'), 'off the route: still waiting');
   });
 
   await check('RUMOR / TRAVEL tags parse out of DM text', async () => {

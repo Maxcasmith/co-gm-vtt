@@ -4,7 +4,7 @@
 // (onQuestSettled). Due events fire in world-time order, each at its own time (a long rest through a window fires both
 // its ends, stamped when they happened); one that fires can set off others in the same pass (event_deployed).
 // The world moves on while the party sleeps: nothing here waits for them (Max, 2026-11-20).
-import type { EntityRef, EventArea, EventEffect, EventTrigger, GroupColor, PartyGroups, SessionManifest, TownMap, WorldEvent, WorldMapState } from 'shared';
+import type { EntityRef, EventArea, EventEffect, EventTrigger, GroupColor, Hex, PartyGroups, SessionManifest, TownMap, WorldEvent, WorldMapState } from 'shared';
 import { formatWorldTime, hexDistance, townDistance, trackTown } from 'shared';
 import { appendEntityNotes, listCharacters, readEntity, readManifest, readQuestsById, readTownMap, readWorldMap, updateEntityPart, updateWorldMap, writeEntityPart } from '@/storage.ts';
 import { getPartyGroups, sceneFor } from '@/partyGroups.ts';
@@ -16,7 +16,8 @@ import { addEvents, cancelEvents, readArchive, readEvents, updateEvents } from '
 /** How many rounds of events setting off events one pass runs — a loop of them stops here. */
 const MAX_CHAIN = 10;
 
-export type EventCause = { kind: 'clock'; before: number; after: number } | { kind: 'step'; track: GroupColor } | { kind: 'quest' };
+/** `hex`: a march's step is checked hex by hex as it was walked (the group is already at the end of it). */
+export type EventCause = { kind: 'clock'; before: number; after: number } | { kind: 'step'; track: GroupColor; hex?: Hex | undefined } | { kind: 'quest' };
 
 /** Everything a check reads, loaded once per pass. */
 interface World { cid: string; map: WorldMapState | null; groups: PartyGroups; manifest: SessionManifest | null; towns: Map<string, TownMap | null> }
@@ -34,11 +35,11 @@ async function townOf(w: World, slug: string): Promise<TownMap | null> {
 /** Whether `track` stands in `area`: on the world map, its hex within `radius` of the anchor's; on a town grid, inside
  * the anchor place, or a token of the group on the anchor's building or within `radius` steps of its door. A track
  * inside a dungeon is nowhere in the open world. */
-async function inArea(w: World, area: EventArea, track: GroupColor): Promise<boolean> {
+async function inArea(w: World, area: EventArea, track: GroupColor, hex?: Hex): Promise<boolean> {
   const anchor = w.map?.locations[area.anchor];
   if (!w.map || !w.manifest || !anchor || w.groups.locations?.[track]) return false;
   if (area.map === 'world') {
-    const at = w.map.groupHexes[track];
+    const at = hex ?? w.map.groupHexes[track];
     return !!at && hexDistance(at, anchor.hex) <= area.radius;
   }
   const town = anchor.parent;
@@ -88,7 +89,7 @@ async function holdsAt(w: World, f: Facts, t: EventTrigger, cause: EventCause): 
   if (reached !== undefined && f.now < reached) return null;
   const at = reached !== undefined && cause.kind === 'clock' && reached > cause.before ? reached : f.now;
   if (t.world_time_before !== undefined && at >= t.world_time_before) return null;
-  if (t.entered_area && !(cause.kind === 'step' && await inArea(w, t.entered_area, cause.track))) return null;
+  if (t.entered_area && !(cause.kind === 'step' && await inArea(w, t.entered_area, cause.track, cause.hex))) return null;
   if (t.in_area && !await anyoneIn(w, t.in_area)) return null;
   if (t.event_deployed && !f.deployed.has(t.event_deployed)) return null;
   if (t.quest_status && f.quests.get(t.quest_status.quest) !== t.quest_status.status) return null;
@@ -188,7 +189,12 @@ export async function checkEvents(cid: string, cause: EventCause): Promise<World
 }
 
 export const onClock = (cid: string, before: number, after: number) => checkEvents(cid, { kind: 'clock', before, after });
-export const onStep = (cid: string, track: GroupColor) => checkEvents(cid, { kind: 'step', track });
+export const onStep = (cid: string, track: GroupColor, hex?: Hex) => checkEvents(cid, { kind: 'step', track, hex });
+
+/** A march on the world map: each hex walked, in order, is a step — an ambush on a hex the route passed fires too. */
+export async function onMarch(cid: string, track: GroupColor, walked: Hex[]): Promise<void> {
+  for (const hex of walked) await onStep(cid, track, hex);
+}
 
 /** A quest was resolved or failed: its pending events are cancelled, then anything waiting on its outcome fires. */
 export async function onQuestSettled(cid: string, questId: string): Promise<void> {
