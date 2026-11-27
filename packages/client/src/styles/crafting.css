@@ -10,7 +10,12 @@
 .craft-why { grid-column: 1 / -1; color: var(--text-muted); font-size: 11px; font-style: italic; }
 /* Recipe cards: the shop's item card (.shop-item, styles/shop.css) as one button — gold edge on hover, faded when it can't be prepared. */
 .craft-recipes { padding-right: 4px; }
-button.craft-card { width: 100%; text-align: left; font: inherit; color: var(--text); cursor: pointer; transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s; }
+.craft-recipes .shop-category-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 6px; }
+.craft-recipes .shop-category-title { grid-column: 1 / -1; }
+/* A disabled card sits in the tooltip's wrapper, which would otherwise shrink it to its text. */
+.craft-recipes .tooltip-trigger--wrap { display: flex; min-width: 0; }
+/* Taller than the shop's card: room for two chip rows plus a two-line "can't prepare" reason. */
+button.craft-card { height: 116px; margin: 0; min-width: 0; width: 100%; text-align: left; font: inherit; color: var(--text); cursor: pointer; transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s; }
 button.craft-card .shop-item-name, button.craft-card .craft-why { display: block; }
 button.craft-card .shop-stat { cursor: inherit; }
 button.craft-card:hover:not(:disabled) { border-color: color-mix(in srgb, var(--gold) 70%, var(--border)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 25%, transparent), 0 4px 14px rgba(0, 0, 0, 0.35); }
