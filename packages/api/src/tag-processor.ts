@@ -1,3 +1,4 @@
+import { asGender } from './npcVoice.ts';
 import type { Item, Weapon, Consumable, Ammunition, EnemyStatBlock, CheckRequest, CurrencyDenomination, QuestReward, HealingPotionTier } from 'shared';
 import { HEALING_POTION_TIERS, SKILL_ABILITY, SRD_WEAPONS } from 'shared';
 import type { StoryProviderAdapter } from './providers/index.ts';
@@ -15,7 +16,8 @@ export type TagEffect =
   | { type: 'party_leave'; allyName: string }
   | { type: 'combat_init'; combatants: string[] }
   | { type: 'scene_build'; locationName: string; detail: string }
-  | { type: 'npc_build'; npcName: string; detail: string }
+  /** gender: the DM's [[NPC_BUILD:Name|Male:…]] — written only into a file with none yet (effects.ts). */
+  | { type: 'npc_build'; npcName: string; detail: string; gender?: 'Male' | 'Female' }
   | { type: 'scene_state'; locationName: string; state: string }
   | { type: 'npc_state'; npcName: string; state: string }
   | { type: 'npc_met'; npcName: string; participants: string[] }
@@ -288,7 +290,8 @@ export async function processVdmResponse(
     effects.push({ type: 'conversation_enter', npcName: enter });
   }
 
-  const SPEAKING_AS_RE = /\[\[SPEAKING_AS:([^\]]+)\]\]/;
+  // The name only: anything a model puts after a "|" is dropped, never read as part of it.
+  const SPEAKING_AS_RE = /\[\[SPEAKING_AS:([^\]|]+)(?:\|[^\]]*)?\]\]/;
   const speakingAsMatch = text.match(SPEAKING_AS_RE);
   const speakingAs = speakingAsMatch?.[1]?.trim();
   if (speakingAs) console.log(`[tag] SPEAKING_AS: ${speakingAs}`);
@@ -579,11 +582,14 @@ export async function processVdmResponse(
       effects.push({ type: 'scene_build', locationName, detail });
     }),
     ...npcBuildMatches.map(async match => {
-      const npcName = match[1]?.trim();
+      // [[NPC_BUILD:Name:detail]] or [[NPC_BUILD:Name|Female:detail]] — the gender rides with the name.
+      const [rawName, rawGender] = (match[1] ?? '').split('|');
+      const npcName = rawName?.trim();
       const detail = match[2]?.trim();
       if (!npcName || !detail) return;
-      console.log(`[tag] NPC_BUILD: ${npcName}`);
-      effects.push({ type: 'npc_build', npcName, detail });
+      const gender = asGender(rawGender);
+      console.log(`[tag] NPC_BUILD: ${npcName}${gender ? ` (${gender})` : ''}`);
+      effects.push({ type: 'npc_build', npcName, detail, ...(gender ? { gender } : {}) });
     }),
   ]);
 

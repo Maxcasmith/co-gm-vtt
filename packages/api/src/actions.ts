@@ -414,11 +414,12 @@ export async function runActions(
       say(`${who} turns to ${speaker}.`);
     } else if ((c.cmd === 'shop' || c.cmd === 'commission') && me) {
       // The shop overlay opens for the speaker (shops/trade.ts); the DM only plays the shopkeeper — whoever they're
-      // talking with, else the one behind the counter.
-      const keeper = (!scene.nearby && scene.talkingWith) || 'the shopkeeper';
-      const line = await startShopping(cid, me, keeper, c.cmd === 'commission' ? 'commission' : undefined);
-      out.results.push(line ?? `${speaker} asks to trade, but this is no shop — narrate the answer`);
-      say(`${keeper[0]!.toUpperCase()}${keeper.slice(1)} shows ${speaker} what's for sale.`);
+      // talking with, else the one behind the counter. Outside a shop, the one talked with may sell from their own pack.
+      const talkingTo = !scene.nearby && scene.talkingWith;
+      const keeper = talkingTo || 'the shopkeeper';
+      const line = await startShopping(cid, me, keeper, c.cmd === 'commission' ? 'commission' : undefined, !!talkingTo);
+      out.results.push(line ?? (talkingTo && !scene.shop ? `${keeper} keeps no wares to sell — play their answer to ${speaker} as usual (food, drink, a room or a service they offer is still theirs to give)` : `${speaker} asks to trade, but this is no shop — narrate the answer`));
+      if (line) say(`${keeper[0]!.toUpperCase()}${keeper.slice(1)} shows ${speaker} what's for sale.`);
     } else if (c.cmd === 'recruit' && scene.talkingWith) {
       // Asking the one they're talking with to join — the game sums the DC (recruit.ts), never the model. One just
       // standing there (no talk open) is talked with from now on.

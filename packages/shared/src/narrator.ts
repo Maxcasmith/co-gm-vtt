@@ -34,3 +34,18 @@ export function lineVoiceName(
   if (!gameNarrator || !narratorWorkflow(workflows)?.features.includes(feature)) return undefined;
   return narratorVoiceOptions(workflows, providers).includes(gameNarrator) ? gameNarrator : undefined;
 }
+
+/** A line cut into what's said aloud ("…" or “…”) and the narration around it, in order. Pieces with nothing to say
+ * (a bare "," between two quotes) are dropped; an unclosed quote stays narration. */
+export function speechSegments(text: string): { text: string; quoted: boolean }[] {
+  const out: { text: string; quoted: boolean }[] = [];
+  const push = (t: string, quoted: boolean) => { if (/[\p{L}\p{N}]/u.test(t)) out.push({ text: t.trim(), quoted }); };
+  let at = 0;
+  for (const m of text.matchAll(/["“]([^"”]*)["”]/g)) {
+    push(text.slice(at, m.index), false);
+    push(m[1]!, true);
+    at = m.index + m[0].length;
+  }
+  push(text.slice(at), false);
+  return out;
+}

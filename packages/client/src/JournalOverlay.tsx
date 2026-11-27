@@ -148,7 +148,7 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
     if (scrollRef.current && page === 0) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, page]);
+  }, [messages, page, dmThinking]); // dmThinking: the Continue item appears once the DM is done
 
   useEffect(() => {
     if (!open) return;
@@ -303,6 +303,13 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
               ? <SplitBlock key={`split:${seg.splitId}`} entries={seg.entries} live={seg.splitId === liveSplitId} renderMessage={renderMessage} />
               : <Fragment key={seg.entry.index}>{renderMessage(seg.entry.msg, seg.entry.index)}</Fragment>)
           )}
+          {canContinue && currentPage === 0 && (
+            <div className="journal-continue">
+              <Tooltip as={Button} text={"Let the scene play on\nThe people around you carry on without you."} variant="ghost" size="sm" className="journal-continue-btn" onClick={() => dispatch('vtt:chat:continue', {})}>
+                Continue
+              </Tooltip>
+            </div>
+          )}
         </div>
 
         {dmThinking && (
@@ -345,11 +352,6 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
             placeholder={dead ? 'The dead cannot speak' : down ? `${character.name} is unconscious` : dmTurns.locked ? 'The DM is catching up…' : waiting ? (cinematic.promptedName ? `${cinematic.promptedName} has the moment…` : 'The DM is narrating…') : sessionActive ? 'Say something…' : 'Session hasn\'t started yet'}
             disabled={blocked}
           />
-          {canContinue && (
-            <Tooltip as={Button} text={"Let the scene play on\nThe people around you carry on without you."} variant="ghost" className="journal-continue-btn" onClick={() => dispatch('vtt:chat:continue', {})}>
-              Continue
-            </Tooltip>
-          )}
           <Button onClick={send} disabled={blocked || !input.trim()}>Send</Button>
         </div>
       </div>

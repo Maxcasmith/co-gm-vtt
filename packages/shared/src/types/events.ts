@@ -54,7 +54,7 @@ export interface ChatPayload {
   rulesNote?: true;
   /** The audio feature that reads this line aloud. Unset on a DM line means dmNarration; unset elsewhere, silent. */
   voiceAs?: AudioFeature;
-  /** The NPC's own voice name, on a line the DM spoke as them (api npcVoice.ts) — read in it instead of the narrator's. */
+  /** The NPC's own voice name, on a line the DM spoke as them (api npcVoice.ts) — their quoted words are read in it, the rest in the narrator's. */
   npcVoice?: string;
 }
 

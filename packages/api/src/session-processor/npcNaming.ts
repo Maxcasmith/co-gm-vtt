@@ -1,6 +1,7 @@
 // Someone talked to before anyone knew their name ("the shopkeeper", "a guard") becomes the person the narration names,
 // the moment it names them — one NPC, one memory, never "The Painted Boot shopkeeper" beside "Marda" (Max, 2026-11-04).
-// Nothing about them is decided up front: their bio fills in from what the narration says (NPC_BUILD notes).
+// A fallback since first contact builds the NPC (firstMeeting.ts, Max 2026-11-27), giving a described stranger a name
+// of their own before they answer: this only catches a placeholder that reached a talk some other way.
 import path from 'path';
 import type { GroupColor } from 'shared';
 import type { TagEffect } from '@/tag-processor.ts';

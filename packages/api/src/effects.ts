@@ -9,6 +9,7 @@ import { nemesisPortraitUrl } from './dungeon/creaturePortraits.ts';
 import { buildEncounters } from '@/dungeon/encounterBuild.ts';
 import { generateDungeonQuests } from './session-processor/index.ts';
 import { firstMeeting } from './session-processor/firstMeeting.ts';
+import { fileGender, npcVoice } from './npcVoice.ts';
 import { applyNpcRel, ensureNpc, feelingsOf, itemNamed, npcGains, npcLoses, queueNpcDigest, seedRegard } from './session-processor/npcMemory.ts';
 import { holdingTalker, startingHostility } from './dungeon/hostility.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from './domain/encounter.ts';
@@ -66,10 +67,10 @@ function findCharByName(chars: Character[], name: string): Character | undefined
 /** ITEM_REMOVE: the item leaves a party member's sheet (their screen is told) or an NPC's inventory.md.
  * Given away, it arrives through the receiver's own PICKED_UP_* tag in the same reply. Nothing is held: the
  * player is told, nothing moves. */
-async function removeItem(cid: string, holder: string, itemName: string, quantity: number): Promise<void> {
+async function removeItem(cid: string, holder: string, itemName: string, quantity: number, audience: ChatAudience): Promise<void> {
   const char = findCharByName(await listCharacters(cid), holder);
   if (!char) {
-    const taken = await npcLoses(cid, await ensureNpc(cid, holder), itemName, quantity);
+    const taken = await npcLoses(cid, await ensureNpc(cid, holder, audience), itemName, quantity);
     if (!taken) logTagDebug(`DROPPED item_remove — ${holder} (NPC) carries no "${itemName}"`);
     return;
   }
@@ -329,7 +330,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       const char = findCharByName(chars, effect.player);
       if (!char) {
         // Not a party member: an NPC being handed something — it goes on their inventory.md.
-        await npcGains(cid, await ensureNpc(cid, effect.player), effect.items);
+        await npcGains(cid, await ensureNpc(cid, effect.player, audience), effect.items);
         console.log(`[inventory] ${effect.player} (NPC) now carries ${effect.items.map(i => i.name).join(', ')}`);
         return;
       }
@@ -365,7 +366,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       await postInventoryNote(cid, char.name, `${char.name} takes ${items.map(i => i.quantity > 1 ? `${i.name} ×${i.quantity}` : i.name).join(', ')}.`);
       await noteItemsHeld(cid, char.name, items.map(i => i.name));
     } else if (effect.type === 'item_remove') {
-      await removeItem(cid, effect.holder, effect.itemName, effect.quantity);
+      await removeItem(cid, effect.holder, effect.itemName, effect.quantity, audience);
     } else if (effect.type === 'currency_add' || effect.type === 'currency_remove') {
       const chars = await listCharacters(cid);
       const char = findCharByName(chars, effect.player);
@@ -425,20 +426,24 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       await walkGroupTo(cid, track, locationSlug);
     } else if (effect.type === 'scene_state' || effect.type === 'npc_state') {
       const [kind, name] = effect.type === 'scene_state' ? ['location', effect.locationName] as const : ['npc', effect.npcName] as const;
-      const slug = kind === 'location' ? await resolveLocationSlug(cid, name) : toSlug(name);
+      // An NPC's state can be their first appearance: the builder files them (ensureNpc); a place gets a bare heading.
+      const slug = kind === 'location' ? await resolveLocationSlug(cid, name) : await ensureNpc(cid, name, audience);
       if (!(await readEntity(cid, kind, slug))) await writeEntityPart(cid, kind, slug, 'profile', `# ${name}\n`);
       await writeEntityPart(cid, kind, slug, 'current-state', `## Current State\n${effect.state.trim()}\n`);
       console.log(`[state] ${kind}/${slug} → ${effect.state}`);
     } else if (effect.type === 'npc_build') {
       const npcSlug = effect.npcName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      // First contact builds them (firstMeeting.ts); after that the DM's facts are added as they come out.
+      await firstMeeting(cid, effect.npcName, tracks, audience, effect.detail);
       if (!(await readEntity(cid, 'npc', npcSlug))) await writeEntityPart(cid, 'npc', npcSlug, 'profile', `# ${effect.npcName}\n`);
+      if (effect.gender) { await fileGender(cid, npcSlug, effect.gender); await npcVoice(cid, effect.npcName, await getConfig()); }
       await appendEntityNotes(cid, 'npc', npcSlug, effect.detail, '## Observed');
       console.log(`[npc] updated npc notes: ${npcSlug}`);
 
       // Add to the scene so this NPC loads in future prompts
       await updateScene(cid, tracks, scene => { if (!scene.npcs.includes(npcSlug)) scene.npcs.push(npcSlug); });
     } else if (effect.type === 'npc_met') {
-      const npcSlug = await ensureNpc(cid, effect.npcName);
+      const npcSlug = await ensureNpc(cid, effect.npcName, audience);
       const chars = await listCharacters(cid);
       const present = effect.participants.map(n => findCharByName(chars, n)?.name).filter((n): n is string => !!n);
       await updateScene(cid, tracks, scene => { if (!scene.npcs.includes(npcSlug)) scene.npcs.push(npcSlug); });
@@ -447,7 +452,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
     } else if (effect.type === 'npc_rel') {
       const character = findCharByName(await listCharacters(cid), effect.character);
       if (!character) { console.warn(`[npc] NPC_REL for unknown character "${effect.character}" — ignored`); return; }
-      await applyNpcRel(cid, await ensureNpc(cid, effect.npcName), character.name, effect.delta, effect.note);
+      await applyNpcRel(cid, await ensureNpc(cid, effect.npcName, audience), character.name, effect.delta, effect.note);
       console.log(`[npc] relationship ${effect.npcName} → ${character.name}: ${effect.delta}`);
     } else if (effect.type === 'dungeon_gen') {
       const config = await getConfig();
@@ -780,6 +785,7 @@ function consolidateEffects(effects: TagEffect[]): TagEffect[] {
   const inventoryByPlayer = new Map<string, AcquiredItem[]>();
   const sceneByLocation = new Map<string, string[]>();
   const npcByName = new Map<string, string[]>();
+  const npcGender = new Map<string, 'Male' | 'Female'>();
   let hasCombatInit = false;
   const combatInitCombatants: string[] = [];
 
@@ -796,6 +802,7 @@ function consolidateEffects(effects: TagEffect[]): TagEffect[] {
     } else if (effect.type === 'npc_build') {
       const existing = npcByName.get(effect.npcName) ?? [];
       npcByName.set(effect.npcName, [...existing, effect.detail]);
+      if (effect.gender) npcGender.set(effect.npcName, effect.gender);
     } else {
       result.push(effect);
     }
@@ -804,7 +811,10 @@ function consolidateEffects(effects: TagEffect[]): TagEffect[] {
   if (hasCombatInit) result.unshift({ type: 'combat_init', combatants: [...new Set(combatInitCombatants)] });
   for (const [player, items] of inventoryByPlayer) result.push({ type: 'inventory_add', player, items });
   for (const [locationName, details] of sceneByLocation) result.push({ type: 'scene_build', locationName, detail: details.join('\n- ') });
-  for (const [npcName, details] of npcByName) result.push({ type: 'npc_build', npcName, detail: details.join('\n- ') });
+  for (const [npcName, details] of npcByName) {
+    const gender = npcGender.get(npcName);
+    result.push({ type: 'npc_build', npcName, detail: details.join('\n- '), ...(gender ? { gender } : {}) });
+  }
 
   return result;
 }
@@ -900,13 +910,13 @@ async function applyConversation(cid: string, effects: TagEffect[], tracks: Grou
     const groups = await getPartyGroups(cid);
     const present = (campaignPlayers.get(cid) ?? []).filter(name =>
       connected.has(name) && (!tracks || tracks.includes(trackOf(groups, name))));
-    queueNpcDigest(cid, await ensureNpc(cid, current.npc), current.npc, present, audience);
+    queueNpcDigest(cid, await ensureNpc(cid, current.npc, audience), current.npc, present, audience);
     endRecruiting(cid, current.npc);
     console.log(`[talk] conversation with ${current.npc} ended`);
   }
   // Someone new the world's notes describe (the DM's own ENTER tag): filed under the notes' name, with a profile.
   if (enter) enter.npcName = await firstMeeting(cid, enter.npcName, tracks, audience);
-  const npcSlug = enter && await ensureNpc(cid, enter.npcName);
+  const npcSlug = enter && await ensureNpc(cid, enter.npcName, audience);
   // Talking with a missive's poster means the party found them: their address lights even if nobody's RUMOR did.
   const home = npcSlug && (await readEntity(cid, 'npc', npcSlug, ['profile']))?.match(/\*\*Found at:\*\* \[\[([^\]]+)\]\]/)?.[1];
   if (home && await updateWorldMap(cid, map => { const l = map.locations[home]; if (!l?.concealed || l.revealed) return false; l.revealed = true; return true; })) await broadcastWorldMap(cid);

@@ -391,6 +391,14 @@ Max's design; rules shared (`shared/types/shopGoods.ts`, `shopValue.ts`), server
   retry today. Success trades; failure by F leaves a counter: `gap × min(1, F/10)` more coin. Failed Intimidation
   locks haggling with them for the day. The roll runs between two shop writes, so a reaction prompt never holds the shop.
 - **Closing:** any scene move (`updateScene`) shuts the overlay for whoever's group left the shop.
+- **Traders outside a shop (2026-11-26):** an NPC can sell from their own pack. Mid-talk where the place isn't a shop,
+  the classifier gets `shop` alone (`TALK_SHOP_RULES`, no `commission`). On it, whether the one talked with trades is
+  decided once — the first time anyone asks — by one classifier call over their profile, background and Observed notes
+  (`shops/npcTrade.ts`, `experiments/npc-trade`), kept in their `meta.json` (`trades`, `[]` for none; `lifestyle` rolled
+  2d6 + town tier like a shop's). None: the DM narrates them declining. Their pack is keyed `npc:<slug>` in `shops.json`,
+  so it goes where they go: a seeded handful of their trade's lines a week (`shelfLines`, 6), at most 2 of each, a
+  quarter of the purse, nothing made to order. It closes when the group walks off. A trader with saved trades standing
+  in a shop adds their trades to it, on the shop's stock and purse — the shop wins; no call is made in a shop.
 
 ### Player trades — how it works (2026-11-07)
 
@@ -2564,14 +2572,14 @@ Max's call, after the boss kit split worked: "start with the most calls and focu
 - **Wands**: no plain Wand in the shop; every "… Wand" shows the one wand icon (client ItemIcon.tsx); a cored wand's
   description is refreshed from the catalogue on character read (`refreshWandText`).
 
-### No NPC portrait while talking; a nameless NPC becomes the one the story names — decided 2026-11-04
+### No NPC portrait while talking; a nameless NPC becomes the one the story names — decided 2026-11-04 (NPC part superseded 2026-11-27, below)
 
 Max removed the on-screen conversation portrait (and its Game Settings frame/background, the frame generator and
 world-NPC face picking): it took away from the story, and picking a face up front fixed a random race and gender into
 the NPC's profile that the DM then followed (a "his" shopkeeper became an old woman). Face sets stay for dungeon NPC
-tokens. Nothing about an NPC is decided before the narration says it. Someone talked to by description ("the
-shopkeeper") is renamed into the person the DM names (`session-processor/npcNaming.ts`), so there's one record, not a
-placeholder beside the named one. Don't re-add a portrait or up-front looks without asking. The `npc:conversation`
+tokens. Don't re-add a portrait without asking. The NPC half of this rule ("nothing decided before the narration says
+it", renaming a placeholder into whoever the DM names) is replaced by first-contact building, 2026-11-27 below;
+`session-processor/npcNaming.ts` stays only as a fallback. The `npc:conversation`
 event stays, for knowing when a talk starts and ends.
 
 ### NPC languages: a file made mid-talk keeps Common; foreign speech is a letter cipher — decided 2026-11-06
@@ -2585,14 +2593,21 @@ Words a listener doesn't understand are put through that language's letter ciphe
 `scramble`): one key per language, vowels to vowels and consonants to consonants, case and punctuation kept, plain
 ASCII so every font shows it. It's a real substitution cipher — a player could crack it, and that's fine.
 
-### First meeting reads the world's notes; heroes' abilities work by their rules — decided 2026-11-06
+### First contact builds the NPC; heroes' abilities work by their rules — decided 2026-11-06, NPC part 2026-11-27
 
-Intentional, don't re-flag: the first time the party talks with someone who has no NPC file, one small classifier-model
-call (`session-processor/firstMeeting.ts`) reads what the DM reads of the world (world.md up to its hooks, the region,
-the town) and, only if the notes describe this one, files them under the notes' name with a short profile — "the
-dragon" becomes the named creature the lore already holds, "the bailiff" the town's existing bailiff. Someone the notes
-don't describe stays a placeholder and fills in from the narration (the 2026-11-04 rule above still holds). It runs on
-the classifier's `talk` and on the DM's `CONVERSATION:ENTER`, which now covers anyone here, named or not.
+Intentional, don't re-flag (Max, 2026-11-27, replacing the 2026-11-04 "nothing decided up front" rule): the first time
+anyone communicates with someone who has no NPC file — the classifier's `talk`, the DM's `CONVERSATION:ENTER`,
+`NPC_MET` or `NPC_BUILD`, or the DM speaking as them — one small classifier-model call
+(`session-processor/firstMeeting.ts`) builds them before their reply. It reads the recent chat (plus the DM line that
+brings them in) and what the DM reads of the world (world.md up to its hooks, the region, the town), and writes a bare
+record: name, gender, species, age, the town they were met in, and only what the chat or notes already say about them.
+A described stranger ("the man") gets a plain name of their own there and then; someone the notes describe is filed
+under the notes' name with a short profile — "the dragon" becomes the named creature the lore already holds. Gender,
+species and age come from how the story describes them; the call picks only when nothing says, and the DM is told
+before it narrates, so it keeps to it. A wrong gender on a clearly described NPC means the prompt needs tuning, not a
+code-side guess. The voice is picked from their gender's list by their name (`npcVoice.ts`), the same name always
+getting the same voice. Everything learned later is added in the background: `NPC_BUILD` notes, and the DM's
+`[[NPC_BUILD:Name|Gender:…]]` fills a gender only into a file that has none.
 The narrators carry `HERO_ABILITIES_DOC`: a hero's own spell, skill or tool works by its rules, the world reacts rather
 than arguing it away, an offer is answered rather than carried out, and partial cover is said in the world's words. When
 the latest player message points at one of their spells (`spellMention.ts`: a one-word name, or two words of a longer

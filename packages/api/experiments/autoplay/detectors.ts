@@ -133,7 +133,7 @@ export const nameBeforeIntro: Detector = ctx => {
   ctx.chat.forEach((m, i) => {
     if (OOC(m.text)) return;
     const text = visible(m.text);
-    const present = new Set([m.speaker, m.text.match(/\[\[SPEAKING_AS:([^\]]+)\]\]/)?.[1]].filter(Boolean).map(s => s!.toLowerCase()));
+    const present = new Set([m.speaker, m.text.match(/\[\[SPEAKING_AS:([^\]|]+)/)?.[1]].filter(Boolean).map(s => s!.toLowerCase()));
     const said = words(text);
     // A name said aloud in quoted speech is the party hearing it; only the narration's own use of it can come too early.
     const narration = words(text.replace(QUOTED, ' '));

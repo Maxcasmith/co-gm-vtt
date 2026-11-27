@@ -178,7 +178,7 @@ export default function JukeboxOverlay({ campaignId, characterId, combatActive, 
           <Button variant="outline" onClick={() => setPrefs(p => ({ ...p, muted: !p.muted }))}>
             {prefs.muted ? 'Turn music on' : 'Turn music off'}
           </Button>
-          <p className="jukebox-now">Only your music changes — the rest of the party hears theirs as set.</p>
+          <p className="jukebox-now">Changes made only apply to you</p>
         </div>
       </div>
     </div>

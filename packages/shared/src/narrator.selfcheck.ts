@@ -1,6 +1,6 @@
 // `npx tsx src/narrator.selfcheck.ts` from packages/shared — the game-narrator voice rule (narrator.ts).
 import type { AiWorkflow, CustomProvider } from "./types/config.ts";
-import { lineVoiceName, narratorVoiceOptions, narratorWorkflow } from "./narrator.ts";
+import { lineVoiceName, narratorVoiceOptions, narratorWorkflow, speechSegments } from "./narrator.ts";
 
 const openai: AiWorkflow = { id: "n", name: "Narration", type: "audio", enabled: true, features: ["dmNarration", "combatVoice"], voices: [{ provider: "openai", model: "gpt-4o-mini-tts", voice: "cedar" }] };
 const other: AiWorkflow = { id: "s", name: "Story", type: "audio", enabled: true, features: ["storyboardVoice"], voices: [{ provider: "openai", model: "gpt-4o-mini-tts", voice: "nova" }] };
@@ -25,4 +25,9 @@ assert.equal(lineVoiceName("combatVoice", undefined, "onyx", wf, []), "onyx", "f
 assert.equal(lineVoiceName("storyboardVoice", undefined, "onyx", wf, []), undefined, "another workflow keeps its voice");
 assert.equal(lineVoiceName("dmNarration", "ash", "onyx", wf, []), "ash", "an NPC's own voice wins");
 assert.equal(lineVoiceName("dmNarration", undefined, "bella", wf, []), undefined, "a name the provider doesn't list falls back to global");
+assert.deepEqual(speechSegments('She leans in. "Three silver," she says, “and not a copper less.”'),
+  [{ text: "She leans in.", quoted: false }, { text: "Three silver,", quoted: true }, { text: "she says,", quoted: false }, { text: "and not a copper less.", quoted: true }]);
+assert.deepEqual(speechSegments('"Hello."'), [{ text: "Hello.", quoted: true }], "all dialogue");
+assert.deepEqual(speechSegments("The door creaks open."), [{ text: "The door creaks open.", quoted: false }], "no dialogue");
+assert.deepEqual(speechSegments('He mutters "never mind'), [{ text: 'He mutters "never mind', quoted: false }], "unclosed quote stays narration");
 console.log("narrator selfcheck ok");

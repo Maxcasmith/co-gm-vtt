@@ -9,6 +9,7 @@ import { logError } from '../logger.ts';
 import { toSlug } from '../combat/dice.ts';
 import { buildNpcDigestPrompt } from './prompts.ts';
 import { updateNpcInventory } from '../npcInventory.ts';
+import { firstMeeting } from './firstMeeting.ts';
 
 // Planning VDM, in small bites: an NPC_MET tag (Playing VDM) queues one pass that writes this NPC's
 // entities/npc/<slug>/interactions.md from the chat log. NPC_REL tags move relationships.md. Session
@@ -18,11 +19,14 @@ const CHAT_WINDOW = 60;
 const DEBOUNCE_MS = 3000;
 const DEFAULT_SCORE = 50;
 
-/** Creates the NPC's folder with a stub profile when it has none yet; returns its slug. */
-export async function ensureNpc(cid: string, npcName: string): Promise<string> {
-  const slug = toSlug(npcName);
+/** The NPC's file, made by the first-contact builder (firstMeeting.ts) when they have none yet or no gender, from the
+ * chat `audience` sees; returns its slug. A described stranger comes back under the name the builder gave them, so
+ * what the caller writes lands on that one. Only when the builder can't file them is a bare heading written. */
+export async function ensureNpc(cid: string, npcName: string, audience: ChatAudience = 'all'): Promise<string> {
+  const name = await firstMeeting(cid, npcName, await audienceTracks(cid, audience), audience);
+  const slug = toSlug(name);
   if (!(await readEntity(cid, 'npc', slug))) {
-    await writeEntityPart(cid, 'npc', slug, 'profile', `# ${npcName}\n`);
+    await writeEntityPart(cid, 'npc', slug, 'profile', `# ${name}\n`);
     await markSpeaksCommon(cid, slug);
   }
   return slug;

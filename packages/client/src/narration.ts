@@ -1,5 +1,5 @@
 import type { AiWorkflow, AudioFeature, CustomProvider, VoiceTier } from 'shared';
-import { lineVoiceName } from 'shared';
+import { lineVoiceName, speechSegments } from 'shared';
 import { API } from './characterSheet/helpers.tsx';
 
 interface State {
@@ -99,7 +99,14 @@ async function drain(): Promise<void> {
   const [line] = state.queue.splice(i, 1);
   state.playing = true;
   const voice = state.voices[line.feature];
-  if (voice) await playText(line.text, withVoiceName(voice, lineVoiceName(line.feature, line.npcVoice, state.gameNarrator, state.workflows, state.providers)), line.feature, stop => { state.current = { feature: line.feature, text: line.text, stop }; });
+  if (voice) {
+    // A line the DM spoke as an NPC: their quoted words in their voice, the narration around them in the narrator's.
+    const narrator = withVoiceName(voice, lineVoiceName(line.feature, undefined, state.gameNarrator, state.workflows, state.providers));
+    const parts = line.npcVoice && voice.provider !== 'browser'
+      ? speechSegments(line.text).map(p => ({ text: p.text, voice: p.quoted ? withVoiceName(voice, line.npcVoice) : narrator }))
+      : [{ text: line.text, voice: narrator }];
+    await playParts(parts, line.feature, stop => { state.current = { feature: line.feature, text: line.text, stop }; });
+  }
   state.current = null;
   line.done();
   void drain();
@@ -115,13 +122,37 @@ function withVoiceName(voice: VoiceTier, name: string | undefined): VoiceTier {
 
 function playText(text: string, voice: VoiceTier, feature: AudioFeature, onStart?: OnStart): Promise<void> {
   if (voice.provider === 'browser') return playBrowser(text, onStart);
-  // The API looks the custom host up from saved config by feature, so only the text travels.
-  // The API only takes the voice name when the workflow lists it as an NPC voice (routes/narration.ts).
+  return playAudio(new Audio(ttsUrl(text, voice, feature)), onStart);
+}
+
+function ttsUrl(text: string, voice: Exclude<VoiceTier, { provider: 'browser' }>, feature: AudioFeature): string {
+  // The API looks the custom host up from saved config by feature, so only the text travels; it only takes a voice name
+  // the config allows — an NPC voice, or the game's narrator (routes/narration.ts).
   if (voice.provider === 'custom' || voice.provider === 'customProvider') {
     const name = voice.provider === 'custom' ? voice.voiceName : voice.voice;
-    return playUrl(`${API}/api/narration/tts/custom?${new URLSearchParams({ text, feature, voice: name })}`, onStart);
+    return `${API}/api/narration/tts/custom?${new URLSearchParams({ text, feature, voice: name })}`;
   }
-  return playUrl(`${API}/api/narration/tts?${new URLSearchParams({ text, voice: voice.voice })}`, onStart);
+  return `${API}/api/narration/tts?${new URLSearchParams({ text, voice: voice.voice })}`;
+}
+
+/** Several voices in one line, back to back. Every part's audio is fetched at once, so the next is ready the moment
+ * the last ends; stopping cuts the whole line. */
+async function playParts(parts: { text: string; voice: VoiceTier }[], feature: AudioFeature, onStart: OnStart): Promise<void> {
+  const [first] = parts;
+  if (!first) return;
+  if (parts.length === 1 || first.voice.provider === 'browser') { await playText(first.text, first.voice, feature, onStart); return; }
+  const audios = parts.map(p => {
+    const audio = new Audio(ttsUrl(p.text, p.voice as Exclude<VoiceTier, { provider: 'browser' }>, feature));
+    audio.preload = 'auto';
+    return audio;
+  });
+  let stopped = false;
+  let stopCurrent = () => {};
+  onStart(() => { stopped = true; stopCurrent(); for (const a of audios) a.removeAttribute('src'); });
+  for (const audio of audios) {
+    if (stopped) break;
+    await playAudio(audio, stop => { stopCurrent = stop; });
+  }
 }
 
 function playBrowser(text: string, onStart?: OnStart): Promise<void> {
@@ -136,8 +167,11 @@ function playBrowser(text: string, onStart?: OnStart): Promise<void> {
 
 // The API proxies the TTS server's chunked response, so <audio> starts playing on the first chunk.
 function playUrl(url: string, onStart?: OnStart): Promise<void> {
+  return playAudio(new Audio(url), onStart);
+}
+
+function playAudio(audio: HTMLAudioElement, onStart?: OnStart): Promise<void> {
   return new Promise<void>(resolve => {
-    const audio = new Audio(url);
     audio.onended = () => resolve();
     audio.onerror = () => resolve(); // narration is ambient, never block the game
     onStart?.(() => { audio.pause(); audio.removeAttribute('src'); resolve(); });

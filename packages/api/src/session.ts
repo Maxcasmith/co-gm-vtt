@@ -39,6 +39,7 @@ import { advancePhase, phaseOf } from '@/dungeon/phase.ts';
 import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, postChat, sceneFor, type ChatAudience } from './partyGroups.ts';
 import { oocFacts, whereFacts } from './oocFacts.ts';
 import { npcVoice } from './npcVoice.ts';
+import { firstMeeting } from './session-processor/firstMeeting.ts';
 import { judgeWandTurn } from '@/wandJudge.ts';
 import { onDungeonEnded } from '@/quests/progress.ts';
 import { isPlaceholder, namePlaceholder } from '@/session-processor/npcNaming.ts';
@@ -829,8 +830,10 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       const tags = await tagForSplit(cid, tracks);
       const postedAt = Date.now();
       const speaker = voice ?? (await conversationOf(cid, [], tracks))?.npc;
-      // Only a line the DM spoke as the NPC gets their voice; plain narration stays the narrator's.
-      const npcVoiceName = voice ? await npcVoice(cid, voice, cleanResponse, config).catch(err => { logError('session:npcVoice', err); return undefined; }) : undefined;
+      // The DM speaking as someone nobody has met yet builds them first (firstMeeting.ts), so their first line is in their
+      // own voice. Only a line spoken as the NPC gets it; plain narration stays the narrator's.
+      if (voice && !isPlaceholder(voice)) await firstMeeting(cid, voice, tracks, audience, cleanResponse);
+      const npcVoiceName = voice ? await npcVoice(cid, voice, config).catch(err => { logError('session:npcVoice', err); return undefined; }) : undefined;
       const spoken = npcVoiceName ? { npcVoice: npcVoiceName } : {};
       await appendChatLog(cid, { text: taggedResponse, senderName, timestamp: postedAt, ...(speaker ? { speaker } : {}), ...spoken, ...tags });
       lastReply.set(key, { postedAt, readUpTo, effectsAt });

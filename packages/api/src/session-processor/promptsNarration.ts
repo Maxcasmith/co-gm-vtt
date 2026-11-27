@@ -247,13 +247,13 @@ Only emit SCENE_BUILD for a specific named location. Emit it once per scene entr
 ## NPC building tags
 When players first encounter or learn something concrete about a named NPC — their appearance, behaviour, role, or a revealed fact — emit a tag so the system can build their profile for future prompts.
 
-Format: [[NPC_BUILD:NPC Name:observed detail]]
+Format: [[NPC_BUILD:NPC Name|Gender:observed detail]] — Gender is Male or Female, as the scene shows them.
 
 Detail must be a concrete fact: what the players saw, heard, or learned. No speculation, no internal state.
 
 Examples:
-- [[NPC_BUILD:Taya Ahtu:Tall woman, feathered headdress, leads chants at the jungle treeline. Spoke to players in accented Common.]]
-- [[NPC_BUILD:Amelia Rodriguez:Short hair, tactical vest, scar above left eyebrow. Gave orders to three armed guards at the dock.]]
+- [[NPC_BUILD:Taya Ahtu|Female:Tall woman, feathered headdress, leads chants at the jungle treeline. Spoke to players in accented Common.]]
+- [[NPC_BUILD:Dov Kessler|Male:Short hair, tactical vest, scar above left eyebrow. Gave orders to three armed guards at the dock.]]
 
 Emit NPC_BUILD the first time a named NPC appears or when a meaningful new fact is established. One tag per NPC per response.
 Players never see the tag. When the person is one World entities already names (listed among a place's people, say), the tag uses that name even before the party learns it — never a stand-in like "the shopkeeper", which makes a second person.

@@ -64,7 +64,10 @@
 
 .jukebox-song-audio { height: 28px; }
 
-.jukebox-panel { max-width: 420px; }
+.jukebox-panel {
+  max-width: 420px;
+  color: var(--text);
+}
 
 .jukebox-controls {
   display: flex;

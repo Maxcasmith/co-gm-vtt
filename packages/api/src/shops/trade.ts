@@ -7,12 +7,13 @@ import { DENOMINATIONS, addCoins, payCoins, buysItem, coinText, coinsText, holds
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { io, playerSocketIds } from '@/state.ts';
 import { postChat } from '@/partyGroups.ts';
-import { commissionsAt, packOf, shopPlace, unitBuyCp, viewOf, withShop, type ShopPlace, type ShopRecord } from './state.ts';
+import { commissionsAt, packOf, shopPlace, tierWhere, unitBuyCp, viewOf, withShop, type ShopPlace, type ShopRecord } from './state.ts';
+import { npcTrades } from './npcTrade.ts';
 import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
 import { applyEffects } from '@/effects.ts';
 
 /** Who has a shop open: character id → the place and who they're dealing with. In memory — a restart closes them. */
-const open = new Map<string, { cid: string; slug: string; keeper: string }>();
+const open = new Map<string, { cid: string; slug: string; keeper: string; at?: string }>();
 
 /** One of a kind: each bought one is its own item (its own legend, runes, name). Everything else stacks. */
 const unique = (i: Item) => isWeapon(i) || isArmor(i) || isContainer(i) || !!i.spellcastingFocus || !!i.wandCore;
@@ -122,17 +123,19 @@ export async function refreshViewers(cid: string, place: ShopPlace, rec: ShopRec
 export async function openShop(cid: string, charId: string): Promise<{ place: ShopPlace; keeper: string; char: Character } | null> {
   const o = open.get(charId);
   const char = o?.cid === cid ? await getCharacter(cid, charId) : null;
-  const place = char && await shopPlace(cid, char.name);
-  if (!o || !char || !place || place.slug !== o.slug) return null;
+  const place = char && await shopPlace(cid, char.name, o!.keeper); // char is only set when o is
+  if (!o || !char || !place || place.slug !== o.slug || place.at !== o.at) return null;
   return { place, keeper: o.keeper, char };
 }
 
-/** The classifier's `shop`: opens the shop the speaker's group is in. Returns a line for the DM, or null when it's
- * no shop. */
-export async function startShopping(cid: string, char: Character, keeper: string, openTab?: 'commission'): Promise<string | null> {
-  const place = await shopPlace(cid, char.name);
+/** The classifier's `shop`: opens the shop the speaker's group is in, else the pack of the trader they're talking with
+ * (`talking`) — whether that one trades is decided here the first time anyone asks (npcTrade.ts). Returns a line for
+ * the DM, or null when it's no shop. */
+export async function startShopping(cid: string, char: Character, keeper: string, openTab?: 'commission', talking?: boolean): Promise<string | null> {
+  let place = await shopPlace(cid, char.name, keeper);
+  if (!place && talking && (await npcTrades(cid, keeper, await tierWhere(cid, char.name))).length) place = await shopPlace(cid, char.name, keeper);
   if (!place) return null;
-  open.set(char.id, { cid, slug: place.slug, keeper });
+  open.set(char.id, { cid, slug: place.slug, keeper, ...(place.at ? { at: place.at } : {}) });
   const now = await getWorldTimeSecs(cid);
   const view = await withShop(cid, place, async rec => ({ ...viewOf(place, rec, char, keeper, now), ...(openTab ? { openTab } : {}) }));
   const sid = playerSocketIds.get(char.id);

@@ -11,6 +11,9 @@
 // false shop 1/70 ("Which hills do these come from?" once), give misses came back "other".
 // 2026-11-04: give-back cases added (a live run opened the shop on "take it back"); before the give rule false shop
 // 1/65, after 0/60 and shop still 55/55 — the two give misses came back "other", which the DM handles fine.
+// 2026-11-26: talking where the place is no shop (TALK_SHOP_RULES — the game then asks shops/npcTrade.ts whether they
+// sell): shop caught 104/105 overall, false shop 3/100 — a room twice, a pint once, before a service example 6/100 (a
+// room 5/5). A false shop costs one npc-trade call and the DM is told to answer as usual. No-talk controls come back talk.
 import { classifierPrompt, classifierSchema, fromClassifier, type ClassifierScene } from '@/session-processor/actionClassifier.ts';
 
 const URL_ = process.env.JEV_URL ?? 'http://192.168.0.118:8008';
@@ -24,6 +27,9 @@ const FORGE = 'Virtual DM: The smith sets down her tongs. "Blades on the wall, m
 const STALL = 'Virtual DM: The herb-seller brushes dust off a row of jars. "Fresh from the hills this morning."';
 const HANDED = 'Virtual DM: The smith drags a sealed crate out of the back room and sets it in your arms. "Yours to deal with now."';
 const CHAPEL = 'Virtual DM: The verger looks up from his ledger. "The shrine is open to all travellers."';
+const GATE = 'Virtual DM: A traveller sits on an upturned crate by the gate, a bundle at her feet. "Long road from the coast."';
+const TAPROOM = 'Virtual DM: The barkeep wipes down the counter. "What will it be?"';
+const PARLOUR = 'Virtual DM: The old man by the hearth looks up from his pipe. "Visitors, at this hour?"';
 
 const CASES: Case[] = [
   { keeper: 'Smith', chat: FORGE, shop: true, said: 'What do you sell?', expect: 'shop' },
@@ -58,9 +64,23 @@ const CASES: Case[] = [
   { chat: FORGE, shop: true, said: "Make me a batch of crossbow bolts, I'll come back for them.", expect: 'commission' },
   { keeper: 'Smith', chat: FORGE, shop: true, said: 'How long did it take you to learn smithing?', expect: 'other' },
   { keeper: 'Verger', chat: CHAPEL, shop: false, said: 'Could you make me a candle?', expect: 'other' },
-  // No shop here: never `shop`
-  { keeper: 'Verger', chat: CHAPEL, shop: false, said: 'What do you sell?', expect: 'other' },
-  { keeper: 'Verger', chat: CHAPEL, shop: false, said: 'How much for a candle?', expect: 'other' },
+  // Talking, no shop here (TALK_SHOP_RULES, 2026-11-26): asking the one talked with for their wares is shop — the game
+  // finds out whether they sell anything (shops/npcTrade.ts). Food, a room, news are not.
+  { keeper: 'Verger', chat: CHAPEL, shop: false, said: 'What do you sell?', expect: 'shop' },
+  { keeper: 'Verger', chat: CHAPEL, shop: false, said: 'How much for a candle?', expect: 'shop' },
+  { keeper: 'Traveller', chat: GATE, shop: false, said: 'Is any of that in your bundle for sale?', expect: 'shop' },
+  { keeper: 'Traveller', chat: GATE, shop: false, said: "I'd buy a waterskin off you if you've got one spare.", expect: 'shop' },
+  { keeper: 'Traveller', chat: GATE, shop: false, said: 'Can I see what you have for sale?', expect: 'shop' },
+  { keeper: 'Old man', chat: PARLOUR, shop: false, said: 'Would you sell me that walking stick?', expect: 'shop' },
+  { keeper: 'Traveller', chat: GATE, shop: false, said: 'Where are you headed?', expect: 'other' },
+  { keeper: 'Barkeep', chat: TAPROOM, shop: false, said: 'A pint of your best and a bowl of stew.', expect: 'other' },
+  { keeper: 'Barkeep', chat: TAPROOM, shop: false, said: 'How much for a room tonight?', expect: 'other' },
+  { keeper: 'Barkeep', chat: TAPROOM, shop: false, said: 'Seen any strangers this week?', expect: 'other' },
+  { keeper: 'Old man', chat: PARLOUR, shop: false, said: 'Tell me about the mill down the road.', expect: 'other' },
+  { keeper: 'Old man', chat: PARLOUR, shop: false, said: 'Here, take this bread, you look hungry.', expect: 'give' },
+  // No shop and nobody talked with: never `shop` — a question to someone opens a talk with them
+  { chat: CHAPEL, shop: false, said: 'What do you sell?', expect: 'talk' },
+  { chat: TAPROOM, shop: false, said: 'How much for a candle?', expect: 'talk' },
 ];
 
 const scene = (c: Case): ClassifierScene => ({

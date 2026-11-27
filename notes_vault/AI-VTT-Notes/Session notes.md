@@ -130,3 +130,7 @@ backstories should add to characters goals automatically if one is present. Long
 "the man (Virtual DM)" see this is what happens when we're not synced up "the man" is not a good npc name
 
 I tried writing multiple posts at the same time, saw no green or red pips next to DM typing to indicate the processing, I also got two responses back instead of the expected one
+
+----------
+
+"Burned into the plank, the letters read ORRIN HALLOW — the second line beneath it scorched away to a dark smear. A halfling foreman by the carts is still calling out weights. Actually — the plank hangs on this warehouse's front. The name on it is a person's, not the trade's." <- Actually? What do you mean Actually?

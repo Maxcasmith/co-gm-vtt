@@ -11,6 +11,8 @@ import { LIFESTYLES, PRICE_MOD, type Lifestyle } from '@/establishments/tables/s
 import { isTestBattle } from '@/testBattle/session.ts';
 import { ALL_SPELLS } from '@/routes/spells.ts';
 import { getConfig } from '@/storageConfig.ts';
+import { toSlug } from '@/combat/dice.ts';
+import { savedNpcTrade } from './npcTrade.ts';
 
 const FILE = 'shops.json';
 const DAY = 86400;
@@ -30,31 +32,52 @@ export interface ShopRecord {
 /** Where a shop is and what it trades — read off its place's profile. */
 /** `everything`: every line on the shelf, plenty of each (the Test Battle shop). */
 /** `homebrew`: the Homebrew content source is on, so it carries our own lines (special ammunition) too. */
-export interface ShopPlace { slug: string; name: string; trades: Trade[]; lifestyle: Lifestyle; priceModPct: number; tier: TownTier; seed: string; everything?: true; homebrew?: boolean }
+/** `individual`: one trader's own pack, not a shop (an NPC who trades, met outside a shop) — a few lines, a couple of
+ * each, a quarter of the purse, nothing made to order. Keyed `npc:<slug>`, so the pack goes wherever they do. */
+/** `at`: the place the group stood in when it was resolved — an individual's pack closes when the group walks off. */
+export interface ShopPlace { slug: string; name: string; trades: Trade[]; lifestyle: Lifestyle; priceModPct: number; tier: TownTier; seed: string; everything?: true; homebrew?: boolean; individual?: true; at?: string }
 
 /** The purse a shop starts each day with, in gp, by lifestyle; a city doubles it, a capital quadruples it. */
 const PURSE_GP: Record<Lifestyle, number> = { Squalid: 20, Poor: 50, Modest: 150, Comfortable: 400, Wealthy: 1000, Aristocratic: 3000 };
 const TIER_MULT: Record<TownTier, number> = { town: 1, city: 2, capital: 4 };
+/** How many catalog lines one trader's pack holds in a week. */
+const PACK_LINES = 6;
 
 /** Admin Test Battle's shop (its stage's Shop button): every trade, every line, wherever the hero stands. */
 const TEST_SHOP: ShopPlace = { slug: 'test-shop', name: 'The Test Counter', trades: [...TRADES], lifestyle: 'Aristocratic', priceModPct: 0, tier: 'capital', seed: 'test-shop', everything: true, homebrew: true };
 
-/** The shop the character's group is standing in, or null when it's no shop. Old equipment places with no Trades
- * line trade their Kind. */
-export async function shopPlace(cid: string, characterName: string): Promise<ShopPlace | null> {
-  if (await isTestBattle(cid)) return TEST_SHOP;
+/** Where the character's group stands: the place they're in (if any) and its town's tier. */
+async function standing(cid: string, characterName: string) {
   const slug = await insideSlug(cid, characterName);
-  const map = slug ? await readWorldMap(cid) : null;
-  const loc = slug && map?.locations[slug];
-  if (!slug || !map || !loc) return null;
-  const md = await readEntity(cid, 'location', slug, ['profile']);
-  const trades = tradesOf(md);
-  if (!trades.length) return null;
-  const word = entityField(md, 'Lifestyle')?.split(' ')[0] as Lifestyle | undefined;
-  const lifestyle = word && LIFESTYLES.includes(word) ? word : 'Modest';
-  const tier = loc.parent ? townTier(map, loc.parent, await readEntity(cid, 'location', loc.parent)) : 'town';
+  const map = await readWorldMap(cid);
+  const loc = slug ? map?.locations[slug] : undefined;
+  // shortcut: out in the street (no place) a trader is priced as a town's, whatever the town; read the group's town if it matters.
+  const tier: TownTier = map && loc?.parent ? townTier(map, loc.parent, await readEntity(cid, 'location', loc.parent)) : 'town';
+  return { slug, map, loc, tier };
+}
+export const tierWhere = async (cid: string, characterName: string) => (await standing(cid, characterName)).tier;
+
+/** The shop the character's group is standing in, or the pack of the trader they're dealing with (`keeper`) — null
+ * when it's neither. Old equipment places with no Trades line trade their Kind. A trader standing in a shop adds their
+ * trades to it, on the shop's own stock and purse: the shop wins (Max, 2026-11-26). */
+export async function shopPlace(cid: string, characterName: string, keeper?: string): Promise<ShopPlace | null> {
+  if (await isTestBattle(cid)) return TEST_SHOP;
+  const { slug, map, loc, tier } = await standing(cid, characterName);
+  if (!map) return null;
+  const md = slug && loc ? await readEntity(cid, 'location', slug, ['profile']) : null;
+  const own = keeper ? await savedNpcTrade(cid, keeper) : null;
   const homebrew = enabledSourceSet((await getConfig()).enabledSources).has('homebrew');
-  return { slug, name: loc.name, trades, lifestyle, priceModPct: PRICE_MOD[lifestyle], tier, seed: `${map.seed}:shop:${slug}`, homebrew };
+  const trades = tradesOf(md);
+  if (slug && loc && trades.length) {
+    const word = entityField(md, 'Lifestyle')?.split(' ')[0] as Lifestyle | undefined;
+    const lifestyle = word && LIFESTYLES.includes(word) ? word : 'Modest';
+    // shortcut: lines a visiting trader's trades rolled onto the shop stay on its shelf after they go (read as sold in); fine while traders seldom stand in shops.
+    const all = [...new Set([...trades, ...(own?.trades ?? [])])];
+    return { slug, name: loc.name, trades: all, lifestyle, priceModPct: PRICE_MOD[lifestyle], tier, seed: `${map.seed}:shop:${slug}`, homebrew, at: slug };
+  }
+  if (!keeper || !own?.trades.length) return null;
+  const key = `npc:${toSlug(keeper)}`;
+  return { slug: key, name: keeper, trades: own.trades, lifestyle: own.lifestyle, priceModPct: PRICE_MOD[own.lifestyle], tier, seed: `${map.seed}:shop:${key}`, homebrew, individual: true, ...(slug ? { at: slug } : {}) };
 }
 
 /** A place profile's trades: its Trades line, else its Kind when that's a trade. */
@@ -75,9 +98,17 @@ function specialAmmoQty(rand: () => number, place: ShopPlace): number {
   return 1 + Math.floor(rand() * most);
 }
 
+/** The catalog lines on the shelf this week: all of them in a shop, a seeded handful in one trader's pack. */
+export function shelfLines(place: ShopPlace, lines: Item[], week: number): Item[] {
+  if (!place.individual) return lines;
+  const pick = seededRandom(`${place.seed}:${week}:pack`);
+  return lines.map(g => ({ g, r: pick() })).sort((a, b) => a.r - b.r).slice(0, PACK_LINES).map(({ g }) => g);
+}
+
 /** How many of a catalog line a shop has this week: dear things are rarer, and a bigger town has more of everything. */
-function rollQty(item: Item, place: ShopPlace, week: number): number {
+export function rollQty(item: Item, place: ShopPlace, week: number): number {
   if (place.everything) return 99;
+  if (place.individual) { const { individual: _, ...shop } = place; return Math.min(2, rollQty(item, shop, week)); }
   const rand = seededRandom(`${place.seed}:${week}:${item.id}`);
   if (isSpecialAmmo(item)) return specialAmmoQty(rand, place);
   const gp = item.cost ?? 0;
@@ -108,11 +139,13 @@ async function mysticScrolls(place: ShopPlace, week: number): Promise<Item[]> {
  * member's new spell needs added, yesterday's haggling forgotten. */
 async function freshen(cid: string, place: ShopPlace, rec: ShopRecord | undefined): Promise<ShopRecord> {
   const day = await today(cid), week = Math.floor(day / 7);
-  const goods = [...tradeGoods(place.trades, await partySpells(cid)).filter(g => place.homebrew || !isSpecialAmmo(g)), ...await mysticScrolls(place, week), ...apothecaryPotions(place)];
-  const catalog = new Set(goods.map(g => g.id));
+  const lines = [...tradeGoods(place.trades, await partySpells(cid)).filter(g => place.homebrew || !isSpecialAmmo(g)), ...await mysticScrolls(place, week), ...apothecaryPotions(place)];
+  // The whole catalog, so last week's lines aren't kept as if sold in; one trader carries a new handful of it each week.
+  const catalog = new Set(lines.map(g => g.id));
+  const goods = shelfLines(place, lines, week);
   const out: ShopRecord = rec ?? { purseCp: 0, purseDay: -1, stockWeek: week, stock: [], haggle: {} };
   if (out.purseDay !== day) {
-    out.purseCp = PURSE_GP[place.lifestyle] * TIER_MULT[place.tier] * 100;
+    out.purseCp = PURSE_GP[place.lifestyle] * TIER_MULT[place.tier] * 100 / (place.individual ? 4 : 1);
     out.purseDay = day;
     out.haggle = {};
   }
@@ -165,7 +198,7 @@ const apothecaryPotions = (place: ShopPlace): Item[] => !place.trades.includes('
   .map(r => r.make());
 const RECIPES = [...baseRecipes(), ...RUNE_RECIPES, ...POTION_RECIPES];
 /** What a shop makes to order: every recipe whose supplies its trades sell, at its shop price, one day per 8 hours. */
-export const commissionsAt = (place: ShopPlace) => RECIPES.filter(r => r.trades.some(t => place.trades.includes(t)) && (!r.source || (r.source === 'homebrew' && place.homebrew)))
+export const commissionsAt = (place: ShopPlace) => place.individual ? [] : RECIPES.filter(r => r.trades.some(t => place.trades.includes(t)) && (!r.source || (r.source === 'homebrew' && place.homebrew)))
   .map(r => ({ recipe: r, recipeId: r.id, name: r.name, priceCp: sellPriceCp(r.make(), place.priceModPct), days: Math.ceil(r.hours / 8) }));
 
 /** The shop as `char` sees it, at world time `nowSecs`. */

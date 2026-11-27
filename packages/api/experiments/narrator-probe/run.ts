@@ -22,6 +22,7 @@ import { onlyAsks, rewardFromSpeech } from '@/quests/effects.ts';
 import { meantHour } from '@/storyEvents/tags.ts';
 import { clockSecs } from '@/storyEvents/write.ts';
 import { forceLocalOnly, localAdapter, LOCAL_MODEL } from '../autoplay/localOnly.ts';
+
 import { CASES, HERO, leaks, type Case, type Reply } from './cases.ts';
 
 const RUNS = Number(process.env.RUNS ?? 5);
@@ -72,6 +73,7 @@ async function asTheGameTakesIt(slug: string, c: Case, r: Reply, adapter: StoryP
 
 async function main() {
   await forceLocalOnly();
+  let built = 0, withGender = 0;
   const adapter = await localAdapter();
   const cases = CASES.filter(c => !ONLY || ONLY.includes(c.id));
   console.log(`narrator-probe — ${LOCAL_MODEL}, ${RUNS} runs, ${cases.length} cases\n`);
@@ -82,6 +84,7 @@ async function main() {
     try {
       for (let i = 0; i < RUNS; i++) {
         const text = await getDMResponse(slug, 'all', false);
+        for (const m of text.matchAll(/\[\[NPC_BUILD:([^:[\]]+):/g)) { built++; if (/\|\s*(male|female)\s*$/i.test(m[1]!)) withGender++; }
         const own: Reply = { text, prose: stripDmTags(text), effects: (await processVdmResponse(text, adapter)).effects, withBackups: false };
         const game: Reply = { ...own, effects: await asTheGameTakesIt(slug, c, own, adapter), withBackups: true };
         const why = c.check(own) ?? leaks(own), gameWhy = c.check(game) ?? leaks(game);
@@ -97,6 +100,7 @@ async function main() {
   }
   console.log(`\nnarrator alone: ${pass}/${cases.length} cases every run · ${good}/${cases.length * RUNS} runs right`);
   console.log(`with the game's backups: ${gamePass}/${cases.length} cases every run · ${gameGood}/${cases.length * RUNS} runs right`);
+  console.log(`NPC_BUILD: ${built} tags · ${withGender} with a gender`);
 }
 
 main().catch(err => { console.error(err); process.exitCode = 1; }).finally(() => process.exit());

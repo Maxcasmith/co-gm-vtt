@@ -1,0 +1,74 @@
+{
+  "battle": [
+    {
+      "id": "0bfaced2-efb8-4bd2-a814-552e8ef4b706",
+      "name": "Atlan_Combat_01",
+      "file": "0bfaced2-efb8-4bd2-a814-552e8ef4b706.mp3"
+    },
+    {
+      "id": "4c878bca-cc17-431e-8543-135d6c35d0a8",
+      "name": "Atlan_Combat_02",
+      "file": "4c878bca-cc17-431e-8543-135d6c35d0a8.mp3"
+    },
+    {
+      "id": "fb576f41-84f9-4986-a385-5f1a7a5aa3e0",
+      "name": "Atlan_Combat_03",
+      "file": "fb576f41-84f9-4986-a385-5f1a7a5aa3e0.mp3"
+    }
+  ],
+  "boss": [
+    {
+      "id": "1b9fd91f-479b-456c-a956-1ca7f2aff293",
+      "name": "Fight_On!_Boss_Theme",
+      "file": "1b9fd91f-479b-456c-a956-1ca7f2aff293.mp3"
+    }
+  ],
+  "exploration": [
+    {
+      "id": "d60383ac-685b-4fb1-9396-cd1adf17894f",
+      "name": "Across_Land_And_Sea",
+      "file": "d60383ac-685b-4fb1-9396-cd1adf17894f.mp3"
+    },
+    {
+      "id": "a16ea1d4-7b41-436b-a6f9-a4b2e208fdc0",
+      "name": "Whispering_Blade_Overworld",
+      "file": "a16ea1d4-7b41-436b-a6f9-a4b2e208fdc0.mp3"
+    }
+  ],
+  "town": [
+    {
+      "id": "9e2fdb46-a9a5-4a0e-858f-9e8323bd5c69",
+      "name": "Across_Land_And_Sea",
+      "file": "9e2fdb46-a9a5-4a0e-858f-9e8323bd5c69.mp3"
+    },
+    {
+      "id": "082134ba-7096-4bfd-b00c-0ecdfb921096",
+      "name": "Whispering_Blade_Overworld",
+      "file": "082134ba-7096-4bfd-b00c-0ecdfb921096.mp3"
+    }
+  ],
+  "downtime": [
+    {
+      "id": "1501875b-7381-4746-8e9a-8cbb05355951",
+      "name": "Across_Land_And_Sea",
+      "file": "1501875b-7381-4746-8e9a-8cbb05355951.mp3"
+    },
+    {
+      "id": "4e6dc30a-2af5-4ece-923d-112a1e729d68",
+      "name": "Whispering_Blade_Overworld",
+      "file": "4e6dc30a-2af5-4ece-923d-112a1e729d68.mp3"
+    }
+  ],
+  "dungeon": [
+    {
+      "id": "df2a370a-e474-4a79-8e56-1c4b6d6a17e3",
+      "name": "A_Mysterious_Gale",
+      "file": "df2a370a-e474-4a79-8e56-1c4b6d6a17e3.mp3"
+    },
+    {
+      "id": "898e30ae-d7dd-4970-8588-c4558e187872",
+      "name": "Atlan_Mystery",
+      "file": "898e30ae-d7dd-4970-8588-c4558e187872.mp3"
+    }
+  ]
+}

@@ -228,6 +228,21 @@ Examples (other wording than you'll see):
 - "What would you give me for this old cloak?" → act, shop
 - "Any news from the road?" → other — talk, not trade`;
 
+/** Mid-talk outside a shop (Max, 2026-11-26): the one talked with may sell from their own pack — the game decides whether
+ * they do the first time anyone asks (shops/npcTrade.ts), so only `shop`; nothing is made to order away from a shop. */
+export const TALK_SHOP_RULES = `You're talking with someone and this place is no shop, but they may have things of their own to sell. Also:
+  shop  asking what they have for sale, whether they'd sell a thing, or what something of theirs costs; looking over their wares; offering to buy from them, sell to them or barter
+- A question about their wares or prices is "act", shop — never "ask": the game finds out whether they sell anything.
+- Only buying, selling, prices or wares are shop. Ordering food or drink, paying for a room or a service, asking for news, directions or help is not shop.
+- Handing something to them with no price asked is give (or other) — never shop.
+{"cmd": "shop"}
+Examples (other wording than you'll see):
+- "Anything in there you'd part with?" / "What would you want for the lamp?" → act, shop
+- "Let's see what you're carrying for sale" → act, shop
+- "Pour me whatever's hot" → other
+- "What do you charge to stable a horse?" → other — a service they give, not goods they sell
+- "Who runs things around here?" → other — talk, not trade`;
+
 /** Added outside a dungeon (a dungeon's floor plan names who's there, and its narrator opens talks by those names):
  * `talk` opens a conversation with someone not in the party, named or not, so they're someone from then on — a memory
  * and the talk prompt (conversationEvent.ts). Never between party members. */
@@ -260,7 +275,7 @@ Examples (other wording than you'll see):
 
 /** The classifier's whole system prompt for a scene. */
 export const classifierPrompt = (scene: ClassifierScene) =>
-  [CLASSIFY_RULES, scene.town && !talking(scene) ? TOWN_RULES : '', scene.town ? DIRECTIONS_RULES : '', scene.talkingWith ? TALK_RULES : '', scene.shop ? SHOP_RULES : '', scene.dungeon ? '' : START_TALK_RULES, scene.puzzle ? PUZZLE_RULES : '', sceneText(scene)].filter(Boolean).join('\n\n');
+  [CLASSIFY_RULES, scene.town && !talking(scene) ? TOWN_RULES : '', scene.town ? DIRECTIONS_RULES : '', scene.talkingWith ? TALK_RULES : '', scene.shop ? SHOP_RULES : talksTrade(scene) ? TALK_SHOP_RULES : '', scene.dungeon ? '' : START_TALK_RULES, scene.puzzle ? PUZZLE_RULES : '', sceneText(scene)].filter(Boolean).join('\n\n');
 
 const listing = (t: SceneThing) => `${t.name} [${t.id}]${t.kind === 'container' && t.contents ? `, holding ${t.contents.join('; ') || 'nothing'}` : ''}`;
 
@@ -290,6 +305,8 @@ const talksToParty = (scene: ClassifierScene, to: string) =>
 
 /** In a conversation — not just someone on the party's side in sight (`nearby`). */
 const talking = (scene: ClassifierScene) => !!scene.talkingWith && !scene.nearby;
+/** Mid-talk outside a shop and a dungeon: `shop` is offered for the one talked with's own wares (TALK_SHOP_RULES). */
+const talksTrade = (scene: ClassifierScene) => talking(scene) && !scene.shop && !scene.dungeon;
 
 /** The forced answer: intent first, then up to MAX_COMMANDS commands whose ids exist in the scene. Every intention the model
  * might reach gets a legal slot — with a board reading or a notice taken off a board blocked, the decoder fell
@@ -328,7 +345,7 @@ export function classifierSchema(scene: ClassifierScene) {
         // Out in the world, not mid-talk: in a dungeon the Director keeps time, and a wait mid-talk is the one talked with's.
         ...(scene.dungeon || talking(scene) ? [] : [{ type: 'object', properties: { cmd: { const: 'wait' }, until: { type: 'string' } }, required: ['cmd', 'until'], additionalProperties: false }]),
         ...(scene.dungeon ? [] : [{ type: 'object', properties: { cmd: { const: 'talk' }, to: { type: 'string' } }, required: ['cmd', 'to'], additionalProperties: false }]),
-        ...(scene.shop ? ['shop', 'commission'].map(cmd => ({ type: 'object', properties: { cmd: { const: cmd } }, required: ['cmd'], additionalProperties: false })) : []),
+        ...(scene.shop ? ['shop', 'commission'] : talksTrade(scene) ? ['shop'] : []).map(cmd => ({ type: 'object', properties: { cmd: { const: cmd } }, required: ['cmd'], additionalProperties: false })),
         ...(scene.dungeon || (scene.town && !talking(scene)) ? [{ type: 'object', properties: { cmd: { const: 'leave' } }, required: ['cmd'], additionalProperties: false }] : []),
         ...(scene.town && !talking(scene) ? [
           { type: 'object', properties: { cmd: { const: 'explore' } }, required: ['cmd'], additionalProperties: false },
@@ -753,7 +770,8 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
     && (c.cmd !== 'explore' && !c.into || (!!scene.town && !talking(scene)))
     && (c.cmd !== 'directions' || !!scene.town)
     && (!['answer', 'hint', 'reveal'].includes(c.cmd) || !!scene.puzzle)
-    && ((c.cmd !== 'shop' && c.cmd !== 'commission') || !!scene.shop)
+    && (c.cmd !== 'commission' || !!scene.shop)
+    && (c.cmd !== 'shop' || !!scene.shop || talksTrade(scene))
     && (c.cmd !== 'talk' || (!scene.dungeon && !talksToParty(scene, c.to ?? '')))
     && (c.cmd !== 'cast' && c.cmd !== 'use' || !c.on || c.on === 'self' || scene.here.some(t => t.id === c.on && t.kind === 'person' && t.party))); }
   // Mid-talk a question is the NPC's to answer, not "nothing new found": gpt-oss-20b kept calling "do you know where the
