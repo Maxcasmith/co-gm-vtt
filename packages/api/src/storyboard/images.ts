@@ -7,6 +7,7 @@ import { FILM_CANVASES, type FilmAsset, type StoryboardFilm } from 'shared';
 import type { ImageGenerator } from '@/providers/imageChain.ts';
 import { logError } from '@/logger.ts';
 import { ANATOMY, softenDeath } from './assemble.ts';
+import { HOUSE_MEDIUM } from './style.ts';
 
 /** Asset ids come from a model: kept to what is safe in a file name. */
 export const assetFile = (id: string, transparent: boolean) => `storyboard-${id.toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 60)}.${transparent ? 'png' : 'jpg'}`;
@@ -38,7 +39,7 @@ export async function renderFilm(film: StoryboardFilm, generate: ImageGenerator,
     pending = pending.filter(a => !ready.includes(a));
     await Promise.all(ready.map(async asset => {
       try {
-        const buffer = await draw(asset, generate, asset.reference === 'portrait' ? portrait : asset.reference ? drawn.get(asset.reference)?.buffer ?? null : null);
+        const buffer = await draw(asset, generate, asset.reference === 'portrait' ? portrait : asset.reference ? drawn.get(asset.reference)?.buffer ?? null : null, !!portrait);
         drawn.set(asset.id, { buffer, url: await save(assetFile(asset.id, asset.transparent), buffer) });
       } catch (err) {
         logError(`storyboard/images:${asset.id}`, err);
@@ -60,15 +61,18 @@ export async function renderFilm(film: StoryboardFilm, generate: ImageGenerator,
 const GENTLER = 'Keep exactly the same composition. Anyone dead or hurt is simply lying still with eyes closed, as if asleep, and every person shown is an adult unless plainly a small child in a peaceful scene. No blood, wounds, gore or visible harm.';
 
 /** A run directed before the anatomy line still gets it. */
-const withAnatomy = (prompt: string) => prompt.includes('As they must look') && !prompt.includes(ANATOMY) ? `${prompt}
-${ANATOMY}` : prompt;
+const withAnatomy = (prompt: string) => prompt.includes('As they must look') && !prompt.includes(ANATOMY) ? `${prompt}\n${ANATOMY}` : prompt;
+
+/** A run directed before the house medium still draws in it, unless a hero's portrait sets this board's style. */
+const withHouseMedium = (prompt: string, portraitBoard: boolean) => portraitBoard || prompt.includes(HOUSE_MEDIUM)
+  ? prompt : prompt.replace('A still for a cinematic cutscene.', `A still for a cinematic cutscene. Medium: ${HOUSE_MEDIUM} Paint it in that medium, keeping every bit of the mood, palette and light described below.`);
 
 /** One asset, drawn once and retried once (more gently after a safety refusal), then set to exactly its canvas size. */
-async function draw(asset: FilmAsset, generate: ImageGenerator, reference: Buffer | null): Promise<Buffer> {
+async function draw(asset: FilmAsset, generate: ImageGenerator, reference: Buffer | null, portraitBoard: boolean): Promise<Buffer> {
   const { width, height } = FILM_CANVASES[asset.canvas];
   const request = {
-    // Also at draw time, so a run directed before the wording rule still draws.
-    prompt: withAnatomy(softenDeath(asset.prompt)), size: `${width}x${height}`,
+    // Also at draw time, so a run directed before these rules still draws by them.
+    prompt: withHouseMedium(withAnatomy(softenDeath(asset.prompt)), portraitBoard), size: `${width}x${height}`,
     ...(asset.transparent ? { background: 'transparent' as const } : {}),
     ...(reference ? { reference } : {}),
   };

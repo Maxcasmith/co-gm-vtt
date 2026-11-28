@@ -4,8 +4,9 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { buildAdapter } from '@/providers/index.ts';
-import { characterPack, dungeonPack, worldPack, type SourcePack } from '@/storyboard/sourcePack.ts';
+import { characterPack, dungeonPack, type SourcePack } from '@/storyboard/sourcePack.ts';
 import { directStoryboard, type Direction } from '@/storyboard/pipeline.ts';
+import { campaignPackFor, characterPackFor } from '@/storyboard/load.ts';
 import { wordCount } from '@/storyboard/runPass.ts';
 import { archiveStoryboard } from '@/storyboard/archive.ts';
 
@@ -22,10 +23,8 @@ const CRAWL = 'storage/backups/saved-adventure-the-tribe-must-die-2026-10-28';
 
 async function fixtures(): Promise<Record<string, () => Promise<SourcePack>>> {
   return {
-    cress: async () => {
-      const c = await read(`${MOURNE}/party/5f962d35-9ea4-42d2-9ac5-b88e5660d536/character.json`);
-      return characterPack(c, true);
-    },
+    // Saved games load exactly as generation does (their campaign's tone and townsfolk included).
+    cress: async () => (await characterPackFor('the-briar-courts-of-mourne', '5f962d35-9ea4-42d2-9ac5-b88e5660d536'))!,
     lockkeeper: async () => characterPack({
       name: 'Odo Fenn', species: 'Halfling', class: 'Fighter', background: 'Guard', gender: 'Male',
       appearance: 'Short and broad, grey-streaked beard, a dented iron helm two sizes too big.',
@@ -36,15 +35,7 @@ async function fixtures(): Promise<Record<string, () => Promise<SourcePack>>> {
       appearance: 'Tall, ink-stained fingers, cropped black hair, a patched blue scholar\'s coat.',
       backstory: 'Ysolde copied maps in the archive at Callow Spire. She was not supposed to read them, only copy them. One map showed a valley that every other map left blank. When she asked her master about it, he burned the map in front of her and sent her to the lower stacks for a year. She made a second copy before he burned it. Her master died that winter. She left the archive with the copy sewn inside her coat, and she has not told anyone what she thinks is in that valley.',
     }, false),
-    mourne: async () => {
-      const st = await read(`${MOURNE}/worldgen.json`);
-      const region = st.regions[0]; const town = region.settlements.find((s: { slug: string }) => s.slug === st.startSlug);
-      return worldPack({
-        name: st.world.name, overview: st.world.overview, currentState: st.world.currentState,
-        town: { name: town.name, region: region.name, character: town.brief.character, draw: town.brief.draw, tension: town.brief.tension },
-        seal: st.pass1.seal, scene: { place: "Saint Orra's Steps", happens: st.pass1.scene.happens },
-      });
-    },
+    mourne: async () => (await campaignPackFor('the-briar-courts-of-mourne'))!,
     crawl: async () => {
       const st = await read(`${CRAWL}/crawlgen.json`);
       return dungeonPack({ title: 'The Tribe Must Die', synopsis: st.synopsis, goal: st.opening.map((o: { name: string; description: string }) => `${o.name}: ${o.description}`).join('\n'), lore: await readFile(`${CRAWL}/lore.md`, 'utf8') });

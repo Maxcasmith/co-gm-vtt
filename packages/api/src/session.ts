@@ -6,6 +6,7 @@ import { rememberCheckRequests } from './rollDcs.ts';
 import { SKILL_ABILITY, trackOf, stripDmTags, type ChatPayload, type CheckRequest, type GroupColor, type RecordedFact } from 'shared';
 import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, appendChatLog, replaceChatEntries, appendNote, listCharacters, readCampaignFile, updateCharacter, updateWorldMeta, writeEnding } from './storage.ts';
 import { getTextStore } from './storage/index.ts';
+import { townPeople } from './townPeople.ts';
 import { factionsDigest, worldGenEvents } from './worldGen.ts';
 import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from './providers/index.ts';
 import { directDungeon } from './session-processor/director.ts';
@@ -349,12 +350,7 @@ async function arrivalOpening(campaignId: string, seal: string | undefined): Pro
   // No scene window (stocking left it out twice): nothing is under way to hint at.
   const sceneNotes = st.pass1.startLocation && st.pass1.scene ? st.pass1.scene.happens : null;
   const sceneName = st.pass1.startLocation ? (await readEntity(campaignId, 'location', st.pass1.startLocation))?.match(/^#\s+(.+)$/m)?.[1]?.trim() : undefined;
-  const people = (await Promise.all((await listEntitySlugs(campaignId, 'npc')).map(async slug => {
-    const profile = await readEntity(campaignId, 'npc', slug, ['profile']);
-    const name = profile?.match(/^#\s+(.+)$/m)?.[1]?.trim();
-    const what = profile?.match(/\*\*Occupation:\*\*\s*([^|\n]+)/)?.[1]?.trim().toLowerCase();
-    return name ? [{ name, as: what ? `the ${what.replace(/^(the|a|an)\s+/, '')}` : 'someone' }] : [];
-  }))).flat();
+  const people = await townPeople(campaignId);
   return {
     town: town.name,
     ...(town.brief.draw ? { draw: town.brief.draw } : {}),

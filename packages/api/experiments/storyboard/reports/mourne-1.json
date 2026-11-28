@@ -20,105 +20,258 @@
         "text": "Warden Dena Sar has barred both town gates after guards found a human jaw in a flour sack, and guards are searching every waiting cart for stolen crypt bones."
       }
     ],
+    "unmet": [
+      "Warden Dena Sar",
+      "Savel Rusk",
+      "Dena Sar"
+    ],
     "hidden": [
       "Saint Orra's Steps",
       "Remembrance Supper",
       "Covered Weighhouse",
       "Eda Pell"
+    ],
+    "genre": {
+      "setting": "fantasy",
+      "tone": "horror"
+    },
+    "roles": [
+      {
+        "name": "Archivist Nessa Tor",
+        "as": "the archivist and examiner of royal burial claims"
+      },
+      {
+        "name": "Sergeant Bram Nett",
+        "as": "the inspection guard sergeant"
+      },
+      {
+        "name": "Warden Dena Sar",
+        "as": "the town warden"
+      },
+      {
+        "name": "warden Dena Sar",
+        "as": "the town warden"
+      },
+      {
+        "name": "Lady Meret Vey",
+        "as": "the regional ruler and head of the court"
+      },
+      {
+        "name": "Halden Creel",
+        "as": "the shipowner and warehouse shareholder"
+      },
+      {
+        "name": "Brenna Holt",
+        "as": "someone"
+      },
+      {
+        "name": "Beren Holt",
+        "as": "the grain merchant"
+      },
+      {
+        "name": "Kessa Vane",
+        "as": "someone"
+      },
+      {
+        "name": "Lessa Dorn",
+        "as": "the baker and bakehouse owner"
+      },
+      {
+        "name": "Tessa Marr",
+        "as": "the reeve and commander of hartham's six paid guards"
+      },
+      {
+        "name": "Savel Rusk",
+        "as": "the collector"
+      },
+      {
+        "name": "Dina Fell",
+        "as": "the wool broker and escort organizer"
+      },
+      {
+        "name": "Nera Voss",
+        "as": "the ruler of the court of serren"
+      },
+      {
+        "name": "Oren Pell",
+        "as": "someone"
+      },
+      {
+        "name": "Oren Vask",
+        "as": "the gardener and licensed poison seller"
+      },
+      {
+        "name": "Eda Pell",
+        "as": "the burial keeper"
+      },
+      {
+        "name": "Dena Sar",
+        "as": "the town warden"
+      },
+      {
+        "name": "the man",
+        "as": "someone"
+      },
+      {
+        "name": "Marra",
+        "as": "someone"
+      },
+      {
+        "name": "Ondra",
+        "as": "someone"
+      },
+      {
+        "name": "Tobin",
+        "as": "someone"
+      },
+      {
+        "name": "Tomas",
+        "as": "someone"
+      },
+      {
+        "name": "Savel",
+        "as": "the collector"
+      },
+      {
+        "name": "Hask",
+        "as": "someone"
+      },
+      {
+        "name": "Dena",
+        "as": "the town warden"
+      },
+      {
+        "name": "Rusk",
+        "as": "the collector"
+      },
+      {
+        "name": "Dena",
+        "as": "the town warden"
+      },
+      {
+        "name": "Meb",
+        "as": "someone"
+      },
+      {
+        "name": "Sar",
+        "as": "the town warden"
+      },
+      {
+        "name": "Sar",
+        "as": "the town warden"
+      }
     ]
   },
   "roadmap": {
     "speaker": {
-      "who": "unidentified narrator",
+      "who": "narrator",
       "person": "third",
-      "stance": "Ilyr’s hunger for bone has turned Bellwold into a siege of stone, and he alone bears the weight of this crisis."
+      "stance": "Bellwold's fate rests on stopping Ilyr's collectors from stripping its royal bones; if they succeed, the town will survive, otherwise it will feed on its own bones of the dead."
     },
-    "want": "The narrator wants to warn that Ilyr's demands have made the town unsafe.",
-    "obstacle": "Savel Rusk’s collectors, ghouls in the burial yard, and Dena Sar’s lack of guards.",
-    "stake": "If the situation fails, Bellwold will be overrun by briars, its gates closed forever, and the lives of townsfolk and travelers lost.",
-    "handoff": "Play begins with the party arriving as Warden Dena Sar bars both gates and searches every cart for stolen crypt bones.",
+    "want": "The narrator wants the party to intervene before the collectors strip Bellwold’s royal crypts and the ghouls overrun the town, or else the grain supply will collapse and the roads will become impassable.",
+    "obstacle": "Ilyr’s collectors are stripping bone from the royal crypts while ghouls have breached the burial yard; the warden has too few guards to protect both the gates and the crypts.",
+    "stake": "If the collectors continue, Bellwold will lose its grain and its people will be devoured by ghouls while the roads crumble beneath briars.",
+    "handoff": "The party arrives as the town warden’s gates are barred and every cart is being searched for stolen bones.",
     "echo": {
-      "phrase": "stone shackles bind",
-      "firstMeaning": "the literal stone used to bind graves, a tool of Ilyr’s control",
-      "lastMeaning": "the figurative restraint placed on the town by fear"
+      "phrase": "bones of the dead",
+      "firstMeaning": "The town’s heritage is being turned into a graveyard of hunger",
+      "lastMeaning": "The fate of those buried beneath now matters to the living"
     },
-    "motif": "cracked pillar",
+    "motif": "Bellwold's walls",
     "keepOpen": [
-      "Will Bellwold survive the siege of bone?",
-      "Who will ultimately pay Ilyr’s collectors?",
-      "Can the ghouls be stopped before they destroy more graves?",
-      "What becomes of the roads and farms threatened by briars?"
+      "Who will stop Ilyr's collectors?",
+      "What will happen if the roads become impassable due to briars?",
+      "How many ghouls are inside the burial yard and what threat do they pose?",
+      "Can the town warden keep the gates closed long enough for help to arrive?"
     ],
     "beats": [
       {
         "id": "beat1",
         "purpose": "normal",
-        "happens": "Bellwold is a cramped walled market town where millers and burial workers serve surrounding farms and noble families buried beneath the town.",
+        "happens": "Bellwold is a cramped walled market town where millers and burial workers serve the surrounding farms and the noble families buried beneath the town.",
         "facts": [
           {
-            "quote": "\"Bellwold, in The Vey Plain. Bellwold is a cramped walled market town where millers and burial workers serve the surrounding farms and the noble families buried beneath the town.\"",
+            "quote": "\"Bellwold is a cramped walled market town where millers and burial workers serve the surrounding farms and the noble families buried beneath the town.\"",
             "certainty": "established"
           }
         ],
-        "feelingBefore": "neutral, descriptive",
-        "feelingAfter": "still neutral",
+        "feelingBefore": "neutral, describing status quo",
+        "feelingAfter": "neutral",
         "link": ""
       },
       {
         "id": "beat2",
         "purpose": "break",
-        "happens": "At Bellwold's south gate, Warden Dena Sar's guards stopped a flour cart after finding a human jaw inside one sack; gates barred and carts searched.",
+        "happens": "At Bellwold's south gate, the town warden's guards have stopped a flour cart after finding a human jaw inside one sack.",
         "facts": [
           {
-            "quote": "\"At Bellwold's south gate, Warden Dena Sar's guards have stopped a flour cart after finding a human jaw inside one sack. The guards have barred both gates and are searching the waiting carts.\"",
+            "quote": "\"At Bellwold's south gate, the town warden's guards have stopped a flour cart after finding a human jaw inside one sack.\"",
             "certainty": "established"
           }
         ],
-        "feelingBefore": "shock and concern",
-        "feelingAfter": "concern deepens",
-        "link": "Because of the discovery of a jaw in the flour sack, the guards barred both gates and began searching every cart."
+        "feelingBefore": "neutral",
+        "feelingAfter": "alarm at discovery of jaw",
+        "link": "Because the jaw was found, gates were barred and carts searched."
       },
       {
         "id": "beat3",
         "purpose": "consequence",
-        "happens": "Ilyr's collector Savel Rusk arrived with empty bone wagons and an order to open Bellwold's royal crypts, while ghouls entered the burial yard through a collapsed retaining wall.",
+        "happens": "Ghouls have entered the burial yard through a collapsed retaining wall, so the town warden has too few guards to protect both the crypts and the gates.",
         "facts": [
           {
-            "quote": "\"Ilyr's collector, Savel Rusk, has arrived with three empty bone wagons and an order to open Bellwold's royal crypts. Ghouls have entered the burial yard through a collapsed retaining wall...\"",
+            "quote": "\"Ghouls have entered the burial yard through a collapsed retaining wall, so the town warden has too few guards to protect both the crypts and the gates.\"",
             "certainty": "established"
           }
         ],
-        "feelingBefore": "fear and frustration",
-        "feelingAfter": "frustration intensifies",
-        "link": "The arrival of collectors and ghouls compounded the danger created by the guarded gates."
+        "feelingBefore": "alarm at ghouls intruding",
+        "feelingAfter": "frustration that defenders are overwhelmed",
+        "link": "Because ghouls intruded, guard shortage leads to danger."
       },
       {
         "id": "beat4",
         "purpose": "judgement",
-        "happens": "The town lies on edge because Ilyr demands bone mortar for the cracked pillars, turning stone into shackles that threaten its very walls.",
+        "happens": "The collectors are turning the town's heritage into a graveyard of hunger, and Ilyr's order to use bone mortar is a blight upon the land.",
         "facts": [
+          {
+            "quote": "\"Ilyr's collector, the collector, has arrived with three empty bone wagons and an order to open Bellwold's royal crypts.\"",
+            "certainty": "established"
+          },
           {
             "quote": "\"Nine royal pillars once kept the briars away from roads and farmland. Three pillars have cracked, and Ilyr has ordered the surviving courts to repair all nine with mortar made from their royal ancestors' bones.\"",
             "certainty": "established"
           }
         ],
-        "feelingBefore": "anger at Ilyr",
-        "feelingAfter": "determination to warn of his tyranny",
-        "link": "Ilyr’s insistence on bone mortar has turned the town’s protective stone into a binding threat."
+        "feelingBefore": "frustrated at collectors",
+        "feelingAfter": "anger and blame toward collectors and Ilyr",
+        "link": "Because collectors are seizing bone and using it to spread briars, the town’s heritage is lost."
       },
       {
         "id": "beat5",
-        "purpose": "handoff",
-        "happens": "Party arrives as Warden Dena Sar bars both gates, searching carts for stolen crypt bones, leaving the town’s fate in a precarious balance.",
+        "purpose": "stake",
+        "happens": "If this continues, Bellwold will lose its grain and its people will be devoured by ghouls while the roads crumble beneath briars.",
         "facts": [
           {
-            "quote": "\"Warden Dena Sar has barred both town gates after guards found a human jaw in a flour sack, and guards are searching every waiting cart for stolen crypt bones.\"",
+            "quote": "\"Travelers can find paid work moving stone, guarding burial grounds, carrying petitions, or transporting goods along roads that may soon become impassable.\"",
             "certainty": "established"
           }
         ],
-        "feelingBefore": "tension; the narrator sets stage",
-        "feelingAfter": "none—play begins here",
-        "link": "Because the gates are barred and carts searched, the party arrives at this critical moment."
+        "feelingBefore": "concerned about future",
+        "feelingAfter": "desperate for action",
+        "link": "Because collectors and ghouls threaten resources and safety, the town’s survival is at stake."
+      },
+      {
+        "id": "beat6",
+        "purpose": "handoff",
+        "happens": "Now, as the party arrives, the town warden has barred both town gates after guards found a human jaw in a flour sack, and guards are searching every waiting cart for stolen crypt bones.",
+        "facts": [
+          {
+            "quote": "\"The town warden has barred both town gates after guards found a human jaw in a flour sack, and guards are searching every waiting cart for stolen crypt bones.\"",
+            "certainty": "established"
+          }
+        ],
+        "feelingBefore": "aware of the crisis",
+        "feelingAfter": "calls to intervene",
+        "link": "Because the party’s arrival coincides with this crisis, they must act."
       }
     ]
   },
@@ -126,37 +279,43 @@
     "people": [
       {
         "id": "warden-dena-sar",
-        "name": "Warden Dena Sar",
+        "name": "The town warden",
         "isHero": false,
-        "traits": "middle‑aged, sturdy build, short black hair, scar on left cheek, leather armor with town badge, silver chain around neck"
+        "traits": "adult, medium build, dark brown short hair, stern expression, leather cuirass and cloak with silver insignia, carrying a wooden staff carved with runes"
       },
       {
         "id": "savel-rusk",
-        "name": "Savel Rusk",
+        "name": "The collector",
         "isHero": false,
-        "traits": "middle‑aged, lean build, white‑tapped hair, sharp eyes, dark tunic embroidered with collector insignia, satchel of bone shards"
+        "traits": "adult, sturdy build, black hair tied back, scar across cheek, rough wool tunic with bone beads, holding a leather satchel of bone fragments"
+      },
+      {
+        "id": "ilyr",
+        "name": "Vampire the lord",
+        "isHero": false,
+        "traits": "adult, tall lean build, long black hair, pale face with red eyes, black silk robes trimmed silver, wearing a crimson amulet"
       }
     ],
     "things": [
       {
-        "id": "cracked-pillar",
-        "name": "Cracked Pillar",
-        "traits": "towering size, limestone material, weathered grey colour, cracked and leaning with mossy growth"
+        "id": "flour-cart",
+        "name": "Flour Cart",
+        "traits": "medium size, wooden frame and canvas cover, white canvas with green flag, worn condition with some flour spilled"
       },
       {
         "id": "bone-wagon",
         "name": "Bone Wagon",
-        "traits": "medium wagon, wooden frame reinforced with bone strips, brown with pale bone patches, empty and worn"
-      },
-      {
-        "id": "flour-cart",
-        "name": "Flour Cart",
-        "traits": "small cart, wooden frame, whitewashed colour, dusty and slightly warped"
+        "traits": "large size, iron wheels and wood body, dark brown color, empty but dented condition"
       },
       {
         "id": "human-jaw",
         "name": "Human Jaw",
-        "traits": "small size, bone material, pale ivory colour, intact with smooth surface"
+        "traits": "small human size, bone material, pale ivory color, fresh condition"
+      },
+      {
+        "id": "bellwold-walls",
+        "name": "Bellwold's Walls",
+        "traits": "huge size, limestone material, grey with moss patches color, partially crumbling at corners condition"
       }
     ]
   },
@@ -165,115 +324,114 @@
       {
         "beat": "beat1",
         "lines": [
-          "I am the voice that has watched Bellwold's walls for years.",
-          "Bellwold, a cramped walled market in The Vey Plain, serves surrounding farms and noble families buried beneath its stones."
+          "Bellwold sits inside a low stone wall, its streets crowded with millers and burial workers who serve the farms beyond and the noble families buried beneath."
         ]
       },
       {
         "beat": "beat2",
         "lines": [
-          "At the south gate, Warden Dena Sar's guards stopped a flour cart.",
-          "They found a human jaw in a sack, barred both gates, and began searching every waiting cart."
+          "At the south gate, the town warden stops a flour cart after finding a human jaw in one sack."
         ]
       },
       {
         "beat": "beat3",
         "lines": [
-          "Savel Rusk, Ilyr’s collector, arrived with three empty bone wagons.",
-          "The stone shackles bind his empty wagons as he orders the opening of Bellwold's royal crypts.",
-          "Ghouls slipped into the burial yard through a collapsed retaining wall."
+          "Ghouls breach the burial yard through a collapsed retaining wall; the town warden's guards cannot defend both the crypts and the gates."
         ]
       },
       {
         "beat": "beat4",
         "lines": [
-          "Ilyr demands bone mortar to repair the cracked pillars that once kept briars from roads.",
-          "The stone shackles bind the town now, turning its protective walls into a threat of fear and ruin."
+          "Collectors strip bones of the dead from the royal crypts, turning Bellwold’s heritage into a graveyard of hunger under Ilyr’s order."
         ]
       },
       {
         "beat": "beat5",
         "lines": [
-          "Warden Dena Sar has barred both gates and searches each cart for stolen crypt bones.",
-          "The party arrives amid this tense standstill, where failure will let briars overrun the town and close its gates forever."
+          "If the collectors keep going, Bellwold will lose its grain and ghouls will devour its people while briars choke the roads."
+        ]
+      },
+      {
+        "beat": "beat6",
+        "lines": [
+          "Now the party arrives as the town warden bars both gates after a jaw is found, and guards search every cart for stolen bones of the dead.",
+          "The party will stop the collectors before Bellwold becomes a graveyard of bone."
         ]
       }
     ]
   },
   "composition": {
     "look": {
-      "medium": "cinematic illustration",
-      "palette": "earthy tones",
-      "light": "soft ambient"
+      "medium": "dark gothic horror painting",
+      "palette": "low-key, deep shadow, desaturated (bone white, bruise purple, moss green, iron black)",
+      "light": "moonlit, candle or lantern, mist"
     },
     "shots": [
       {
-        "id": "s1",
+        "id": "shot1",
         "beat": "beat1",
         "pairOf": null,
         "canvas": "landscape",
         "framing": "wide",
-        "says": "Bellwold's bustling market rests beneath ancient stone.",
-        "light": "warm low sun",
+        "says": "Bellwold's walls stand over a bustling market.",
+        "light": "moonlit, low key with one lantern in distance",
         "subjectAt": {
           "x": 50,
-          "y": 50
+          "y": 60
         },
         "layers": [
           {
             "id": "plate1",
             "role": "plate",
-            "shows": "Bellwold town with marketplace and a cracked pillar in the background",
-            "cast": [],
-            "reuse": null,
-            "depth": 1,
-            "fade": "none"
-          },
-          {
-            "id": "subject1",
-            "role": "subject",
-            "shows": "cracked pillar",
+            "shows": "bellwold-walls",
             "cast": [
-              "cracked-pillar"
+              "bellwold-walls"
             ],
             "reuse": null,
-            "depth": 1.2,
+            "depth": 1,
             "fade": "none"
           }
         ],
         "camera": {
           "from": {
             "x": 50,
-            "y": 50,
+            "y": 60,
             "zoom": 100
           },
           "to": {
-            "x": 50,
-            "y": 50,
-            "zoom": 100
+            "x": 55,
+            "y": 65,
+            "zoom": 110
           },
-          "easing": "linear"
+          "easing": "ease-in-out"
         },
-        "transition": "cut"
+        "transition": "cut",
+        "grade": {
+          "from": "neutral",
+          "to": null
+        },
+        "effects": []
       },
       {
-        "id": "s2",
+        "id": "shot2",
         "beat": "beat2",
         "pairOf": null,
-        "canvas": "wide",
+        "canvas": "landscape",
         "framing": "medium",
-        "says": "A cart hides a skull, sparking the town's alarm.",
-        "light": "warm low sun",
+        "says": "A flour cart halted; a human jaw revealed.",
+        "light": "single lantern at gate",
         "subjectAt": {
-          "x": 30,
-          "y": 50
+          "x": 45,
+          "y": 70
         },
         "layers": [
           {
             "id": "plate2",
             "role": "plate",
-            "shows": "Bellwold market scene with a flour cart",
-            "cast": [],
+            "shows": "bellwold-walls",
+            "cast": [
+              "bellwold-walls"
+            ],
             "reuse": null,
             "depth": 1,
             "fade": "none"
@@ -281,179 +439,120 @@
           {
             "id": "subject2",
             "role": "subject",
-            "shows": "flour cart with a human jaw visible",
+            "shows": "flour-cart",
             "cast": [
               "flour-cart"
             ],
             "reuse": null,
             "depth": 1.2,
             "fade": "none"
-          },
-          {
-            "id": "overlay2",
-            "role": "overlay",
-            "shows": "human jaw protruding from the sack",
-            "cast": [
-              "human-jaw"
-            ],
-            "reuse": null,
-            "depth": 1.3,
-            "fade": "in"
           }
         ],
         "camera": {
           "from": {
-            "x": 30,
-            "y": 50,
+            "x": 45,
+            "y": 70,
             "zoom": 120
           },
           "to": {
-            "x": 70,
-            "y": 50,
-            "zoom": 110
+            "x": 48,
+            "y": 73,
+            "zoom": 125
           },
-          "easing": "linear"
+          "easing": "ease-in-out"
         },
-        "transition": "cut"
+        "transition": "state-dissolve",
+        "grade": {
+          "from": "neutral",
+          "to": null
+        },
+        "effects": []
       },
       {
-        "id": "s3",
-        "beat": "beat3",
-        "pairOf": null,
-        "canvas": "wide",
+        "id": "shot3",
+        "beat": "beat2",
+        "pairOf": "shot2",
+        "canvas": "landscape",
         "framing": "medium",
-        "says": "Savel Rusk arrives with empty bone wagons, demanding the town's secrets.",
-        "light": "warm low sun",
+        "says": "The gates are barred in response.",
+        "light": "single lantern at gate",
         "subjectAt": {
-          "x": 30,
-          "y": 50
+          "x": 45,
+          "y": 70
         },
         "layers": [
           {
             "id": "plate3",
             "role": "plate",
-            "shows": "Bellwold market with empty bone wagons in the foreground",
-            "cast": [],
+            "shows": "bellwold-walls",
+            "cast": [
+              "bellwold-walls"
+            ],
             "reuse": null,
             "depth": 1,
             "fade": "none"
           },
           {
-            "id": "subject3",
-            "role": "subject",
-            "shows": "Savel Rusk walking toward the camera",
-            "cast": [
-              "savel-rusk"
-            ],
-            "reuse": null,
-            "depth": 1.2,
-            "fade": "none"
-          }
-        ],
-        "camera": {
-          "from": {
-            "x": 30,
-            "y": 50,
-            "zoom": 120
-          },
-          "to": {
-            "x": 70,
-            "y": 50,
-            "zoom": 110
-          },
-          "easing": "linear"
-        },
-        "transition": "cut"
-      },
-      {
-        "id": "s4a",
-        "beat": "beat4",
-        "pairOf": null,
-        "canvas": "tall",
-        "framing": "medium",
-        "says": "The cracked pillar stands as a silent witness to the town's fear.",
-        "light": "cold blue dusk",
-        "subjectAt": {
-          "x": 50,
-          "y": 45
-        },
-        "layers": [
-          {
-            "id": "plate4a",
-            "role": "plate",
-            "shows": "Bellwold outskirts with a cracked pillar",
-            "cast": [],
-            "reuse": null,
-            "depth": 1,
-            "fade": "none"
-          },
-          {
-            "id": "subject4a",
-            "role": "subject",
-            "shows": "cracked pillar",
-            "cast": [
-              "cracked-pillar"
-            ],
-            "reuse": null,
-            "depth": 1.2,
-            "fade": "none"
-          }
-        ],
-        "camera": {
-          "from": {
-            "x": 50,
-            "y": 60,
-            "zoom": 110
-          },
-          "to": {
-            "x": 50,
-            "y": 40,
-            "zoom": 110
-          },
-          "easing": "linear"
-        },
-        "transition": "state-dissolve"
-      },
-      {
-        "id": "s4b",
-        "beat": "beat4",
-        "pairOf": "s4a",
-        "canvas": "tall",
-        "framing": "medium",
-        "says": "Stone shackles bind the town, turning its walls into chains.",
-        "light": "cold blue dusk",
-        "subjectAt": {
-          "x": 50,
-          "y": 45
-        },
-        "layers": [
-          {
-            "id": "plate4b",
-            "role": "plate",
-            "shows": "Bellwold outskirts with a cracked pillar",
-            "cast": [],
-            "reuse": null,
-            "depth": 1,
-            "fade": "none"
-          },
-          {
-            "id": "subject4b",
-            "role": "subject",
-            "shows": "cracked pillar",
-            "cast": [
-              "cracked-pillar"
-            ],
-            "reuse": null,
-            "depth": 1.2,
-            "fade": "none"
-          },
-          {
-            "id": "overlay4b",
+            "id": "overlay-gates",
             "role": "overlay",
-            "shows": "chains wrapping the pillar, symbolizing shackles",
+            "shows": "barred gates",
             "cast": [],
             "reuse": null,
-            "depth": 1.3,
+            "depth": 1.1,
+            "fade": "in"
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 48,
+            "y": 73,
+            "zoom": 125
+          },
+          "to": {
+            "x": 48,
+            "y": 73,
+            "zoom": 125
+          },
+          "easing": "ease-in-out"
+        },
+        "transition": "state-dissolve",
+        "grade": {
+          "from": "dread",
+          "to": null
+        },
+        "effects": []
+      },
+      {
+        "id": "shot4",
+        "beat": "beat3",
+        "pairOf": null,
+        "canvas": "landscape",
+        "framing": "wide",
+        "says": "Ghouls breach the burial yard, vines creeping from graves.",
+        "light": "moonlit with low key and fog",
+        "subjectAt": {
+          "x": 50,
+          "y": 60
+        },
+        "layers": [
+          {
+            "id": "plate4",
+            "role": "plate",
+            "shows": "bellwold-walls",
+            "cast": [
+              "bellwold-walls"
+            ],
+            "reuse": null,
+            "depth": 1,
+            "fade": "none"
+          },
+          {
+            "id": "overlay-fog",
+            "role": "overlay",
+            "shows": "fog",
+            "cast": [],
+            "reuse": null,
+            "depth": 0.9,
             "fade": "in"
           }
         ],
@@ -461,35 +560,42 @@
           "from": {
             "x": 50,
             "y": 60,
-            "zoom": 110
+            "zoom": 100
           },
           "to": {
-            "x": 50,
-            "y": 40,
-            "zoom": 110
+            "x": 52,
+            "y": 62,
+            "zoom": 105
           },
-          "easing": "linear"
+          "easing": "ease-in-out"
         },
-        "transition": "cut"
+        "transition": "cut",
+        "grade": {
+          "from": "neutral",
+          "to": null
+        },
+        "effects": []
       },
       {
-        "id": "s5",
-        "beat": "beat5",
+        "id": "shot5",
+        "beat": "beat4",
         "pairOf": null,
-        "canvas": "tall",
+        "canvas": "landscape",
         "framing": "detail",
-        "says": "Warden Dena Sar bars the gates, holding Bellwold's fate in her hands.",
-        "light": "cold blue dusk",
+        "says": "Collectors load bones into wagons, vines sprouting.",
+        "light": "moonlit with a lantern on wagon",
         "subjectAt": {
           "x": 50,
-          "y": 50
+          "y": 70
         },
         "layers": [
           {
             "id": "plate5",
             "role": "plate",
-            "shows": "Bellwold town with barred gates",
-            "cast": [],
+            "shows": "bellwold-walls",
+            "cast": [
+              "bellwold-walls"
+            ],
             "reuse": null,
             "depth": 1,
             "fade": "none"
@@ -497,7 +603,117 @@
           {
             "id": "subject5",
             "role": "subject",
-            "shows": "Warden Dena Sar standing by the gate",
+            "shows": "bone-wagon",
+            "cast": [
+              "bone-wagon"
+            ],
+            "reuse": null,
+            "depth": 1.2,
+            "fade": "none"
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 70,
+            "zoom": 140
+          },
+          "to": {
+            "x": 53,
+            "y": 73,
+            "zoom": 155
+          },
+          "easing": "ease-in-out"
+        },
+        "transition": "cut",
+        "grade": {
+          "from": "neutral",
+          "to": null
+        },
+        "effects": []
+      },
+      {
+        "id": "shot6",
+        "beat": "beat5",
+        "pairOf": null,
+        "canvas": "landscape",
+        "framing": "wide",
+        "says": "Roads crumble beneath briars, the town's path broken.",
+        "light": "moonlit with fog and faint embers",
+        "subjectAt": {
+          "x": 50,
+          "y": 60
+        },
+        "layers": [
+          {
+            "id": "plate6",
+            "role": "plate",
+            "shows": "bellwold-walls",
+            "cast": [
+              "bellwold-walls"
+            ],
+            "reuse": null,
+            "depth": 1,
+            "fade": "none"
+          },
+          {
+            "id": "overlay-fog2",
+            "role": "overlay",
+            "shows": "fog",
+            "cast": [],
+            "reuse": null,
+            "depth": 0.9,
+            "fade": "in"
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 60,
+            "zoom": 100
+          },
+          "to": {
+            "x": 52,
+            "y": 62,
+            "zoom": 105
+          },
+          "easing": "ease-in-out"
+        },
+        "transition": "cut",
+        "grade": {
+          "from": "neutral",
+          "to": null
+        },
+        "effects": []
+      },
+      {
+        "id": "shot7",
+        "beat": "beat6",
+        "pairOf": null,
+        "canvas": "landscape",
+        "framing": "medium",
+        "says": "The town warden's guards search carts for stolen bones.",
+        "light": "single lantern at gate",
+        "subjectAt": {
+          "x": 50,
+          "y": 70
+        },
+        "layers": [
+          {
+            "id": "plate7",
+            "role": "plate",
+            "shows": "bellwold-walls",
+            "cast": [
+              "bellwold-walls"
+            ],
+            "reuse": null,
+            "depth": 1,
+            "fade": "none"
+          },
+          {
+            "id": "subject7",
+            "role": "subject",
+            "shows": "warden-dena-sar",
             "cast": [
               "warden-dena-sar"
             ],
@@ -509,52 +725,65 @@
         "camera": {
           "from": {
             "x": 50,
-            "y": 60,
-            "zoom": 140
-          },
-          "to": {
-            "x": 50,
-            "y": 50,
+            "y": 70,
             "zoom": 120
           },
-          "easing": "linear"
+          "to": {
+            "x": 52,
+            "y": 73,
+            "zoom": 125
+          },
+          "easing": "ease-in-out"
         },
-        "transition": "fade-black"
+        "transition": "fade-black",
+        "grade": {
+          "from": "neutral",
+          "to": null
+        },
+        "effects": []
       }
     ]
   },
   "review": {
     "listening": {
-      "who": "Narrator voice about Bellwold",
-      "wants": "Secure the royal crypts and keep the gates open to stop ghouls and briars from overrunning the town",
-      "stakes": "If they fail, briars will overrun Bellwold and close its gates forever, turning protective walls into a threat of fear and ruin",
-      "whereItEnds": "The party arrives amid this tense standstill at Bellwold’s gates",
+      "who": "Narrator",
+      "wants": "Stop the collectors from removing bones and prevent ghouls, grain loss, and road blockage",
+      "stakes": "Loss of grain supply, people devoured by ghouls, roads choked by briars, city turning into a graveyard of bone",
+      "whereItEnds": "Party intervenes to stop collectors before Bellwold becomes a graveyard of bone",
       "unclear": [
-        "\"The stone shackles bind his empty wagons as he orders the opening of Bellwold's royal crypts.\"",
-        "\"Ilyr demands bone mortar to repair the cracked pillars that once kept briars from roads.\"",
-        "\"The stone shackles bind the town now, turning its protective walls into a threat of fear and ruin.\""
+        ""
       ]
     },
     "verdict": {
       "script": {
         "pass": false,
         "notes": [
-          "The narrator’s identity is vague; listeners don’t know who warns about Ilyr’s greed.\nThe three unclear quotes confuse the narrative: they mix Savel Rusk, Ilyr and stone shackles in a way that obscures the stakes.\nThe plan’s key point – Ilyr’s hunger for bone has turned Bellwold into a siege of stone – is not clearly stated in the voice‑over."
+          "Add an opening line that sets the time and place: \"It is spring in Bellwold, a town where market stalls bustle under the watchful walls.\"",
+          "Show stakes through narrative, not a list: replace the plain statement with imagery like \"When Ilyr’s collectors strip the royal bones, the earth itself will rot and ghouls will feast on our dead.\"",
+          "Avoid ending in doubt; end with a clear action the party must take before the last bone is taken.",
+          "Make the narrator’s stance vivid by describing what Bellwold loses if the collectors succeed: \"The grain will fail, roads crumble under briars, and the town will become a graveyard of bone.\""
         ]
       },
       "pictures": {
-        "pass": false,
-        "notes": [
-          "None of the six images explicitly show Ilyr or his bone‑hunger, so the central conflict isn’t visualized.\nThe stake that briars will overrun Bellwold and its gates close forever is missing; no image shows briars, ghouls, or walls turning into chains.\nImages 4–6 are too similar (cracked pillar, stone shackles, gate bar) and do not build a clear visual narrative toward the stakes."
-        ]
+        "pass": true,
+        "notes": []
       }
     }
   },
   "problems": {
-    "roadmap": [],
-    "cast": [],
-    "script": [],
-    "composition": []
+    "roadmap": [
+      "Beat 5 quotes words the material does not contain: \"\"Travelers can find paid work moving stone, guarding burial grounds, carrying petitions, or transporting goods along roads that may soon become impassable.\"\". Quote the material exactly.",
+      "The party hasn't met these people yet — call them by what they are (\"the warden\", \"the collector\"), never by name: Warden Dena Sar, Savel Rusk, Dena Sar."
+    ],
+    "cast": [
+      "The party hasn't met these people yet — call them by what they are (\"the warden\", \"the collector\"), never by name: Warden Dena Sar, Savel Rusk, Dena Sar."
+    ],
+    "script": [
+      "The party hasn't met these people yet — call them by what they are (\"the warden\", \"the collector\"), never by name: Warden Dena Sar, Savel Rusk, Dena Sar."
+    ],
+    "composition": [
+      "The party hasn't met these people yet — call them by what they are (\"the warden\", \"the collector\"), never by name: Savel Rusk."
+    ]
   },
   "revised": [
     "script",
@@ -563,162 +792,148 @@
   "film": {
     "version": 2,
     "kind": "campaign",
-    "speaker": "unidentified narrator",
+    "speaker": "narrator",
     "assets": [
       {
         "id": "plate1",
         "role": "plate",
         "canvas": "landscape",
         "transparent": false,
-        "prompt": "A still for a cinematic cutscene. cinematic illustration. Palette: earthy tones. Light: warm low sun (soft ambient).\nwide shot. Bellwold town with marketplace and a cracked pillar in the background\nThe full scene, edge to edge.\nNo text, lettering, numbers, captions, borders or frames."
-      },
-      {
-        "id": "subject1",
-        "role": "subject",
-        "canvas": "landscape",
-        "transparent": true,
-        "prompt": "A still for a cinematic cutscene. cinematic illustration. Palette: earthy tones. Light: warm low sun (soft ambient).\nwide shot. cracked pillar\nAs they must look:\n- Cracked Pillar: towering size, limestone material, weathered grey colour, cracked and leaning with mossy growth\nOnly this subject, on a transparent background, lit to sit in the scene below it.\nNo text, lettering, numbers, captions, borders or frames.",
-        "reference": "plate1"
+        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. dark gothic horror painting. Palette: low-key, deep shadow, desaturated (bone white, bruise purple, moss green, iron black). Light: moonlit, low key with one lantern in distance (moonlit, candle or lantern, mist).\nwide shot. bellwold-walls\nAs they must look:\n- Bellwold's Walls: huge size, limestone material, grey with moss patches color, partially crumbling at corners condition\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
       },
       {
         "id": "plate2",
         "role": "plate",
-        "canvas": "wide",
+        "canvas": "landscape",
         "transparent": false,
-        "prompt": "A still for a cinematic cutscene. cinematic illustration. Palette: earthy tones. Light: warm low sun (soft ambient).\nmedium shot. Bellwold market scene with a flour cart\nThe full scene, edge to edge.\nNo text, lettering, numbers, captions, borders or frames."
+        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. dark gothic horror painting. Palette: low-key, deep shadow, desaturated (bone white, bruise purple, moss green, iron black). Light: single lantern at gate (moonlit, candle or lantern, mist).\nmedium shot. bellwold-walls\nAs they must look:\n- Bellwold's Walls: huge size, limestone material, grey with moss patches color, partially crumbling at corners condition\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
       },
       {
         "id": "subject2",
         "role": "subject",
-        "canvas": "wide",
+        "canvas": "landscape",
         "transparent": true,
-        "prompt": "A still for a cinematic cutscene. cinematic illustration. Palette: earthy tones. Light: warm low sun (soft ambient).\nmedium shot. flour cart with a human jaw visible\nAs they must look:\n- Flour Cart: small cart, wooden frame, whitewashed colour, dusty and slightly warped\nOnly this subject, on a transparent background, lit to sit in the scene below it.\nNo text, lettering, numbers, captions, borders or frames.",
-        "reference": "plate2"
-      },
-      {
-        "id": "overlay2",
-        "role": "overlay",
-        "canvas": "wide",
-        "transparent": true,
-        "prompt": "A still for a cinematic cutscene. cinematic illustration. Palette: earthy tones. Light: warm low sun (soft ambient).\nmedium shot. human jaw protruding from the sack\nAs they must look:\n- Human Jaw: small size, bone material, pale ivory colour, intact with smooth surface\nOnly this element, on a transparent background, spread across the whole frame so it can lie over another picture.\nNo text, lettering, numbers, captions, borders or frames.",
+        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. dark gothic horror painting. Palette: low-key, deep shadow, desaturated (bone white, bruise purple, moss green, iron black). Light: single lantern at gate (moonlit, candle or lantern, mist).\nmedium shot. flour-cart\nAs they must look:\n- Flour Cart: medium size, wooden frame and canvas cover, white canvas with green flag, worn condition with some flour spilled\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nOnly this subject, on a transparent background, lit to sit in the scene below it.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
         "reference": "plate2"
       },
       {
         "id": "plate3",
         "role": "plate",
-        "canvas": "wide",
+        "canvas": "landscape",
         "transparent": false,
-        "prompt": "A still for a cinematic cutscene. cinematic illustration. Palette: earthy tones. Light: warm low sun (soft ambient).\nmedium shot. Bellwold market with empty bone wagons in the foreground\nThe full scene, edge to edge.\nNo text, lettering, numbers, captions, borders or frames."
+        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. dark gothic horror painting. Palette: low-key, deep shadow, desaturated (bone white, bruise purple, moss green, iron black). Light: single lantern at gate (moonlit, candle or lantern, mist).\nmedium shot. bellwold-walls\nAs they must look:\n- Bellwold's Walls: huge size, limestone material, grey with moss patches color, partially crumbling at corners condition\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.\nThe same place, framing and camera as the reference image; change only the light and what the shot says has changed.",
+        "reference": "plate2"
       },
       {
-        "id": "subject3",
-        "role": "subject",
-        "canvas": "wide",
+        "id": "overlay-gates",
+        "role": "overlay",
+        "canvas": "landscape",
         "transparent": true,
-        "prompt": "A still for a cinematic cutscene. cinematic illustration. Palette: earthy tones. Light: warm low sun (soft ambient).\nmedium shot. Savel Rusk walking toward the camera\nAs they must look:\n- Savel Rusk: middle‑aged, lean build, white‑tapped hair, sharp eyes, dark tunic embroidered with collector insignia, satchel of bone shards\nOnly this subject, on a transparent background, lit to sit in the scene below it.\nNo text, lettering, numbers, captions, borders or frames.",
+        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. dark gothic horror painting. Palette: low-key, deep shadow, desaturated (bone white, bruise purple, moss green, iron black). Light: single lantern at gate (moonlit, candle or lantern, mist).\nmedium shot. barred gates\nOnly this element, on a transparent background, spread across the whole frame so it can lie over another picture.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
         "reference": "plate3"
       },
       {
-        "id": "plate4a",
+        "id": "plate4",
         "role": "plate",
-        "canvas": "tall",
+        "canvas": "landscape",
         "transparent": false,
-        "prompt": "A still for a cinematic cutscene. cinematic illustration. Palette: earthy tones. Light: cold blue dusk (soft ambient).\nmedium shot. Bellwold outskirts with a cracked pillar\nThe full scene, edge to edge.\nNo text, lettering, numbers, captions, borders or frames."
+        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. dark gothic horror painting. Palette: low-key, deep shadow, desaturated (bone white, bruise purple, moss green, iron black). Light: moonlit with low key and fog (moonlit, candle or lantern, mist).\nwide shot. bellwold-walls\nAs they must look:\n- Bellwold's Walls: huge size, limestone material, grey with moss patches color, partially crumbling at corners condition\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
       },
       {
-        "id": "subject4a",
-        "role": "subject",
-        "canvas": "tall",
-        "transparent": true,
-        "prompt": "A still for a cinematic cutscene. cinematic illustration. Palette: earthy tones. Light: cold blue dusk (soft ambient).\nmedium shot. cracked pillar\nAs they must look:\n- Cracked Pillar: towering size, limestone material, weathered grey colour, cracked and leaning with mossy growth\nOnly this subject, on a transparent background, lit to sit in the scene below it.\nNo text, lettering, numbers, captions, borders or frames.",
-        "reference": "plate4a"
-      },
-      {
-        "id": "plate4b",
-        "role": "plate",
-        "canvas": "tall",
-        "transparent": false,
-        "prompt": "A still for a cinematic cutscene. cinematic illustration. Palette: earthy tones. Light: cold blue dusk (soft ambient).\nmedium shot. Bellwold outskirts with a cracked pillar\nThe full scene, edge to edge.\nNo text, lettering, numbers, captions, borders or frames.\nThe same place, framing and camera as the reference image; change only the light and what the shot says has changed.",
-        "reference": "plate4a"
-      },
-      {
-        "id": "subject4b",
-        "role": "subject",
-        "canvas": "tall",
-        "transparent": true,
-        "prompt": "A still for a cinematic cutscene. cinematic illustration. Palette: earthy tones. Light: cold blue dusk (soft ambient).\nmedium shot. cracked pillar\nAs they must look:\n- Cracked Pillar: towering size, limestone material, weathered grey colour, cracked and leaning with mossy growth\nOnly this subject, on a transparent background, lit to sit in the scene below it.\nNo text, lettering, numbers, captions, borders or frames.",
-        "reference": "plate4b"
-      },
-      {
-        "id": "overlay4b",
+        "id": "overlay-fog",
         "role": "overlay",
-        "canvas": "tall",
+        "canvas": "landscape",
         "transparent": true,
-        "prompt": "A still for a cinematic cutscene. cinematic illustration. Palette: earthy tones. Light: cold blue dusk (soft ambient).\nmedium shot. chains wrapping the pillar, symbolizing shackles\nOnly this element, on a transparent background, spread across the whole frame so it can lie over another picture.\nNo text, lettering, numbers, captions, borders or frames.",
-        "reference": "plate4b"
+        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. dark gothic horror painting. Palette: low-key, deep shadow, desaturated (bone white, bruise purple, moss green, iron black). Light: moonlit with low key and fog (moonlit, candle or lantern, mist).\nwide shot. fog\nOnly this element, on a transparent background, spread across the whole frame so it can lie over another picture.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
+        "reference": "plate4"
       },
       {
         "id": "plate5",
         "role": "plate",
-        "canvas": "tall",
+        "canvas": "landscape",
         "transparent": false,
-        "prompt": "A still for a cinematic cutscene. cinematic illustration. Palette: earthy tones. Light: cold blue dusk (soft ambient).\ndetail shot. Bellwold town with barred gates\nThe full scene, edge to edge.\nNo text, lettering, numbers, captions, borders or frames."
+        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. dark gothic horror painting. Palette: low-key, deep shadow, desaturated (bone white, bruise purple, moss green, iron black). Light: moonlit with a lantern on wagon (moonlit, candle or lantern, mist).\ndetail shot. bellwold-walls\nAs they must look:\n- Bellwold's Walls: huge size, limestone material, grey with moss patches color, partially crumbling at corners condition\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
       },
       {
         "id": "subject5",
         "role": "subject",
-        "canvas": "tall",
+        "canvas": "landscape",
         "transparent": true,
-        "prompt": "A still for a cinematic cutscene. cinematic illustration. Palette: earthy tones. Light: cold blue dusk (soft ambient).\ndetail shot. Warden Dena Sar standing by the gate\nAs they must look:\n- Warden Dena Sar: middle‑aged, sturdy build, short black hair, scar on left cheek, leather armor with town badge, silver chain around neck\nOnly this subject, on a transparent background, lit to sit in the scene below it.\nNo text, lettering, numbers, captions, borders or frames.",
+        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. dark gothic horror painting. Palette: low-key, deep shadow, desaturated (bone white, bruise purple, moss green, iron black). Light: moonlit with a lantern on wagon (moonlit, candle or lantern, mist).\ndetail shot. bone-wagon\nAs they must look:\n- Bone Wagon: large size, iron wheels and wood body, dark brown color, empty but dented condition\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nOnly this subject, on a transparent background, lit to sit in the scene below it.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
         "reference": "plate5"
+      },
+      {
+        "id": "plate6",
+        "role": "plate",
+        "canvas": "landscape",
+        "transparent": false,
+        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. dark gothic horror painting. Palette: low-key, deep shadow, desaturated (bone white, bruise purple, moss green, iron black). Light: moonlit with fog and faint embers (moonlit, candle or lantern, mist).\nwide shot. bellwold-walls\nAs they must look:\n- Bellwold's Walls: huge size, limestone material, grey with moss patches color, partially crumbling at corners condition\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
+      },
+      {
+        "id": "overlay-fog2",
+        "role": "overlay",
+        "canvas": "landscape",
+        "transparent": true,
+        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. dark gothic horror painting. Palette: low-key, deep shadow, desaturated (bone white, bruise purple, moss green, iron black). Light: moonlit with fog and faint embers (moonlit, candle or lantern, mist).\nwide shot. fog\nOnly this element, on a transparent background, spread across the whole frame so it can lie over another picture.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
+        "reference": "plate6"
+      },
+      {
+        "id": "plate7",
+        "role": "plate",
+        "canvas": "landscape",
+        "transparent": false,
+        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. dark gothic horror painting. Palette: low-key, deep shadow, desaturated (bone white, bruise purple, moss green, iron black). Light: single lantern at gate (moonlit, candle or lantern, mist).\nmedium shot. bellwold-walls\nAs they must look:\n- Bellwold's Walls: huge size, limestone material, grey with moss patches color, partially crumbling at corners condition\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
+      },
+      {
+        "id": "subject7",
+        "role": "subject",
+        "canvas": "landscape",
+        "transparent": true,
+        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. dark gothic horror painting. Palette: low-key, deep shadow, desaturated (bone white, bruise purple, moss green, iron black). Light: single lantern at gate (moonlit, candle or lantern, mist).\nmedium shot. warden-dena-sar\nAs they must look:\n- The town warden: adult, medium build, dark brown short hair, stern expression, leather cuirass and cloak with silver insignia, carrying a wooden staff carved with runes\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nOnly this subject, on a transparent background, lit to sit in the scene below it.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
+        "reference": "plate7"
       }
     ],
     "shots": [
       {
-        "id": "s1",
+        "id": "shot1",
         "beat": "beat1",
         "canvas": "landscape",
         "lines": [
-          "I am the voice that has watched Bellwold's walls for years.",
-          "Bellwold, a cramped walled market in The Vey Plain, serves surrounding farms and noble families buried beneath its stones."
+          "Bellwold sits inside a low stone wall, its streets crowded with millers and burial workers who serve the farms beyond and the noble families buried beneath."
         ],
         "layers": [
           {
             "asset": "plate1",
             "depth": 1
-          },
-          {
-            "asset": "subject1",
-            "depth": 1.2
           }
         ],
         "camera": {
           "from": {
             "x": 50,
-            "y": 50,
+            "y": 60,
             "zoom": 100
           },
           "to": {
-            "x": 50,
-            "y": 50,
-            "zoom": 100
+            "x": 55,
+            "y": 65,
+            "zoom": 110
           },
-          "easing": "linear"
+          "easing": "ease-in-out"
         },
         "holdMs": 900,
         "transition": {
           "effect": "cut",
           "ms": 0
+        },
+        "grade": {
+          "from": "neutral"
         }
       },
       {
-        "id": "s2",
+        "id": "shot2",
         "beat": "beat2",
-        "canvas": "wide",
-        "lines": [
-          "At the south gate, Warden Dena Sar's guards stopped a flour cart.",
-          "They found a human jaw in a sack, barred both gates, and began searching every waiting cart."
-        ],
+        "canvas": "landscape",
+        "lines": [],
         "layers": [
           {
             "asset": "plate2",
@@ -727,43 +942,36 @@
           {
             "asset": "subject2",
             "depth": 1.2
-          },
-          {
-            "asset": "overlay2",
-            "depth": 1.3,
-            "fadeIn": {
-              "at": 0.25,
-              "ms": 1500
-            }
           }
         ],
         "camera": {
           "from": {
-            "x": 30,
-            "y": 50,
+            "x": 45,
+            "y": 70,
             "zoom": 120
           },
           "to": {
-            "x": 70,
-            "y": 50,
-            "zoom": 110
+            "x": 48,
+            "y": 73,
+            "zoom": 125
           },
-          "easing": "linear"
+          "easing": "ease-in-out"
         },
-        "holdMs": 900,
+        "holdMs": 3500,
         "transition": {
-          "effect": "cut",
-          "ms": 0
+          "effect": "state-dissolve",
+          "ms": 1600
+        },
+        "grade": {
+          "from": "neutral"
         }
       },
       {
-        "id": "s3",
-        "beat": "beat3",
-        "canvas": "wide",
+        "id": "shot3",
+        "beat": "beat2",
+        "canvas": "landscape",
         "lines": [
-          "Savel Rusk, Ilyr’s collector, arrived with three empty bone wagons.",
-          "The stone shackles bind his empty wagons as he orders the opening of Bellwold's royal crypts.",
-          "Ghouls slipped into the burial yard through a collapsed retaining wall."
+          "At the south gate, the town warden stops a flour cart after finding a human jaw in one sack."
         ],
         "layers": [
           {
@@ -771,84 +979,52 @@
             "depth": 1
           },
           {
-            "asset": "subject3",
-            "depth": 1.2
+            "asset": "overlay-gates",
+            "depth": 1.1,
+            "fadeIn": {
+              "at": 0.25,
+              "ms": 1500
+            }
           }
         ],
         "camera": {
           "from": {
-            "x": 30,
-            "y": 50,
-            "zoom": 120
+            "x": 48,
+            "y": 73,
+            "zoom": 125
           },
           "to": {
-            "x": 70,
-            "y": 50,
-            "zoom": 110
+            "x": 48,
+            "y": 73,
+            "zoom": 125
           },
-          "easing": "linear"
+          "easing": "ease-in-out"
         },
-        "holdMs": 900,
-        "transition": {
-          "effect": "cut",
-          "ms": 0
-        }
-      },
-      {
-        "id": "s4a",
-        "beat": "beat4",
-        "canvas": "tall",
-        "lines": [
-          "Ilyr demands bone mortar to repair the cracked pillars that once kept briars from roads."
-        ],
-        "layers": [
-          {
-            "asset": "plate4a",
-            "depth": 1
-          },
-          {
-            "asset": "subject4a",
-            "depth": 1.2
-          }
-        ],
-        "camera": {
-          "from": {
-            "x": 50,
-            "y": 60,
-            "zoom": 110
-          },
-          "to": {
-            "x": 50,
-            "y": 40,
-            "zoom": 110
-          },
-          "easing": "linear"
-        },
+        "pairOf": "shot2",
         "holdMs": 900,
         "transition": {
           "effect": "state-dissolve",
           "ms": 1600
+        },
+        "grade": {
+          "from": "dread"
         }
       },
       {
-        "id": "s4b",
-        "beat": "beat4",
-        "canvas": "tall",
+        "id": "shot4",
+        "beat": "beat3",
+        "canvas": "landscape",
         "lines": [
-          "The stone shackles bind the town now, turning its protective walls into a threat of fear and ruin."
+          "Ghouls breach the burial yard through a collapsed retaining wall; the town warden's guards cannot defend both the crypts and the gates."
         ],
         "layers": [
           {
-            "asset": "plate4b",
+            "asset": "plate4",
             "depth": 1
           },
           {
-            "asset": "subject4b",
-            "depth": 1.2
-          },
-          {
-            "asset": "overlay4b",
-            "depth": 1.3,
+            "asset": "overlay-fog",
+            "depth": 0.9,
             "fadeIn": {
               "at": 0.25,
               "ms": 1500
@@ -859,29 +1035,30 @@
           "from": {
             "x": 50,
             "y": 60,
-            "zoom": 110
+            "zoom": 100
           },
           "to": {
-            "x": 50,
-            "y": 40,
-            "zoom": 110
+            "x": 52,
+            "y": 62,
+            "zoom": 105
           },
-          "easing": "linear"
+          "easing": "ease-in-out"
         },
-        "pairOf": "s4a",
         "holdMs": 900,
         "transition": {
           "effect": "cut",
           "ms": 0
+        },
+        "grade": {
+          "from": "neutral"
         }
       },
       {
-        "id": "s5",
-        "beat": "beat5",
-        "canvas": "tall",
+        "id": "shot5",
+        "beat": "beat4",
+        "canvas": "landscape",
         "lines": [
-          "Warden Dena Sar has barred both gates and searches each cart for stolen crypt bones.",
-          "The party arrives amid this tense standstill, where failure will let briars overrun the town and close its gates forever."
+          "Collectors strip bones of the dead from the royal crypts, turning Bellwold’s heritage into a graveyard of hunger under Ilyr’s order."
         ],
         "layers": [
           {
@@ -896,20 +1073,106 @@
         "camera": {
           "from": {
             "x": 50,
-            "y": 60,
+            "y": 70,
             "zoom": 140
           },
           "to": {
+            "x": 53,
+            "y": 73,
+            "zoom": 155
+          },
+          "easing": "ease-in-out"
+        },
+        "holdMs": 900,
+        "transition": {
+          "effect": "cut",
+          "ms": 0
+        },
+        "grade": {
+          "from": "neutral"
+        }
+      },
+      {
+        "id": "shot6",
+        "beat": "beat5",
+        "canvas": "landscape",
+        "lines": [
+          "If the collectors keep going, Bellwold will lose its grain and ghouls will devour its people while briars choke the roads."
+        ],
+        "layers": [
+          {
+            "asset": "plate6",
+            "depth": 1
+          },
+          {
+            "asset": "overlay-fog2",
+            "depth": 0.9,
+            "fadeIn": {
+              "at": 0.25,
+              "ms": 1500
+            }
+          }
+        ],
+        "camera": {
+          "from": {
             "x": 50,
-            "y": 50,
+            "y": 60,
+            "zoom": 100
+          },
+          "to": {
+            "x": 52,
+            "y": 62,
+            "zoom": 105
+          },
+          "easing": "ease-in-out"
+        },
+        "holdMs": 900,
+        "transition": {
+          "effect": "cut",
+          "ms": 0
+        },
+        "grade": {
+          "from": "neutral"
+        }
+      },
+      {
+        "id": "shot7",
+        "beat": "beat6",
+        "canvas": "landscape",
+        "lines": [
+          "Now the party arrives as the town warden bars both gates after a jaw is found, and guards search every cart for stolen bones of the dead.",
+          "The party will stop the collectors before Bellwold becomes a graveyard of bone."
+        ],
+        "layers": [
+          {
+            "asset": "plate7",
+            "depth": 1
+          },
+          {
+            "asset": "subject7",
+            "depth": 1.2
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 70,
             "zoom": 120
           },
-          "easing": "linear"
+          "to": {
+            "x": 52,
+            "y": 73,
+            "zoom": 125
+          },
+          "easing": "ease-in-out"
         },
         "holdMs": 3000,
         "transition": {
           "effect": "fade-black",
           "ms": 1200
+        },
+        "grade": {
+          "from": "neutral"
         }
       }
     ]

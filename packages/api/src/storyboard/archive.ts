@@ -107,6 +107,9 @@ export async function getArchivedStoryboard(id: string): Promise<StoryboardArchi
   if (!raw) return null;
   const entry = JSON.parse(raw) as StoryboardArchiveEntry;
   // A drawing this process isn't running was cut off (the API restarted): say so, and Draw resumes it.
-  if (entry.drawing) entry.drawing = drawing.has(id) ? { ...entry.drawing, running: true } : { ...entry.drawing, running: false, error: entry.drawing.error ?? 'Stopped part way (the API restarted). Draw again to finish — images already drawn are kept.' };
+  // The count is the images the run holds, not a number stored when the draw began; a run with every image needs none.
+  const drawn = entry.direction.film.assets.filter(a => a.url).length;
+  if (entry.drawing && !drawing.has(id) && drawn === entry.direction.film.assets.length) delete entry.drawing;
+  else if (entry.drawing) entry.drawing = drawing.has(id) ? { ...entry.drawing, done: Math.max(entry.drawing.done, drawn), running: true } : { ...entry.drawing, done: drawn, running: false, error: entry.drawing.error ?? 'Stopped part way (the API restarted). Draw again to finish — images already drawn are kept.' };
   return entry;
 }

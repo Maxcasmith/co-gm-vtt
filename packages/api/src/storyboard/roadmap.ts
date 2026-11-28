@@ -4,7 +4,7 @@
 // General on purpose (CLAUDE.md, "DON'T OVERTRAIN THE PROMPTS"): no case from a probe or a game in it.
 import { z } from 'zod';
 import { comparable, runPass, type PassProvider, type PassResult } from './runPass.ts';
-import { leakedNames, packText, type SourcePack } from './sourcePack.ts';
+import { leakedNames, namedStrangers, packText, type SourcePack } from './sourcePack.ts';
 
 export const BEAT_PURPOSES = ['normal', 'break', 'consequence', 'judgement', 'stake', 'handoff'] as const;
 
@@ -36,7 +36,7 @@ export type Roadmap = z.infer<typeof roadmapSchema>;
 
 const VOICE: Record<SourcePack['kind'], string> = {
   character: 'The hero tells it, in the first person ("I"). They are telling someone who matters to them what happened and why they are here now.',
-  campaign: 'A narrator tells it, in the third person. The narrator has an opinion about this place and the people in it — who is to blame, who is too afraid, what it will cost — and it shows. The narrator is no one in the world: never a named person from the material.',
+  campaign: 'A narrator tells it, in the third person. The narrator has an opinion about this place and the people in it — who is to blame, who is too afraid, what it will cost — and it shows. The narrator is no one in the world: never a named person from the material. The story follows the place and its trouble, not one local person: the people the party will meet in town are called by what they are (the warden, the collector), never by name.',
   dungeon: 'A narrator tells it, in the second person ("you"), to the party arriving now. The narrator has an opinion about what waits inside and why going in matters. The party has no names, faces or past: never describe them.',
 };
 
@@ -81,6 +81,8 @@ export function checkRoadmap(pack: SourcePack, r: Roadmap): string[] {
   const echoWords = r.echo.phrase.split(/\s+/).length;
   if (echoWords < 3 || echoWords > 7) problems.push('The echo phrase must be three to seven words.');
   if (r.speaker.stance.split(/\s+/).length < 5) problems.push("Write the speaker's stance as a full sentence.");
+  const strangers = namedStrangers(pack, JSON.stringify(r));
+  if (strangers.length) problems.push(`The party hasn't met these people yet — call them by what they are ("the warden", "the collector"), never by name: ${strangers.join(', ')}.`);
   const leaked = leakedNames(pack, JSON.stringify(r));
   if (leaked.length) problems.push(`These must stay out of the opening — the players find them in play: ${leaked.join(', ')}.`);
   return problems;

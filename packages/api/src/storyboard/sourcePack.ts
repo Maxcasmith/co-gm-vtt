@@ -13,6 +13,10 @@ export interface SourcePack {
   sections: Array<{ label: string; text: string }>;
   /** Names that must not appear in anything the board says or shows. */
   hidden: string[];
+  /** People the party meets in play, not yet: the board calls them by what they are ("the warden"), never by name. */
+  unmet?: string[];
+  /** Every person's name and role, to put the role in place of a name the passes still used. */
+  roles?: Array<{ name: string; as: string }>;
   /** The hero of a character board, as the player made them. */
   hero?: { name: string; species?: string; class?: string; gender?: string; appearance?: string; hasPortrait: boolean };
   genre?: CampaignGenre;
@@ -20,8 +24,9 @@ export interface SourcePack {
 
 const section = (label: string, text: string | undefined) => (text?.trim() ? [{ label, text: text.trim() }] : []);
 
-export function characterPack(c: { name: string; species?: string; class?: string; background?: string; gender?: string; appearance?: string; backstory?: string }, hasPortrait: boolean): SourcePack {
+export function characterPack(c: { name: string; species?: string; class?: string; background?: string; gender?: string; appearance?: string; backstory?: string }, hasPortrait: boolean, genre?: CampaignGenre): SourcePack {
   return {
+    ...(genre ? { genre } : {}),
     kind: 'character',
     title: c.name,
     sections: [
@@ -78,8 +83,14 @@ export function worldPack(w: WorldSource): SourcePack {
   ];
   const publicText = sections.map(s => s.text).join('\n');
   const hiddenText = [w.scene?.place, w.scene?.happens].filter(Boolean).join('. ');
+  // The town's people (named in the local trouble, not in the world's own story) are met in play, not in the opening.
+  const worldText = sections.find(x => x.label === 'The world')?.text ?? '';
+  const localText = sections.filter(x => x.label !== 'The world').map(x => x.text).join(' ');
+  const place = new Set([w.town.name, w.town.region].map(n => n.toLowerCase()));
+  const unmet = [...new Set(hiddenNames(localText, worldText).map(n => n.replace(/['’]s$/, '')))]
+    .filter(n => !place.has(n.toLowerCase()) && !/^(?:At|In|On|By|To|From|The)\s/.test(n) && /^\p{Lu}[\p{Ll}'’-]+ \p{Lu}/u.test(n));
   return {
-    kind: 'campaign', title: w.name, sections,
+    kind: 'campaign', title: w.name, sections, unmet,
     hidden: [...new Set([...(w.scene?.place && !publicText.toLowerCase().includes(w.scene.place.toLowerCase()) ? [w.scene.place] : []), ...hiddenNames(hiddenText, publicText)])],
     ...(w.genre ? { genre: w.genre } : {}),
   };
@@ -110,7 +121,48 @@ export function dungeonPack(d: DungeonSource): SourcePack {
 export const packText = (pack: SourcePack) => pack.sections.map(s => `## ${s.label}\n${s.text}`).join('\n\n');
 
 /** Hidden names `text` lets slip. */
+/** Unmet people the board names outright. */
+export function namedStrangers(pack: SourcePack, text: string): string[] {
+  const lower = text.toLowerCase();
+  return (pack.unmet ?? []).filter(n => lower.includes(n.toLowerCase()) || lower.includes(n.split(/s+/).at(-1)!.toLowerCase()));
+}
+
 export function leakedNames(pack: SourcePack, text: string): string[] {
   const lower = text.toLowerCase();
   return pack.hidden.filter(n => lower.includes(n.toLowerCase()));
+}
+
+/** Name → role for every unmet person: their NPC role where they have one; else how the material introduces them
+ * ("<someone>'s collector, <Name>" → "the collector"); else "someone". First names count too ("Dena" as well as
+ * "Dena Sar"), so a pass can't slip one through. */
+export function strangerRoles(pack: SourcePack, people: Array<{ name: string; as: string }>): Array<{ name: string; as: string }> {
+  const text = packText(pack);
+  const bare = (n: string) => n.split(/\s+/).filter(w => !/^(?:Warden|Captain|Lord|Lady|Sir|Dame|Collector|Sergeant|Master|Mistress)$/.test(w)).join(' ');
+  const roles = [...people];
+  for (const name of pack.unmet ?? []) {
+    const known = people.find(p => p.name === name || bare(p.name) === bare(name));
+    const intro = text.match(new RegExp(String.raw`(?:\p{Lu}[\p{L}'’-]*['’]s\s+)?(\p{Ll}[\p{L}-]+),\s+` + bare(name), 'u'));
+    const as = known?.as ?? (intro ? `the ${intro[1]}` : 'someone');
+    if (!known) roles.push({ name, as });
+    // Every way a pass might write them, longest first so a full name goes before its parts: "warden Dena Sar",
+    // "Dena Sar", "Dena", "Sar".
+    const title = name.split(/\s+/)[0]!;
+    const words = bare(name).split(/\s+/);
+    const aliases = [
+      ...(title !== words[0] ? [`${title.toLowerCase()} ${bare(name)}`] : []),
+      ...(bare(name) !== name ? [bare(name)] : []),
+      ...(words.length > 1 ? [words[0]!, words.at(-1)!] : []),
+    ].filter(a => a.length >= 3);
+    roles.push(...aliases.map(a => ({ name: a, as })));
+  }
+  roles.sort((a, b) => b.name.length - a.name.length);
+  return roles;
+}
+
+/** Tidies a role put in place of a name where the text already said the role: "collector the collector" → "the
+ * collector", "the collector, Ilyr's collector" → "Ilyr's collector". */
+export function tidyRoles(text: string): string {
+  return text
+    .replace(/\b(\p{L}+) (the \1)\b/giu, '$2')
+    .replace(/\b[Tt]he (\p{L}[\p{L}-]*), (\p{Lu}[\p{L}'’-]*['’]s) \1\b,?/gu, '$2 $1');
 }

@@ -5,7 +5,8 @@
 import { z } from 'zod';
 import { FILM_CANVASES, FILM_EFFECTS, FILM_GRADES, type FilmView } from 'shared';
 import { runPass, type PassProvider, type PassResult } from './runPass.ts';
-import { leakedNames, type SourcePack } from './sourcePack.ts';
+import { leakedNames, namedStrangers, packText, type SourcePack } from './sourcePack.ts';
+import { HOUSE_MEDIUM, OFF_TONE_LIGHT, toneStyle } from './style.ts';
 import type { Roadmap } from './roadmap.ts';
 import type { Cast } from './cast.ts';
 
@@ -62,7 +63,8 @@ const compositionSchema = z.object({
 export type Composition = z.infer<typeof compositionSchema>;
 export type CompositionShot = Composition['shots'][number];
 
-export function compositionSystem(kind: SourcePack['kind']): string {
+export function compositionSystem(kind: SourcePack['kind'], genre?: SourcePack['genre']): string {
+  const house = toneStyle(genre);
   const party = kind === 'character'
     ? 'The hero appears as the cast describes them. Nobody else from the party ever appears.'
     : 'The party never appears: no figure, silhouette, hands or boots standing in for the players. People of the world are fine.';
@@ -95,7 +97,8 @@ Each shot:
 - "effects": atmosphere drawn over the picture — layered together when a moment needs several (fog with rain, flicker with dust), at most ${MAX_EFFECTS} and each kind once — only where the place or the moment calls for it: "fog" (mist, mystery), "rain", "snow", "embers" (fire, sparks), "dust" (motes in still air), "flicker" (lamplight or firelight), "vignette" (closing in, intimacy). "light" or "heavy". Weather (rain, snow, fog) is yours to add for atmosphere where it suits the place and the moment — the material needn't mention it — but only outdoors or at an open window or door, never indoors, and never against what the material says (no rain in a drought, no snow in summer heat). Each effect must belong to that shot's place and moment; don't scatter effects across shots for variety. Most shots need none or one; a few want two or three.
 - "transition" to the next shot: "cut" when the next shot lands hard, "dissolve" when it flows on, "fade-black" for a break in time, "state-dissolve" before a paired shot. The last shot ends with "fade-black".
 
-"look" fixes the medium, palette and light so every image matches.
+"look" fixes the palette and light so every image matches. The medium is set: ${kind === 'character' ? "the hero's portrait sets it" : HOUSE_MEDIUM} The mood is the campaign's: ${house.mood} Never ${house.avoid}. Your "look" and each shot's "light" keep to both.
+Show the world's own signature sights from the material — its strange landscapes, creatures, light and weather — so the opening is where players first see what makes this world itself, not a generic version of it.
 
 Rules: show only what the roadmap and cast give you; nothing that suggests a clue, secret or link the roadmap doesn't make; no writing or lettering in any picture. Return only the JSON object.`;
 }
@@ -172,6 +175,13 @@ export function checkComposition(pack: SourcePack, roadmap: Roadmap, cast: Cast,
     if (weather.length && INDOORS.test(where) && !OPENING.test(where)) problems.push(`Shot ${i + 1} is indoors: no ${weather.join(' or ')} there (weather only outdoors or at an open window or door).`);
   });
   if (c.shots.at(-1)?.transition !== 'fade-black') problems.push('The last shot must end with "fade-black".');
+  const strangers = namedStrangers(pack, JSON.stringify(c));
+  if (strangers.length) problems.push(`The party hasn't met these people yet — call them by what they are ("the warden", "the collector"), never by name: ${strangers.join(', ')}.`);
+  const offTone = OFF_TONE_LIGHT[pack.genre?.tone ?? 'standard'];
+  if (offTone) {
+    const bright = [c.look.light, c.look.palette, ...c.shots.map(s => s.light)].filter(t => offTone.test(t));
+    if (bright.length) problems.push(`This is a ${pack.genre!.tone} campaign: its light stays dark and low — avoid ${toneStyle(pack.genre).avoid}: "${bright.join('" | "')}"`);
+  }
   const leaked = leakedNames(pack, JSON.stringify(c));
   if (leaked.length) problems.push(`These must stay out of the pictures: ${leaked.join(', ')}.`);
   return problems;
@@ -185,7 +195,21 @@ export function repairPairs(c: Composition): Composition {
     if (s.pairOf && next && s.pairOf === next.id && !next.pairOf) { next.pairOf = s.id; s.pairOf = null; }
   });
   // The second of a pair picks up exactly where the first's camera stopped, so the change lands without a jump.
-  shots.forEach((s, i) => { const first = shots[i - 1]; if (s.pairOf && first?.id === s.pairOf) s.camera = { ...s.camera, from: { ...first.camera.to } }; });
+  shots.forEach((s, i) => {
+    const first = shots[i - 1];
+    if (!s.pairOf || first?.id !== s.pairOf) return;
+    // A pair is one composition: the second keeps the first's canvas and framing, and the first hands over by state-dissolve.
+    s.camera = { ...s.camera, from: { ...first.camera.to } };
+    s.canvas = first.canvas; s.framing = first.framing;
+    first.transition = 'state-dissolve';
+  });
+  // A big push or pull on a shot that isn't in a pair is eased back to a gentle move toward its subject.
+  shots.forEach((s, i) => {
+    if (s.pairOf || shots[i + 1]?.pairOf === s.id) return;
+    const clamp = (z: number) => Math.min(GENTLE_ZOOM, z);
+    const from = clamp(s.camera.from.zoom), to = clamp(s.camera.to.zoom);
+    s.camera = { ...s.camera, from: { ...s.camera.from, zoom: from }, to: { ...s.camera.to, zoom: Math.abs(to - from) > GENTLE_CHANGE ? from + Math.sign(to - from) * GENTLE_CHANGE : to } };
+  });
   return { ...c, shots };
 }
 
@@ -202,18 +226,50 @@ export function neutralWrongGrades(c: Composition, roadmap: Roadmap): Compositio
   }) };
 }
 
+// The order a pair's second shot looks for a grade its moment calls for.
+const PAIR_GRADES = ['cold', 'dread', 'bleak', 'night', 'warm', 'memory'] as const;
+
+/** A film that shows a death with no cold grade anywhere marks it: the first beat where someone dies takes "cold" on
+ * its last shot (the after of a pair), so sorrow is never left ungraded. */
+export function sorrowCold(c: Composition, roadmap: Roadmap): Composition {
+  if (c.shots.some(s => s.grade.from === 'cold' || s.grade.to === 'cold')) return c;
+  const death = roadmap.beats.find(b => /\b(?:dead|death|died|dies|killed|murdered|corpse)\b/i.test(b.happens));
+  const i = death ? c.shots.map(s => s.beat).lastIndexOf(death.id) : -1;
+  if (i < 0 || c.shots[i]!.grade.from !== 'neutral') return c;
+  return { ...c, shots: c.shots.map((s, j) => j === i ? { ...s, grade: { from: 'cold', to: null } } : s) };
+}
+
+/** A pair whose second shot kept the first's grade gets the grade its own beat calls for; with none, it stops being a
+ * pair (the first shot then dissolves on normally). */
+export function gradePairs(c: Composition, roadmap: Roadmap): Composition {
+  const beatOf = new Map(roadmap.beats.map(b => [b.id, b]));
+  const shots = c.shots.map(s => ({ ...s, grade: { ...s.grade } }));
+  shots.forEach((s, i) => {
+    const first = shots[i - 1];
+    if (!s.pairOf || first?.id !== s.pairOf || (first.grade.to ?? first.grade.from) !== (s.grade.to ?? s.grade.from)) return;
+    const b = beatOf.get(s.beat);
+    const feeling = b ? [b.happens, b.feelingBefore, b.feelingAfter].join(' ') : '';
+    const fit = PAIR_GRADES.find(g => g !== (first.grade.to ?? first.grade.from) && GRADE_FEELS[g]!.test(feeling));
+    if (fit) s.grade = { from: fit, to: null };
+    else { s.pairOf = null; first.transition = 'dissolve'; }
+  });
+  return { ...c, shots };
+}
+
 export function writeComposition(provider: PassProvider, pack: SourcePack, roadmap: Roadmap, cast: Cast, notes?: string[]): Promise<PassResult<Composition>> {
   return runPass(provider, {
     name: 'storyboard_composition',
-    system: compositionSystem(pack.kind),
+    system: compositionSystem(pack.kind, pack.genre),
     material: {
       ...(pack.genre ? { setting: pack.genre } : {}),
       speaker: roadmap.speaker, handoff: roadmap.handoff, motif: roadmap.motif, echo: roadmap.echo,
+      // The world itself, so the pictures can show its own strange sights, not just the story's events.
+      ...(pack.kind === 'character' ? {} : { world: packText(pack).slice(0, 2500) }),
       beats: roadmap.beats.map(({ id, purpose, happens, feelingBefore, feelingAfter }) => ({ id, purpose, happens, feelingBefore, feelingAfter })),
       cast: [...cast.people.map(p => ({ id: p.id, name: p.name, hero: p.isHero })), ...cast.things.map(t => ({ id: t.id, name: t.name }))],
     },
     schema: compositionSchema,
-    repair: c => neutralWrongGrades(repairPairs(c), roadmap),
+    repair: c => sorrowCold(gradePairs(neutralWrongGrades(repairPairs(c), roadmap), roadmap), roadmap),
     check: c => checkComposition(pack, roadmap, cast, c),
     ...(notes ? { notes } : {}),
   });

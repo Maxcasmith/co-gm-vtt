@@ -3,13 +3,14 @@
 // Images are made afterwards from the film's assets (storyboard images step); nothing here calls an image model.
 import type { StoryboardDirectionView, StoryboardFilm } from 'shared';
 import type { PassProvider } from './runPass.ts';
-import type { SourcePack } from './sourcePack.ts';
+import { tidyRoles, type SourcePack } from './sourcePack.ts';
 import { writeRoadmap, type Roadmap } from './roadmap.ts';
 import { writeCast, type Cast } from './cast.ts';
 import { writeScript, type Script } from './script.ts';
 import { writeComposition, type Composition } from './composition.ts';
 import { review, type Review } from './critic.ts';
 import { assemble } from './assemble.ts';
+import { withoutNames } from '@/session-processor/promptsDungeon.ts';
 
 export interface Direction {
   pack: SourcePack;
@@ -54,10 +55,13 @@ export async function directStoryboard(provider: PassProvider, pack: SourcePack,
   const final = revised.length ? await review(provider, pack.title, roadmap.value, bestScript.value, bestComposition.value) : first;
   step(0.9, 'revision');
 
-  const film = assemble(pack, roadmap.value, cast.value, bestScript.value, bestComposition.value);
+  // People the party hasn't met, still named by a pass: their role goes in instead, as the arrival narration does.
+  const unname = <T>(value: T): T => pack.roles?.length && pack.unmet?.length ? JSON.parse(tidyRoles(withoutNames(JSON.stringify(value), pack.roles))) as T : value;
+  const finalScript = unname(bestScript.value), finalComposition = unname(bestComposition.value), finalCast = unname(cast.value);
+  const film = assemble(pack, roadmap.value, finalCast, finalScript, finalComposition);
   step(1, 'assembled');
   return {
-    pack, roadmap: roadmap.value, cast: cast.value, script: bestScript.value, composition: bestComposition.value, review: final,
+    pack, roadmap: unname(roadmap.value), cast: finalCast, script: finalScript, composition: finalComposition, review: final,
     problems: { roadmap: roadmap.problems, cast: cast.problems, script: bestScript.problems, composition: bestComposition.problems },
     revised, film,
   } satisfies StoryboardDirectionView;

@@ -4,13 +4,15 @@ import { CAMPAIGNS_DIR, getCharacter, getWorldMeta, readCampaignFile, readEntity
 import { getMediaStore } from '@/storage/index.ts';
 import type { WorldGenState } from '@/worldGenCore.ts';
 import { LORE_FILE } from '@/dungeon/lore.ts';
-import { characterPack, dungeonPack, worldPack, type SourcePack } from './sourcePack.ts';
+import { characterPack, dungeonPack, strangerRoles, worldPack, type SourcePack } from './sourcePack.ts';
+import { townPeople } from '@/townPeople.ts';
 
 export async function characterPackFor(campaignId: string, characterId: string): Promise<SourcePack | null> {
   const character = await getCharacter(campaignId, characterId);
   if (!character) return null;
   const portrait = await getMediaStore().get(path.join(CAMPAIGNS_DIR, campaignId, character.portraitPath));
-  return characterPack(character, !!portrait);
+  const genre = (await getWorldMeta(campaignId))?.genre;
+  return characterPack(character, !!portrait, genre);
 }
 
 /** A world campaign's opening (worldgen.json) or a crawl's (crawlgen.json); null for a game with neither. */
@@ -24,13 +26,14 @@ export async function campaignPackFor(campaignId: string): Promise<SourcePack | 
     const start = region?.settlements.find(s => s.slug === st.startSlug);
     if (!region || !start) return null;
     const place = st.pass1.startLocation ? (await readEntity(campaignId, 'location', st.pass1.startLocation, ['profile']))?.match(/^#\s*(.+)$/m)?.[1]?.trim() : undefined;
-    return worldPack({
+    const pack = worldPack({
       name: st.world.name, overview: st.world.overview, currentState: st.world.currentState,
       town: { name: start.name, region: region.name, ...(start.brief.character ? { character: start.brief.character } : {}), ...(start.brief.draw ? { draw: start.brief.draw } : {}), ...(start.brief.tension ? { tension: start.brief.tension } : {}) },
       seal: st.pass1.seal,
       ...(st.pass1.scene ? { scene: { happens: st.pass1.scene.happens, ...(place ? { place } : {}) } } : {}),
       ...genre,
     });
+    return { ...pack, roles: strangerRoles(pack, await townPeople(campaignId)) };
   }
   const crawlRaw = await readCampaignFile(campaignId, 'crawlgen.json');
   if (crawlRaw) {

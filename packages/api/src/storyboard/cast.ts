@@ -2,7 +2,7 @@
 // so images generated one at a time draw them the same way. The hero's look is the player's own, never the model's.
 import { z } from 'zod';
 import { runPass, type PassProvider, type PassResult } from './runPass.ts';
-import { leakedNames, packText, type SourcePack } from './sourcePack.ts';
+import { leakedNames, namedStrangers, packText, type SourcePack } from './sourcePack.ts';
 import type { Roadmap } from './roadmap.ts';
 
 const text = z.string().trim().min(1);
@@ -37,6 +37,8 @@ export function checkCast(pack: SourcePack, cast: Cast): string[] {
     const invented = (p.name.match(/\b[A-Z][\p{L}'’-]+/gu) ?? []).filter(w => !source.includes(w.toLowerCase()) && !/^(The|A|An|Old|Young|Elder)$/.test(w));
     if (invented.length) problems.push(`"${p.name}" is a name the material doesn't give: use a plain label for what they are.`);
   }
+  const strangers = namedStrangers(pack, JSON.stringify(cast));
+  if (strangers.length) problems.push(`The party hasn't met these people yet — call them by what they are ("the warden", "the collector"), never by name: ${strangers.join(', ')}.`);
   const leaked = leakedNames(pack, JSON.stringify(cast));
   if (leaked.length) problems.push(`These must stay out of the opening: ${leaked.join(', ')}.`);
   return problems;

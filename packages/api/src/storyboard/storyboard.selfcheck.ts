@@ -150,10 +150,16 @@ console.log('storyboard selfcheck: grades OK');
 
 // The last line lands with conviction: short, certain, no "if" and no question.
 {
-  const lastLine = (line: string) => checkScript(STUB_PACK, d.roadmap, { beats: d.roadmap.beats.map((b, i) => ({ beat: b.id, lines: [i === d.roadmap.beats.length - 1 ? line : 'The keeper rang the bell.'] })) }).some(p => p.includes('line of conviction'));
+  const heroRoadmap = { ...d.roadmap, speaker: { ...d.roadmap.speaker, person: 'first' as const } };
+  const lastLine = (line: string) => checkScript(STUB_PACK, heroRoadmap, { beats: d.roadmap.beats.map((b, i) => ({ beat: b.id, lines: [i === d.roadmap.beats.length - 1 ? line : 'The keeper rang the bell.'] })) }).some(p => p.includes('line of conviction'));
   assert.ok(lastLine('If my father is still alive, I could still lose him.'));
   assert.ok(lastLine('Will anyone come back up?'));
   assert.ok(!lastLine('Somewhere, someone is still paying in hair. I am going to find them.'));
+  // A campaign or crawl board turns to the players instead.
+  const partyLast = (line: string) => checkScript(STUB_PACK, d.roadmap, { beats: d.roadmap.beats.map((b, i) => ({ beat: b.id, lines: [i === d.roadmap.beats.length - 1 ? line : 'The keeper rang the bell.'] })) }).some(p => p.includes('turning to the arriving players'));
+  assert.ok(partyLast('The town warden will not abandon the crypts.'));
+  assert.ok(!partyLast('If no one stands with the town tonight, its crypts will be empty by morning.'));
+  assert.ok(!partyLast('What will you do?'));
   console.log('storyboard selfcheck: strong last line OK');
 }
 
@@ -170,4 +176,61 @@ console.log('storyboard selfcheck: grades OK');
   lone.shots[0]!.camera = { from: { x: 50, y: 50, zoom: 100 }, to: { x: 50, y: 50, zoom: 220 }, easing: 'linear' };
   assert.ok(checkComposition(STUB_PACK, d.roadmap, d.cast, lone).some(p => p.includes('pushes in')), 'a lone shot may not');
   console.log('storyboard selfcheck: push-in on pairs OK');
+}
+
+// A horror campaign keeps its light dark; townsfolk the party hasn't met are called by role.
+{
+  const horror = { ...STUB_PACK, genre: { setting: 'fantasy' as const, tone: 'horror' as const }, unmet: ['Mara Venn'] };
+  const sunny = structuredClone(d.composition);
+  sunny.shots[0]!.light = 'Soft golden sunlight across the fields';
+  assert.ok(checkComposition(horror, d.roadmap, d.cast, sunny).some(p => p.includes('horror campaign')));
+  assert.ok(!checkComposition(STUB_PACK, d.roadmap, d.cast, sunny).some(p => p.includes('campaign: its light')), 'a standard campaign may be sunny');
+  const named = structuredClone(d.composition);
+  named.shots[0]!.says = 'Mara Venn bars the gate.';
+  assert.ok(checkComposition(horror, d.roadmap, d.cast, named).some(p => p.includes("hasn't met")));
+  console.log('storyboard selfcheck: dark tone and strangers OK');
+}
+
+// A pair whose second shot kept the first's grade gets the one its beat calls for.
+{
+  const { gradePairs } = await import('./composition.ts');
+  const same = structuredClone(d.composition);
+  same.shots[4]!.grade = { ...same.shots[3]!.grade };
+  const sadRoadmap = structuredClone(d.roadmap);
+  sadRoadmap.beats.find(b => b.id === same.shots[4]!.beat)!.feelingAfter = 'grief';
+  assert.equal(gradePairs(same, sadRoadmap).shots[4]!.grade.from, 'cold');
+  const calm = structuredClone(d.roadmap);
+  for (const b of calm.beats) { b.happens = 'x'; b.feelingBefore = 'x'; b.feelingAfter = 'x'; }
+  assert.equal(gradePairs(same, calm).shots[4]!.pairOf, null, 'no fitting grade: no longer a pair');
+  console.log('storyboard selfcheck: pair grades OK');
+}
+
+// Engine repairs: a pair matches its first shot, an unpaired push is eased, and a death with no cold gets it.
+{
+  const { repairPairs: mend2, sorrowCold } = await import('./composition.ts');
+  const loose = structuredClone(d.composition);
+  loose.shots[4]!.framing = 'close'; loose.shots[3]!.transition = 'cut';
+  loose.shots[0]!.camera = { from: { x: 50, y: 50, zoom: 100 }, to: { x: 50, y: 50, zoom: 230 }, easing: 'linear' };
+  const fixed = mend2(loose);
+  assert.equal(fixed.shots[4]!.framing, fixed.shots[3]!.framing);
+  assert.equal(fixed.shots[3]!.transition, 'state-dissolve');
+  assert.deepEqual([fixed.shots[0]!.camera.from.zoom, fixed.shots[0]!.camera.to.zoom], [100, 115]);
+  const grieving = structuredClone(d.roadmap);
+  grieving.beats[1]!.happens = 'Her brother is found dead at the mill.';
+  const plain = structuredClone(d.composition);
+  plain.shots.forEach(s => { s.grade = { from: 'neutral', to: null }; });
+  assert.equal(sorrowCold(plain, grieving).shots[1]!.grade.from, 'cold');
+  console.log('storyboard selfcheck: engine repairs OK');
+}
+
+// A role swapped in for a name never doubles up with the role already written beside it.
+{
+  const { tidyRoles } = await import('./sourcePack.ts');
+  assert.equal(tidyRoles('In Bellwold, collector the collector brought wagons.'), 'In Bellwold, the collector brought wagons.');
+  assert.equal(tidyRoles('The collector, Ilyr’s collector, arrives.'), 'Ilyr’s collector arrives.');
+  assert.equal(tidyRoles('the warden and the collector'), 'the warden and the collector');
+  const { artDirection } = await import('./style.ts');
+  assert.ok(artDirection({ setting: 'fantasy', tone: 'horror' }, false).includes('watercolour'));
+  assert.ok(!artDirection({ setting: 'fantasy', tone: 'horror' }, true).includes('watercolour'), 'a portrait sets its own medium');
+  console.log('storyboard selfcheck: roles and art direction OK');
 }

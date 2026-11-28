@@ -2,6 +2,7 @@
 // image's prompt from the look, the layer and the cast bible. No model: nothing here is a creative choice.
 import type { FilmAsset, FilmLayer, FilmShot, FilmTransition, StoryboardFilm } from 'shared';
 import type { SourcePack } from './sourcePack.ts';
+import { artDirection } from './style.ts';
 import type { Roadmap } from './roadmap.ts';
 import type { Cast } from './cast.ts';
 import type { Script } from './script.ts';
@@ -46,11 +47,11 @@ export const ANATOMY = 'Correct anatomy: every person has exactly two arms and t
 
 export const softenDeath =(text: string) => STILLNESS.reduce((t, [re, to]) => t.replace(re, to), text);
 
-export function assetPrompt(look: Composition['look'], shot: CompositionShot, layer: CompositionShot['layers'][number], cast: Cast): string {
+export function assetPrompt(look: Composition['look'], shot: CompositionShot, layer: CompositionShot['layers'][number], cast: Cast, genre?: SourcePack['genre'], portraitSetsStyle = false): string {
   const castById = new Map([...cast.people, ...cast.things].map(e => [e.id, e]));
   const who = layer.cast.flatMap(id => { const e = castById.get(id); return e ? [`${e.name}: ${e.traits}`] : []; });
   return [
-    `A still for a cinematic cutscene. ${sentence(look.medium)} Palette: ${sentence(look.palette)} Light: ${shot.light} (${look.light.replace(/\.$/, '')}).`,
+    `A still for a cinematic cutscene. ${artDirection(genre, portraitSetsStyle)} ${sentence(look.medium)} Palette: ${sentence(look.palette)} Light: ${shot.light} (${look.light.replace(/\.$/, '')}).`,
     `${shot.framing} shot. ${softenDeath(layer.shows)}`,
     who.length ? `As they must look:\n${who.map(w => `- ${w}`).join('\n')}` : '',
     who.length ? ANATOMY : '',
@@ -87,7 +88,7 @@ export function assemble(pack: SourcePack, roadmap: Roadmap, cast: Cast, script:
           : l.role === 'plate' ? undefined : s.layers[0] && s.layers[0].id !== l.id ? s.layers[0].reuse ?? s.layers[0].id : undefined);
         assets.push({
           id: asset, role: l.role, canvas: s.canvas, transparent: l.role !== 'plate',
-          prompt: assetPrompt(composition.look, s, l, cast) + (pairedPlate ? '\nThe same place, framing and camera as the reference image; change only the light and what the shot says has changed.' : ''),
+          prompt: assetPrompt(composition.look, s, l, cast, pack.genre, !!pack.hero?.hasPortrait) + (pairedPlate ? '\nThe same place, framing and camera as the reference image; change only the light and what the shot says has changed.' : ''),
           ...(reference ? { reference } : {}),
         });
       }

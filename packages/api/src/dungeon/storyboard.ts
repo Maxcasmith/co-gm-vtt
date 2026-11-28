@@ -47,7 +47,8 @@ export async function generateCharacterStoryboard(campaignId: string, character:
     report(0.02);
     // portraitPath is campaign-relative (party/<id>/portrait.jpg).
     const portrait = await getMediaStore().get(path.join(CAMPAIGNS_DIR, campaignId, character.portraitPath));
-    const film = await makeFilm(characterPack(character, !!portrait), config, portrait, async (file, data) => {
+    const genre = (await getWorldMeta(campaignId))?.genre;
+    const film = await makeFilm(characterPack(character, !!portrait, genre), config, portrait, async (file, data) => {
       await writeCharacterImage(campaignId, character.id, file, data);
       return characterAssetUrl(campaignId, character.id, file);
     }, { campaignId, characterId: character.id }, f => report(Math.min(f, 0.99)));

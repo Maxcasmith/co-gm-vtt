@@ -29,7 +29,7 @@ const REPLIES: Record<string, unknown> = {
       { beat: 'b1', lines: ['The keeper rang the bell twice before dawn, the way his father taught him, and then he waited by the rope.', 'Nobody answered from below, so he rang it again.'] },
       { beat: 'b2', lines: ['By first light the water had reached the entrance and was pouring over the lip of the shaft.', 'He watched it swallow the lowest step, then the next.'] },
       { beat: 'b3', lines: ['Two diggers are still down there, somewhere past the bend where the lamps never reach.', 'Their tools are still leaning by the hut door, so they never came up.'] },
-      { beat: 'b4', lines: ['Now the ladder is almost underwater, and every minute it loses another rung.', 'Somebody is going down that ladder before the water takes it.'] },
+      { beat: 'b4', lines: ['Now the ladder is almost underwater, and every minute it loses another rung.', 'If no one goes down before the water rises, the diggers drown with the ladder.'] },
     ],
   },
   storyboard_composition: {
