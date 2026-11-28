@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { gamePasswordFor } from '../login.ts';
+import { gameHeaders, gamePasswordFor } from '../login.ts';
+import StoryboardMusicField from '../StoryboardMusicField.tsx';
 import { Button } from '../components/Button/Button.tsx';
 import { CHARACTER_GENDERS, characterVoiceOptions, type AiWorkflow } from 'shared';
 import { sampleVoice } from '../narration.ts';
@@ -212,6 +213,14 @@ export default function InfoTab({ campaignId, showBackstory }: { campaignId: str
           </div>
           {generateError && <p className="modal-error">{generateError}</p>}
           {checkError && <p className="modal-error">{checkError}</p>}
+        </section>
+
+        <section className="spells-section">
+          <div className="spells-section-header">
+            <h3 className="spells-section-title">Storyboard music (optional)</h3>
+          </div>
+          <StoryboardMusicField endpoint={`/api/campaigns/${campaignId}/party/${c.id}/storyboard-music`} headers={gameHeaders(campaignId)}
+            value={c.storyboardMusic} onChange={music => c.set('storyboardMusic', music)} />
         </section>
 
         {result && (

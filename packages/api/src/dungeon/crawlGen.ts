@@ -142,11 +142,7 @@ async function crawlGen(slug: string): Promise<void> {
   // Development only, never throws: the cover art, once the synopsis and genre exist.
   void generateCoverArt(slug, synopsis, config);
 
-  // The storyboard runs alongside the goal and the dungeon, and never throws.
-  const storyboard = step('storyboard', async () => {
-    await generateScenarioStoryboard(slug, title, synopsis, config);
-    st.storyboard = true;
-  });
+  let storyboard: Promise<void> | undefined;
   try {
     // One strong opening goal derived from the synopsis, not the manifest's own free-form invention — the same
     // opening-quest mechanism effects.ts's mid-campaign dungeon_gen uses. It opens the dungeon's main thread.
@@ -160,9 +156,16 @@ async function crawlGen(slug: string): Promise<void> {
       } catch (err) { logError('crawlGen:goal', err); }
     });
 
+    const genre = (await getWorldMeta(slug))?.genre; // set by the synopsis step
+    const goal = st.opening?.map(g => `${g.name}: ${g.description}`).join('\n');
+    // After the goal, so the opening knows why the party goes in; the lore is passed only to be kept out of it.
+    storyboard = step('storyboard', async () => {
+      await generateScenarioStoryboard(slug, { title, synopsis, ...(goal ? { goal } : {}), ...(lore ? { lore } : {}), ...(genre ? { genre } : {}) }, config);
+      st.storyboard = true;
+    });
+
     await step('dungeon', async () => {
       const id = randomUUID();
-      const genre = (await getWorldMeta(slug))?.genre; // set by the synopsis step
       // Each stage's calls show in the lobby under that stage's name — the story's, the furniture's and the creatures' too.
       let stage = 'Generating the dungeon';
       const dungeon = await generateDungeon(

@@ -41,7 +41,8 @@ export default function PartyMemberOverlay({ characterId, campaignId, onClose }:
 
   if (playing && storyboard) {
     const queue: StoryboardQueuePayload = {
-      entries: [{ characterId: character.id, characterName: character.name, slides: storyboard.slides, ...(character.voice ? { voice: character.voice } : {}) }],
+      entries: [{ characterId: character.id, characterName: character.name, slides: storyboard.slides, ...(character.voice ? { voice: character.voice } : {}),
+        ...(character.storyboardMusic ? { music: character.storyboardMusic.url } : {}) }],
     };
     return <StoryboardOverlay queue={queue} onDone={() => setPlaying(false)} />;
   }

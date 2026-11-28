@@ -6,6 +6,7 @@ import { Button } from './components/Button/Button.tsx';
 import { clearLogin, readLogin } from './login.ts';
 import type { Login } from './login.ts';
 import Canvas from './Canvas.tsx';
+import { useCombatSfx } from './canvas/sfx/useCombatSfx.ts';
 import EncounterLoadingOverlay from './EncounterLoadingOverlay.tsx';
 import DungeonLoadingOverlay from './DungeonLoadingOverlay.tsx';
 import StageTransition from './StageTransition.tsx';
@@ -98,6 +99,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [introDone, setIntroDone] = useState(false);
   const [curtainUp, setCurtainUp] = useState(false);
   const [combatActive, setCombatActive] = useState(false);
+  const combatSfx = useCombatSfx(combatActive);
   const [encounter, setEncounter] = useState<EnemyStatBlock[] | null>(null);
   const [tokenPositions, setTokenPositions] = useState<Record<string, { gx: number; gy: number; teleport?: boolean }>>({});
   const [movementRemaining, setMovementRemaining] = useState(0);
@@ -617,6 +619,11 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       onSelect: () => dispatch('vtt:jukebox:toggle', {}),
     },
     {
+      label: `Turn combat sound effects ${combatSfx.enabled ? 'off' : 'on'}`,
+      description: 'Play cues for attacks, spells, and combat outcomes',
+      onSelect: combatSfx.toggle,
+    },
+    {
       label: 'Quest Log',
       description: 'Active quests and story progress',
       onSelect: () => setQuestLogOpen(true),
@@ -767,6 +774,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         sessionActive={sessionActive}
         vfx={houseRules.vfx}
         dice3d={houseRules.dice3d}
+        playCombatCue={combatSfx.playCombatCue}
       />
       {currentRoomName && <div className="room-name-banner">{currentRoomName}</div>}
       <CombatLogWidget open={combatLogWidgetOpen} showText={combatLogText} />

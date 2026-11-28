@@ -16,6 +16,7 @@ import AdminJukeboxPage from './AdminJukeboxPage.tsx';
 import AdminLoadingPage from './AdminLoadingPage.tsx';
 import AdminPlotHooksPage from './AdminPlotHooksPage.tsx';
 import AdminPuzzlesPage from './AdminPuzzlesPage.tsx';
+import AdminStoryboardsPage from './AdminStoryboardsPage.tsx';
 import CustomProvidersPage from './CustomProvidersPage.tsx';
 import AiWorkflowsPage from './AiWorkflowsPage.tsx';
 import AdminTestBattlePage from './AdminTestBattlePage.tsx';
@@ -24,7 +25,7 @@ import './app.css';
 const API = `http://${window.location.hostname}:3001`;
 
 export type AdminTab =
-  | 'home' | 'campaigns' | 'saved-adventures' | 'modules' | 'content-sources' | 'tiles' | 'props' | 'icons' | 'items' | 'bestiary' | 'faces' | 'jukebox' | 'loading' | 'plot-hooks' | 'puzzles' | 'workflows' | 'custom-providers' | 'test-battle';
+  | 'home' | 'campaigns' | 'saved-adventures' | 'modules' | 'content-sources' | 'tiles' | 'props' | 'icons' | 'items' | 'bestiary' | 'faces' | 'jukebox' | 'loading' | 'plot-hooks' | 'puzzles' | 'storyboards' | 'workflows' | 'custom-providers' | 'test-battle';
 
 export default function AdminLayout({ initialTab }: { initialTab: AdminTab }) {
   const [password, setPassword] = useState('');
@@ -100,6 +101,7 @@ export default function AdminLayout({ initialTab }: { initialTab: AdminTab }) {
       {tab === 'loading' && <AdminLoadingPage adminToken={adminToken} onHome={onHome} />}
       {tab === 'plot-hooks' &&<AdminPlotHooksPage adminToken={adminToken} onHome={onHome} />}
       {tab === 'puzzles' && <AdminPuzzlesPage adminToken={adminToken} onHome={onHome} />}
+      {tab === 'storyboards' && <AdminStoryboardsPage adminToken={adminToken} onHome={onHome} />}
       {tab === 'workflows' && <AiWorkflowsPage adminToken={adminToken} onHome={onHome} onOpenCustomProviders={() => goTo('custom-providers')} />}
       {tab === 'test-battle' && <AdminTestBattlePage onHome={onHome} />}
       {tab === 'custom-providers' && <CustomProvidersPage adminToken={adminToken} onBack={() => goTo('workflows')} />}

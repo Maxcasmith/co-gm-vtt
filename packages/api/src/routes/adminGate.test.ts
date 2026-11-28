@@ -41,6 +41,10 @@ import { campaignsRouter } from '@/routes/campaigns.ts';
 import { requireGamePassword } from '@/routes/requireGamePassword.ts';
 import { writeWorldMeta } from '@/storage.ts';
 import { STORAGE_ROOT } from '@/storage/local.ts';
+import * as providers from '@/providers/index.ts';
+import { stubAdapter } from '@/providers/stub.ts';
+import { STUB_PACK, stubStoryboardChat } from '@/storyboard/stubDirector.ts';
+import * as imageChain from '@/providers/imageChain.ts';
 
 // ── AUTH-SENSITIVE HELPERS ───────────────────────────────────────────────────────────────────────
 // The admin is whoever owns this install's license: their own account password unlocks admin, and
@@ -126,6 +130,11 @@ const MISSING = '__gate-missing__';
 // One row per requireAdmin call. Ids point at things that don't exist, so admin-allowed calls are harmless.
 const GATED: Gated[] = [
   { file: 'admin.ts', method: 'get', path: '/api/admin/campaigns' },
+  { file: 'admin.ts', method: 'post', path: '/api/admin/storyboards/direct', body: {} },
+  { file: 'admin.ts', method: 'get', path: '/api/admin/storyboards/archive' },
+  { file: 'admin.ts', method: 'get', path: `/api/admin/storyboards/archive/${MISSING}` },
+  { file: 'admin.ts', method: 'post', path: `/api/admin/storyboards/archive/${MISSING}/images`, body: {} },
+  { file: 'admin.ts', method: 'post', path: `/api/admin/storyboards/archive/${MISSING}/images/${MISSING}`, body: {} },
   { file: 'admin.ts', method: 'delete', path: `/api/admin/campaigns/${MISSING}` },
   { file: 'admin.ts', method: 'delete', path: `/api/admin/creatures/${MISSING}` },
   { file: 'admin.ts', method: 'delete', path: `/api/admin/campaigns/${MISSING}/chat` },
@@ -242,6 +251,58 @@ describe.each(GATED)('$method $path', (route) => {
     const res = await call(route, await adminHeaders());
     expect(res.status).not.toBe(401);
   });
+});
+
+it('directs a text-only storyboard from a written brief', async () => {
+  const chat = vi.fn(stubStoryboardChat);
+  const provider = vi.spyOn(providers, 'getFeatureProvider').mockReturnValue({ ...stubAdapter, chat });
+  try {
+    const res = await request(app).post('/api/admin/storyboards/direct').set(await adminHeaders()).send({
+      kind: STUB_PACK.kind, title: STUB_PACK.title, material: STUB_PACK.sections[0]!.text, hidden: STUB_PACK.hidden,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.film.version).toBe(2);
+    expect(res.body.film.shots).toHaveLength(5);
+    expect(res.body.film.shots[4].pairOf).toBe('s4');
+    expect(res.body.problems).toEqual({ roadmap: [], cast: [], script: [], composition: [] });
+    // Kept in the archive and replayable.
+    const list = await request(app).get('/api/admin/storyboards/archive').set(await adminHeaders());
+    expect(list.body.some((e: { id: string }) => e.id === res.body.archiveId)).toBe(true);
+    const kept = await request(app).get(`/api/admin/storyboards/archive/${res.body.archiveId}`).set(await adminHeaders());
+    expect(kept.body.direction.film.shots).toHaveLength(5);
+    expect(kept.body.source).toBe('admin');
+    // Drawn on request: every asset gets a URL the page can load without the admin header.
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+    const draw = vi.spyOn(imageChain, 'imageGenerator').mockReturnValue(async () => png);
+    try {
+      const started = await request(app).post(`/api/admin/storyboards/archive/${res.body.archiveId}/images`).set(await adminHeaders());
+      expect(started.status).toBe(202);
+      let drawn = await request(app).get(`/api/admin/storyboards/archive/${res.body.archiveId}`).set(await adminHeaders());
+      for (let i = 0; i < 50 && drawn.body.drawing; i++) {
+        await new Promise(r => setTimeout(r, 50));
+        drawn = await request(app).get(`/api/admin/storyboards/archive/${res.body.archiveId}`).set(await adminHeaders());
+      }
+      expect(drawn.body.drawing).toBeUndefined();
+      const urls = drawn.body.direction.film.assets.map((a: { url?: string }) => a.url);
+      expect(urls.every((u: string | undefined) => u?.startsWith(`/api/admin/storyboards/archive/${res.body.archiveId}/asset/`))).toBe(true);
+      expect((await request(app).get(urls[0])).status).toBe(200);
+      // One image on its own: only it is drawn again, under a new version.
+      const firstId = drawn.body.direction.film.assets[0].id;
+      expect((await request(app).post(`/api/admin/storyboards/archive/${res.body.archiveId}/images/${firstId}`).set(await adminHeaders())).status).toBe(202);
+      let again = await request(app).get(`/api/admin/storyboards/archive/${res.body.archiveId}`).set(await adminHeaders());
+      for (let i = 0; i < 50 && again.body.drawing; i++) {
+        await new Promise(r => setTimeout(r, 50));
+        again = await request(app).get(`/api/admin/storyboards/archive/${res.body.archiveId}`).set(await adminHeaders());
+      }
+      const after = again.body.direction.film.assets.map((a: { url?: string }) => a.url);
+      expect(after.slice(1)).toEqual(urls.slice(1));
+      expect(after[0]).toBeTruthy();
+    } finally {
+      draw.mockRestore();
+    }
+  } finally {
+    provider.mockRestore();
+  }
 });
 
 describe('POST /api/admin/auth', () => {

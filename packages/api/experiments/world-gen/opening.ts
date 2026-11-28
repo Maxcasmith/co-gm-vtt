@@ -11,8 +11,8 @@ import type { WorldGenState } from '@/worldGenCore.ts';
 await import('@/session.ts');
 const { buildWorldSeedPrompt, buildSettlementSeedPrompt, STARTING_SCENES } = await import('@/prompts.ts');
 const { buildArrivalOpeningPrompt } = await import('@/session-processor/prompts.ts');
-const { buildWorldStoryboardBeatsPrompt } = await import('@/session-processor/imagePrompts.ts');
-const { parseStoryboardBeats } = await import('@/dungeon/storyboard.ts');
+const { writeRoadmap } = await import('@/storyboard/roadmap.ts');
+const { worldPack } = await import('@/storyboard/sourcePack.ts');
 const { briefText, worldSummary, loadState } = await import('@/worldGenCore.ts');
 const { readCampaignFile, readEntity, listCharacters, readWorldMap } = await import('@/storage.ts');
 const { buildAdapter } = await import('@/providers/index.ts');
@@ -96,12 +96,21 @@ for (let run = 1; run <= RUNS; run++) {
   flag(sentences >= 4 && sentences <= 6, '4–6 sentences');
   flag(!opening.toLowerCase().includes(place.name!.toLowerCase().replace(/^the /, '')), 'the scene\'s place not named outright (read by eye: hinted, not described)');
 
-  // 4. World storyboard beats.
-  const beatsPrompt = buildWorldStoryboardBeatsPrompt({ title: st.world.name, synopsis: [worldSummary(st), `The story begins in ${town.name}, in ${region.name} — ${region.description}`, town.brief.character ?? ''].filter(Boolean).join('\n\n') }, 6);
-  let beats: Array<{ visual: string; narration: string }> = [];
-  try { beats = parseStoryboardBeats(await ask(beatsPrompt), 6); } catch (err) { console.log(`  beats unreadable: ${(err as Error).message.slice(0, 200)}`); }
-  console.log(`\n── 4. world storyboard beats (${beats.length})\n${beats.map((b, i) => `  ${i + 1}. ${b.narration}\n     [${b.visual.slice(0, 160)}]`).join('\n')}`);
-  flag(beats.length === 6, '6 beats, each visual + narration');
+  // 4. World storyboard roadmap (the director's first pass; storyboard/probe.ts runs the rest).
+  let beats: Array<{ purpose: string; happens: string }> = [];
+  try {
+    const pack = worldPack({
+      name: st.world.name, overview: st.world.overview, currentState: st.world.currentState,
+      town: { name: town.name, region: region.name, ...(town.brief.character ? { character: town.brief.character } : {}), ...(draw ? { draw } : {}) },
+      seal: st.pass1.seal, scene: { place: place.name!, happens: sl.happens },
+    });
+    beats = (await writeRoadmap(llm, pack)).value.beats;
+  } catch (err) { console.log(`  roadmap unreadable: ${(err as Error).message.slice(0, 200)}`); }
+  console.log(`
+── 4. world storyboard roadmap (${beats.length})
+${beats.map((b, i) => `  ${i + 1}. [${b.purpose}] ${b.happens}`).join('
+')}`);
+  flag(beats.length >= 4 && beats.length <= 6, '4–6 beats');
 
   // 5. Plan built on the scene's events: the premise fits them, the events call doesn't write them again.
   const placeSlug = Object.entries(map?.locations ?? {}).find(([, l]) => l.parent === town.slug)?.[0] ?? town.slug;

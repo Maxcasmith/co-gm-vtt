@@ -171,12 +171,6 @@ async function runPass1(slug: string, existing: WorldGenState | null, p: WorldGe
   const step = stepper(slug, state, saver(slug, state));
   const region = state.regions[0]!; // pass 1 wrote exactly one region: the starting one
   const start = region.settlements.find(s => s.slug === state.startSlug)!;
-  // Storyboards on, never throws: the world-intro boards played before the heroes' own, from the world as it stands now.
-  void Promise.all([getConfig(), getWorldMeta(slug)]).then(([config, meta]) => generateWorldStoryboard(slug, {
-    title: state.world.name,
-    synopsis: [worldSummary(state), `The story begins in ${start.name}, in ${region.name} — ${region.description}`, start.brief.character ?? ''].filter(Boolean).join('\n\n'),
-    ...(meta?.genre ? { genre: meta.genre } : {}),
-  }, config)).catch(err => logError('worldGen:worldStoryboard', err));
   const books = await openBooks(slug);
 
   // The starting town's design, secrets and logistics (pass 2 skips it), so it's stocked around its
@@ -194,6 +188,16 @@ async function runPass1(slug: string, existing: WorldGenState | null, p: WorldGe
       state.pass1.stocked = true;
     });
   }
+  // Storyboards on, never throws: the world's opening, played before the heroes' own. The scene already under way in
+  // town is the party's to find, so it goes in only to be kept out of the board.
+  const scenePlace = state.pass1.startLocation ? (await readEntity(slug, 'location', state.pass1.startLocation, ['profile']))?.match(/^#\s*(.+)$/m)?.[1]?.trim() : undefined;
+  void Promise.all([getConfig(), getWorldMeta(slug)]).then(([config, meta]) => generateWorldStoryboard(slug, {
+    name: state.world.name, overview: state.world.overview, currentState: state.world.currentState,
+    town: { name: start.name, region: region.name, ...(start.brief.character ? { character: start.brief.character } : {}), ...(start.brief.draw ? { draw: start.brief.draw } : {}), ...(start.brief.tension ? { tension: start.brief.tension } : {}) },
+    seal: state.pass1.seal,
+    ...(state.pass1.scene ? { scene: { happens: state.pass1.scene.happens, ...(scenePlace ? { place: scenePlace } : {}) } } : {}),
+    ...(meta?.genre ? { genre: meta.genre } : {}),
+  }, config)).catch(err => logError('worldGen:worldStoryboard', err));
   if (!state.pass1.finished) {
     await step('finish', async () => {
       const manifest = emptyManifest();

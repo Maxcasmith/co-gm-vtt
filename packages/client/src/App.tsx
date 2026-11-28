@@ -15,7 +15,7 @@ import { AppMetaProvider } from './AppMetaContext.tsx';
 import WorldReadyWatcher from './WorldReadyWatcher.tsx';
 import { ROSTER_ID } from './testBattle.ts';
 
-const ADMIN_TABS: AdminTab[] = ['campaigns', 'saved-adventures', 'modules', 'content-sources', 'tiles', 'props', 'icons', 'items', 'bestiary', 'faces', 'jukebox', 'loading', 'plot-hooks', 'puzzles', 'workflows', 'custom-providers', 'test-battle'];
+const ADMIN_TABS: AdminTab[] = ['campaigns', 'saved-adventures', 'modules', 'content-sources', 'tiles', 'props', 'icons', 'items', 'bestiary', 'faces', 'jukebox', 'loading', 'plot-hooks', 'puzzles', 'storyboards', 'workflows', 'custom-providers', 'test-battle'];
 
 export default function App() {
   const parts = window.location.pathname.split('/').filter(Boolean);

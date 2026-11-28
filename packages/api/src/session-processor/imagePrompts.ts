@@ -483,5 +483,5 @@ Answer as JSON: {"assignments":[{"id":"<creature id>","side":"<short side name, 
 
 export { generateEncounterEnemies } from './encounterEnemies.ts';
 export type { ArenaTerrain } from './encounterEnemies.ts';
-export { buildDynamicTilesetPrompt, buildCreaturePortraitPrompt, buildPropSpritePrompt, buildIconAtlasPrompt, buildStoryboardBeatsPrompt, buildStoryboardPrompt, buildScenarioStoryboardBeatsPrompt, buildScenarioStoryboardPrompt, buildWorldStoryboardBeatsPrompt, buildWorldStoryboardPrompt } from './artPrompts.ts';
-export type { CreaturePortraitEntry, PropSpriteEntry, IconEntry, StoryboardSubject, StoryboardBeat, ScenarioStoryboardSubject, WorldStoryboardSubject } from './artPrompts.ts';
+export { buildDynamicTilesetPrompt, buildCreaturePortraitPrompt, buildPropSpritePrompt, buildIconAtlasPrompt } from './artPrompts.ts';
+export type { CreaturePortraitEntry, PropSpriteEntry, IconEntry } from './artPrompts.ts';

@@ -1,0 +1,919 @@
+{
+  "pack": {
+    "kind": "dungeon",
+    "title": "The Tribe Must Die",
+    "sections": [
+      {
+        "label": "The scenario",
+        "text": "Weeks of goblin raids have left the nearby settlement short of food, supplies, and silver. You are hired with its last pooled coins under one blunt condition: the tribe must die before another caravan is lost.\n\nTracks from the latest attack lead you to abandoned ruins, where the raiders were seen dragging captives through the entrance at dusk. Your payment depends on ending the raids, and any stolen goods you recover are yours to keep. The captives may not survive another night.\n\nYou reach the crumbling entrance as daylight fades. Thin cooking smoke rises above the broken stones, and distant, jeering cries carry out from within. The goblins are here, their prisoners are still inside, and every delay gives the tribe more time with them."
+      },
+      {
+        "label": "Why the party goes in",
+        "text": "The Last Raid: - Locate the goblin tribe’s living quarters inside the abandoned ruins."
+      }
+    ],
+    "hidden": [
+      "Harrowgate",
+      "Elian Voss",
+      "Order",
+      "Open Hand",
+      "Now the Flintjaw",
+      "Lore\n   Elian Voss",
+      "Harrowgate’s",
+      "Salt Road",
+      "The Order",
+      "The Blackwater Breach",
+      "Mara Dren",
+      "Mara",
+      "The Flintjaw Tribe",
+      "Bellcross",
+      "Grask Vetch",
+      "The Flintjaws’",
+      "Nikka Sootfinger",
+      "Grask’s",
+      "The Mercy Bell",
+      "The Flintjaws",
+      "Hesta Rill",
+      "Bellcross’s",
+      "Oren Pell",
+      "Sella Marr",
+      "Mercy Bell"
+    ]
+  },
+  "roadmap": {
+    "speaker": {
+      "who": "I, the one who has hired you",
+      "person": "second",
+      "stance": "I see the goblin tribe as a deadly menace that has already starved our settlement and stolen its wealth; if I do nothing, more caravans will fall and the town may collapse."
+    },
+    "want": "The tribe must die before another caravan is lost.",
+    "obstacle": "The goblins are still inside the ruins with captives who may not survive another night.",
+    "stake": "If you fail now, another caravan will be lost and the settlement will continue to shrink in food, supplies, and silver.",
+    "handoff": "You stand at the crumbling entrance as daylight fades, smoke rising above broken stones and jeering cries from within; it is time to act.",
+    "echo": {
+      "phrase": "\"the tribe must die\"",
+      "firstMeaning": "A stern demand that the goblin threat be eliminated immediately.",
+      "lastMeaning": "An ominous reminder of what will happen if you do not intervene."
+    },
+    "motif": "ruins",
+    "keepOpen": [
+      "Who exactly hired you and why?",
+      "What is the full composition of the goblin tribe?",
+      "Is there a way to end the raids without killing every goblin?",
+      "Will any captives survive if rescued?"
+    ],
+    "beats": [
+      {
+        "id": "beat1",
+        "purpose": "normal",
+        "happens": "The settlement has been ravaged by weeks of goblin raids that left it short of food, supplies, and silver.",
+        "facts": [
+          {
+            "quote": "\"Weeks of goblin raids have left the nearby settlement short of food, supplies, and silver.\"",
+            "certainty": "established"
+          }
+        ],
+        "feelingBefore": "I know nothing yet about this specific mission.",
+        "feelingAfter": "I am aware that the settlement is suffering from these raids.",
+        "link": ""
+      },
+      {
+        "id": "beat2",
+        "purpose": "break",
+        "happens": "Tracks from the latest attack lead to abandoned ruins where raiders dragged captives through the entrance at dusk.",
+        "facts": [
+          {
+            "quote": "\"Tracks from the latest attack lead you to abandoned ruins, where the raiders were seen dragging captives through the entrance at dusk.\"",
+            "certainty": "established"
+          }
+        ],
+        "feelingBefore": "I had only heard rumors of recent activity.",
+        "feelingAfter": "I realize the captives are in grave danger inside those ruins.",
+        "link": "Because the evidence shows recent movement, I know they are still inside."
+      },
+      {
+        "id": "beat3",
+        "purpose": "consequence",
+        "happens": "Delay means the tribe will have more time with prisoners and may lose another caravan; your payment depends on ending raids and recovering goods.",
+        "facts": [
+          {
+            "quote": "\"Your payment depends on ending the raids, and any stolen goods you recover are yours to keep. The captives may not survive another night.\"",
+            "certainty": "established"
+          }
+        ],
+        "feelingBefore": "I had no sense of urgency yet.",
+        "feelingAfter": "I see that inaction leads to more loss for the settlement and its people.",
+        "link": "Because delay gives the tribe time, I know action is urgent."
+      },
+      {
+        "id": "beat4",
+        "purpose": "judgement",
+        "happens": "The goblin tribe must die before another caravan falls; they are a menace that threatens our survival.",
+        "facts": [
+          {
+            "quote": "\"You are hired with its last pooled coins under one blunt condition: the tribe must die before another caravan is lost.\"",
+            "certainty": "established"
+          }
+        ],
+        "feelingBefore": "I had not yet expressed my opinion about them.",
+        "feelingAfter": "I condemn their continued existence and demand they be eliminated.",
+        "link": "Because I consider them a threat, I insist on their destruction."
+      },
+      {
+        "id": "beat5",
+        "purpose": "stake",
+        "happens": "If you fail now, another caravan will be lost and the settlement will keep shrinking in resources.",
+        "facts": [
+          {
+            "quote": "\"You are hired with its last pooled coins under one blunt condition: the tribe must die before another caravan is lost.\"",
+            "certainty": "established"
+          }
+        ],
+        "feelingBefore": "I had not yet weighed what would happen if nothing was done.",
+        "feelingAfter": "I fear the town's collapse if another convoy falls to the goblins.",
+        "link": "Because more caravans will be lost, the stakes rise."
+      },
+      {
+        "id": "beat6",
+        "purpose": "handoff",
+        "happens": "You stand at the crumbling entrance as daylight fades, smoke rising above broken stones and jeering cries from within; the goblins are here, their prisoners still inside, and every delay gives them more time.",
+        "facts": [
+          {
+            "quote": "\"You reach the crumbling entrance as daylight fades. Thin cooking smoke rises above the broken stones, and distant, jeering cries carry out from within.\"",
+            "certainty": "established"
+          },
+          {
+            "quote": "\"The goblins are here, their prisoners are still inside, and every delay gives the tribe more time with them.\"",
+            "certainty": "established"
+          }
+        ],
+        "feelingBefore": "I had just arrived at the ruins.",
+        "feelingAfter": "I am ready to act now, knowing that time is running out.",
+        "link": "Because more caravans will be lost, I must act immediately."
+      }
+    ]
+  },
+  "cast": {
+    "people": [
+      {
+        "id": "goblins",
+        "name": "Goblin Tribe",
+        "isHero": false,
+        "traits": "Adult goblins, small and wiry build, short brown hair, sharp greenish faces, tattered leather armor with crude weapons; each bears a jagged scar on the left cheek."
+      },
+      {
+        "id": "captive",
+        "name": "Captive",
+        "isHero": false,
+        "traits": "Adult human woman, slender build, long black hair tied back, tired eyes, tattered cloth with torn edges; wears a silver pendant around her neck."
+      }
+    ],
+    "things": [
+      {
+        "id": "crumbling-entrance",
+        "name": "Crumbling Entrance",
+        "traits": "Large stone archway partially collapsed, rough-cut sandstone material, weathered gray color with moss growth; one side broken and exposed bricks."
+      },
+      {
+        "id": "broken-stones",
+        "name": "Broken Stones",
+        "traits": "Piles of rubble near the entrance, varying sizes up to 2 feet tall, granite or sandstone material, dull gray color, scattered with some cracked stones."
+      }
+    ]
+  },
+  "script": {
+    "beats": [
+      {
+        "beat": "beat1",
+        "lines": [
+          "Weeks of goblin raids have left our settlement short of food, supplies, and silver.",
+          "The fields lie barren, the market stalls empty, and the tavern's wine runs low."
+        ]
+      },
+      {
+        "beat": "beat2",
+        "lines": [
+          "Tracks from the latest attack lead you to abandoned ruins where raiders dragged captives through the entrance at dusk.",
+          "The ground still smells of blood and smoke; those who survive are barely breathing inside."
+        ]
+      },
+      {
+        "beat": "beat3",
+        "lines": [
+          "Delay gives the tribe more time with prisoners, and another caravan may fall before you can act.",
+          "Your payment depends on ending raids; any stolen goods you recover are yours to keep."
+        ]
+      },
+      {
+        "beat": "beat4",
+        "lines": [
+          "The tribe must die before another caravan falls, or the settlement will crumble under their terror."
+        ]
+      },
+      {
+        "beat": "beat5",
+        "lines": [
+          "If you fail now, another convoy will be lost and our stores of food, silver, and hope will shrink."
+        ]
+      },
+      {
+        "beat": "beat6",
+        "lines": [
+          "You stand at the crumbling entrance as daylight fades; smoke rises from broken stones and jeering cries echo inside.",
+          "The tribe must die, or another caravan will fall and our settlement will vanish."
+        ]
+      }
+    ]
+  },
+  "composition": {
+    "look": {
+      "medium": "photographic",
+      "palette": "earth tones",
+      "light": "natural"
+    },
+    "shots": [
+      {
+        "id": "beat1",
+        "beat": "beat1",
+        "pairOf": null,
+        "canvas": "landscape",
+        "framing": "wide",
+        "says": "The town lies in ruins after weeks of raids.",
+        "light": "warm low sun",
+        "subjectAt": {
+          "x": 50,
+          "y": 50
+        },
+        "layers": [
+          {
+            "id": "plate1",
+            "role": "plate",
+            "shows": "Ruined settlement with broken walls and empty stalls",
+            "cast": [
+              "crumbling-entrance",
+              "broken-stones"
+            ],
+            "reuse": null,
+            "depth": 1,
+            "fade": "none"
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "easing": "linear"
+        },
+        "transition": "cut",
+        "grade": {
+          "from": "neutral",
+          "to": null
+        },
+        "effects": []
+      },
+      {
+        "id": "beat2",
+        "beat": "beat2",
+        "pairOf": null,
+        "canvas": "wide",
+        "framing": "medium",
+        "says": "Footprints guide you toward the ruined entrance.",
+        "light": "warm low sun",
+        "subjectAt": {
+          "x": 40,
+          "y": 50
+        },
+        "layers": [
+          {
+            "id": "plate2",
+            "role": "plate",
+            "shows": "Abandoned ruins with tracks leading to the entrance",
+            "cast": [
+              "crumbling-entrance",
+              "broken-stones"
+            ],
+            "reuse": null,
+            "depth": 1,
+            "fade": "none"
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "easing": "linear"
+        },
+        "transition": "cut",
+        "grade": {
+          "from": "neutral",
+          "to": null
+        },
+        "effects": []
+      },
+      {
+        "id": "beat3",
+        "beat": "beat3",
+        "pairOf": null,
+        "canvas": "landscape",
+        "framing": "close",
+        "says": "An empty wagon wheel lies broken on the cracked ground.",
+        "light": "warm low sun",
+        "subjectAt": {
+          "x": 50,
+          "y": 50
+        },
+        "layers": [
+          {
+            "id": "plate3",
+            "role": "plate",
+            "shows": "Cracked ground with a broken wagon wheel",
+            "cast": [],
+            "reuse": null,
+            "depth": 1,
+            "fade": "none"
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "easing": "linear"
+        },
+        "transition": "cut",
+        "grade": {
+          "from": "neutral",
+          "to": null
+        },
+        "effects": []
+      },
+      {
+        "id": "beat4",
+        "beat": "beat4",
+        "pairOf": null,
+        "canvas": "tall",
+        "framing": "close",
+        "says": "The goblin leader glares defiantly.",
+        "light": "cold blue dusk",
+        "subjectAt": {
+          "x": 50,
+          "y": 50
+        },
+        "layers": [
+          {
+            "id": "plate4",
+            "role": "plate",
+            "shows": "Crumbled entrance with a goblin silhouette looming",
+            "cast": [
+              "crumbling-entrance",
+              "broken-stones"
+            ],
+            "reuse": null,
+            "depth": 1,
+            "fade": "none"
+          },
+          {
+            "id": "subject4",
+            "role": "subject",
+            "shows": "Goblin leader’s face in profile",
+            "cast": [
+              "goblins"
+            ],
+            "reuse": null,
+            "depth": 1.2,
+            "fade": "none"
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 60,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 40,
+            "zoom": 100
+          },
+          "easing": "linear"
+        },
+        "transition": "cut",
+        "grade": {
+          "from": "neutral",
+          "to": null
+        },
+        "effects": []
+      },
+      {
+        "id": "beat5",
+        "beat": "beat5",
+        "pairOf": null,
+        "canvas": "landscape",
+        "framing": "medium",
+        "says": "The town's coffers crumble as more caravans vanish.",
+        "light": "warm low sun",
+        "subjectAt": {
+          "x": 50,
+          "y": 50
+        },
+        "layers": [
+          {
+            "id": "plate5",
+            "role": "plate",
+            "shows": "Collapsed building with empty shelves and scattered coins",
+            "cast": [
+              "broken-stones"
+            ],
+            "reuse": null,
+            "depth": 1,
+            "fade": "none"
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "easing": "linear"
+        },
+        "transition": "cut",
+        "grade": {
+          "from": "neutral",
+          "to": null
+        },
+        "effects": []
+      },
+      {
+        "id": "beat6a",
+        "beat": "beat6",
+        "pairOf": null,
+        "canvas": "landscape",
+        "framing": "wide",
+        "says": "You arrive at the crumbling entrance as daylight fades.",
+        "light": "warm low sun",
+        "subjectAt": {
+          "x": 50,
+          "y": 50
+        },
+        "layers": [
+          {
+            "id": "plate6a",
+            "role": "plate",
+            "shows": "Crumbled entrance with smoke rising against a fading sky",
+            "cast": [
+              "crumbling-entrance",
+              "broken-stones"
+            ],
+            "reuse": null,
+            "depth": 1,
+            "fade": "none"
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "easing": "linear"
+        },
+        "transition": "state-dissolve",
+        "grade": {
+          "from": "neutral",
+          "to": null
+        },
+        "effects": []
+      },
+      {
+        "id": "beat6b",
+        "beat": "beat6",
+        "pairOf": "beat6a",
+        "canvas": "landscape",
+        "framing": "wide",
+        "says": "Smoke curls over the ruined entrance in dusk.",
+        "light": "cold blue dusk",
+        "subjectAt": {
+          "x": 50,
+          "y": 50
+        },
+        "layers": [
+          {
+            "id": "plate6b",
+            "role": "plate",
+            "shows": "Crumbled entrance with smoke swirling against a darkening sky",
+            "cast": [
+              "crumbling-entrance",
+              "broken-stones"
+            ],
+            "reuse": null,
+            "depth": 1,
+            "fade": "none"
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "easing": "linear"
+        },
+        "transition": "fade-black",
+        "grade": {
+          "from": "dread",
+          "to": null
+        },
+        "effects": []
+      }
+    ]
+  },
+  "review": {
+    "listening": {
+      "who": "Settlement leader / messenger",
+      "wants": "Eliminate the goblin tribe and end their raids; recover stolen goods",
+      "stakes": "If they fail another caravan will fall, the settlement’s supplies of food, silver and hope will shrink and may ultimately crumble",
+      "whereItEnds": "At the crumbling entrance of abandoned ruins as daylight fades, with smoke rising from broken stones and jeering cries echoing inside",
+      "unclear": [
+        ""
+      ]
+    },
+    "verdict": {
+      "script": {
+        "pass": false,
+        "notes": [
+          "Missing explicit identification of speaker in voiceover.",
+          "No line demonstrates the speaker’s emotional shift or decision to act.",
+          "Script does not end with a concrete action or commitment from speaker."
+        ]
+      },
+      "pictures": {
+        "pass": true,
+        "notes": []
+      }
+    }
+  },
+  "problems": {
+    "roadmap": [],
+    "cast": [],
+    "script": [],
+    "composition": []
+  },
+  "revised": [
+    "composition"
+  ],
+  "film": {
+    "version": 2,
+    "kind": "dungeon",
+    "speaker": "I, the one who has hired you",
+    "assets": [
+      {
+        "id": "plate1",
+        "role": "plate",
+        "canvas": "landscape",
+        "transparent": false,
+        "prompt": "A still for a cinematic cutscene. photographic. Palette: earth tones. Light: warm low sun (natural).\nwide shot. Ruined settlement with broken walls and empty stalls\nAs they must look:\n- Crumbling Entrance: Large stone archway partially collapsed, rough-cut sandstone material, weathered gray color with moss growth; one side broken and exposed bricks.\n- Broken Stones: Piles of rubble near the entrance, varying sizes up to 2 feet tall, granite or sandstone material, dull gray color, scattered with some cracked stones.\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
+      },
+      {
+        "id": "plate2",
+        "role": "plate",
+        "canvas": "wide",
+        "transparent": false,
+        "prompt": "A still for a cinematic cutscene. photographic. Palette: earth tones. Light: warm low sun (natural).\nmedium shot. Abandoned ruins with tracks leading to the entrance\nAs they must look:\n- Crumbling Entrance: Large stone archway partially collapsed, rough-cut sandstone material, weathered gray color with moss growth; one side broken and exposed bricks.\n- Broken Stones: Piles of rubble near the entrance, varying sizes up to 2 feet tall, granite or sandstone material, dull gray color, scattered with some cracked stones.\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
+      },
+      {
+        "id": "plate3",
+        "role": "plate",
+        "canvas": "landscape",
+        "transparent": false,
+        "prompt": "A still for a cinematic cutscene. photographic. Palette: earth tones. Light: warm low sun (natural).\nclose shot. Cracked ground with a broken wagon wheel\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
+      },
+      {
+        "id": "plate4",
+        "role": "plate",
+        "canvas": "tall",
+        "transparent": false,
+        "prompt": "A still for a cinematic cutscene. photographic. Palette: earth tones. Light: cold blue dusk (natural).\nclose shot. Crumbled entrance with a goblin silhouette looming\nAs they must look:\n- Crumbling Entrance: Large stone archway partially collapsed, rough-cut sandstone material, weathered gray color with moss growth; one side broken and exposed bricks.\n- Broken Stones: Piles of rubble near the entrance, varying sizes up to 2 feet tall, granite or sandstone material, dull gray color, scattered with some cracked stones.\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
+      },
+      {
+        "id": "subject4",
+        "role": "subject",
+        "canvas": "tall",
+        "transparent": true,
+        "prompt": "A still for a cinematic cutscene. photographic. Palette: earth tones. Light: cold blue dusk (natural).\nclose shot. Goblin leader’s face in profile\nAs they must look:\n- Goblin Tribe: Adult goblins, small and wiry build, short brown hair, sharp greenish faces, tattered leather armor with crude weapons; each bears a jagged scar on the left cheek.\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nOnly this subject, on a transparent background, lit to sit in the scene below it.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
+        "reference": "plate4"
+      },
+      {
+        "id": "plate5",
+        "role": "plate",
+        "canvas": "landscape",
+        "transparent": false,
+        "prompt": "A still for a cinematic cutscene. photographic. Palette: earth tones. Light: warm low sun (natural).\nmedium shot. Collapsed building with empty shelves and scattered coins\nAs they must look:\n- Broken Stones: Piles of rubble near the entrance, varying sizes up to 2 feet tall, granite or sandstone material, dull gray color, scattered with some cracked stones.\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
+      },
+      {
+        "id": "plate6a",
+        "role": "plate",
+        "canvas": "landscape",
+        "transparent": false,
+        "prompt": "A still for a cinematic cutscene. photographic. Palette: earth tones. Light: warm low sun (natural).\nwide shot. Crumbled entrance with smoke rising against a fading sky\nAs they must look:\n- Crumbling Entrance: Large stone archway partially collapsed, rough-cut sandstone material, weathered gray color with moss growth; one side broken and exposed bricks.\n- Broken Stones: Piles of rubble near the entrance, varying sizes up to 2 feet tall, granite or sandstone material, dull gray color, scattered with some cracked stones.\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
+      },
+      {
+        "id": "plate6b",
+        "role": "plate",
+        "canvas": "landscape",
+        "transparent": false,
+        "prompt": "A still for a cinematic cutscene. photographic. Palette: earth tones. Light: cold blue dusk (natural).\nwide shot. Crumbled entrance with smoke swirling against a darkening sky\nAs they must look:\n- Crumbling Entrance: Large stone archway partially collapsed, rough-cut sandstone material, weathered gray color with moss growth; one side broken and exposed bricks.\n- Broken Stones: Piles of rubble near the entrance, varying sizes up to 2 feet tall, granite or sandstone material, dull gray color, scattered with some cracked stones.\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.\nThe same place, framing and camera as the reference image; change only the light and what the shot says has changed.",
+        "reference": "plate6a"
+      }
+    ],
+    "shots": [
+      {
+        "id": "beat1",
+        "beat": "beat1",
+        "canvas": "landscape",
+        "lines": [
+          "Weeks of goblin raids have left our settlement short of food, supplies, and silver.",
+          "The fields lie barren, the market stalls empty, and the tavern's wine runs low."
+        ],
+        "layers": [
+          {
+            "asset": "plate1",
+            "depth": 1
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "easing": "linear"
+        },
+        "holdMs": 900,
+        "transition": {
+          "effect": "cut",
+          "ms": 0
+        },
+        "grade": {
+          "from": "neutral"
+        }
+      },
+      {
+        "id": "beat2",
+        "beat": "beat2",
+        "canvas": "wide",
+        "lines": [
+          "Tracks from the latest attack lead you to abandoned ruins where raiders dragged captives through the entrance at dusk.",
+          "The ground still smells of blood and smoke; those who survive are barely breathing inside."
+        ],
+        "layers": [
+          {
+            "asset": "plate2",
+            "depth": 1
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "easing": "linear"
+        },
+        "holdMs": 900,
+        "transition": {
+          "effect": "cut",
+          "ms": 0
+        },
+        "grade": {
+          "from": "neutral"
+        }
+      },
+      {
+        "id": "beat3",
+        "beat": "beat3",
+        "canvas": "landscape",
+        "lines": [
+          "Delay gives the tribe more time with prisoners, and another caravan may fall before you can act.",
+          "Your payment depends on ending raids; any stolen goods you recover are yours to keep."
+        ],
+        "layers": [
+          {
+            "asset": "plate3",
+            "depth": 1
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "easing": "linear"
+        },
+        "holdMs": 900,
+        "transition": {
+          "effect": "cut",
+          "ms": 0
+        },
+        "grade": {
+          "from": "neutral"
+        }
+      },
+      {
+        "id": "beat4",
+        "beat": "beat4",
+        "canvas": "tall",
+        "lines": [
+          "The tribe must die before another caravan falls, or the settlement will crumble under their terror."
+        ],
+        "layers": [
+          {
+            "asset": "plate4",
+            "depth": 1
+          },
+          {
+            "asset": "subject4",
+            "depth": 1.2
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 60,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 40,
+            "zoom": 100
+          },
+          "easing": "linear"
+        },
+        "holdMs": 900,
+        "transition": {
+          "effect": "cut",
+          "ms": 0
+        },
+        "grade": {
+          "from": "neutral"
+        }
+      },
+      {
+        "id": "beat5",
+        "beat": "beat5",
+        "canvas": "landscape",
+        "lines": [
+          "If you fail now, another convoy will be lost and our stores of food, silver, and hope will shrink."
+        ],
+        "layers": [
+          {
+            "asset": "plate5",
+            "depth": 1
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "easing": "linear"
+        },
+        "holdMs": 900,
+        "transition": {
+          "effect": "cut",
+          "ms": 0
+        },
+        "grade": {
+          "from": "neutral"
+        }
+      },
+      {
+        "id": "beat6a",
+        "beat": "beat6",
+        "canvas": "landscape",
+        "lines": [],
+        "layers": [
+          {
+            "asset": "plate6a",
+            "depth": 1
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "easing": "linear"
+        },
+        "holdMs": 3500,
+        "transition": {
+          "effect": "state-dissolve",
+          "ms": 1600
+        },
+        "grade": {
+          "from": "neutral"
+        }
+      },
+      {
+        "id": "beat6b",
+        "beat": "beat6",
+        "canvas": "landscape",
+        "lines": [
+          "You stand at the crumbling entrance as daylight fades; smoke rises from broken stones and jeering cries echo inside.",
+          "The tribe must die, or another caravan will fall and our settlement will vanish."
+        ],
+        "layers": [
+          {
+            "asset": "plate6b",
+            "depth": 1
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "easing": "linear"
+        },
+        "pairOf": "beat6a",
+        "holdMs": 3000,
+        "transition": {
+          "effect": "fade-black",
+          "ms": 1200
+        },
+        "grade": {
+          "from": "dread"
+        }
+      }
+    ]
+  }
+}

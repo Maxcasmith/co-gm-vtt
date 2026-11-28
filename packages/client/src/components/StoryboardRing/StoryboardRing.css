@@ -1,0 +1,21 @@
+.storyboard-ring {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+/* Sits just outside the portrait it wraps; drawn from 12 o'clock, clockwise. */
+.storyboard-ring-svg {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.storyboard-ring-svg circle { fill: none; stroke-width: 2.5; }
+.storyboard-ring-track { stroke: rgba(217, 83, 79, 0.2); }
+.storyboard-ring-arc { stroke: #d9534f; stroke-linecap: round; transition: stroke-dashoffset 0.6s ease, stroke 0.3s ease; }
+.storyboard-ring-svg[data-done='true'] .storyboard-ring-track { stroke: rgba(76, 175, 106, 0.2); }
+.storyboard-ring-svg[data-done='true'] .storyboard-ring-arc { stroke: #4caf6a; }

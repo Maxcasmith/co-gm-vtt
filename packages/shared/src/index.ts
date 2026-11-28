@@ -43,6 +43,7 @@ export * from "./types/jukebox.ts";
 export * from "./types/loading.ts";
 export * from "./types/tactics.ts";
 export * from "./types/storyboard.ts";
+export * from "./types/storyboardFilm.ts";
 export * from "./types/plotHooks.ts";
 export * from "./types/auth.ts";
 export * from "./types/license.ts";

@@ -213,7 +213,8 @@ export default function CharacterSheetOverlay({
 
   if (playingBackstory) {
     const queue: StoryboardQueuePayload = {
-      entries: [{ characterId: character.id, characterName: character.name, slides: playingBackstory.slides, ...(character.voice ? { voice: character.voice } : {}) }],
+      entries: [{ characterId: character.id, characterName: character.name, slides: playingBackstory.slides, ...(character.voice ? { voice: character.voice } : {}),
+        ...(character.storyboardMusic ? { music: character.storyboardMusic.url } : {}) }],
     };
     return <StoryboardOverlay queue={queue} onDone={() => setPlayingBackstory(null)} />;
   }

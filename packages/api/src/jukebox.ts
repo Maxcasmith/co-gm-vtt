@@ -122,3 +122,21 @@ export async function resetGameCategory(slug: string, cat: MusicCategory): Promi
   });
   await Promise.all(own.map(s => getMediaStore().delete(path.join(gameDir(slug), s.file))));
 }
+
+// A storyboard's one optional track: storyboard-music.<ext> in a campaign's folder (its campaign/dungeon board) or a
+// character's party folder (theirs). Not a playlist category — WorldMeta/Character.storyboardMusic records it.
+export const STORYBOARD_MUSIC_FILE = new RegExp(`^storyboard-music\\.(${MUSIC_EXTS.join('|')})$`);
+
+/** Replaces the track — any other extension's copy goes, so a re-upload never leaves the old file behind. */
+export async function writeStoryboardMusic(dir: string, ext: string, data: Buffer): Promise<string> {
+  await deleteStoryboardMusic(dir);
+  const file = `storyboard-music.${ext}`;
+  await getMediaStore().put(path.join(dir, file), data);
+  return file;
+}
+
+export async function deleteStoryboardMusic(dir: string): Promise<void> {
+  await Promise.all(MUSIC_EXTS.map(ext => getMediaStore().delete(path.join(dir, `storyboard-music.${ext}`))));
+}
+
+export const readStoryboardMusic = (dir: string, file: string) => getMediaStore().get(path.join(dir, file));

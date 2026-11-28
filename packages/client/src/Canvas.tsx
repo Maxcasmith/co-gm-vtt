@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Player, EnemyStatBlock, Dungeon, Character, TurnOrderEntry, HouseRules, AttackPreview, EnvironmentVfx } from 'shared';
 import type { CoverDegree } from 'shared';
 import { spellRangeFeet, spellTargetCount, darkestIllumination } from 'shared';
@@ -11,6 +11,7 @@ import { hitChancePercent } from './canvas/combatMath.ts';
 import { useMapPresence } from './canvas/remoteCursors.ts';
 import { useVision } from './canvas/useVision.ts';
 import { useCombatEffects } from './canvas/useCombatEffects.ts';
+import type { CombatSfxPlayer } from './canvas/sfx/useCombatSfx.ts';
 import { useVfx } from './canvas/vfx/useVfx.ts';
 import { useEnvironmentVfx } from './canvas/environmentVfx.ts';
 import { useCanvasPointerControls } from './canvas/useCanvasPointerControls.ts';
@@ -56,9 +57,10 @@ interface Props {
   /** House-rule visuals: which element-effects module plays casts/hits, and whether rolls throw 3D dice. */
   vfx?: HouseRules['vfx'];
   dice3d?: boolean;
+  playCombatCue: RefObject<CombatSfxPlayer>;
 }
 
-export default function Canvas({ player, characterId, character, connected, showBattleMap, encounter, companions = [], elevations = {}, tokenUrls, tokenPositions, movementRemaining = 0, moveCostMultiplier = 1, deadCreatureIds, downPlayerNames, deadPlayerNames, dungeon, weather = NO_WEATHER, speed = 30, sessionActive = true, vfx = 'basic', dice3d = false }: Props) {
+export default function Canvas({ player, characterId, character, connected, showBattleMap, encounter, companions = [], elevations = {}, tokenUrls, tokenPositions, movementRemaining = 0, moveCostMultiplier = 1, deadCreatureIds, downPlayerNames, deadPlayerNames, dungeon, weather = NO_WEATHER, speed = 30, sessionActive = true, vfx = 'basic', dice3d = false, playCombatCue }: Props) {
   const ref            = useRef<HTMLCanvasElement>(null);
   const tokenImgCache  = useRef<Record<string, HTMLImageElement>>({});
   // Keyed by portraitSrc URL (not enemy id/name) — multiple entities of the same creature share
@@ -151,7 +153,7 @@ export default function Canvas({ player, characterId, character, connected, show
 
   const {
     floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, grapplesRef, holdUntil, concentrating, marks, raging, werewolf, invisible, animTick,
-  } = useCombatEffects(tokenPositionsRef, vfxRef, diceRef, isEnemyRef, movingUntil, encounter);
+  } = useCombatEffects(tokenPositionsRef, vfxRef, diceRef, isEnemyRef, movingUntil, encounter, playCombatCue);
   swingHoldRef.current = holdUntil;
 
   // Targeting state — ref for window handlers, state for draw trigger

@@ -4,7 +4,7 @@ import type { SavedAdventureMeta, WorldMeta, Dungeon, Quest, ScenarioStoryboard 
 import { PUZZLE_DIFFICULTY, isDungeonQuest } from 'shared';
 import { campaignDir, emptyManifest, QUEST_STATUSES } from '../storage.ts';
 import { getTextStore, getMediaStore } from '../storage/index.ts';
-import { scenarioSlideUrl } from '../dungeon/storyboard.ts';
+import { campaignAssetUrl, scenarioSlideUrl } from '../dungeon/storyboard.ts';
 import { logError } from '../logger.ts';
 
 export { SAVED_ADVENTURES_DIR } from '../storage/mirror.ts';
@@ -292,6 +292,7 @@ export async function copyAdventureToCampaign(adventureSlug: string, campaignSlu
     if (raw !== null) {
       const storyboard = JSON.parse(raw) as ScenarioStoryboard;
       storyboard.slides = storyboard.slides.map((slide, i) => ({ ...slide, url: scenarioSlideUrl(campaignSlug, i + 1) }));
+      if (storyboard.film) storyboard.film = { ...storyboard.film, assets: storyboard.film.assets.map(a => a.url ? { ...a, url: campaignAssetUrl(campaignSlug, a.url.split('/').pop()!) } : a) };
       await textStore.put(storyboardKey, JSON.stringify(storyboard, null, 2));
     }
   } catch (err) {

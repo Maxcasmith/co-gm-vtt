@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Campaign, Character, PlanningEvent, ScenarioStoryboard, StoryboardQueuePayload, WorldGenFailure } from 'shared';
+import type { Campaign, Character, PlanningEvent, ScenarioStoryboard, StoryboardMusic, StoryboardQueuePayload, WorldGenFailure } from 'shared';
 import StoryboardOverlay from './StoryboardOverlay.tsx';
 import DeleteResourcesModal from './DeleteResourcesModal.tsx';
 import { useAppMeta } from './AppMetaContext.tsx';
 import { Button } from './components/Button/Button.tsx';
 import { StatusDot } from './components/StatusDot/StatusDot.tsx';
+import { StoryboardRing } from './components/StoryboardRing/StoryboardRing.tsx';
 import Badge from './create-campaign/Badge.tsx';
 import { StreamTabs } from './components/StreamTabs/StreamTabs.tsx';
 import { WorldGenFailures } from './components/WorldGenFailures/WorldGenFailures.tsx';
@@ -18,7 +19,7 @@ interface Props { campaignId: string }
 const API = `http://${window.location.hostname}:3001`;
 
 export default function GameLobbyPage({ campaignId }: Props) {
-  const { platform, isDev } = useAppMeta();
+  const { platform, isDev, storyboards } = useAppMeta();
   const [campaignName, setCampaignName] = useState('');
   // Dungeon-crawl worlds get the rich scenario synopsis written before the dungeon itself (see
   // routes/campaigns.ts's dungeon-crawl branch); every other type falls back to its concept
@@ -33,6 +34,10 @@ export default function GameLobbyPage({ campaignId }: Props) {
   const [scenarioStoryboard, setScenarioStoryboard] = useState<ScenarioStoryboard | null>(null);
   const [playingStoryboard, setPlayingStoryboard] = useState(false);
   const [party, setParty] = useState<Character[]>([]);
+  // Each character's storyboard generation, 0..1 — null until first fetched, so finished parties never flash red.
+  const [storyboardProgress, setStoryboardProgress] = useState<Record<string, number> | null>(null);
+  const storyboardsDone = !!storyboardProgress && party.every(c => (storyboardProgress[c.id] ?? 0) >= 1);
+  const showRings = storyboards && !!storyboardProgress && !storyboardsDone;
   // The Memorial button only appears once someone has fallen for good.
   const [hasFallen, setHasFallen] = useState(false);
   // The crawl's story has ended (ending.json): the lobby leads to its Hall of Fame instead of back into play.
@@ -51,6 +56,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
   // Red: still generating up to the point it's playable — characters can be made, nobody can join.
   const notPlayable = worldStatus === 'pending' || worldStatus === 'failed';
   const [testWorld, setTestWorld] = useState(false);
+  const [storyboardMusic, setStoryboardMusic] = useState<string | undefined>();
   // The Planning VDM's calls in flight (world build, post-session work) — the Progress tab, shown
   // only while there's something to show.
   const [planning, setPlanning] = useState<PlanningState>(EMPTY_PLANNING);
@@ -69,12 +75,13 @@ export default function GameLobbyPage({ campaignId }: Props) {
   const loadMeta = useCallback(() => {
     fetch(`${API}/api/campaigns/${campaignId}`)
       .then(r => r.json())
-      .then((c: { name?: string; scenarioSynopsis?: string; concept?: { name: string; description: string }; worldStatus?: Campaign['worldStatus']; generating?: { error?: string }; testWorld?: boolean; cover?: true }) => {
+      .then((c: { name?: string; scenarioSynopsis?: string; concept?: { name: string; description: string }; worldStatus?: Campaign['worldStatus']; generating?: { error?: string }; testWorld?: boolean; cover?: true; storyboardMusic?: StoryboardMusic }) => {
         setCampaignName(c.name ?? campaignId);
         setWorldStatus(c.worldStatus);
         setGenerationError(c.generating?.error ?? '');
         setTestWorld(c.testWorld === true);
         setHasCover(c.cover === true);
+        setStoryboardMusic(c.storyboardMusic?.url);
         setSynopsis(c.scenarioSynopsis ?? c.concept?.description ?? '');
       })
       .catch(() => setCampaignName(campaignId));
@@ -132,6 +139,18 @@ export default function GameLobbyPage({ campaignId }: Props) {
       .catch(() => {});
   }, [campaignId]);
 
+  // The lobby isn't in the campaign's socket room (that's joined in-game), so it polls until every storyboard is done.
+  useEffect(() => {
+    if (!storyboards || storyboardsDone) return;
+    const load = () => fetch(`${API}/api/campaigns/${campaignId}/storyboard-progress`)
+      .then(r => (r.ok ? r.json() : null))
+      .then((data: Record<string, number> | null) => { if (data) setStoryboardProgress(data); })
+      .catch(() => {});
+    void load();
+    const timer = setInterval(load, 4000);
+    return () => clearInterval(timer);
+  }, [campaignId, storyboards, storyboardsDone]);
+
   useEffect(() => {
     const loadFailures = () => {
       if (!isDev) return;
@@ -187,7 +206,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
 
   if (playingStoryboard && scenarioStoryboard) {
     const queue: StoryboardQueuePayload = {
-      entries: [{ characterId: 'scenario', characterName: '', slides: scenarioStoryboard.slides }],
+      entries: [{ characterId: 'scenario', characterName: '', slides: scenarioStoryboard.slides, ...(storyboardMusic ? { music: storyboardMusic } : {}) }],
     };
     return <StoryboardOverlay queue={queue} onDone={() => setPlayingStoryboard(false)} />;
   }
@@ -260,12 +279,14 @@ export default function GameLobbyPage({ campaignId }: Props) {
             <ul className="party-list">
               {party.map(char => (
                 <li key={char.id} className="party-list-item">
-                  <div className="party-list-portrait">
-                    {char.portraitPath
-                      ? <img src={`${API}/api/campaigns/${char.campaignId}/party/${char.id}/portrait`} alt={char.name} />
-                      : <span>{char.name[0]?.toUpperCase()}</span>
-                    }
-                  </div>
+                  <StoryboardRing fraction={showRings ? storyboardProgress?.[char.id] ?? 0 : undefined}>
+                    <div className="party-list-portrait">
+                      {char.portraitPath
+                        ? <img src={`${API}/api/campaigns/${char.campaignId}/party/${char.id}/portrait`} alt={char.name} />
+                        : <span>{char.name[0]?.toUpperCase()}</span>
+                      }
+                    </div>
+                  </StoryboardRing>
                   <span className="party-list-name">{char.name}</span>
                   {char.class && <span className="party-list-meta">{char.species} {char.class}</span>}
                 </li>

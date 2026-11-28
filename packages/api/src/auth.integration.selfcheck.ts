@@ -198,18 +198,47 @@ async function main(): Promise<void> {
   await check('creation: portrait upload before the character exists, then the character itself', async () => {
     const up = await uploadPortrait(undefined, newId, png);
     assert.equal(up.status, 200, JSON.stringify(up.json));
+    const track = await http('POST', `/campaigns/${SLUG}/party/${newId}/storyboard-music`, { name: 'Theme', ext: 'mp3', base64: 'AA==', gamePassword: GAME_PASSWORD });
+    assert.equal(track.status, 200, JSON.stringify(track.json));
+    const storyboardMusic = (track.json as { music: { url: string; name: string } }).music;
     newId = await createCharacter({
       id: newId, name: 'Cara', password: 'cara-pw', species: 'Human', background: 'Soldier', class: 'Fighter',
       stats, skillProficiencies: ['Athletics'], spells: [], spellSources: {}, inventory: [], level: 1, proficiencyBonus: 2,
-      portraitPath: `party/${newId}/portrait.jpg`, tokenPath: `party/${newId}/token.png`, backstory: '', campaignId: SLUG,
+      portraitPath: `party/${newId}/portrait.jpg`, tokenPath: `party/${newId}/token.png`, backstory: '', campaignId: SLUG, storyboardMusic,
     });
     const cara = await login('Cara', 'cara-pw');
     assert.equal(cara.characterId, newId);
+    assert.deepEqual((await fresh(newId)).storyboardMusic, storyboardMusic, 'the creation track was not kept');
   });
 
   await check("a player can replace their own character's portrait", async () => {
     const r = await uploadPortrait(ava, AVA.id, png);
     assert.equal(r.status, 200, JSON.stringify(r.json));
+  });
+
+  await check('storyboard music: a character owns theirs, a game password owns the campaign one', async () => {
+    const song = { name: 'Theme', ext: 'ogg', base64: Buffer.from('ogg-bytes').toString('base64') };
+    const charUrl = `/campaigns/${SLUG}/party/${AVA.id}/storyboard-music`;
+    assert.equal((await http('POST', charUrl, song, { 'x-character-token': bo.token! })).status, 401, "Bo set Ava's track");
+    assert.equal((await http('POST', `/campaigns/${SLUG}/party/fixture-nobody/storyboard-music`, song)).status, 401, 'creation track without the game password');
+    assert.equal((await http('POST', charUrl, { ...song, ext: 'exe' }, { 'x-character-token': ava.token! })).status, 400);
+    const up = await http('POST', charUrl, song, { 'x-character-token': ava.token! });
+    assert.equal(up.status, 200, JSON.stringify(up.json));
+    const music = (up.json as { music: { url: string; name: string } }).music;
+    assert.deepEqual((await fresh(AVA.id)).storyboardMusic, music);
+    const served = await fetch(`${API}${music.url}`);
+    assert.equal(await served.text(), 'ogg-bytes');
+    assert.equal((await http('DELETE', charUrl, undefined, { 'x-character-token': ava.token! })).status, 200);
+    assert.equal((await fresh(AVA.id)).storyboardMusic, undefined, 'removed track still on the character');
+    assert.equal((await fetch(`${API}${music.url}`)).status, 404, 'removed track still served');
+
+    const gameUrl = `/campaigns/${SLUG}/storyboard-music`;
+    assert.equal((await http('POST', gameUrl, song, { 'x-game-password': 'nope' })).status, 401);
+    assert.equal((await http('POST', gameUrl, song, { 'x-game-password': GAME_PASSWORD })).status, 200);
+    const stored = (await http('GET', gameUrl)).json as { music: { name: string } | null };
+    assert.equal(stored.music?.name, 'Theme');
+    assert.equal((await http('DELETE', gameUrl, undefined, { 'x-game-password': GAME_PASSWORD })).status, 200);
+    assert.deepEqual((await http('GET', gameUrl)).json, { music: null });
   });
 
   await check('creation AI tools answer (stubbed)', async () => {

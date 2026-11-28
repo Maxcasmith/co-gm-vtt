@@ -2,7 +2,7 @@
 // that carries the credential. Written before the shared-admin-password → account-password migration and
 // kept passing across it: only the helpers under "AUTH-SENSITIVE HELPERS" know what the credential is.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AdminLayout from './AdminLayout.tsx';
 import { AppMetaProvider } from './AppMetaContext.tsx';
@@ -28,6 +28,28 @@ type Call = { url: string; init?: RequestInit };
 let calls: Call[] = [];
 let loginOk = true;
 
+const VIEW = { x: 50, y: 50, zoom: 100 };
+const DIRECTION = {
+  pack: { kind: 'dungeon', title: 'The Mill', hidden: [] },
+  roadmap: {
+    speaker: { who: 'a narrator', person: 'second', stance: 'The narrator thinks someone waited too long.' },
+    want: 'Who is still inside the mill.', obstacle: 'the dark', stake: 'the workers', handoff: 'at the mill door',
+    echo: { phrase: 'the bell keeps ringing', firstMeaning: 'a call', lastMeaning: 'a warning' }, motif: 'the bell', keepOpen: [],
+    beats: [{ id: 'b1', purpose: 'handoff', happens: 'A bell rings.', feelingBefore: 'calm', feelingAfter: 'uneasy', link: '', facts: [] }],
+  },
+  cast: { people: [], things: [{ id: 'bell', name: 'the bell', traits: 'bronze' }] },
+  script: { beats: [{ beat: 'b1', lines: ['You hear a bell under the floor.'] }] },
+  composition: { look: { medium: 'painterly', palette: 'grey', light: 'lamp' }, shots: [{ id: 's1', beat: 'b1', framing: 'detail', says: 'The bell, close.', light: 'lamp', layers: [{ role: 'plate', shows: 'a bell', reuse: null, depth: 1, fade: 'none' }] }] },
+  review: { listening: { who: 'you', wants: 'to go in', stakes: 'workers', whereItEnds: 'the door', unclear: [] }, verdict: { script: { pass: true, notes: [] }, pictures: { pass: true, notes: [] } } },
+  problems: { roadmap: [], cast: [], script: [], composition: [] },
+  revised: [],
+  film: {
+    version: 2, kind: 'dungeon', speaker: 'a narrator',
+    assets: [{ id: 's1-plate', role: 'plate', canvas: 'landscape', transparent: false, prompt: 'A bell.' }],
+    shots: [{ id: 's1', beat: 'b1', canvas: 'landscape', lines: ['You hear a bell under the floor.'], camera: { from: VIEW, to: VIEW, easing: 'linear' }, layers: [{ asset: 's1-plate', depth: 1 }], holdMs: 900, transition: { effect: 'fade-black', ms: 1200 } }],
+  },
+};
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
@@ -40,6 +62,9 @@ beforeEach(() => {
     calls.push({ url, init });
     if (url.endsWith('/api/admin/auth')) return loginOk ? json(loginSuccess()) : json({ ok: false });
     if (url.endsWith('/api/config')) return json({ platform: 'desktop', isDev: false });
+    if (url.endsWith('/api/admin/storyboards/direct')) return json(DIRECTION);
+    if (url.endsWith('/api/admin/storyboards/archive')) return json([{ id: 'run-1', at: '2026-11-28T12:00:00.000Z', kind: 'character', title: 'Archived Hero', source: 'probe', model: 'openai/gpt-oss-20b', drawn: false }]);
+    if (url.endsWith('/api/admin/storyboards/archive/run-1')) return json({ id: 'run-1', at: '2026-11-28T12:00:00.000Z', kind: 'dungeon', title: 'The Mill', source: 'probe', direction: DIRECTION });
     return json([]);
   }));
 });
@@ -117,6 +142,34 @@ describe('admin gate', () => {
     await logIn();
     await waitFor(() => expect(adminCalls().length).toBeGreaterThan(0));
     for (const call of adminCalls()) expect(headersOf(call)).toMatchObject(expectedAdminHeaders());
+  });
+
+  it('lists archived storyboards and opens one to replay', async () => {
+    render(<AppMetaProvider><AdminLayout initialTab="home" /></AppMetaProvider>);
+    await logIn();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /storyboards/i }));
+    expect(await screen.findByText('Archived Hero')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    expect(await screen.findByText('Who is still inside the mill.')).toBeInTheDocument();
+  });
+
+  it('opens Storyboards from Admin Home and directs a written brief', async () => {
+    render(<AppMetaProvider><AdminLayout initialTab="home" /></AppMetaProvider>);
+    await logIn();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /storyboards/i }));
+    await user.selectOptions(screen.getByLabelText('Source'), 'brief');
+    await user.selectOptions(screen.getByLabelText('Type'), 'dungeon');
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'The Mill' } });
+    fireEvent.change(screen.getByLabelText('Material'), { target: { value: 'A bell rings beneath the mill.' } });
+    await user.click(screen.getByRole('button', { name: 'Direct storyboard' }));
+    expect(await screen.findByText('Who is still inside the mill.')).toBeInTheDocument();
+    expect(screen.getAllByText(/You hear a bell under the floor/).length).toBeGreaterThan(0);
+    expect(screen.getByText('The bell, close.')).toBeInTheDocument();
+    const call = adminCalls().find(c => c.url.endsWith('/storyboards/direct'));
+    expect(headersOf(call!)).toMatchObject(expectedAdminHeaders());
+    expect(JSON.parse(String(call?.init?.body))).toEqual({ kind: 'dungeon', title: 'The Mill', material: 'A bell rings beneath the mill.' });
   });
 });
 

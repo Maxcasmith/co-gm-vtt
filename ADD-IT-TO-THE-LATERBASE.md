@@ -10,6 +10,24 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### Storyboards: director passes and per-layer images cost several times the old single call and atlas
+
+**What we accepted:** every storyboard (each hero's, and the campaign's or crawl's) is now directed in text passes
+(`packages/api/src/storyboard/pipeline.ts`): roadmap, cast, script, composition, a two-call critic, and up to two
+revisions — about 6–9 text calls instead of 1. Its images are drawn one asset per layer (`storyboard/images.ts`) at
+each shot's canvas size, about 6–14 images instead of one 3x2 atlas. There is no image QA pass (Max, 2026-11-28:
+first draft quality first), so a bad image ships as drawn. The world board is still not a resumable gen step.
+
+**Why deferred:** Max, 2026-11-28: "We'll deal with cost later" — the goal now is an opening that grips, and the atlas
+couldn't do separate aspect ratios, layers or paired shots.
+
+**Trigger to revisit:** storyboard spend shows up as a large share of image cost in the usage logs
+(`storage/logs/usage-*.jsonl`, feature `storyboardImages` / `storyboardCaptions`), generation time per hero blocks a
+first session, or players report images that contradict the script — then cap layers per board, add the vision QA
+pass, or draw plates only.
+
+---
+
 ### Points of interest: an unknown one's town spot reaches the browser, and every one has a house number
 
 **What we accepted:** a point of interest in a town (a well, a bell post — `pointOfInterest.ts`) is an entry in

@@ -89,3 +89,22 @@
 }
 
 .jukebox-volume input { flex: 1; }
+
+/* A storyboard's one optional track (StoryboardMusicField) — the lobby Jukebox page and character creation. */
+.jukebox-storyboard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.jukebox-storyboard .jukebox-song { align-self: stretch; }
+.jukebox-storyboard .jukebox-empty { margin: 0; }
+
+/* The lobby Jukebox page's Storyboard card, above the categories — same width, never split across the page's columns. */
+.jukebox-storyboard-card {
+  max-width: 820px;
+  margin: 0 auto 12px;
+  break-inside: avoid;
+}

@@ -35,6 +35,7 @@ import { generateDmBrief } from '../session-processor/index.ts';
 import { processPortrait } from '../utils/image.ts';
 import { gamePasswordMatches, hashPassword, issueToken, passwordMatches, publicCharacter, tokenMatches } from '../characterAuth.ts';
 import { isAdminRequest } from '@/adminAuth.ts';
+import { characterMusicBase } from '@/routes/jukebox.ts';
 import { requireGamePassword } from './requireGamePassword.ts';
 import path from 'path';
 import { parseLlmJson } from '../utils/llmJson.ts';
@@ -43,6 +44,7 @@ import { logError } from '../logger.ts';
 import { licenseOrJwtMiddleware } from '../presentation/middleware/AuthMiddleware/AuthMiddleware.ts';
 import { clearCampaignRuntimeState } from '../state.ts';
 import { NON_PLAYER_SENDERS } from '../partyGroups.ts';
+import { getStoryboardProgress } from '@/storyboard/progress.ts';
 
 export const campaignsRouter = Router();
 
@@ -506,6 +508,9 @@ campaignsRouter.post('/:id/party', async (req, res) => {
   // already taken, or creating would overwrite someone else's character.
   const charId = data.id ?? randomUUID();
   if (await getCharacter(slug, charId)) { res.status(409).json({ error: 'That character id is already taken' }); return; }
+  // The track was uploaded under this id before this call — a url anywhere else isn't one of ours.
+  const music = data.storyboardMusic;
+  if (music && !(typeof music.url === 'string' && typeof music.name === 'string' && music.url.startsWith(`${characterMusicBase(slug, charId)}/`))) delete data.storyboardMusic;
   const { token, fields } = issueToken({}, password);
   // Common + two Standard picks (2024 PHB); a class's own are derived. Short of two, unset — the sheet asks for them.
   const languages = creationLanguages(data.languages);
@@ -686,6 +691,30 @@ campaignsRouter.get('/:id/party/:charId/storyboard/:n', async (req, res) => {
   const data = await getMediaStore().get(path.join(CAMPAIGNS_DIR, id, 'party', charId, `storyboard_slide_${n}.jpg`));
   if (!data) { res.status(404).json({ error: 'Storyboard slide not found' }); return; }
   res.type('.jpg').send(data);
+});
+
+// A storyboard film's images (dungeon/storyboard.ts characterAssetUrl / campaignAssetUrl).
+const STORYBOARD_ASSET = /^storyboard-[a-z0-9-]+\.(png|jpg)$/;
+campaignsRouter.get('/:id/party/:charId/storyboard-asset/:file', async (req, res) => {
+  const { id, charId, file } = req.params as { id: string; charId: string; file: string };
+  if (!STORYBOARD_ASSET.test(file) || !/^[\w-]+$/.test(id) || !/^[\w-]+$/.test(charId)) { res.status(400).json({ error: 'Invalid storyboard image' }); return; }
+  const data = await getMediaStore().get(path.join(CAMPAIGNS_DIR, id, 'party', charId, file));
+  if (!data) { res.status(404).json({ error: 'Storyboard image not found' }); return; }
+  res.type(path.extname(file)).send(data);
+});
+campaignsRouter.get('/:id/scenario-storyboard-asset/:file', async (req, res) => {
+  const { id, file } = req.params as { id: string; file: string };
+  if (!STORYBOARD_ASSET.test(file) || !/^[\w-]+$/.test(id)) { res.status(400).json({ error: 'Invalid storyboard image' }); return; }
+  const data = await getMediaStore().get(path.join(CAMPAIGNS_DIR, id, file));
+  if (!data) { res.status(404).json({ error: 'Storyboard image not found' }); return; }
+  res.type(path.extname(file)).send(data);
+});
+
+// Every living character's storyboard progress, { [characterId]: 0..1 } — the lobby's portrait rings.
+campaignsRouter.get('/:id/storyboard-progress', async (req, res) => {
+  const { id } = req.params as { id: string };
+  if (!/^[\w-]+$/.test(id)) { res.status(404).json({ error: 'Campaign not found' }); return; }
+  res.json(await getStoryboardProgress(id));
 });
 
 // Dungeon-crawl worlds only — campaign-root equivalent of the two routes above, for the scenario

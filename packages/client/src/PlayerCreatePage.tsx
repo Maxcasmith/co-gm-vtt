@@ -119,6 +119,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
           ...(c.draconicAncestry ? { draconicAncestry: c.draconicAncestry } : {}),
           speciesOriginFeat: c.speciesOriginFeat,
           backstory: c.backstory,
+          ...(c.storyboardMusic ? { storyboardMusic: c.storyboardMusic } : {}),
           ...(c.gender ? { gender: c.gender } : {}),
           ...(c.voice ? { voice: c.voice } : {}),
           ...(c.appearance.trim() ? { appearance: c.appearance.trim() } : {}),
@@ -170,7 +171,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
     if (!loaded) { setLoadNotice("That isn't a character file."); return; }
     const keepStats = keepsStats(loaded, attributeMethods, testBattle);
     const firstMethod: AttributeMethod = attributeMethods.diceRoll ? 'roll' : attributeMethods.pointBuy ? 'pointBuy' : 'standardArray';
-    c.load({ ...loaded.draft, ...(keepStats ? {} : blankAttributes(firstMethod)), portraitPath: '', tokenPath: '', activeTab: 'finished' });
+    c.load({ ...loaded.draft, ...(keepStats ? {} : blankAttributes(firstMethod)), portraitPath: '', tokenPath: '', storyboardMusic: null, activeTab: 'finished' });
     const notes = [`Loaded ${loaded.draft.name || 'character'}.`];
     if (!keepStats) notes.push('This game makes ability scores differently, so set them again on the Attributes step.');
     // Portrait paths belong to the old game and id — upload it again under this one.

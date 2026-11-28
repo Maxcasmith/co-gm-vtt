@@ -3,8 +3,9 @@ import type { Request, Response } from 'express';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import { slugifyTheme, iconSlug } from 'shared';
+import { z } from 'zod';
 import type { Dungeon, DungeonMaterialSpec, PlotHook, PuzzleTemplate } from 'shared';
-import { CAMPAIGNS_DIR, PROPS_DIR, TILESETS_DIR, ICONS_DIR, getConfig, getWorldMeta, listCampaigns, loadDungeons, readPlotHooks, writePlotHooks, readPuzzleTemplates, writePuzzleTemplates, deleteCampaign, campaignDeleteBlocker } from '../storage.ts';
+import { CAMPAIGNS_DIR, getCharacter, PROPS_DIR, TILESETS_DIR, ICONS_DIR, getConfig, getWorldMeta, listCampaigns, loadDungeons, readPlotHooks, writePlotHooks, readPuzzleTemplates, writePuzzleTemplates, deleteCampaign, campaignDeleteBlocker } from '../storage.ts';
 import { getTextStore, getMediaStore } from '../storage/index.ts';
 import { saveCampaignAsAdventure, slugifyAdventureName, uniqueAdventureSlug, SAVED_ADVENTURES_DIR } from '../adventures/storage.ts';
 import { findCreatureUsage, deleteUnusedResources, type ResourceCleanupRequest } from '../resourceUsage.ts';
@@ -18,6 +19,10 @@ import { getFeatureProvider } from '../providers/index.ts';
 import { imageGenerator } from '../providers/imageChain.ts';
 import { buildPlotHookNormalizePrompt } from '../prompts.ts';
 import { normalizePuzzle } from '../dungeon/puzzlePool.ts';
+import { directStoryboard } from '../storyboard/pipeline.ts';
+import { campaignPackFor, characterPackFor } from '../storyboard/load.ts';
+import { archiveStoryboard, archivedAsset, forgetArchivedAsset, startDrawingArchived, getArchivedStoryboard, listStoryboardArchive } from '../storyboard/archive.ts';
+import type { SourcePack } from '../storyboard/sourcePack.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { parsePageParams } from '../utils/pagination.ts';
 import { logError } from '../logger.ts';
@@ -44,6 +49,96 @@ adminRouter.post('/auth', async (req, res) => {
     logError('routes/admin:auth', err);
   }
   res.json({ ok: false });
+});
+
+// Admin → Storyboards: runs the storyboard director passes (text only, no images) on a written brief or a saved game,
+// and returns every pass's output with the assembled film.
+const storyboardRequest = z.union([
+  z.object({ campaignId: z.string().regex(/^[\w-]+$/), characterId: z.string().regex(/^[\w-]+$/).optional() }),
+  z.object({
+    kind: z.enum(['character', 'campaign', 'dungeon']),
+    title: z.string().trim().min(1).max(200),
+    material: z.string().trim().min(1).max(24000),
+    appearance: z.string().trim().max(2000).optional(),
+    hidden: z.array(z.string().trim().min(1).max(200)).max(40).optional(),
+  }),
+]);
+
+adminRouter.post('/storyboards/direct', async (req, res) => {
+  if (!(await requireAdmin(req, res))) return;
+  const parsed = storyboardRequest.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Pick a saved game, or choose a type and enter a title and material within the field limits.' });
+    return;
+  }
+  const body = parsed.data;
+  const pack: SourcePack | null = 'campaignId' in body
+    ? body.characterId ? await characterPackFor(body.campaignId, body.characterId) : await campaignPackFor(body.campaignId)
+    : {
+      kind: body.kind, title: body.title, sections: [{ label: body.kind === 'character' ? 'Backstory' : 'Material', text: body.material }], hidden: body.hidden ?? [],
+      ...(body.kind === 'character' ? { hero: { name: body.title, hasPortrait: false, ...(body.appearance ? { appearance: body.appearance } : {}) } } : {}),
+    };
+  if (!pack) { res.status(404).json({ error: 'That game has no storyboard material (no character backstory, world or crawl).' }); return; }
+  try {
+    const direction = await directStoryboard(getFeatureProvider(await getConfig(), 'storyboardCaptions'), pack);
+    const archiveId = await archiveStoryboard(direction, {
+      source: 'admin', ...('campaignId' in body ? { campaignId: body.campaignId, ...(body.characterId ? { characterId: body.characterId } : {}) } : {}),
+    });
+    res.json({ ...direction, archiveId });
+  } catch (err) {
+    logError('routes/admin:storyboards', err);
+    res.status(502).json({ error: 'The Storyboard Captions workflow did not return a usable draft. Check the workflow and API log.' });
+  }
+});
+
+// The storyboard archive: every directed run, newest first, and one run in full to replay.
+adminRouter.get('/storyboards/archive', async (req, res) => {
+  if (!(await requireAdmin(req, res))) return;
+  res.json(await listStoryboardArchive());
+});
+
+adminRouter.get('/storyboards/archive/:id', async (req, res) => {
+  if (!(await requireAdmin(req, res))) return;
+  const entry = await getArchivedStoryboard(req.params.id ?? '');
+  if (!entry) { res.status(404).json({ error: 'No archived storyboard with that id.' }); return; }
+  res.json(entry);
+});
+
+// Starts drawing one archived storyboard's images in the background — a paid call per image, only ever on the admin's
+// click. The page follows progress by re-reading the run (GET /storyboards/archive/:id).
+adminRouter.post('/storyboards/archive/:id/images', async (req, res) => {
+  if (!(await requireAdmin(req, res))) return;
+  const id = req.params.id ?? '';
+  const entry = await getArchivedStoryboard(id);
+  if (!entry) { res.status(404).json({ error: 'No archived storyboard with that id.' }); return; }
+  const generate = imageGenerator(await getConfig(), 'storyboardImages');
+  if (!generate) { res.status(400).json({ error: 'No image model is set up (AI Workflows → Images, or an OpenAI key).' }); return; }
+  const character = entry.campaignId && entry.characterId ? await getCharacter(entry.campaignId, entry.characterId) : null;
+  const portrait = character && entry.campaignId ? await getMediaStore().get(path.join(CAMPAIGNS_DIR, entry.campaignId, character.portraitPath)) : null;
+  if (!(await startDrawingArchived(id, generate, portrait))) { res.status(409).json({ error: 'That storyboard is already being drawn.' }); return; }
+  res.status(202).json({ started: true });
+});
+
+// Draws (or redraws) one image of an archived storyboard: forgets any old copy, then draws just that one.
+adminRouter.post('/storyboards/archive/:id/images/:assetId', async (req, res) => {
+  if (!(await requireAdmin(req, res))) return;
+  const id = req.params.id ?? '';
+  const assetId = req.params.assetId ?? '';
+  if (!(await forgetArchivedAsset(id, assetId))) { res.status(404).json({ error: 'No such image, or that storyboard is being drawn.' }); return; }
+  const generate = imageGenerator(await getConfig(), 'storyboardImages');
+  if (!generate) { res.status(400).json({ error: 'No image model is set up (AI Workflows → Images, or an OpenAI key).' }); return; }
+  const entry = await getArchivedStoryboard(id);
+  const character = entry?.campaignId && entry.characterId ? await getCharacter(entry.campaignId, entry.characterId) : null;
+  const portrait = character && entry?.campaignId ? await getMediaStore().get(path.join(CAMPAIGNS_DIR, entry.campaignId, character.portraitPath)) : null;
+  if (!(await startDrawingArchived(id, generate, portrait, new Set([assetId])))) { res.status(409).json({ error: 'That storyboard is already being drawn.' }); return; }
+  res.status(202).json({ started: true });
+});
+
+// An archived storyboard's drawn image. Not gated: an <img> can't send the admin header, and the file names are opaque.
+adminRouter.get('/storyboards/archive/:id/asset/:file', async (req, res) => {
+  const data = await archivedAsset(req.params.id ?? '', req.params.file ?? '');
+  if (!data) { res.status(404).json({ error: 'Storyboard image not found' }); return; }
+  res.type(path.extname(req.params.file ?? '')).send(data);
 });
 
 adminRouter.get('/campaigns', async (req, res) => {

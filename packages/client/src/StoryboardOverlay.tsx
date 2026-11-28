@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { StoryboardQueuePayload } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { hasVoice, holdNarrationFor, narrate, stopNarration } from './narration.ts';
+import FilmPlayer from './FilmPlayer.tsx';
+import { fadeOutAndStop } from './audioFade.ts';
 
 interface Props {
   queue: StoryboardQueuePayload;
@@ -30,6 +32,8 @@ const HEROES_CARD = "Let's meet our heroes";
 // transition is what's actually playing; this is just how long we wait before calling onDone so
 // the fade-to-black finishes on screen instead of getting cut off by the next view mounting.
 const CURTAIN_FADE_MS = 1000;
+// A board's own music track sits under the narration.
+const MUSIC_VOLUME = 0.35;
 
 // 'visible' = curtain lifted, slide showing. 'black' covers every other moment: the initial
 // intro, the gap between two slides, and the outro — same curtain, same transition, reused for all
@@ -55,6 +59,7 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
 
   const entry = queue.entries[charIndex];
   const slide = entry?.slides[slideIndex];
+  const film = entry?.film;
   const titleCard = done ? undefined : cards[0];
 
   // Latest onDone without re-running the slide effect (and restarting its caption) when the parent re-renders.
@@ -68,6 +73,30 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
     return () => { stopNarration('storyboardVoice'); holdNarrationFor(null); };
   }, []);
 
+  // The board's music, when it has one: from its first frame to the next board (or the end).
+  useEffect(() => {
+    if (!entry?.music || done) return;
+    const audio = new Audio(`${API}${entry.music}`);
+    audio.volume = MUSIC_VOLUME;
+    audio.loop = true;
+    void audio.play().catch(() => {});
+    // Fades out as the board ends (or the whole sequence is skipped) instead of cutting off.
+    return () => fadeOutAndStop(audio, 2500);
+  }, [charIndex, done]);
+
+  // Moves on from the board that just finished: the next board (after its title card), or the end, held on black.
+  function nextBoard() {
+    if (!entry) return;
+    if (charIndex + 1 < queue.entries.length) {
+      setCharIndex(i => i + 1);
+      setSlideIndex(0);
+      const next = queue.entries[charIndex + 1]?.characterName ?? '';
+      setCards([!entry.characterName && next ? HEROES_CARD : '', next].filter(Boolean));
+    } else {
+      setDone(true); // held on black — the slide effect never lifts the curtain again
+    }
+  }
+
   // Owns one slide: lift the curtain, read the caption, then fade out and advance. With a voice the
   // slide stays up until its caption finishes (never less than MIN_SLIDE_MS, so a failed line doesn't
   // flash it past); without one it's the fixed timer.
@@ -76,7 +105,7 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
   // same timer, so StrictMode's mount-unmount-mount clears the first one instead of reading it twice.
   useEffect(() => {
     if (!entry) { onDoneRef.current(); return; } // nothing to show at all — skip the fade, there's nothing to fade from
-    if (showCard || done) return; // done: Skip cancels this slide's pending timers and caption via the cleanup
+    if (showCard || done || film) return; // done: Skip cancels this slide's pending timers and caption via the cleanup; a film plays itself
     let cancelled = false;
     const timers: number[] = [];
     const later = (fn: () => void, ms: number) => { timers.push(window.setTimeout(fn, ms)); };
@@ -84,16 +113,8 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
       if (cancelled) return;
       setPhase('black'); // fade out
       later(() => {
-        if (slideIndex + 1 < entry.slides.length) {
-          setSlideIndex(i => i + 1);
-        } else if (charIndex + 1 < queue.entries.length) {
-          setCharIndex(i => i + 1);
-          setSlideIndex(0);
-          const next = queue.entries[charIndex + 1]?.characterName ?? '';
-          setCards([!entry.characterName && next ? HEROES_CARD : '', next].filter(Boolean));
-        } else {
-          setDone(true); // held on black — this effect never lifts the curtain again
-        }
+        if (slideIndex + 1 < entry.slides.length) setSlideIndex(i => i + 1);
+        else nextBoard();
       }, CURTAIN_FADE_MS);
     };
     later(() => {
@@ -113,7 +134,7 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
     return () => clearTimeout(timer);
   }, [done]);
 
-  if (!entry || !slide) return null;
+  if (!entry || (!slide && !film)) return null;
 
   // Skips straight to the held-black/onDone path below — same as reaching the natural end, just
   // early. Any timer still pending from the normal advance effect gets cleared on unmount like
@@ -128,13 +149,14 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
   return (
     <div className="encounter-overlay storyboard-overlay">
       {/* Not mounted under the card, so the slide's Ken Burns animation starts when it's actually seen. */}
-      {!showCard && (
+      {!showCard && !done && film && <FilmPlayer key={charIndex} film={film} apiBase={API} voice={entry.voice} onEnd={nextBoard} />}
+      {!showCard && !film && slide && (
         <>
           <img key={`${charIndex}-${slideIndex}`} src={`${API}${slide.url}`} alt="" className="storyboard-slide" />
           {slide.caption && <p key={`caption-${charIndex}-${slideIndex}`} className="storyboard-caption">{slide.caption}</p>}
         </>
       )}
-      <div className={`storyboard-curtain${phase === 'visible' && !done ? ' storyboard-curtain--lifted' : ''}`} />
+      <div className={`storyboard-curtain${(phase === 'visible' || film) && !showCard && !done ? ' storyboard-curtain--lifted' : ''}`} />
       {titleCard && (
         <p key={`card-${charIndex}-${cards.length}`} className={`storyboard-title-card${titleCard === HEROES_CARD ? ' storyboard-title-card--brief' : ''}`} onAnimationEnd={() => setCards(c => c.slice(1))}>{titleCard}</p>
       )}

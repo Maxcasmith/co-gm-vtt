@@ -69,6 +69,12 @@ export function stripDmTags(text: string): string {
   return stripped && !/[.!?'"]$/.test(stripped) ? `${stripped}.` : stripped;
 }
 
+/** How far one character's storyboard has got, 0..1 (1 = done). */
+export interface StoryboardProgressPayload {
+  characterId: string;
+  fraction: number;
+}
+
 export interface NotePayload {
   text: string;
   authorName: string;
@@ -259,6 +265,8 @@ export interface ServerToClientEvents {
   /** DM turns queued for this audience, one per pip (true once its reply is in), and whether chat input is locked. */
   "dm:turns": (state: { turns: boolean[]; locked: boolean }) => void;
   "storyboard:queue": (payload: StoryboardQueuePayload) => void;
+  /** A character's storyboard generation moved on (api storyboard/progress.ts). */
+  "storyboard:progress": (payload: StoryboardProgressPayload) => void;
   "combat:state": (active: boolean) => void;
   "combat:downed:sync": (data: { downNames: string[]; deadNames: string[]; deadCreatureIds: string[]; players: { id: string; name: string; currentHp: number; maxHp: number; tempHp: number }[] }) => void;
   "encounter:generating": () => void;

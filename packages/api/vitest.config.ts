@@ -6,7 +6,7 @@ import { defineConfig } from 'vitest/config';
 // `*.selfcheck.ts` scripts are not vitest files and are not picked up.
 export default defineConfig({
   test: {
-    include: ['src/spells/**/*.spell.test.ts', 'src/combat/**/*.test.ts', 'src/presentation/**/*.test.ts', 'src/routes/**/*.test.ts', 'src/application/**/*.test.ts'],
+    include: ['src/spells/**/*.spell.test.ts', 'src/combat/**/*.test.ts', 'src/presentation/**/*.test.ts', 'src/routes/**/*.test.ts', 'src/application/**/*.test.ts', 'src/storyboard/**/*.test.ts'],
     env: { LLM_STUB: '1' },
     pool: 'forks',
     fileParallelism: false,

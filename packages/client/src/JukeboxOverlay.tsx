@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MUSIC_CATEGORY_LABELS, type GamePlaylist, type MusicCategory, type Playlist, type Song } from 'shared';
 import { on } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
+import { fadeVolume } from './audioFade.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -36,28 +37,9 @@ function pick(songs: Song[], lastId: string | undefined): Song | undefined {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-const FADE_MS = 1000;
-const FADE_STEP_MS = 40;
 // Players mid-switch: the fade owns their volume, so a prefs change doesn't jump it.
 const fading = new Set<HTMLAudioElement>();
-
-/** Ramps the volume to `to()` (read each step, so a slider move mid-fade lands) — stops early once `stale()`. */
-function fade(audio: HTMLAudioElement, to: () => number, stale: () => boolean): Promise<void> {
-  const from = audio.volume;
-  const start = performance.now();
-  return new Promise(resolve => {
-    const timer = setInterval(() => {
-      const t = Math.min(1, (performance.now() - start) / FADE_MS);
-      if (stale() || t >= 1) {
-        clearInterval(timer);
-        if (!stale()) audio.volume = to();
-        resolve();
-        return;
-      }
-      audio.volume = from + (to() - from) * t;
-    }, FADE_STEP_MS);
-  });
-}
+const fade = (audio: HTMLAudioElement, to: () => number, stale: () => boolean) => fadeVolume(audio, to, stale);
 
 // The game's soundtrack and its per-character controls. Music follows the category; mute and volume are saved in this
 // browser for this character only — nobody else's music changes.

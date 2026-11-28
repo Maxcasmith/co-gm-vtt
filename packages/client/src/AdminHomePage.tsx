@@ -21,6 +21,7 @@ const TILES: Tile[] = [
   { tab: 'loading', label: 'Loading Screens', sigil: '⏳', description: 'Tips and art shown while dungeons and encounters load.' },
   { tab: 'plot-hooks',label: 'Plot Hooks', sigil: '📖', description: 'The pool of reusable plot hooks.' },
   { tab: 'puzzles', label: 'Puzzles', sigil: '🧩', description: 'The pool of reusable dungeon puzzles.' },
+  { tab: 'storyboards', label: 'Storyboards', sigil: '🎬', description: 'Test opening scripts, shot directions, and cuts.' },
   { tab: 'test-battle', label: 'Test Battle', sigil: '🗡️', description: 'Throwaway fights against generic enemies — development only.' },
   { tab: 'workflows', label: 'AI Workflows', sigil: '🔮', description: 'Model chains and voices per AI feature, plus provider API keys.' },
 ];

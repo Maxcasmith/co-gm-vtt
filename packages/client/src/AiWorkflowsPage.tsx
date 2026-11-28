@@ -57,7 +57,7 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
   },
   {
     id: 'storyboardCaptions', label: 'Storyboard Captions', group: 'Narrative',
-    description: 'Condenses a finalized character’s backstory into 9 key beats (a visual description + a matching first-person caption line each) for their opening storyboard. Fire-and-forget background task — never blocks character creation.',
+    description: 'Directs every storyboard in passes — a story roadmap, a cast list, the voiceover script, the shot plan and a critic that sends the script or shots back once — then the images are drawn one layer at a time.',
   },
   {
     id: 'nemesisGeneration', label: 'Nemesis Generation', group: 'World',

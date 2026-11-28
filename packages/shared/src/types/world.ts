@@ -5,6 +5,7 @@ import type { QuestGoal } from "./questlines.ts";
 import type { CalendarStart } from "../calendar.ts";
 import type { TempUnit } from "../climate.ts";
 import type { PuzzleDifficulty } from "./puzzles.ts";
+import type { StoryboardMusic } from "./storyboard.ts";
 
 export interface WorldConcept {
   name: string;
@@ -105,6 +106,8 @@ export interface WorldMeta {
   testWorld?: boolean;
   /** cover.png was generated (coverArt.ts, the coverArt image feature) — shown on the game card and in the lobby. */
   cover?: true;
+  /** Optional track for the campaign/dungeon storyboard, uploaded in the lobby Jukebox. */
+  storyboardMusic?: StoryboardMusic;
   /** A game started from a saved adventure: that adventure's own title, before the new game was renamed.
    * Cover art (coverArt.ts) paints this one, so every copy carries the adventure's title. */
   originalName?: string;

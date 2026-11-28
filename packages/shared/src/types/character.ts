@@ -9,6 +9,7 @@ import type { WildShapeState } from "./wildShape.ts";
 import type { WerewolfState } from "./werewolf.ts";
 import type { EnemySkill } from "./combat.ts";
 import type { Trade } from "./shopGoods.ts";
+import type { StoryboardMusic } from "./storyboard.ts";
 import { RESOURCE_DEFS, magicInitiateKeyForSpell, resourceCurrent } from './characterResources.ts';
 import { DRACONIC_ANCESTRIES, CLASS_SPELLCASTING_ABILITY, CLASS_WEAPON_PROFS, classOrderOf } from './characterTraits.ts';
 
@@ -73,6 +74,8 @@ export interface Character {
   /** The TTS voice picked in character creation (Info, under Gender) from the narration workflow's NPC voice lists —
    * their storyboard is read in it. Absent ("None") = no voice of their own. */
   voice?: string;
+  /** Optional track for their storyboard, uploaded in character creation (Info, under Backstory). */
+  storyboardMusic?: StoryboardMusic;
   /** Player-written description of looks and clothing — optional. */
   appearance?: string;
   stats: CharacterStats;

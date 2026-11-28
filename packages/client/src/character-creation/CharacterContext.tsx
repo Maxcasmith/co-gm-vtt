@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import type { CharacterGender, CharacterStats, InventoryItem } from 'shared';
+import type { CharacterGender, CharacterStats, InventoryItem, StoryboardMusic } from 'shared';
 import { STANDARD_ARRAY, type StatName } from './srd.ts';
 
 export type AttributeMethod = 'roll' | 'pointBuy' | 'standardArray';
@@ -40,6 +40,8 @@ export interface CharacterDraft {
   inventory: InventoryItem[];
   learnedSpells: Record<string, string>; // spell name → source label (class name or feat name)
   backstory: string;
+  /** The optional storyboard track, already uploaded under this draft's id (StoryboardMusicField). */
+  storyboardMusic: StoryboardMusic | null;
   gender: CharacterGender | '';
   /** A voice name from the narration workflow's lists, or '' for None. */
   voice: string;
@@ -103,6 +105,7 @@ const BLANK: Omit<CharacterDraft, 'id'> = {
   inventory: [],
   learnedSpells: {},
   backstory: '',
+  storyboardMusic: null,
   gender: '',
   voice: '',
   appearance: '',

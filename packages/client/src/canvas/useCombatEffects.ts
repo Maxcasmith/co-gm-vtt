@@ -6,6 +6,7 @@ import type { FloatEffect, FlashEffect, GrappleEffect, TokenSpecialEffect, Swing
 import type { DiceProvider, VfxPoint, VfxProvider } from './vfx/types.ts';
 import { d20Throws, damageThrows } from './vfx/dice/throws.ts';
 import { grappleBusyUntil, swingBusyUntil } from './drawSwing.ts';
+import { damageCue, type CombatSfxPlayer } from './sfx/useCombatSfx.ts';
 
 /**
  * Every transient combat visual (damage/heal/miss/save floats, hit flashes, aura/impact badges,
@@ -25,6 +26,7 @@ export function useCombatEffects(
   movingUntil: (id: string) => number,
   /** Live combatants — a grapple's pose eases back once its held creature is no longer Grappled. */
   encounter: EnemyStatBlock[] | null | undefined,
+  playCombatCue: RefObject<CombatSfxPlayer>,
 ) {
   const floatEffectsRef = useRef<FloatEffect[]>([]);
   const flashEffectsRef = useRef<FlashEffect[]>([]);
@@ -162,6 +164,10 @@ export function useCombatEffects(
     // Held with the swing that dealt it: until the dealer and the target stop gliding and finish any earlier swing.
     const startTime = queuedStart(resolveTokenPos(result.targetId, result.targetName)?.tokenKey, result.sourceKey);
     pushDamageFloat(result.targetId, result.targetName, result.damage, result.isCrit, startTime);
+    if (result.damage > 0) {
+      playCombatCue.current(damageCue(result.damageType), startTime);
+      if (result.isCrit) playCombatCue.current('critical', startTime);
+    }
     const element = vfxElementOf(result.damageType);
     const at = element && tokenCenter(result.targetId, result.targetName);
     if (element && at) setTimeout(() => vfxRef.current.hit(element, at), startTime - Date.now());
@@ -188,7 +194,10 @@ export function useCombatEffects(
     const to = resolveTokenPos(result.targetId, result.targetName);
     // In sequence, never on top — and the same start this hit's damage:dealt got, so flash, number and swing land together.
     const startTime = queuedStart(from?.tokenKey, to?.tokenKey);
-    if (!result.hit) pushMissFloat(result.targetId, result.targetName, startTime);
+    if (!result.hit) {
+      pushMissFloat(result.targetId, result.targetName, startTime);
+      playCombatCue.current(result.isMelee ? 'weapon-swing' : 'ranged-release', startTime);
+    }
     if (!isEnemyRef.current(result.attackerId ?? result.attackerName)) {
       diceRef.current.roll([...d20Throws(result.breakdown), ...(result.hit ? damageThrows(result.damageFormula, result.damageRoll, result.critRolls) : [])]);
     }
@@ -203,15 +212,21 @@ export function useCombatEffects(
   // Shove: the lunge, landed or not, before the push glide (which queues behind it). Grapple: a landed one holds its
   // grab-and-pull pose (drawScene) while the target stays Grappled; a resisted one is just the lunge.
   useEffect(() => on('vtt:combat:unarmed', e => {
-    if (!tokenPositionsRef.current?.[e.attackerKey] || !tokenPositionsRef.current[e.targetKey]) return;
     const startTime = queuedStart(e.attackerKey, e.targetKey);
+    const contact = e.mode === 'grapple' ? 'grapple' : 'shove';
+    playCombatCue.current(e.landed ? contact : 'miss', startTime);
+    if (!tokenPositionsRef.current?.[e.attackerKey] || !tokenPositionsRef.current[e.targetKey]) return;
     if (e.mode === 'grapple' && e.landed) grapplesRef.current.set(e.targetKey, { grapplerKey: e.attackerKey, heldKey: e.targetKey, startTime });
     else swingEffectsRef.current.push({ kind: 'bludgeoning', fromKey: e.attackerKey, toKey: e.targetKey, startTime, melee: true });
     kickAnimLoop();
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => on('vtt:combat:spell:attack:result', result => {
-    if (!result.hit) pushMissFloat(result.targetId, result.targetName, queuedStart(resolveTokenPos(result.targetId, result.targetName)?.tokenKey, resolveTokenPos(result.attackerName, result.attackerName)?.tokenKey));
+    if (!result.hit) {
+      const startTime = queuedStart(resolveTokenPos(result.targetId, result.targetName)?.tokenKey, resolveTokenPos(result.attackerName, result.attackerName)?.tokenKey);
+      pushMissFloat(result.targetId, result.targetName, startTime);
+      playCombatCue.current('miss', startTime);
+    }
     if (!isEnemyRef.current(result.attackerName)) {
       diceRef.current.roll([...d20Throws(result.breakdown), ...(result.hit ? damageThrows(result.damageFormula, result.damageRoll, result.critRolls) : [])]);
     }
