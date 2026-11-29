@@ -406,3 +406,24 @@ console.log('storyboard selfcheck: grades OK');
   assert.ok(checkComposition(STUB_PACK, d.roadmap, d.cast, shown).some(p => p.includes('pictures the party')));
   console.log('storyboard selfcheck: party never pictured OK');
 }
+
+// A pair mark on the first shot naming an id that isn't there moves to the second shot of that beat.
+{
+  const { repairPairs } = await import('./composition.ts');
+  const odd = structuredClone(d.composition);
+  odd.shots[3]!.pairOf = 'b4-second'; odd.shots[4]!.pairOf = null;
+  const fixed = repairPairs(odd);
+  assert.deepEqual([fixed.shots[3]!.pairOf, fixed.shots[4]!.pairOf], [null, 's4']);
+  console.log('storyboard selfcheck: misplaced pair mark OK');
+}
+
+// An arrival whose figure never comes or goes is given its entrance.
+{
+  const { followPlan } = await import('./composition.ts');
+  const still = structuredClone(d.composition);
+  still.plan[1]!.tool = 'arrival';
+  still.shots[1]!.layering = 'arrival';
+  still.shots[1]!.layers.push({ id: 'walker', role: 'subject', shows: 'A traveller stands at the far door.', cast: [], reuse: null, depth: 1.2, appear: 0, leave: null });
+  assert.equal(followPlan(still).shots[1]!.layers.at(-1)!.appear, 0.3);
+  console.log('storyboard selfcheck: arrival entrance OK');
+}

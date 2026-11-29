@@ -290,6 +290,11 @@ export function followPlan(c: Composition): Composition {
     out = { ...out, effects: p.effects.filter(kind => !(inside && WEATHER.has(kind))).map(kind => ({ kind, strength: strength.get(kind) ?? 'light' as const })) };
     // Figures laid on a beat planned for progression or arrival take that layering.
     if (s.layering === 'none' && (p.tool === 'progression' || p.tool === 'arrival') && s.layers.some(l => l.role === 'subject')) out = { ...out, layering: p.tool };
+    // An arrival whose figure is there from the start and never leaves isn't one: the last figure comes in a third of the way.
+    if (out.layering === 'arrival' && !out.layers.some(l => l.role === 'subject' && (l.appear > 0 || l.leave !== null))) {
+      const last = out.layers.map(l => l.role).lastIndexOf('subject');
+      if (last > 0) out = { ...out, layers: out.layers.map((l, k) => k === last ? { ...l, appear: 0.3 } : l) };
+    }
     // A pan needs a wide canvas and a tilt a tall one; nothing is drawn yet, so the canvas follows the move.
     const made = moveOf(s);
     if ((made === 'pan' || made === 'tilt') && made === p.move && Math.min(s.camera.from.zoom, s.camera.to.zoom) < 130) out = { ...out, canvas: made === 'pan' ? 'wide' : 'tall' };
@@ -351,6 +356,8 @@ export function repairPairs(c: Composition): Composition {
   shots.forEach((s, i) => {
     const next = shots[i + 1];
     if (s.pairOf && next && s.pairOf === next.id && !next.pairOf) { next.pairOf = s.id; s.pairOf = null; }
+    // A pair mark naming no shot just before it, with the next shot on the same beat: the mark belongs on that next shot.
+    else if (s.pairOf && shots[i - 1]?.id !== s.pairOf && next?.beat === s.beat && !next.pairOf) { next.pairOf = s.id; s.pairOf = null; }
   });
   // The second of a pair picks up exactly where the first's camera stopped, so the change lands without a jump.
   shots.forEach((s, i) => {
