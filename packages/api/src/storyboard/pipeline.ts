@@ -8,6 +8,7 @@ import { writeRoadmap, type Roadmap } from './roadmap.ts';
 import { writeCast, type Cast } from './cast.ts';
 import { writeScript, type Script } from './script.ts';
 import { writeComposition, type Composition } from './composition.ts';
+import { writeShotPlan } from './shotPlan.ts';
 import { review, type Review } from './critic.ts';
 import { assemble } from './assemble.ts';
 import { withoutNames } from '@/session-processor/promptsDungeon.ts';
@@ -35,9 +36,9 @@ export async function directStoryboard(provider: PassProvider, pack: SourcePack,
   const step = (fraction: number, label: string) => onProgress?.(fraction, label);
   const roadmap = await writeRoadmap(provider, pack);
   step(0.2, 'roadmap');
-  const [cast, script0] = await Promise.all([writeCast(provider, pack, roadmap.value), writeScript(provider, pack, roadmap.value)]);
+  const [cast, script0, plan] = await Promise.all([writeCast(provider, pack, roadmap.value), writeScript(provider, pack, roadmap.value), writeShotPlan(provider, pack, roadmap.value)]);
   step(0.4, 'cast and script');
-  const composition0 = await writeComposition(provider, pack, roadmap.value, cast.value);
+  const composition0 = await writeComposition(provider, pack, roadmap.value, cast.value, plan.value);
   step(0.6, 'composition');
   const first = await review(provider, pack.title, roadmap.value, script0.value, composition0.value);
   step(0.7, 'review');
@@ -47,7 +48,7 @@ export async function directStoryboard(provider: PassProvider, pack: SourcePack,
     first.verdict.script.pass || !first.verdict.script.notes.length ? script0
       : (revised.push('script'), writeScript(provider, pack, roadmap.value, [...first.verdict.script.notes, ...first.listening.unclear.map(l => `A listener couldn't follow this line on one hearing — rewrite it plainly: "${l}"`)])),
     first.verdict.pictures.pass || !first.verdict.pictures.notes.length ? composition0
-      : (revised.push('composition'), writeComposition(provider, pack, roadmap.value, cast.value, first.verdict.pictures.notes)),
+      : (revised.push('composition'), writeComposition(provider, pack, roadmap.value, cast.value, plan.value, first.verdict.pictures.notes)),
   ]);
   // A revision that fails more of the engine's checks than the draft did loses to the draft.
   const bestScript = script.problems.length <= script0.problems.length ? script : script0;
@@ -62,7 +63,7 @@ export async function directStoryboard(provider: PassProvider, pack: SourcePack,
   step(1, 'assembled');
   return {
     pack, roadmap: unname(roadmap.value), cast: finalCast, script: finalScript, composition: finalComposition, review: final,
-    problems: { roadmap: roadmap.problems, cast: cast.problems, script: bestScript.problems, composition: bestComposition.problems },
+    problems: { roadmap: roadmap.problems, cast: cast.problems, script: bestScript.problems, composition: [...plan.problems.map(p => `Plan: ${p}`), ...bestComposition.problems] },
     revised, film,
   } satisfies StoryboardDirectionView;
 }

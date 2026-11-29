@@ -234,3 +234,175 @@ console.log('storyboard selfcheck: grades OK');
   assert.ok(!artDirection({ setting: 'fantasy', tone: 'horror' }, true).includes('watercolour'), 'a portrait sets its own medium');
   console.log('storyboard selfcheck: roles and art direction OK');
 }
+
+// Layered scenes: a reason to layer, figures that come in turn over an empty place, and few of them in a film.
+{
+  const { barePlates } = await import('./composition.ts');
+  const { assemble } = await import('./assemble.ts');
+  const figure = (id: string, appear: number, leave: number | null) => ({ id, role: 'subject' as const, shows: 'The keeper bent over the ladder rungs.', cast: ['keeper'], reuse: null, depth: 1.2, appear, leave });
+  const scene = structuredClone(d.composition);
+  const s2 = scene.shots[1]!;
+  s2.layering = 'progression';
+  s2.layers = [{ ...s2.layers[0]!, cast: ['keeper'] }, figure('s2-a', 0, 0.45), figure('s2-b', 0.4, null)];
+  assert.ok(!checkComposition(STUB_PACK, d.roadmap, d.cast, scene).some(p => p.includes('Shot 2')), 'a good progression passes');
+  const bare = barePlates(scene);
+  assert.deepEqual(bare.shots[1]!.layers[0]!.cast, [], 'the plate under figures holds nobody');
+  const film = assemble(STUB_PACK, d.roadmap, d.cast, d.script, bare);
+  assert.deepEqual(film.shots[1]!.layers.map(l => [l.fadeIn?.at ?? 0, l.fadeOut?.at ?? null]), [[0, null], [0, 0.45], [0.4, null]]);
+  assert.ok(film.assets.find(a => a.id === s2.layers[0]!.id)!.prompt.includes('no people or creatures'));
+  const backwards = structuredClone(scene);
+  backwards.shots[1]!.layers[2]!.appear = 0;
+  assert.ok(checkComposition(STUB_PACK, d.roadmap, d.cast, backwards).some(p => p.includes('rising "appear"')));
+  const unexplained = structuredClone(scene);
+  unexplained.shots[1]!.layering = 'none';
+  assert.ok(checkComposition(STUB_PACK, d.roadmap, d.cast, unexplained).some(p => p.includes('layering is "none"')));
+  const lazy = structuredClone(d.composition);
+  lazy.shots[0]!.layers[0]!.shows = 'scene';
+  assert.ok(checkComposition(STUB_PACK, d.roadmap, d.cast, lazy).some(p => p.includes('full sentence')));
+  const busy = structuredClone(scene);
+  for (const i of [0, 2]) { const s = busy.shots[i]!; s.layering = 'arrival'; s.layers = [s.layers[0]!, figure(`s${i + 1}-near`, 0.3, null)]; }
+  assert.ok(checkComposition(STUB_PACK, d.roadmap, d.cast, busy).some(p => p.includes('shots are layered')));
+  console.log('storyboard selfcheck: layered scenes OK');
+}
+
+// Engine repairs on what 20b got wrong: too many layered shots, a reason with nothing to lay, fractions for percent,
+// and every townsperson named in the NPC list being renamed (not just the unmet).
+{
+  const { tidyLayering, percentViews } = await import('./composition.ts');
+  const figure = (id: string) => ({ id, role: 'subject' as const, shows: 'The keeper bent over the ladder rungs.', cast: ['keeper'], reuse: null, depth: 1.2, appear: 0, leave: null });
+  const over = structuredClone(d.composition);
+  over.shots.forEach((s, i) => { s.layering = i === 3 ? 'progression' : 'arrival'; s.layers = i === 0 ? [s.layers[0]!] : [s.layers[0]!, figure(`f${i}`)]; });
+  const tidy = tidyLayering(over);
+  assert.equal(tidy.shots[0]!.layering, 'none', 'nothing to lay');
+  assert.equal(tidy.shots.filter(s => s.layering !== 'none').length, 2);
+  assert.equal(tidy.shots[3]!.layering, 'progression', 'the progression is kept first');
+  assert.ok(tidy.shots[4]!.layers.length === 1 && tidy.shots[4]!.layers[0]!.shows.includes('keeper') && tidy.shots[4]!.layers[0]!.cast.includes('keeper'), 'a folded figure goes into the plate');
+  const frac = structuredClone(d.composition);
+  frac.shots[0]!.camera = { from: { x: 0.5, y: 0.5, zoom: 100 }, to: { x: 0.5, y: 0.4, zoom: 110 }, easing: 'linear' };
+  frac.shots[0]!.subjectAt = { x: 0.5, y: 0.5 };
+  assert.deepEqual(percentViews(frac).shots[0]!.camera.to, { x: 50, y: 40, zoom: 110 });
+  const { strangerRoles, tidyRoles } = await import('./sourcePack.ts');
+  const pack = { ...STUB_PACK, unmet: ['Warden Dena Sar'] };
+  assert.ok(!strangerRoles(pack, [{ name: 'Lord Ilyr', as: 'the lord' }, { name: 'Dena Sar', as: 'the warden' }]).some(r => r.name.includes('Ilyr')), 'a met or world figure keeps their name');
+  assert.equal(tidyRoles('Ilyr’s the collector arrives.'), 'Ilyr’s collector arrives.');
+  console.log('storyboard selfcheck: layering limit, percent views, roles OK');
+}
+
+// The plan: one tool and one move per beat, and the shots held to it.
+{
+  const { checkPlan, followPlan } = await import('./composition.ts');
+  const { checkShotPlan, repairShotPlan } = await import('./shotPlan.ts');
+  assert.deepEqual(checkShotPlan(d.roadmap, d.composition.plan), []);
+  assert.deepEqual(checkPlan(d.roadmap, d.composition), []);
+  const allHeld = structuredClone(d.composition);
+  allHeld.plan.forEach(p => { p.tool = 'held'; });
+  assert.ok(checkShotPlan(d.roadmap, allHeld.plan).some(p => p.includes('Every beat is "held"')));
+  assert.ok(checkPlan(d.roadmap, allHeld).some(p => p.includes('has a paired shot but its plan says')));
+  const stills = structuredClone(d.composition);
+  stills.plan.forEach(p => { p.move = 'hold'; });
+  assert.deepEqual(repairShotPlan(d.roadmap, stills.plan).map(p => p.move), ['drift-in', 'drift-in', 'hold', 'hold'], 'holds past the limit drift');
+  const dreamy = structuredClone(d.composition.plan);
+  dreamy.forEach(p => { p.join = 'dissolve'; });
+  assert.ok(checkShotPlan(d.roadmap, dreamy).some(p => p.includes('Every beat dissolves')));
+  const wrong = structuredClone(d.composition.plan);
+  wrong[0]!.grade = 'warm'; wrong[0]!.gradeBefore = 'warm';
+  assert.equal(repairShotPlan(d.roadmap, wrong)[0]!.grade, 'neutral', 'a grade its beat does not feel falls back');
+  const reveal = structuredClone(d.composition);
+  reveal.plan[0]!.tool = 'reveal';
+  assert.ok(checkShotPlan(d.roadmap, reveal.plan).some(p => p.includes('its move is "pan" or "tilt"')));
+  // A drift the plan names is made, and the beat's join becomes its transition.
+  const flat = structuredClone(d.composition);
+  flat.shots[0]!.camera = { from: { x: 40, y: 50, zoom: 120 }, to: { x: 40, y: 50, zoom: 120 }, easing: 'linear' };
+  flat.plan[0]!.join = 'dissolve';
+  const made = followPlan(flat).shots[0]!;
+  assert.ok(made.camera.to.zoom > made.camera.from.zoom, 'drift-in made');
+  assert.equal(made.transition, 'dissolve');
+  assert.equal(followPlan(flat).shots[3]!.transition, 'state-dissolve', 'a pair keeps its state-dissolve');
+  console.log('storyboard selfcheck: the plan OK');
+}
+
+// The plan's repairs on what 20b missed: an unmarked pair, figures without their planned layering, a pan on a
+// landscape canvas, too many holds, a stop off its subject, and a "no bright sunlight" read as asking for it.
+{
+  const { followPlan } = await import('./composition.ts');
+  const loose = structuredClone(d.composition);
+  loose.shots[4]!.pairOf = null;
+  assert.equal(followPlan(loose).shots[4]!.pairOf, 's4', 'the planned pair is marked');
+  const arrive = structuredClone(d.composition);
+  arrive.plan[1]!.tool = 'arrival';
+  arrive.shots[1]!.layers.push({ id: 'walker', role: 'subject', shows: 'A traveller walks in at the far door.', cast: [], reuse: null, depth: 1.2, appear: 0.4, leave: null });
+  assert.equal(followPlan(arrive).shots[1]!.layering, 'arrival');
+  const pan = structuredClone(d.composition);
+  pan.plan[0]!.move = 'pan';
+  pan.shots[0]!.camera = { from: { x: 30, y: 50, zoom: 100 }, to: { x: 70, y: 50, zoom: 100 }, easing: 'linear' };
+  assert.equal(followPlan(pan).shots[0]!.canvas, 'wide');
+  const off = structuredClone(d.composition);
+  off.shots[0]!.subjectAt = { x: 90, y: 90 };
+  off.shots[0]!.camera = { from: { x: 20, y: 20, zoom: 150 }, to: { x: 20, y: 20, zoom: 160 }, easing: 'linear' };
+  assert.ok(!checkComposition(STUB_PACK, d.roadmap, d.cast, followPlan(off)).some(p => p.includes('out of view')));
+  const dark = structuredClone(d.composition);
+  dark.look.light = 'low light, deep shadow, no bright sunlight or cheerful colours';
+  assert.ok(!checkComposition({ ...STUB_PACK, genre: { setting: 'fantasy', tone: 'horror' } }, d.roadmap, d.cast, dark).some(p => p.includes('horror campaign')));
+  console.log('storyboard selfcheck: plan repairs OK');
+}
+
+// A jump in time fades to black before it; weather the plan gives a beat stays out of its indoor shots.
+{
+  const { repairShotPlan } = await import('./shotPlan.ts');
+  const { followPlan } = await import('./composition.ts');
+  const later = structuredClone(d.roadmap);
+  later.beats[2]!.happens = 'Years passed, and the shaft was sealed.';
+  assert.equal(repairShotPlan(later, d.composition.plan)[1]!.join, 'fade-black');
+  assert.equal(repairShotPlan(d.roadmap, d.composition.plan)[1]!.join, 'cut', 'no jump, no fade');
+  const inside = structuredClone(d.composition);
+  inside.plan[0]!.effects = ['snow', 'flicker'];
+  inside.shots[0]!.says = 'The keeper sits in the cellar by one lamp.';
+  assert.deepEqual(followPlan(inside).shots[0]!.effects.map(e => e.kind), ['flicker']);
+  console.log('storyboard selfcheck: time jumps and indoor weather OK');
+}
+
+// A pair whose after is left neutral takes the grade its after-feeling calls for.
+{
+  const { repairShotPlan } = await import('./shotPlan.ts');
+  const sad = structuredClone(d.roadmap);
+  sad.beats[3]!.feelingAfter = 'grief';
+  const flat = structuredClone(d.composition.plan);
+  flat[3]!.grade = 'neutral'; flat[3]!.gradeBefore = 'neutral';
+  assert.equal(repairShotPlan(sad, flat)[3]!.grade, 'cold');
+  console.log('storyboard selfcheck: pair after-grade OK');
+}
+
+// A planned pan the shot didn't make is made, on a wide canvas, ending on the subject.
+{
+  const { followPlan, checkPlan } = await import('./composition.ts');
+  const pan = structuredClone(d.composition);
+  pan.plan[0]!.move = 'pan';
+  pan.shots[0]!.subjectAt = { x: 70, y: 50 };
+  const made = followPlan(pan);
+  assert.equal(made.shots[0]!.canvas, 'wide');
+  assert.deepEqual([made.shots[0]!.camera.from.x, made.shots[0]!.camera.to.x], [15, 70]);
+  assert.ok(!checkPlan(d.roadmap, made).some(p => p.includes('makes a')));
+  console.log('storyboard selfcheck: planned pans made OK');
+}
+
+// A pair with no push is given one; a plan subject must be named in its beat.
+{
+  const { repairPairs } = await import('./composition.ts');
+  const { checkShotPlan } = await import('./shotPlan.ts');
+  const still = structuredClone(d.composition);
+  for (const i of [3, 4]) still.shots[i]!.camera = { from: { x: 50, y: 50, zoom: 100 }, to: { x: 50, y: 50, zoom: 100 }, easing: 'linear' };
+  const pushed = repairPairs(still);
+  assert.ok(pushed.shots[3]!.camera.to.zoom >= 200 && pushed.shots[4]!.camera.from.zoom === pushed.shots[3]!.camera.to.zoom && pushed.shots[4]!.camera.to.zoom === 100);
+  const vague = structuredClone(d.composition.plan);
+  vague[0]!.subject = 'the protagonist';
+  assert.ok(checkShotPlan(d.roadmap, vague).some(p => p.includes("isn't in the beat")));
+  console.log('storyboard selfcheck: pair push and plan subject OK');
+}
+
+// A world or dungeon board never pictures the party.
+{
+  const shown = structuredClone(d.composition);
+  shown.shots[0]!.layers[0]!.shows = 'The party stands before the shaft at dusk.';
+  assert.ok(checkComposition(STUB_PACK, d.roadmap, d.cast, shown).some(p => p.includes('pictures the party')));
+  console.log('storyboard selfcheck: party never pictured OK');
+}

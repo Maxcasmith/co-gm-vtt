@@ -56,6 +56,8 @@ export function assetPrompt(look: Composition['look'], shot: CompositionShot, la
     who.length ? `As they must look:\n${who.map(w => `- ${w}`).join('\n')}` : '',
     who.length ? ANATOMY : '',
     LAYER_KIND[layer.role],
+    // The figures of a layered shot are drawn on their own and laid over this.
+    layer.role === 'plate' && shot.layers.some(l => l.role === 'subject') ? 'Only the place itself: no people or creatures in it — they are drawn separately and laid over it.' : '',
     'Anyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.',
     'No text, lettering, numbers, captions, borders or frames.',
   ].filter(Boolean).join('\n');
@@ -95,8 +97,8 @@ export function assemble(pack: SourcePack, roadmap: Roadmap, cast: Cast, script:
       if (l.role === 'plate') plateOf.set(s.id, asset);
       return {
         asset, depth: l.depth,
-        ...(l.fade === 'in' ? { fadeIn: { at: 0.25, ms: FADE_MS } } : {}),
-        ...(l.fade === 'out' ? { fadeOut: { at: 0.6, ms: FADE_MS } } : {}),
+        ...(l.appear > 0 ? { fadeIn: { at: l.appear, ms: FADE_MS } } : {}),
+        ...(l.leave !== null ? { fadeOut: { at: l.leave, ms: FADE_MS } } : {}),
       };
     });
     const lines = lineShare.get(s) ?? [];

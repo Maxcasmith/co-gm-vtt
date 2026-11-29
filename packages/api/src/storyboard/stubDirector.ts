@@ -32,14 +32,17 @@ const REPLIES: Record<string, unknown> = {
       { beat: 'b4', lines: ['Now the ladder is almost underwater, and every minute it loses another rung.', 'If no one goes down before the water rises, the diggers drown with the ladder.'] },
     ],
   },
+  storyboard_shot_plan: {
+    plan: ['b1', 'b2', 'b3', 'b4'].map(beat => ({ beat, about: 'the water rising', subject: ({ b1: 'the keeper', b2: 'the water', b3: 'the diggers', b4: 'the ladder' } as Record<string, string>)[beat]!, tool: beat === 'b4' ? 'pair' : 'held', move: 'drift-in', join: beat === 'b4' ? 'fade-black' : 'cut', gradeBefore: 'neutral', grade: beat === 'b4' ? 'dread' : 'neutral', effects: beat === 'b1' ? ['fog'] : [] })),
+  },
   storyboard_composition: {
     look: { medium: 'painterly', palette: 'cold greys', light: 'lamplight' },
     shots: ['b1', 'b2', 'b3', 'b4', 'b4'].map((b, i) => ({
       id: `s${i + 1}`, beat: b, pairOf: i === 4 ? 's4' : null, canvas: 'landscape', framing: i === 0 ? 'wide' : i === 2 ? 'detail' : 'medium',
       says: `Shot ${i + 1} shows the water higher.`, light: i === 4 ? 'darker' : 'lamplight', subjectAt: { x: 50, y: 50 },
-      layers: [{ id: i === 4 ? 's5-plate' : `s${i + 1}-plate`, role: 'plate', shows: 'the shaft', cast: i === 1 ? ['keeper'] : [], reuse: null, depth: 1, fade: 'none' }],
+      layers: [{ id: i === 4 ? 's5-plate' : `s${i + 1}-plate`, role: 'plate', shows: 'the flooded shaft and its ladder', cast: i === 1 ? ['keeper'] : [], reuse: null, depth: 1, appear: 0, leave: null }],
       camera: { from: { x: 50, y: 50, zoom: 100 }, to: { x: 50, y: 50, zoom: 108 }, easing: 'ease-in-out' },
-      transition: i === 3 ? 'state-dissolve' : i === 4 ? 'fade-black' : 'cut',
+      transition: i === 3 ? 'state-dissolve' : i === 4 ? 'fade-black' : 'cut', layering: 'none',
       grade: { from: i === 4 ? 'dread' : 'neutral', to: null },
       effects: i === 0 ? [{ kind: 'fog', strength: 'light' }] : [],
     })),

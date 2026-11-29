@@ -369,7 +369,7 @@ export default function AdminStoryboardsPage({ adminToken, onHome }: { adminToke
                         <dt>Grade</dt><dd>{shot.grade ? `${shot.grade.from}${shot.grade.to ? ` → ${shot.grade.to}` : ''}` : 'neutral'}</dd>
                         <dt>Atmosphere</dt><dd>{shot.effects?.map(e => `${e.kind} (${e.strength})`).join(', ') || '—'}</dd>
                         <dt>Camera</dt><dd>({shot.camera.from.x}, {shot.camera.from.y}, {shot.camera.from.zoom}%) → ({shot.camera.to.x}, {shot.camera.to.y}, {shot.camera.to.zoom}%)</dd>
-                        <dt>Layers</dt><dd>{c?.layers.map(l => `${l.role}${l.reuse ? ` (reuses ${l.reuse})` : ''}, depth ${l.depth}${l.fade !== 'none' ? `, fades ${l.fade}` : ''}: ${l.shows}`).join('\n')}</dd>
+                        <dt>Layers{c?.layering && c.layering !== 'none' ? ` (${c.layering})` : ''}</dt><dd>{c?.layers.map(l => `${l.role}${l.reuse ? ` (reuses ${l.reuse})` : ''}, depth ${l.depth}${l.appear ? `, in at ${Math.round(l.appear * 100)}%` : ''}${l.leave != null ? `, out at ${Math.round(l.leave * 100)}%` : ''}${l.fade && l.fade !== 'none' ? `, fades ${l.fade}` : ''}: ${l.shows}`).join('\n')}</dd>
                         <dt>Voice</dt><dd className="storyboard-admin-voice">{shot.lines.join(' ') || '(silent)'}</dd>
                         {openId && (
                           <><dt>Images</dt><dd className="storyboard-admin-actions">

@@ -106,7 +106,7 @@ export interface StoryboardDirectionView {
   script: { beats: Array<{ beat: string; lines: string[] }> };
   composition: {
     look: { medium: string; palette: string; light: string };
-    shots: Array<{ id: string; beat: string; framing: string; says: string; light: string; layers: Array<{ role: string; shows: string; reuse: string | null; depth: number; fade: string }> }>;
+    shots: Array<{ id: string; beat: string; framing: string; says: string; light: string; layering?: string; layers: Array<{ role: string; shows: string; reuse: string | null; depth: number; appear?: number; leave?: number | null; /** Runs directed before appear/leave. */ fade?: string }> }>;
   };
   review: {
     listening: { who: string; wants: string; stakes: string; whereItEnds: string; unclear: string[] };

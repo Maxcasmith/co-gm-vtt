@@ -3,33 +3,29 @@
 // layers, camera and transition. A beat may take two shots (the same composition in two states).
 // General on purpose (CLAUDE.md, "DON'T OVERTRAIN THE PROMPTS").
 import { z } from 'zod';
-import { FILM_CANVASES, FILM_EFFECTS, FILM_GRADES, type FilmView } from 'shared';
-import { runPass, type PassProvider, type PassResult } from './runPass.ts';
+import { FILM_CANVASES, type FilmView } from 'shared';
+import { runPass, wordCount, type PassProvider, type PassResult } from './runPass.ts';
 import { leakedNames, namedStrangers, packText, type SourcePack } from './sourcePack.ts';
 import { HOUSE_MEDIUM, OFF_TONE_LIGHT, toneStyle } from './style.ts';
 import type { Roadmap } from './roadmap.ts';
 import type { Cast } from './cast.ts';
+import { DIRECTOR_EFFECTS, DIRECTOR_GRADES, EFFECT_FOR, GRADE_FEELS, GRADE_FOR, MAX_EFFECTS, MAX_GRADES, PLAN_MOVES, planEntry, type ShotPlan } from './shotPlan.ts';
+
+export { MAX_EFFECTS };
 
 export const SHOT_RANGE = { min: 5, max: 7 } as const;
-const MAX_LAYERS = 3;
-export const MAX_EFFECTS = 4;
+const MAX_LAYERS = 4;
+const MAX_LAYERED_SHOTS = 2;
 // A close push-in on a pair's shared subject; any other shot keeps to a gentle move.
 const MAX_ZOOM = 250, GENTLE_ZOOM = 160, GENTLE_CHANGE = 15;
-const MAX_GRADES = 3;
-// What each grade is for, and words in a beat (what happens, how the speaker feels) that call for it.
-const GRADE_FOR = { cold: 'sorrow', warm: 'safety, love or hope', bleak: 'numb aftermath', dread: 'a threat about to land', night: 'danger in the dark', memory: 'a remembered past' } as const;
-const GRADE_FEELS: Partial<Record<string, RegExp>> = {
-  cold: /\b(?:grie[fv]\w*|sad\w*|sorrow\w*|loss|dead|death|died|dies|dying|mourn\w*|heartbr\w*|despair\w*|tears?|weep\w*|bereav\w*|devastat\w*|shatter\w*|horror|shock\w*)\b/i,
-  warm: /\b(?:saf(?:e|ety)|hope\w*|relie[fv]\w*|love\w*|joy\w*|warm\w*|home|comfort\w*|happ(?:y|iness)|content\w*|proud|pride|peace\w*|trust\w*|recover\w*|breath\w*|healed|well again)\b/i,
-  bleak: /\b(?:numb\w*|empty|emptiness|aftermath|alone|lonel\w*|hollow|weary|exhaust\w*|defeat\w*|stripped|gone|ruin\w*|grie[fv]\w*|loss|lost)\b/i,
-  dread: /\b(?:dread\w*|fear\w*|afraid|threat\w*|danger\w*|menac\w*|urgen\w*|before (?:night|dawn|it)|time is|running out|captives?|hunt\w*|stalk\w*|warn\w*|uneas\w*|alarm\w*)\b/i,
-  night: /\b(?:night|dark\w*|dusk|midnight|moonless|shadows?)\b/i,
-  memory: /\b(?:remember\w*|memor\w*|years ago|once|used to|childhood|before|past|grew up|as a child)\b/i,
-};
+// How close a pair's push-in lands when the model didn't make one.
+const PAIR_ZOOM = 220;
 // Weather effects, and words that put a shot inside with no way out to the weather.
 const WEATHER = new Set(['rain', 'snow', 'fog']);
 const INDOORS = /\b(?:room|bedroom|bed|bedside|kitchen|hall|chamber|cellar|attic|study|workshop|tavern|inn|interior|indoors|inside|hearth|fireside|table|desk)\b/i;
 const OPENING = /\b(?:window|doorway|door|threshold|porch|outside|outdoors|yard|street|road|courtyard)\b/i;
+/** A shot set inside with no way out to the weather. */
+const indoors = (s: { says: string; layers: Array<{ shows: string }> }) => { const where = [s.says, ...s.layers.map(l => l.shows)].join(' '); return INDOORS.test(where) && !OPENING.test(where); };
 
 const text = z.string().trim().min(1);
 const view = z.object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100), zoom: z.number().min(100).max(MAX_ZOOM) });
@@ -40,10 +36,13 @@ const layer = z.object({
   cast: z.array(z.string()),
   reuse: z.string().nullable(),
   depth: z.number().min(0.5).max(1.6),
-  fade: z.enum(['none', 'in', 'out']),
+  appear: z.number().min(0).max(1),
+  leave: z.number().min(0).max(1).nullable(),
 });
 const compositionSchema = z.object({
   look: z.object({ medium: text, palette: text, light: text }),
+  // The shot plan (its own pass), carried along so checks and repairs hold the shots to it.
+  plan: z.array(planEntry),
   shots: z.array(z.object({
     id: text,
     beat: text,
@@ -56,11 +55,14 @@ const compositionSchema = z.object({
     layers: z.array(layer).min(1).max(MAX_LAYERS),
     camera: z.object({ from: view, to: view, easing: z.enum(['linear', 'ease-in-out', 'ease-out']) }),
     transition: z.enum(['cut', 'dissolve', 'fade-black', 'state-dissolve']),
-    grade: z.object({ from: z.enum(FILM_GRADES), to: z.enum(FILM_GRADES).nullable() }),
-    effects: z.array(z.object({ kind: z.enum(FILM_EFFECTS), strength: z.enum(['light', 'heavy']) })).max(MAX_EFFECTS),
+    layering: z.enum(['none', 'progression', 'arrival']),
+    grade: z.object({ from: z.enum(DIRECTOR_GRADES), to: z.enum(DIRECTOR_GRADES).nullable() }),
+    effects: z.array(z.object({ kind: z.enum(DIRECTOR_EFFECTS), strength: z.enum(['light', 'heavy']) })).max(MAX_EFFECTS),
   })).min(SHOT_RANGE.min).max(SHOT_RANGE.max),
 });
 export type Composition = z.infer<typeof compositionSchema>;
+// What the model writes: the plan is given, not written.
+const shotsSchema = compositionSchema.omit({ plan: true });
 export type CompositionShot = Composition['shots'][number];
 
 export function compositionSystem(kind: SourcePack['kind'], genre?: SourcePack['genre']): string {
@@ -72,17 +74,22 @@ export function compositionSystem(kind: SourcePack['kind'], genre?: SourcePack['
 
 ${party}
 
-Find where the pictures can tell the story without words:
+The storytelling is planned: "plan" in the material gives each beat its tool, camera move, join, grade and atmosphere. Build each beat's shots to do exactly what its entry says:
+- "pair": two shots of the same composition, before and after the change. The first shows the plan's "subject" still whole and pushes in from wide to a close-up of it, graded "gradeBefore"; the paired shot starts on that close view after the change and pulls back, graded "grade".
+- "progression": one shot, layering "progression": an empty plate of the place and two or three subject layers of the same person, one per moment, appearing in order.
+- "arrival": one shot, layering "arrival": the place as the plate, and the one who comes (or goes) as a subject layer that appears after the start (or leaves before the end).
+- "reveal": one shot whose camera pans (wide canvas) or tilts (tall canvas) from where the beat starts to the thing that changes its meaning.
+- "held": one picture, everything in its plate.
+- Each beat's "subject" is what its shots centre on: it sits at "subjectAt" and the camera ends on it.
+- "move", "join", "grade" and "effects" are that beat's camera move, its last shot's transition, its shots' grade and their atmosphere.
 - A state change: the same composition shown twice, before and after (light to dark, whole to broken, someone there and then gone). Give the second shot "pairOf" the first shot's id, the same canvas and framing, and its own changed "light". The first shot's transition is "state-dissolve". Use at most one pair, on the beat where something changes for the speaker.
-- A reveal by camera move: start on one thing and move to the thing that changes its meaning. A tall canvas lets the camera tilt; a wide canvas lets it pan.
-- An image that comes back: the motif, seen again with a new meaning.
 - It narrows: early shots are wider, the last shot is close on the person and what they stand to lose, and it holds. In a character's opening, the last shot shows the hero doing the handoff (setting out, taking up the thing that matters), never listening or remembering.
 - The first shot of a pair may show the end of the beat before it (the good moment), so the change lands on the beat that breaks it.
 
 Each shot:
 - "beat": the roadmap beat it shows. Every beat gets one shot, or two when it holds a state change.
-- "canvas": landscape (16:9) for a held shot; tall to tilt up or down; wide to pan sideways.
-- "framing": wide, medium, close or detail. Never three close shots in a row; at least one wide and one detail shot in the film.
+- "canvas": landscape (16:9) for a held shot; tall to tilt up or down; wide to pan sideways. Choose it for the move the beat needs, not for variety.
+- "framing" sets how near the listener stands, so pick it for what the beat is about: "wide" puts someone in their world (where they are, how small or alone they are in it, what surrounds them); "medium" is a person doing something, near enough to read the act; "close" is a face or a single thing up close, for a feeling or for what matters most; "detail" is one object or one hand, for the clue, keepsake or small act the story turns on. Never three close shots in a row; at least one wide and one detail shot in the film.
 - "says": what this picture tells that the words don't, in one sentence.
 - "light": its lighting in a few words (warm low sun, cold blue dusk, one lamp).
 - "subjectAt": where the focal subject sits on the canvas, in percent from the top left.
@@ -90,18 +97,28 @@ Each shot:
 - Bodies the image model can draw: each person's hands do at most one thing (both on one object, or one busy and one at rest); never two hands busy in different parts of the frame, and no twisted or tangled poses. A detail shot of hands shows one hand doing one thing. Carried gear stays stowed unless the shot is about using it.
 - People act, they don't mime: someone telling news simply talks, someone remembering simply looks — no gestures that act out the words.
 - One picture, one place, one moment: never a split screen, a montage or a memory shown beside the present in the same image.
-- "layers", bottom first, at most ${MAX_LAYERS}: a "plate" (the scene) always first; add a "subject" layer (one person or one object on a transparent background, so it can move at its own depth — never a group or an exchange between people; keep those in the plate) only when a camera move should show depth; an "overlay" (something that lies across the whole picture: a symbol, smoke, snow, rain) or a "light" (a beam or glow) only when it carries meaning. "shows" describes what is in that layer only. "cast" lists the cast ids in it. "reuse" is the id of an earlier layer to use again as it is, or null. "depth": 1 for the plate, about 1.2 for a near subject, 0.8 for far sky. "fade": "in" or "out" when the layer should appear or disappear during the shot, else "none".
-- "camera": the view's centre (x, y in percent of the canvas) and zoom (100 shows the whole canvas; higher is closer) at the start and the end. Most shots move gently: zoom between 100 and ${GENTLE_ZOOM}, changing by ${GENTLE_CHANGE} or less. The subject must be in view at the end.
+- "layering" — whether this shot is one picture or a backdrop with figures laid over it. "none" is one plate with everything in it. Layer a shot only when its beat calls for one of these, and at most ${MAX_LAYERED_SHOTS} shots in the film:
+  - "progression": time passing in one place — the same person in two or three moments over one backdrop (at the forge, then quenching the blade, then asleep beside it), each a separate subject layer that appears in turn; whether the earlier ones leave or stay is your choice.
+  - "arrival": someone or something appears in, or leaves, a place we already see.
+- "layers", bottom first, at most ${MAX_LAYERS}: a "plate" always first. In a layered shot the plate is only the place itself — no people or creatures; each person or object is its own "subject" layer (one figure or one object, whole, on a transparent background, never a group). An "overlay" (something across the whole picture: a symbol, smoke, snow, rain) or a "light" (a beam or glow) only when it carries meaning. "shows" describes what is in that layer only, in a full sentence. "cast" lists the cast ids in it. "reuse" is the id of an earlier layer to use again as it is, or null. "depth": 1 for the plate, about 1.2 for a near subject, 0.8 for far sky. "appear": when the layer comes in, as a fraction of the shot (0 = there from the start); "leave": when it goes, or null to stay.
+- "camera": the view's centre (x, y in percent of the canvas) and zoom (100 shows the whole canvas; higher is closer) at the start and the end. Every move says something; choose it for what the shot tells:
+  - A pan (wide canvas) or tilt (tall canvas) carries the eye from one thing to another, and the second thing gets the weight: from the person to what they face, from the calm to the threat, from the thing to who it belongs to, from the ground up to what looms over it. Start where the beat starts and end on what it means. Never pan or tilt just to show more of a place.
+  - A slow drift in keeps attention on the subject and draws the listener closer; a slow drift out lets the place take over, leaving the subject smaller in it.
+  - A still hold, no move at all, is for a moment that must be looked at, not moved through: the camera stops because the world has stopped (a body, a decision, a face that has just understood, an ending). Stillness after movement lands like silence after noise, so it is strongest used rarely.
+  Most shots move gently: zoom between 100 and ${GENTLE_ZOOM}, changing by ${GENTLE_CHANGE} or less. The subject must be in view at the end.
 - Push-in and pull-back, only on a pair (the same subject in both shots): the first shot can push in from wide to a close-up of the shared subject (its "subjectAt", zoom up to ${MAX_ZOOM}), and the paired shot starts exactly there and pulls back out — so the change lands on the subject's face or the thing that changed, then the room around it is revealed. Both shots of a pair keep the same "subjectAt".
-- "grade": a colour mood laid over the picture. Grades have a purpose and are used sparingly: most shots are "neutral"; a grade marks a moment whose feeling needs it, and only that feeling — "cold" only for sorrow (a death, a loss, grief), "warm" only for safety, love or hope, "bleak" only for numb aftermath, "dread" only for a threat about to land, "night" only for danger in the dark, "memory" only for a remembered past. "to" shifts into a second grade over the shot (hope draining into sorrow), or null. A paired shot's change is often a change of grade. At most half the shots carry a grade, and at most ${MAX_GRADES} different grades in the film.
-- "effects": atmosphere drawn over the picture — layered together when a moment needs several (fog with rain, flicker with dust), at most ${MAX_EFFECTS} and each kind once — only where the place or the moment calls for it: "fog" (mist, mystery), "rain", "snow", "embers" (fire, sparks), "dust" (motes in still air), "flicker" (lamplight or firelight), "vignette" (closing in, intimacy). "light" or "heavy". Weather (rain, snow, fog) is yours to add for atmosphere where it suits the place and the moment — the material needn't mention it — but only outdoors or at an open window or door, never indoors, and never against what the material says (no rain in a drought, no snow in summer heat). Each effect must belong to that shot's place and moment; don't scatter effects across shots for variety. Most shots need none or one; a few want two or three.
-- "transition" to the next shot: "cut" when the next shot lands hard, "dissolve" when it flows on, "fade-black" for a break in time, "state-dissolve" before a paired shot. The last shot ends with "fade-black".
+- "grade": a colour mood laid over the picture. Grades have a purpose and are used sparingly: most shots are "neutral"; a grade marks a moment whose feeling needs it, and only that feeling — "cold" only for sorrow (a death, a loss, grief, the numb aftermath), "warm" only for safety, love or hope, "dread" only for a threat about to land or danger in the dark, "memory" only for a remembered past. "to" shifts into a second grade over the shot (hope draining into sorrow), or null. A paired shot's change is often a change of grade. At most half the shots carry a grade, and at most ${MAX_GRADES} different grades in the film.
+- "effects": atmosphere drawn over the picture — layered together when a moment needs several (fog with rain, flicker with dust), at most ${MAX_EFFECTS} and each kind once — only where the place or the moment calls for it, for what it makes the listener feel: ${EFFECT_FOR}. "light" or "heavy": heavy only when the feeling is the whole point of the shot. Weather (rain, snow, fog) is yours to add for atmosphere where it suits the place and the moment — the material needn't mention it — but only outdoors or at an open window or door, never indoors, and never against what the material says (no rain in a drought, no snow in summer heat). Each effect must belong to that shot's place and moment; don't scatter effects across shots for variety. Most shots need none or one; a few want two or three.
+- "transition" to the next shot — how the two moments are joined, so it carries feeling too: "cut" is sudden; the next moment lands hard (a shock, a blow, news that breaks in, a jump in urgency). "dissolve" lets one moment melt into the next: the two belong together and time flows on (a train of thought, cause into effect, a memory giving way to now). "fade-black" is a pause and a breath: time passes or a chapter closes, and the dark lets what just happened sink in (after a death, before the years that follow, the end). "state-dissolve" is only before a paired shot: the same place changes in front of us. Choose by what sits between the two shots; a run of cuts feels breathless, a run of dissolves feels dreamlike. The last shot ends with "fade-black".
 
 "look" fixes the palette and light so every image matches. The medium is set: ${kind === 'character' ? "the hero's portrait sets it" : HOUSE_MEDIUM} The mood is the campaign's: ${house.mood} Never ${house.avoid}. Your "look" and each shot's "light" keep to both.
 Show the world's own signature sights from the material — its strange landscapes, creatures, light and weather — so the opening is where players first see what makes this world itself, not a generic version of it.
 
 Rules: show only what the roadmap and cast give you; nothing that suggests a clue, secret or link the roadmap doesn't make; no writing or lettering in any picture. Return only the JSON object.`;
 }
+
+/** Text with what it rules out taken away: 'no bright sunlight' asks for none. */
+const unsaid = (t: string) => t.replace(/\b(?:no|never|avoid\w*|without|not)\b[^,.;:]*/gi, '');
 
 /** The view kept where the canvas can show it: the player clamps the same way, so the check reads what will be seen. */
 function inView(canvas: CompositionShot['canvas'], v: FilmView, at: { x: number; y: number }): boolean {
@@ -129,7 +146,17 @@ export function checkComposition(pack: SourcePack, roadmap: Roadmap, cast: Cast,
   c.shots.forEach((s, i) => {
     const n = `Shot ${i + 1}`;
     if (s.layers[0]?.role !== 'plate') problems.push(`${n}: the first layer must be the plate.`);
+    const subjects = s.layers.filter(l => l.role === 'subject');
+    if (s.layering === 'none' && subjects.length) problems.push(`${n} lays subjects over its plate but its layering is "none": draw them into the plate, or say why it is layered ("progression", "arrival" or "depth").`);
+    if (s.layering !== 'none' && !subjects.length) problems.push(`${n} is layered for "${s.layering}" but has no subject layer.`);
+    if (s.layering === 'progression') {
+      if (subjects.length < 2) problems.push(`${n} is a progression: it needs two or three subject layers, one per moment.`);
+      if (subjects.some((l, k) => k > 0 && l.appear <= subjects[k - 1]!.appear)) problems.push(`${n} is a progression: each moment appears after the one before (rising "appear").`);
+    }
+    if (s.layering === 'arrival' && !subjects.some(l => l.appear > 0 || l.leave !== null)) problems.push(`${n} is an arrival: its subject must appear after the start or leave before the end.`);
     for (const l of s.layers) {
+      if (!l.reuse && wordCount(l.shows) < 4) problems.push(`${n}: layer "${l.id}" shows "${l.shows}" — describe what is in it in a full sentence.`);
+      if (l.leave !== null && l.leave <= l.appear) problems.push(`${n}: layer "${l.id}" leaves before it appears.`);
       if (l.reuse && !layerIds.includes(l.reuse)) problems.push(`${n}: layer "${l.id}" reuses "${l.reuse}", which no earlier shot has.`);
       for (const id of l.cast) if (!castIds.has(id)) problems.push(`${n}: "${id}" is not in the cast.`);
       layerIds.push(l.id);
@@ -156,6 +183,8 @@ export function checkComposition(pack: SourcePack, roadmap: Roadmap, cast: Cast,
     if (i >= 2 && [s, c.shots[i - 1], c.shots[i - 2]].every(x => x?.framing === 'close')) problems.push(`${n}: three close shots in a row; vary the framing.`);
   });
   if (!c.shots.some(s => s.framing === 'wide')) problems.push('The film needs at least one wide shot.');
+  const layered = c.shots.filter(s => s.layering !== 'none').length;
+  if (layered > MAX_LAYERED_SHOTS) problems.push(`${layered} shots are layered; at most ${MAX_LAYERED_SHOTS} — the rest are one picture each (layering "none").`);
   const beatOf = new Map(roadmap.beats.map(b => [b.id, b]));
   c.shots.forEach((s, i) => {
     const b = beatOf.get(s.beat);
@@ -165,26 +194,155 @@ export function checkComposition(pack: SourcePack, roadmap: Roadmap, cast: Cast,
       if (fits && !fits.test(feeling)) problems.push(`Shot ${i + 1} is graded "${g}", but its beat isn't that feeling (${GRADE_FOR[g as keyof typeof GRADE_FOR]}) — use "neutral" or the grade its feeling calls for.`);
     }
   });
-  const graded = c.shots.filter(s => s.grade.from !== 'neutral' || (s.grade.to && s.grade.to !== 'neutral')).length;
-  if (graded > Math.ceil(c.shots.length / 2)) problems.push(`${graded} of ${c.shots.length} shots carry a grade; at most half — leave the rest "neutral".`);
-  const grades = new Set(c.shots.flatMap(s => [s.grade.from, ...(s.grade.to ? [s.grade.to] : [])]));
+  // Counted by beat: a pair's two shots are one graded moment.
+  const gradedBeats = new Set(c.shots.filter(s => s.grade.from !== 'neutral' || (s.grade.to && s.grade.to !== 'neutral')).map(s => s.beat)).size;
+  const beatCount = new Set(c.shots.map(s => s.beat)).size;
+  if (gradedBeats > Math.ceil(beatCount / 2)) problems.push(`${gradedBeats} of ${beatCount} beats carry a grade; at most half — leave the rest "neutral".`);
+  const grades = new Set(c.shots.flatMap(s => [s.grade.from, ...(s.grade.to ? [s.grade.to] : [])]).filter(g => g !== 'neutral'));
   if (grades.size > MAX_GRADES) problems.push(`The film uses ${grades.size} grades (${[...grades].join(', ')}); keep it to ${MAX_GRADES} or fewer — a grade changes only when the feeling does.`);
   c.shots.forEach((s, i) => {
     const weather = s.effects.filter(e => WEATHER.has(e.kind)).map(e => e.kind);
-    const where = [s.says, ...s.layers.map(l => l.shows)].join(' ');
-    if (weather.length && INDOORS.test(where) && !OPENING.test(where)) problems.push(`Shot ${i + 1} is indoors: no ${weather.join(' or ')} there (weather only outdoors or at an open window or door).`);
+    if (weather.length && indoors(s)) problems.push(`Shot ${i + 1} is indoors: no ${weather.join(' or ')} there (weather only outdoors or at an open window or door).`);
   });
   if (c.shots.at(-1)?.transition !== 'fade-black') problems.push('The last shot must end with "fade-black".');
+  // The players' own characters are theirs to imagine: a world or dungeon board never pictures them.
+  if (pack.kind !== 'character') c.shots.forEach((s, i) => {
+    if (s.layers.some(l => /\b(?:the party|the players?|adventurers|our heroes|the heroes)\b/i.test(l.shows))) problems.push(`Shot ${i + 1} pictures the party: they never appear — show the place, the people of the world, or what waits for them.`);
+  });
   const strangers = namedStrangers(pack, JSON.stringify(c));
   if (strangers.length) problems.push(`The party hasn't met these people yet — call them by what they are ("the warden", "the collector"), never by name: ${strangers.join(', ')}.`);
   const offTone = OFF_TONE_LIGHT[pack.genre?.tone ?? 'standard'];
   if (offTone) {
-    const bright = [c.look.light, c.look.palette, ...c.shots.map(s => s.light)].filter(t => offTone.test(t));
+    const bright = [c.look.light, c.look.palette, ...c.shots.map(s => s.light)].filter(t => offTone.test(unsaid(t)));
     if (bright.length) problems.push(`This is a ${pack.genre!.tone} campaign: its light stays dark and low — avoid ${toneStyle(pack.genre).avoid}: "${bright.join('" | "')}"`);
   }
+  problems.push(...checkPlan(roadmap, c));
   const leaked = leakedNames(pack, JSON.stringify(c));
   if (leaked.length) problems.push(`These must stay out of the pictures: ${leaked.join(', ')}.`);
   return problems;
+}
+
+/** In a layered shot the people are their own layers: the plate under them is the place alone, so nobody is drawn
+ * twice (once in the backdrop, once laid over it). */
+export function barePlates(c: Composition): Composition {
+  return { ...c, shots: c.shots.map(s => !s.layers.some(l => l.role === 'subject') ? s
+    : { ...s, layers: s.layers.map(l => l.role === 'plate' ? { ...l, cast: [] } : l) }) };
+}
+
+// Which layered shots keep their layers when a film has too many: the ones that tell the most.
+const LAYERING_WEIGHT = { progression: 2, arrival: 1, none: 0 } as const;
+
+type PlanMove = (typeof PLAN_MOVES)[number];
+
+/** The camera move a shot makes, as the plan names them. */
+function moveOf(s: CompositionShot): PlanMove {
+  const dz = s.camera.to.zoom - s.camera.from.zoom;
+  const dx = Math.abs(s.camera.to.x - s.camera.from.x), dy = Math.abs(s.camera.to.y - s.camera.from.y);
+  if (dx > 15 && dx >= dy) return 'pan';
+  if (dy > 15) return 'tilt';
+  if (dz > 3) return 'drift-in';
+  if (dz < -3) return 'drift-out';
+  return 'hold';
+}
+
+/** The shots against the plan (the plan's own rules are its pass's): each beat's shots doing what its plan says. */
+export function checkPlan(roadmap: Roadmap, c: Composition): string[] {
+  const problems: string[] = [];
+  for (const p of c.plan) {
+    const shots = c.shots.filter(s => s.beat === p.beat);
+    if (!shots.length) continue;
+    const name = `Beat "${p.beat}"`;
+    const paired = shots.some(s => s.pairOf);
+    if ((p.tool === 'pair') !== paired) problems.push(p.tool === 'pair' ? `${name} is planned as a pair but has no paired shot.` : `${name} has a paired shot but its plan says "${p.tool}".`);
+    for (const kind of ['progression', 'arrival'] as const) {
+      const has = shots.some(s => s.layering === kind);
+      if ((p.tool === kind) !== has) problems.push(p.tool === kind ? `${name} is planned as "${kind}" but no shot of it is layered that way.` : `${name} has a "${kind}" shot but its plan says "${p.tool}".`);
+    }
+    if (!paired) for (const s of shots) {
+      const made = moveOf(s);
+      if (made !== p.move) problems.push(`${name}'s plan says "${p.move}" but shot "${s.id}" makes a ${made}.`);
+    }
+  }
+  return problems;
+}
+
+/** What the plan settles in code: each beat's join becomes its last shot's transition, and a drift or hold the plan
+ * names but the shot didn't make is made gently. Pans and tilts need their canvas, so those stay the model's to fix. */
+export function followPlan(c: Composition): Composition {
+  const plan = c.plan;
+  const planOf = new Map(plan.map(p => [p.beat, p]));
+  // A beat planned as a pair, shot twice, with the second not marked: it is marked.
+  const marked = c.shots.map((s, i) => {
+    const prev = c.shots[i - 1];
+    return planOf.get(s.beat)?.tool === 'pair' && !s.pairOf && prev?.beat === s.beat && !prev.pairOf
+      && c.shots.filter(x => x.beat === s.beat).length === 2 ? { ...s, pairOf: prev.id } : s;
+  });
+  const shots = marked.map((s, i) => {
+    const p = planOf.get(s.beat);
+    if (!p) return s;
+    const next = marked[i + 1];
+    let out = s;
+    // The plan's grade and atmosphere are the beat's: the first of a pair takes the grade before the change. Weather
+    // the plan gave a beat stays out of its indoor shots.
+    out = { ...out, grade: { from: next?.pairOf === s.id ? p.gradeBefore : p.grade, to: null } };
+    const strength = new Map(s.effects.map(e => [e.kind, e.strength]));
+    const inside = indoors(s);
+    out = { ...out, effects: p.effects.filter(kind => !(inside && WEATHER.has(kind))).map(kind => ({ kind, strength: strength.get(kind) ?? 'light' as const })) };
+    // Figures laid on a beat planned for progression or arrival take that layering.
+    if (s.layering === 'none' && (p.tool === 'progression' || p.tool === 'arrival') && s.layers.some(l => l.role === 'subject')) out = { ...out, layering: p.tool };
+    // A pan needs a wide canvas and a tilt a tall one; nothing is drawn yet, so the canvas follows the move.
+    const made = moveOf(s);
+    if ((made === 'pan' || made === 'tilt') && made === p.move && Math.min(s.camera.from.zoom, s.camera.to.zoom) < 130) out = { ...out, canvas: made === 'pan' ? 'wide' : 'tall' };
+    // A planned pan or tilt the shot didn't make is made: from the far side of the canvas, travelling to the subject.
+    const paired0 = s.pairOf || next?.pairOf === s.id;
+    if (!paired0 && (p.move === 'pan' || p.move === 'tilt') && made !== p.move) {
+      const at = s.subjectAt, pan = p.move === 'pan';
+      const start = pan ? { x: at.x > 50 ? 15 : 85, y: at.y } : { x: at.x, y: at.y > 50 ? 15 : 85 };
+      out = { ...out, canvas: pan ? 'wide' : 'tall', camera: { ...s.camera, from: { ...start, zoom: 100 }, to: { x: at.x, y: at.y, zoom: 105 } } };
+    }
+    if (next?.beat !== s.beat && !next?.pairOf) out = { ...out, transition: i === c.shots.length - 1 ? 'fade-black' : p.join };
+    const paired = s.pairOf || next?.pairOf === s.id;
+    if (!paired && (p.move === 'drift-in' || p.move === 'drift-out' || p.move === 'hold') && moveOf(s) !== p.move) {
+      const near = Math.min(GENTLE_ZOOM, Math.max(s.camera.from.zoom, s.camera.to.zoom, 100 + 10));
+      const far = near - 10;
+      const at = { x: s.camera.to.x, y: s.camera.to.y };
+      const camera = p.move === 'hold' ? { ...s.camera, to: { ...s.camera.from } }
+        : p.move === 'drift-in' ? { ...s.camera, from: { ...at, zoom: far }, to: { ...at, zoom: near } }
+        : { ...s.camera, from: { ...at, zoom: near }, to: { ...at, zoom: far } };
+      out = { ...out, camera };
+    }
+    // The camera ends on its subject: a stop that leaves it out of frame is turned toward it.
+    if (!inView(out.canvas, out.camera.to, out.subjectAt)) out = { ...out, camera: { ...out.camera, to: { ...out.camera.to, x: out.subjectAt.x, y: out.subjectAt.y } } };
+    return out;
+  });
+  return { ...c, plan, shots };
+}
+
+/** Layering kept to what tells something: a reason with no figure to lay is dropped, and past the film's limit the
+ * weakest layered shots fold their figures back into one picture. */
+export function tidyLayering(c: Composition): Composition {
+  const shots = c.shots.map(s => s.layering !== 'none' && !s.layers.some(l => l.role === 'subject') ? { ...s, layering: 'none' as const } : s);
+  const keep = new Set(shots.map((s, i) => [s, i] as const).filter(([s]) => s.layering !== 'none')
+    .sort((a, b) => LAYERING_WEIGHT[b[0].layering] - LAYERING_WEIGHT[a[0].layering] || a[1] - b[1]).slice(0, MAX_LAYERED_SHOTS).map(([, i]) => i));
+  return { ...c, shots: shots.map((s, i) => {
+    if (keep.has(i) || !s.layers.some(l => l.role === 'subject')) return s;
+    const subjects = s.layers.filter(l => l.role === 'subject');
+    const [plate, ...rest] = s.layers;
+    return {
+      ...s, layering: 'none' as const,
+      layers: [{ ...plate!, shows: [plate!.shows, ...subjects.map(l => l.shows)].map(t => t.trim().replace(/[.!?]?$/, '.').replace(/^./, c => c.toUpperCase())).join(' '), cast: [...new Set([...plate!.cast, ...subjects.flatMap(l => l.cast)])] }, ...rest.filter(l => l.role !== 'subject')],
+    };
+  }) };
+}
+
+/** Views written as fractions (0.5) instead of percent (50) are scaled up: else the camera sits in the top-left corner. */
+export function percentViews(c: Composition): Composition {
+  return { ...c, shots: c.shots.map(s => {
+    const points = [s.camera.from, s.camera.to, s.subjectAt];
+    if (!points.every(p => p.x <= 1 && p.y <= 1)) return s;
+    const up = <T extends { x: number; y: number }>(p: T): T => ({ ...p, x: p.x * 100, y: p.y * 100 });
+    return { ...s, subjectAt: up(s.subjectAt), camera: { ...s.camera, from: up(s.camera.from), to: up(s.camera.to) } };
+  }) };
 }
 
 /** A pair marked on the wrong shot (the first naming the second) is turned round: the second names the first. */
@@ -199,7 +357,11 @@ export function repairPairs(c: Composition): Composition {
     const first = shots[i - 1];
     if (!s.pairOf || first?.id !== s.pairOf) return;
     // A pair is one composition: the second keeps the first's canvas and framing, and the first hands over by state-dissolve.
+    // The first pushes in on the subject and the second pulls back from it: a pair that doesn't is given the move.
+    const at = { x: first.subjectAt.x, y: first.subjectAt.y };
+    if (first.camera.to.zoom - first.camera.from.zoom < 60) first.camera = { ...first.camera, from: { x: 50, y: 50, zoom: 100 }, to: { ...at, zoom: PAIR_ZOOM } };
     s.camera = { ...s.camera, from: { ...first.camera.to } };
+    if (s.camera.from.zoom - s.camera.to.zoom < 60) s.camera = { ...s.camera, to: { x: 50, y: 50, zoom: 100 } };
     s.canvas = first.canvas; s.framing = first.framing;
     first.transition = 'state-dissolve';
   });
@@ -227,7 +389,7 @@ export function neutralWrongGrades(c: Composition, roadmap: Roadmap): Compositio
 }
 
 // The order a pair's second shot looks for a grade its moment calls for.
-const PAIR_GRADES = ['cold', 'dread', 'bleak', 'night', 'warm', 'memory'] as const;
+const PAIR_GRADES = ['cold', 'dread', 'warm', 'memory'] as const;
 
 /** A film that shows a death with no cold grade anywhere marks it: the first beat where someone dies takes "cold" on
  * its last shot (the after of a pair), so sorrow is never left ungraded. */
@@ -256,8 +418,8 @@ export function gradePairs(c: Composition, roadmap: Roadmap): Composition {
   return { ...c, shots };
 }
 
-export function writeComposition(provider: PassProvider, pack: SourcePack, roadmap: Roadmap, cast: Cast, notes?: string[]): Promise<PassResult<Composition>> {
-  return runPass(provider, {
+export async function writeComposition(provider: PassProvider, pack: SourcePack, roadmap: Roadmap, cast: Cast, plan: ShotPlan, notes?: string[]): Promise<PassResult<Composition>> {
+  const result = await runPass(provider, {
     name: 'storyboard_composition',
     system: compositionSystem(pack.kind, pack.genre),
     material: {
@@ -267,10 +429,12 @@ export function writeComposition(provider: PassProvider, pack: SourcePack, roadm
       ...(pack.kind === 'character' ? {} : { world: packText(pack).slice(0, 2500) }),
       beats: roadmap.beats.map(({ id, purpose, happens, feelingBefore, feelingAfter }) => ({ id, purpose, happens, feelingBefore, feelingAfter })),
       cast: [...cast.people.map(p => ({ id: p.id, name: p.name, hero: p.isHero })), ...cast.things.map(t => ({ id: t.id, name: t.name }))],
+      plan,
     },
-    schema: compositionSchema,
-    repair: c => sorrowCold(gradePairs(neutralWrongGrades(repairPairs(c), roadmap), roadmap), roadmap),
-    check: c => checkComposition(pack, roadmap, cast, c),
+    schema: shotsSchema,
+    repair: c => barePlates(tidyLayering(sorrowCold(gradePairs(neutralWrongGrades(repairPairs(followPlan(percentViews({ ...c, plan }))), roadmap), roadmap), roadmap))),
+    check: c => checkComposition(pack, roadmap, cast, { ...c, plan }),
     ...(notes ? { notes } : {}),
   });
+  return { ...result, value: { ...result.value, plan } };
 }

@@ -30,111 +30,109 @@
     "speaker": {
       "who": "Cress",
       "person": "first",
-      "stance": "I want to uncover who killed my family; if I fail, the murderer will stay at large and more lives may be lost."
+      "stance": "I know that whoever killed my father and sister is still out there, using a healer’s request for hair as bait, and if I ignore it, I’ll become the next target."
     },
-    "want": "To discover the killer of her family before the same pattern repeats.",
-    "obstacle": "The teacher is too infirm to guide her, a new healer seeks hair again, and doubt about her father's bootprints lingers.",
-    "stake": "If I do nothing now, the murderer remains free and further people could die.",
-    "handoff": "I am stepping toward the open window where only my father's bootprints lie, clutching her last embroidery in my jacket.",
+    "want": "To uncover why my father vanished, why my sister was found with a braid that wasn’t hers, and to stop any more people from being taken by a healer who demands locks of hair.",
+    "obstacle": "The new healer’s request for hair and my teacher’s infirmity leave me alone to investigate this pattern before another victim falls.",
+    "stake": "If I do nothing, I risk losing my life or allowing others to be killed by the same unseen force that took my family.",
+    "handoff": "I decide now to follow the trail of the healer who asks for hair and find out why my father’s bootprints were the only ones beneath the window.",
     "echo": {
-      "phrase": "A single braid hides all",
-      "firstMeaning": "My sister's hair was the key to healing and now may be the key to uncovering truth.",
-      "lastMeaning": "The single braid I carry holds every clue I need."
+      "phrase": "I will not let them win",
+      "firstMeaning": "Determination to confront the unknown threat.",
+      "lastMeaning": "Commitment to act before more lives are lost."
     },
-    "motif": "the braid",
+    "motif": "lock of hair",
     "keepOpen": [
-      "Who killed the three neighbors and vanished father?",
-      "Why did the healer ask for hair again? Is it part of a ritual?",
-      "What is the significance of the father's bootprints being the only ones under the window?"
+      "Who killed my father and sister?",
+      "Why did the healer ask for a lock of hair?",
+      "What is the significance of the braid that was not hers?",
+      "Are there more healers seeking hair?",
+      "What does it mean that only my father's bootprints were beneath the window?"
     ],
     "beats": [
       {
         "id": "beat1",
         "purpose": "normal",
-        "happens": "I was a small‑town girl when my sister started coughing up blood in the middle of winter.",
+        "happens": "The winter her sister began coughing blood.",
         "facts": [
           {
-            "quote": "\"The winter her sister began coughing blood, Cress brought home a travelling healer who asked for no payment beyond a lock of the girl’s hair.\"",
+            "quote": "\"The winter her sister began coughing blood\"",
             "certainty": "established"
           }
         ],
-        "feelingBefore": "ordinary life in a quiet town",
-        "feelingAfter": "hopeful as my sister recovers",
+        "feelingBefore": "I was worried and protective, just hoping for my sister’s recovery.",
+        "feelingAfter": "I felt a brief relief when the healer arrived and promised help.",
         "link": ""
       },
       {
         "id": "beat2",
         "purpose": "break",
-        "happens": "Then, on the next new moon, the town was shattered by three murders and a disappearance.",
+        "happens": "By the next new moon, three neighbours were dead, her father had vanished, and her sister was found cold beside an open window holding a little braid that was not her own.",
         "facts": [
           {
             "quote": "\"By the next new moon, three neighbours were dead, her father had vanished, and her sister was found cold beside an open window, holding a little braid that was not her own.\"",
             "certainty": "established"
           }
         ],
-        "feelingBefore": "normal hope",
-        "feelingAfter": "shocked grief",
-        "link": "Because of that my life changed."
+        "feelingBefore": "I felt hopeful after the healer’s intervention.",
+        "feelingAfter": "I was horrified and grieving at the loss of neighbors and father, confused by my sister’s strange braid.",
+        "link": "The healer’s promise turned to tragedy, revealing a pattern of violence."
       },
       {
         "id": "beat3",
         "purpose": "consequence",
-        "happens": "I took up the old witch‑hunter’s mantle, learning to read charms and follow hidden trails.",
+        "happens": "Cress apprenticed herself to an elderly witch hunter afterward, learning skills, exposing a fraudulent cure, while her teacher became too infirm; she heard of another healer asking for hair instead of silver.",
         "facts": [
           {
-            "quote": "\"Cress apprenticed herself to an elderly witch hunter afterward, learning to examine charms, follow hidden trails, and wield a whip when a quarry came too close for her crossbow.\"",
-            "certainty": "established"
-          },
-          {
-            "quote": "\"She has helped expose one fraudulent cure and spent more nights frightened than she cares to admit.\"",
+            "quote": "\"Cress apprenticed herself to an elderly witch hunter afterward, learning to examine charms, follow hidden trails, and wield a whip when a quarry came too close for her crossbow. She has helped expose one fraudulent cure and spent more nights frightened than she cares to admit. Now her teacher is too infirm to travel, and Cress has heard of another healer asking for hair instead of silver.\"",
             "certainty": "established"
           }
         ],
-        "feelingBefore": "determined to help",
-        "feelingAfter": "wary of the darkness ahead",
-        "link": "Because of that I gained knowledge."
+        "feelingBefore": "I was determined to master the craft to protect others.",
+        "feelingAfter": "I feel weary but sharpened by experience; still uneasy about the new healer’s request.",
+        "link": "The loss spurred me into witch hunting, giving me skills and a sense that I could stop this cycle."
       },
       {
         "id": "beat4",
         "purpose": "judgement",
-        "happens": "But even with all this, a gnawing doubt remains: why were my father’s bootprints the only ones beneath that window?",
+        "happens": "She carries her sister’s last embroidery inside her jacket, along with a question she has never managed to quiet: why were her father’s bootprints the only ones beneath that window?",
         "facts": [
           {
             "quote": "\"She carries her sister’s last embroidery inside her jacket, along with a question she has never managed to quiet: why were her father’s bootprints the only ones beneath that window?\"",
             "certainty": "established"
           }
         ],
-        "feelingBefore": "frustrated by unanswered questions",
-        "feelingAfter": "resolved to find answers",
-        "link": "This doubt drives me to act."
+        "feelingBefore": "I was still haunted by unanswered questions.",
+        "feelingAfter": "I feel more unsettled and driven to find answers.",
+        "link": "The unresolved mystery fuels my resolve."
       },
       {
         "id": "beat5",
         "purpose": "stake",
-        "happens": "If I don't investigate now, the new healer who asks for hair again could be my next victim.",
+        "happens": "If I ignore the new healer’s request for hair, I risk becoming the next victim or allowing others to be harmed.",
         "facts": [
           {
-            "quote": "\"Now her teacher is too infirm to travel, and Cress has heard of another healer asking for hair instead of silver.\"",
+            "quote": "\"another healer asking for hair instead of silver\"",
             "certainty": "established"
           }
         ],
-        "feelingBefore": "fearful of repeating the pattern",
-        "feelingAfter": "urgent determination",
-        "link": "Because my doubts and looming danger raise the stakes."
+        "feelingBefore": "I feel cautious about the new threat.",
+        "feelingAfter": "I realize I must act to protect myself and others.",
+        "link": "The pattern of healers demanding hair signals danger."
       },
       {
         "id": "beat6",
         "purpose": "handoff",
-        "happens": "So I put on my jacket, clutching her last embroidery, and stepped toward the open window where only his bootprints lay.",
+        "happens": "I decide to investigate the healer, follow their trail, and uncover why my father’s bootprints were unique.",
         "facts": [
           {
-            "quote": "\"She carries her sister’s last embroidery inside her jacket...\"",
+            "quote": "\"Now her teacher is too infirm to travel\"",
             "certainty": "established"
           }
         ],
-        "feelingBefore": "resolved to act",
-        "feelingAfter": "ready to confront the unknown",
-        "link": "Because I know the stakes, I decide to investigate."
+        "feelingBefore": "I feel powerless without guidance.",
+        "feelingAfter": "I am resolved to take the path alone.",
+        "link": "With my mentor gone, I must act now."
       }
     ]
   },
@@ -147,35 +145,35 @@
         "traits": "Female Human Ranger. Cressida Has silver moonlit hair and fare skin, She wears purple, red, and black leathers. a Jacket, trousers and a shirt. Coiled by her waist is a whip, on the other side is a hand crossbow"
       },
       {
-        "id": "the-sister",
-        "name": "the sister",
+        "id": "father",
+        "name": "father",
         "isHero": false,
-        "traits": "16‑year‑old, slender build, long dark hair framing a pale face scarred by illness, wearing a simple faded blue winter dress; she always carries a silver locket around her neck."
+        "traits": "adult male, medium build, short brown hair, wearing a simple tunic; his boots are worn with distinct lacing"
       },
       {
-        "id": "the-father",
-        "name": "the father",
+        "id": "sister",
+        "name": "sister",
         "isHero": false,
-        "traits": "adult male, strong build, salt‑and‑pepper beard and tired face, clad in a worn leather jacket; he never leaves the weathered compass on his belt."
+        "traits": "late teenage girl, slight build, long black hair, eyes still glimmering; she wore a faded blue ribbon in her hair"
       },
       {
-        "id": "the-old-witch-hunter",
-        "name": "the old witch hunter",
+        "id": "teacher",
+        "name": "elderly witch hunter",
         "isHero": false,
-        "traits": "elderly (about 70), slight build, white cropped hair and lined face, draped in a tattered cloak filled with pockets of charms; he wields a silver crossbow etched with carved runes."
+        "traits": "old, wiry build, white shaved head, weathered face, tattered cloak and leather armor; silver chain with an iron charm on belt"
       },
       {
-        "id": "the-travelling-healer",
-        "name": "the travelling healer",
+        "id": "healer",
+        "name": "travelling healer",
         "isHero": false,
-        "traits": "adult female, slender build, auburn curls and kind eyes, donning a patchwork robe embroidered with healing symbols; she always has a pouch of herbs hanging from her belt."
+        "traits": "adult female, slender build, dark curls, patched robe, carries a satchel of herbs"
       }
     ],
     "things": [
       {
-        "id": "braid",
-        "name": "the braid",
-        "traits": "a three‑inch long strand of dark brown hair braided into an intricate pattern, slightly damp and interwoven with a faint silver thread; it appears worn but intact."
+        "id": "lock-of-hair",
+        "name": "lock of hair",
+        "traits": "4‑inch length, human black hair, slightly frayed edges, intact"
       }
     ]
   },
@@ -184,330 +182,255 @@
       {
         "beat": "beat1",
         "lines": [
-          "I was a small‑town girl when my sister began coughing up blood in winter.",
-          "The healer asked for only a lock of her hair, saying, 'A single braid hides all.'"
+          "In our village square, early winter brought my sister coughing blood. I wrapped her in blankets and promised she would recover."
         ]
       },
       {
         "beat": "beat2",
         "lines": [
-          "On the next new moon, three neighbors were dead, my father vanished, and my sister lay cold beside an open window clutching a small braid that was not her own."
+          "The healer promised to save us, but by the next new moon three neighbors lay dead, my father vanished.",
+          "and my sister lay cold beside an open window clutching a braid that was not hers."
         ]
       },
       {
         "beat": "beat3",
         "lines": [
-          "I apprenticed to an old witch‑hunter, learning to read charms, follow hidden trails, and wield a whip when danger came close."
+          "Afterward I apprenticed to a witch hunter, learned to trace trails and expose cures.",
+          "My mentor grew too weak to travel; rumors spread that another healer demanded hair instead of silver."
         ]
       },
       {
         "beat": "beat4",
         "lines": [
-          "Even with this knowledge, I cannot explain why my father's bootprints were the only ones beneath that window."
+          "I keep my sister’s embroidery in my jacket pocket and stare at my father’s bootprints on the floor by the open window, wondering why they were footprints."
         ]
       },
       {
         "beat": "beat5",
         "lines": [
-          "If I do nothing now, the healer who asks for hair again could be my next victim."
+          "If I ignore the healer’s demand for hair, I become a target or let others fall into unseen danger."
         ]
       },
       {
         "beat": "beat6",
         "lines": [
-          "I put on my jacket, clutching the embroidery, and step toward the open window.",
-          "Only his bootprints lie there; the single braid I carry holds every clue I need.",
-          "I will follow these prints to find who killed my family."
+          "I set out to follow the healer’s trail and find why my father’s bootprints were unique, so I can stop this cycle.",
+          "I will not let them win."
         ]
       }
     ]
   },
   "composition": {
     "look": {
-      "medium": "painting",
-      "palette": "sickly desaturated – bone white, bruise purple, moss green, iron black",
-      "light": "low-key, deep shadows, moon or candle source"
+      "medium": "Gothic horror",
+      "palette": "low-key, desaturated, bone white, bruise purple, moss green, iron black",
+      "light": "moonlit or candlelit"
     },
     "shots": [
       {
-        "id": "shot1",
+        "id": "s1",
         "beat": "beat1",
         "pairOf": null,
         "canvas": "landscape",
         "framing": "wide",
-        "says": "Cress watches the quiet town, her sister's cough a distant echo.",
-        "light": "cold blue dusk",
+        "says": "My sister coughs blood, her eyes widening as the winter chill seeps in.",
+        "light": "warm candle glow",
         "subjectAt": {
           "x": 50,
           "y": 60
         },
         "layers": [
           {
-            "id": "plate1",
+            "id": "plate-home",
             "role": "plate",
-            "shows": "town square with snow and dim lanterns",
+            "shows": "Village home interior with dim hearth. Sister coughing blood.",
             "cast": [
-              "cress"
+              "sister"
             ],
             "reuse": null,
             "depth": 1,
-            "fade": "none"
+            "appear": 0,
+            "leave": null
           }
         ],
         "camera": {
           "from": {
             "x": 50,
             "y": 60,
-            "zoom": 100
+            "zoom": 110
           },
           "to": {
             "x": 50,
             "y": 60,
-            "zoom": 100
+            "zoom": 120
           },
           "easing": "linear"
         },
         "transition": "cut",
+        "layering": "none",
         "grade": {
-          "from": "neutral",
+          "from": "warm",
           "to": null
         },
         "effects": []
       },
       {
-        "id": "shot2",
+        "id": "s2a",
         "beat": "beat2",
         "pairOf": null,
         "canvas": "landscape",
-        "framing": "medium",
-        "says": "Three murders shatter the town under a new moon.",
-        "light": "cold blue dusk with flicker",
-        "subjectAt": {
-          "x": 50,
-          "y": 55
-        },
-        "layers": [
-          {
-            "id": "plate2",
-            "role": "plate",
-            "shows": "broken street corner with shattered window and faint bloodstains on stone",
-            "cast": [
-              "cress"
-            ],
-            "reuse": null,
-            "depth": 1,
-            "fade": "none"
-          }
-        ],
-        "camera": {
-          "from": {
-            "x": 50,
-            "y": 55,
-            "zoom": 100
-          },
-          "to": {
-            "x": 50,
-            "y": 55,
-            "zoom": 100
-          },
-          "easing": "linear"
-        },
-        "transition": "cut",
-        "grade": {
-          "from": "cold",
-          "to": null
-        },
-        "effects": [
-          {
-            "kind": "fog",
-            "strength": "light"
-          }
-        ]
-      },
-      {
-        "id": "shot3",
-        "beat": "beat3",
-        "pairOf": null,
-        "canvas": "landscape",
-        "framing": "medium",
-        "says": "Cress takes up the old witch‑hunter’s mantle, learning charms.",
-        "light": "cold blue dusk with candle flicker",
+        "framing": "wide",
+        "says": "My sister stands by the window, braid in hand, hope flickering like candlelight.",
+        "light": "warm candle glow",
         "subjectAt": {
           "x": 50,
           "y": 60
         },
         "layers": [
           {
-            "id": "plate3",
+            "id": "plate-home",
             "role": "plate",
-            "shows": "study with shelves of grimoires and a single candle",
+            "shows": "Village home interior with dim hearth. Sister by window holding braid.",
             "cast": [
-              "cress"
+              "sister"
             ],
             "reuse": null,
             "depth": 1,
-            "fade": "none"
+            "appear": 0,
+            "leave": null
           }
         ],
         "camera": {
           "from": {
             "x": 50,
-            "y": 60,
+            "y": 50,
             "zoom": 100
           },
           "to": {
             "x": 50,
             "y": 60,
-            "zoom": 100
+            "zoom": 220
           },
           "easing": "linear"
         },
-        "transition": "cut",
+        "transition": "state-dissolve",
+        "layering": "none",
         "grade": {
-          "from": "neutral",
-          "to": null
-        },
-        "effects": [
-          {
-            "kind": "dust",
-            "strength": "light"
-          }
-        ]
-      },
-      {
-        "id": "shot4",
-        "beat": "beat4",
-        "pairOf": null,
-        "canvas": "tall",
-        "framing": "close",
-        "says": "Frustration turns into resolve as she questions the bootprints.",
-        "light": "cold blue dusk with candle light",
-        "subjectAt": {
-          "x": 50,
-          "y": 65
-        },
-        "layers": [
-          {
-            "id": "plate4",
-            "role": "plate",
-            "shows": "window sill with faded bootprints and a faint glow of candle",
-            "cast": [
-              "cress"
-            ],
-            "reuse": null,
-            "depth": 1,
-            "fade": "none"
-          }
-        ],
-        "camera": {
-          "from": {
-            "x": 50,
-            "y": 65,
-            "zoom": 120
-          },
-          "to": {
-            "x": 50,
-            "y": 65,
-            "zoom": 120
-          },
-          "easing": "linear"
-        },
-        "transition": "cut",
-        "grade": {
-          "from": "neutral",
+          "from": "warm",
           "to": null
         },
         "effects": []
       },
       {
-        "id": "shot5",
-        "beat": "beat5",
-        "pairOf": null,
+        "id": "s2b",
+        "beat": "beat2",
+        "pairOf": "s2a",
         "canvas": "landscape",
-        "framing": "detail",
-        "says": "The braid, hidden in her jacket, could be key to stopping another victim.",
-        "light": "cold blue dusk with candle flicker",
+        "framing": "wide",
+        "says": "Empty chairs surround the doorway where my sister lies cold, a small funeral pyre casting flickering embers.",
+        "light": "cold moonlit",
         "subjectAt": {
           "x": 50,
           "y": 60
         },
         "layers": [
           {
-            "id": "plate5",
+            "id": "plate-home",
             "role": "plate",
-            "shows": "close up of the braided hair on her jacket sleeve",
+            "shows": "Village home interior with dim hearth. Sister lying cold with braid.",
             "cast": [
-              "cress"
+              "sister"
             ],
             "reuse": null,
             "depth": 1,
-            "fade": "none"
+            "appear": 0,
+            "leave": null
           }
         ],
         "camera": {
           "from": {
             "x": 50,
             "y": 60,
-            "zoom": 150
+            "zoom": 220
           },
           "to": {
             "x": 50,
-            "y": 60,
-            "zoom": 150
-          },
-          "easing": "linear"
-        },
-        "transition": "cut",
-        "grade": {
-          "from": "neutral",
-          "to": null
-        },
-        "effects": [
-          {
-            "kind": "dust",
-            "strength": "light"
-          }
-        ]
-      },
-      {
-        "id": "shot6",
-        "beat": "beat6",
-        "pairOf": null,
-        "canvas": "tall",
-        "framing": "medium",
-        "says": "She steps toward the open window, bootprints glowing in candlelight.",
-        "light": "cold blue dusk with candle flicker",
-        "subjectAt": {
-          "x": 50,
-          "y": 65
-        },
-        "layers": [
-          {
-            "id": "plate6",
-            "role": "plate",
-            "shows": "interior room with a lit window and bootprints on sill",
-            "cast": [
-              "cress"
-            ],
-            "reuse": null,
-            "depth": 1,
-            "fade": "none"
-          }
-        ],
-        "camera": {
-          "from": {
-            "x": 50,
-            "y": 65,
-            "zoom": 120
-          },
-          "to": {
-            "x": 50,
-            "y": 65,
+            "y": 70,
             "zoom": 120
           },
           "easing": "linear"
         },
         "transition": "dissolve",
+        "layering": "none",
+        "grade": {
+          "from": "cold",
+          "to": null
+        },
+        "effects": []
+      },
+      {
+        "id": "s3",
+        "beat": "beat3",
+        "pairOf": null,
+        "canvas": "landscape",
+        "framing": "medium",
+        "says": "I learn the witch hunter's ways, each lesson a step toward protection.",
+        "light": "cold moonlit",
+        "subjectAt": {
+          "x": 50,
+          "y": 60
+        },
+        "layers": [
+          {
+            "id": "plate-training",
+            "role": "plate",
+            "shows": "Dim training room with flickering lanterns",
+            "cast": [],
+            "reuse": null,
+            "depth": 1,
+            "appear": 0,
+            "leave": null
+          },
+          {
+            "id": "cress-early",
+            "role": "subject",
+            "shows": "Cress practicing a spell with staff",
+            "cast": [
+              "cress"
+            ],
+            "reuse": null,
+            "depth": 1.2,
+            "appear": 0,
+            "leave": 0.5
+          },
+          {
+            "id": "cress-late",
+            "role": "subject",
+            "shows": "Cress meditating, eyes closed, after instruction",
+            "cast": [
+              "cress"
+            ],
+            "reuse": null,
+            "depth": 1.2,
+            "appear": 0.5,
+            "leave": null
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 60,
+            "zoom": 120
+          },
+          "to": {
+            "x": 50,
+            "y": 60,
+            "zoom": 120
+          },
+          "easing": "linear"
+        },
+        "transition": "dissolve",
+        "layering": "progression",
         "grade": {
           "from": "neutral",
           "to": null
@@ -515,46 +438,93 @@
         "effects": []
       },
       {
-        "id": "shot7",
-        "beat": "beat6",
+        "id": "s4",
+        "beat": "beat4",
         "pairOf": null,
         "canvas": "tall",
-        "framing": "medium",
-        "says": "Moonlight bathes the bootprints as she steps into the night.",
-        "light": "cold blue moonlight, no candle",
+        "framing": "detail",
+        "says": "The embroidered thread catches the faint light, a fragile promise in my pocket.",
+        "light": "cold moonlit",
         "subjectAt": {
           "x": 50,
-          "y": 65
+          "y": 60
         },
         "layers": [
           {
-            "id": "plate7",
+            "id": "plate-pocket",
             "role": "plate",
-            "shows": "interior window opening to a moonlit courtyard with bootprints visible on sill",
-            "cast": [
-              "cress"
-            ],
+            "shows": "Pouch interior with stitched thread visible. Close-up of embroidered thread on cloth.",
+            "cast": [],
             "reuse": null,
             "depth": 1,
-            "fade": "none"
+            "appear": 0,
+            "leave": null
           }
         ],
         "camera": {
           "from": {
             "x": 50,
-            "y": 65,
-            "zoom": 120
+            "y": 70,
+            "zoom": 160
           },
           "to": {
             "x": 50,
-            "y": 65,
-            "zoom": 120
+            "y": 60,
+            "zoom": 150
           },
           "easing": "linear"
         },
-        "transition": "fade-black",
+        "transition": "cut",
+        "layering": "none",
         "grade": {
           "from": "neutral",
+          "to": null
+        },
+        "effects": []
+      },
+      {
+        "id": "s5",
+        "beat": "beat5",
+        "pairOf": null,
+        "canvas": "tall",
+        "framing": "close",
+        "says": "The healer's request hangs in the air—her hair, a lure for the next victim.",
+        "light": "cold moonlit",
+        "subjectAt": {
+          "x": 50,
+          "y": 60
+        },
+        "layers": [
+          {
+            "id": "plate-parchment",
+            "role": "plate",
+            "shows": "Healer's parchment with inked request. Lock of hair tied in a small knot on parchment.",
+            "cast": [
+              "lock-of-hair"
+            ],
+            "reuse": null,
+            "depth": 1,
+            "appear": 0,
+            "leave": null
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 70,
+            "zoom": 160
+          },
+          "to": {
+            "x": 50,
+            "y": 60,
+            "zoom": 160
+          },
+          "easing": "linear"
+        },
+        "transition": "dissolve",
+        "layering": "none",
+        "grade": {
+          "from": "dread",
           "to": null
         },
         "effects": [
@@ -563,29 +533,165 @@
             "strength": "light"
           }
         ]
+      },
+      {
+        "id": "s6",
+        "beat": "beat6",
+        "pairOf": null,
+        "canvas": "landscape",
+        "framing": "medium",
+        "says": "I follow the healer's trail, stepping into the darkness that holds my father's bootprints.",
+        "light": "cold moonlit",
+        "subjectAt": {
+          "x": 50,
+          "y": 60
+        },
+        "layers": [
+          {
+            "id": "plate-camp",
+            "role": "plate",
+            "shows": "Healer's camp at dusk with flickering lanterns",
+            "cast": [],
+            "reuse": null,
+            "depth": 1,
+            "appear": 0,
+            "leave": null
+          },
+          {
+            "id": "healer-appearance",
+            "role": "subject",
+            "shows": "Healer emerging from the shadows",
+            "cast": [
+              "healer"
+            ],
+            "reuse": null,
+            "depth": 1.2,
+            "appear": 0.5,
+            "leave": null
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 70,
+            "zoom": 120
+          },
+          "to": {
+            "x": 50,
+            "y": 70,
+            "zoom": 135
+          },
+          "easing": "linear"
+        },
+        "transition": "fade-black",
+        "layering": "arrival",
+        "grade": {
+          "from": "neutral",
+          "to": null
+        },
+        "effects": []
+      }
+    ],
+    "plan": [
+      {
+        "beat": "beat1",
+        "about": "sister coughs blood",
+        "subject": "sister",
+        "tool": "held",
+        "move": "drift-in",
+        "join": "cut",
+        "gradeBefore": "warm",
+        "grade": "warm",
+        "effects": []
+      },
+      {
+        "beat": "beat2",
+        "about": "neighbors dead, father vanished, strange braid found",
+        "subject": "sister",
+        "tool": "pair",
+        "move": "drift-in",
+        "join": "dissolve",
+        "gradeBefore": "warm",
+        "grade": "cold",
+        "effects": []
+      },
+      {
+        "beat": "beat3",
+        "about": "Cress apprenticed to witch hunter, learning skills",
+        "subject": "Cress",
+        "tool": "progression",
+        "move": "hold",
+        "join": "dissolve",
+        "gradeBefore": "neutral",
+        "grade": "neutral",
+        "effects": []
+      },
+      {
+        "beat": "beat4",
+        "about": "carrying sister’s embroidery and unanswered question",
+        "subject": "embroidery",
+        "tool": "held",
+        "move": "tilt",
+        "join": "cut",
+        "gradeBefore": "neutral",
+        "grade": "neutral",
+        "effects": []
+      },
+      {
+        "beat": "beat5",
+        "about": "ignoring healer’s request for hair risks future harm",
+        "subject": "healer's request",
+        "tool": "held",
+        "move": "tilt",
+        "join": "dissolve",
+        "gradeBefore": "dread",
+        "grade": "dread",
+        "effects": [
+          "fog"
+        ]
+      },
+      {
+        "beat": "beat6",
+        "about": "decide to investigate healer and uncover father’s bootprints",
+        "subject": "healer",
+        "tool": "arrival",
+        "move": "drift-in",
+        "join": "fade-black",
+        "gradeBefore": "neutral",
+        "grade": "neutral",
+        "effects": []
       }
     ]
   },
   "review": {
     "listening": {
-      "who": "I (a small‑town girl)",
-      "wants": "To uncover who killed her family and protect herself from the healer who may target her next",
-      "stakes": "Her safety and closure after her family's death; possibly being the next victim of the healer",
-      "whereItEnds": "She steps toward the open window, clutching a single braid and ready to follow the bootprints to find the killer",
+      "who": "First‑person narrator (sibling of the sister)",
+      "wants": "To follow the healer’s trail, uncover why her father's bootprints were unique, and stop the cycle that endangers others",
+      "stakes": "Personal safety, protecting family and community from unseen danger, preventing further deaths",
+      "whereItEnds": "The narrator resolves to set out on a quest following the healer’s trail to discover the truth",
       "unclear": [
-        ""
+        "\"the healer promised to save us\"",
+        "\"and my sister lay cold beside an open window clutching a braid that was not hers.\""
       ]
     },
     "verdict": {
       "script": {
         "pass": false,
         "notes": [
-          "The opening line must establish when and where the story begins. Add a sentence such as: \"It is spring 1923 in the quiet town of Willow Creek.\""
+          "The voiceover does not establish a clear beginning (when and where the story starts).",
+          "\"The healer promised to save us\" is unclear – the speaker never explains what the healer offers or why it matters.",
+          "\"and my sister lay cold beside an open window clutching a braid that was not hers.\" is ambiguous; the listener cannot tell if the braid belongs to her sister or someone else.",
+          "There is no explicit showing of how Cress’s feelings change after learning about her father’s disappearance."
         ]
       },
       "pictures": {
-        "pass": true,
-        "notes": []
+        "pass": false,
+        "notes": [
+          "Picture 2 conflicts with picture 3 – it shows the sister standing while picture 3 shows her lying dead.",
+          "The sequence jumps from a moment of blood coughing straight to a funeral pyre without showing the transition.",
+          "There is no visual that directly ties Cress’s personal stake (protecting others) to the healer’s request for hair.",
+          "Picture 5 (“embroidered thread”) feels out of place and does not advance the narrative."
+        ]
       }
     }
   },
@@ -593,10 +699,14 @@
     "roadmap": [],
     "cast": [],
     "script": [],
-    "composition": []
+    "composition": [
+      "Beat \"beat4\"'s plan says \"tilt\" but shot \"s4\" makes a drift-out.",
+      "Beat \"beat5\"'s plan says \"tilt\" but shot \"s5\" makes a hold."
+    ]
   },
   "revised": [
-    "script"
+    "script",
+    "composition"
   ],
   "film": {
     "version": 2,
@@ -604,74 +714,76 @@
     "speaker": "Cress",
     "assets": [
       {
-        "id": "plate1",
+        "id": "plate-home",
         "role": "plate",
         "canvas": "landscape",
         "transparent": false,
-        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. painting. Palette: sickly desaturated – bone white, bruise purple, moss green, iron black. Light: cold blue dusk (low-key, deep shadows, moon or candle source).\nwide shot. town square with snow and dim lanterns\nAs they must look:\n- Cress: Female Human Ranger. Cressida Has silver moonlit hair and fare skin, She wears purple, red, and black leathers. a Jacket, trousers and a shirt. Coiled by her waist is a whip, on the other side is a hand crossbow\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
-        "reference": "portrait"
+        "prompt": "A still for a cinematic cutscene. Mood: Gothic horror: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. Gothic horror. Palette: low-key, desaturated, bone white, bruise purple, moss green, iron black. Light: warm candle glow (moonlit or candlelit).\nwide shot. Village home interior with dim hearth. Sister coughing blood.\nAs they must look:\n- sister: late teenage girl, slight build, long black hair, eyes still glimmering; she wore a faded blue ribbon in her hair\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
       },
       {
-        "id": "plate2",
+        "id": "plate-training",
         "role": "plate",
         "canvas": "landscape",
         "transparent": false,
-        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. painting. Palette: sickly desaturated – bone white, bruise purple, moss green, iron black. Light: cold blue dusk with flicker (low-key, deep shadows, moon or candle source).\nmedium shot. broken street corner with shattered window and faint bloodstains on stone\nAs they must look:\n- Cress: Female Human Ranger. Cressida Has silver moonlit hair and fare skin, She wears purple, red, and black leathers. a Jacket, trousers and a shirt. Coiled by her waist is a whip, on the other side is a hand crossbow\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
-        "reference": "portrait"
+        "prompt": "A still for a cinematic cutscene. Mood: Gothic horror: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. Gothic horror. Palette: low-key, desaturated, bone white, bruise purple, moss green, iron black. Light: cold moonlit (moonlit or candlelit).\nmedium shot. Dim training room with flickering lanterns\nThe full scene, edge to edge.\nOnly the place itself: no people or creatures in it — they are drawn separately and laid over it.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
       },
       {
-        "id": "plate3",
-        "role": "plate",
+        "id": "cress-early",
+        "role": "subject",
         "canvas": "landscape",
-        "transparent": false,
-        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. painting. Palette: sickly desaturated – bone white, bruise purple, moss green, iron black. Light: cold blue dusk with candle flicker (low-key, deep shadows, moon or candle source).\nmedium shot. study with shelves of grimoires and a single candle\nAs they must look:\n- Cress: Female Human Ranger. Cressida Has silver moonlit hair and fare skin, She wears purple, red, and black leathers. a Jacket, trousers and a shirt. Coiled by her waist is a whip, on the other side is a hand crossbow\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
+        "transparent": true,
+        "prompt": "A still for a cinematic cutscene. Mood: Gothic horror: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. Gothic horror. Palette: low-key, desaturated, bone white, bruise purple, moss green, iron black. Light: cold moonlit (moonlit or candlelit).\nmedium shot. Cress practicing a spell with staff\nAs they must look:\n- Cress: Female Human Ranger. Cressida Has silver moonlit hair and fare skin, She wears purple, red, and black leathers. a Jacket, trousers and a shirt. Coiled by her waist is a whip, on the other side is a hand crossbow\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nOnly this subject, on a transparent background, lit to sit in the scene below it.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
         "reference": "portrait"
       },
       {
-        "id": "plate4",
+        "id": "cress-late",
+        "role": "subject",
+        "canvas": "landscape",
+        "transparent": true,
+        "prompt": "A still for a cinematic cutscene. Mood: Gothic horror: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. Gothic horror. Palette: low-key, desaturated, bone white, bruise purple, moss green, iron black. Light: cold moonlit (moonlit or candlelit).\nmedium shot. Cress meditating, eyes closed, after instruction\nAs they must look:\n- Cress: Female Human Ranger. Cressida Has silver moonlit hair and fare skin, She wears purple, red, and black leathers. a Jacket, trousers and a shirt. Coiled by her waist is a whip, on the other side is a hand crossbow\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nOnly this subject, on a transparent background, lit to sit in the scene below it.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
+        "reference": "portrait"
+      },
+      {
+        "id": "plate-pocket",
         "role": "plate",
         "canvas": "tall",
         "transparent": false,
-        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. painting. Palette: sickly desaturated – bone white, bruise purple, moss green, iron black. Light: cold blue dusk with candle light (low-key, deep shadows, moon or candle source).\nclose shot. window sill with faded bootprints and a faint glow of candle\nAs they must look:\n- Cress: Female Human Ranger. Cressida Has silver moonlit hair and fare skin, She wears purple, red, and black leathers. a Jacket, trousers and a shirt. Coiled by her waist is a whip, on the other side is a hand crossbow\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
-        "reference": "portrait"
+        "prompt": "A still for a cinematic cutscene. Mood: Gothic horror: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. Gothic horror. Palette: low-key, desaturated, bone white, bruise purple, moss green, iron black. Light: cold moonlit (moonlit or candlelit).\ndetail shot. Pouch interior with stitched thread visible. Close-up of embroidered thread on cloth.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
       },
       {
-        "id": "plate5",
+        "id": "plate-parchment",
+        "role": "plate",
+        "canvas": "tall",
+        "transparent": false,
+        "prompt": "A still for a cinematic cutscene. Mood: Gothic horror: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. Gothic horror. Palette: low-key, desaturated, bone white, bruise purple, moss green, iron black. Light: cold moonlit (moonlit or candlelit).\nclose shot. Healer's parchment with inked request. Lock of hair tied in a small knot on parchment.\nAs they must look:\n- lock of hair: 4‑inch length, human black hair, slightly frayed edges, intact\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
+      },
+      {
+        "id": "plate-camp",
         "role": "plate",
         "canvas": "landscape",
         "transparent": false,
-        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. painting. Palette: sickly desaturated – bone white, bruise purple, moss green, iron black. Light: cold blue dusk with candle flicker (low-key, deep shadows, moon or candle source).\ndetail shot. close up of the braided hair on her jacket sleeve\nAs they must look:\n- Cress: Female Human Ranger. Cressida Has silver moonlit hair and fare skin, She wears purple, red, and black leathers. a Jacket, trousers and a shirt. Coiled by her waist is a whip, on the other side is a hand crossbow\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
-        "reference": "portrait"
+        "prompt": "A still for a cinematic cutscene. Mood: Gothic horror: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. Gothic horror. Palette: low-key, desaturated, bone white, bruise purple, moss green, iron black. Light: cold moonlit (moonlit or candlelit).\nmedium shot. Healer's camp at dusk with flickering lanterns\nThe full scene, edge to edge.\nOnly the place itself: no people or creatures in it — they are drawn separately and laid over it.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames."
       },
       {
-        "id": "plate6",
-        "role": "plate",
-        "canvas": "tall",
-        "transparent": false,
-        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. painting. Palette: sickly desaturated – bone white, bruise purple, moss green, iron black. Light: cold blue dusk with candle flicker (low-key, deep shadows, moon or candle source).\nmedium shot. interior room with a lit window and bootprints on sill\nAs they must look:\n- Cress: Female Human Ranger. Cressida Has silver moonlit hair and fare skin, She wears purple, red, and black leathers. a Jacket, trousers and a shirt. Coiled by her waist is a whip, on the other side is a hand crossbow\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
-        "reference": "portrait"
-      },
-      {
-        "id": "plate7",
-        "role": "plate",
-        "canvas": "tall",
-        "transparent": false,
-        "prompt": "A still for a cinematic cutscene. Art style: Dark gothic horror painting: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. painting. Palette: sickly desaturated – bone white, bruise purple, moss green, iron black. Light: cold blue moonlight, no candle (low-key, deep shadows, moon or candle source).\nmedium shot. interior window opening to a moonlit courtyard with bootprints visible on sill\nAs they must look:\n- Cress: Female Human Ranger. Cressida Has silver moonlit hair and fare skin, She wears purple, red, and black leathers. a Jacket, trousers and a shirt. Coiled by her waist is a whip, on the other side is a hand crossbow\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nThe full scene, edge to edge.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
-        "reference": "portrait"
+        "id": "healer-appearance",
+        "role": "subject",
+        "canvas": "landscape",
+        "transparent": true,
+        "prompt": "A still for a cinematic cutscene. Mood: Gothic horror: low-key light with deep shadow over most of the frame, a desaturated, sickly palette (bone white, bruise purple, moss green, iron black), light from the moon, a candle, a lantern or a pale overcast sky, mist and decay, a sense that something is wrong. Never bright sunlight, golden hour, clear blue sky, vivid or cheerful colour, lush green. Gothic horror. Palette: low-key, desaturated, bone white, bruise purple, moss green, iron black. Light: cold moonlit (moonlit or candlelit).\nmedium shot. Healer emerging from the shadows\nAs they must look:\n- travelling healer: adult female, slender build, dark curls, patched robe, carries a satchel of herbs\nCorrect anatomy: every person has exactly two arms and two hands with five fingers each, in a simple, natural pose; no extra or merged limbs. Weapons and tools they carry stay stowed on the belt, back or hip unless this shot shows them in use.\nOnly this subject, on a transparent background, lit to sit in the scene below it.\nAnyone dead or badly hurt is drawn lying still with eyes closed, as if asleep: no blood, wounds or gore.\nNo text, lettering, numbers, captions, borders or frames.",
+        "reference": "plate-camp"
       }
     ],
     "shots": [
       {
-        "id": "shot1",
+        "id": "s1",
         "beat": "beat1",
         "canvas": "landscape",
         "lines": [
-          "I was a small‑town girl when my sister began coughing up blood in winter.",
-          "The healer asked for only a lock of her hair, saying, 'A single braid hides all.'"
+          "In our village square, early winter brought my sister coughing blood. I wrapped her in blankets and promised she would recover."
         ],
         "layers": [
           {
-            "asset": "plate1",
+            "asset": "plate-home",
             "depth": 1
           }
         ],
@@ -679,12 +791,12 @@
           "from": {
             "x": 50,
             "y": 60,
-            "zoom": 100
+            "zoom": 110
           },
           "to": {
             "x": 50,
             "y": 60,
-            "zoom": 100
+            "zoom": 120
           },
           "easing": "linear"
         },
@@ -694,189 +806,118 @@
           "ms": 0
         },
         "grade": {
-          "from": "neutral"
+          "from": "warm"
         }
       },
       {
-        "id": "shot2",
+        "id": "s2a",
+        "beat": "beat2",
+        "canvas": "landscape",
+        "lines": [],
+        "layers": [
+          {
+            "asset": "plate-home",
+            "depth": 1
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 50,
+            "zoom": 100
+          },
+          "to": {
+            "x": 50,
+            "y": 60,
+            "zoom": 220
+          },
+          "easing": "linear"
+        },
+        "holdMs": 3500,
+        "transition": {
+          "effect": "state-dissolve",
+          "ms": 1600
+        },
+        "grade": {
+          "from": "warm"
+        }
+      },
+      {
+        "id": "s2b",
         "beat": "beat2",
         "canvas": "landscape",
         "lines": [
-          "On the next new moon, three neighbors were dead, my father vanished, and my sister lay cold beside an open window clutching a small braid that was not her own."
+          "The healer promised to save us, but by the next new moon three neighbors lay dead, my father vanished.",
+          "and my sister lay cold beside an open window clutching a braid that was not hers."
         ],
         "layers": [
           {
-            "asset": "plate2",
+            "asset": "plate-home",
             "depth": 1
           }
         ],
         "camera": {
           "from": {
             "x": 50,
-            "y": 55,
-            "zoom": 100
+            "y": 60,
+            "zoom": 220
           },
           "to": {
             "x": 50,
-            "y": 55,
-            "zoom": 100
+            "y": 70,
+            "zoom": 120
           },
           "easing": "linear"
         },
+        "pairOf": "s2a",
         "holdMs": 900,
         "transition": {
-          "effect": "cut",
-          "ms": 0
+          "effect": "dissolve",
+          "ms": 900
         },
         "grade": {
           "from": "cold"
-        },
-        "effects": [
-          {
-            "kind": "fog",
-            "strength": "light"
-          }
-        ]
-      },
-      {
-        "id": "shot3",
-        "beat": "beat3",
-        "canvas": "landscape",
-        "lines": [
-          "I apprenticed to an old witch‑hunter, learning to read charms, follow hidden trails, and wield a whip when danger came close."
-        ],
-        "layers": [
-          {
-            "asset": "plate3",
-            "depth": 1
-          }
-        ],
-        "camera": {
-          "from": {
-            "x": 50,
-            "y": 60,
-            "zoom": 100
-          },
-          "to": {
-            "x": 50,
-            "y": 60,
-            "zoom": 100
-          },
-          "easing": "linear"
-        },
-        "holdMs": 900,
-        "transition": {
-          "effect": "cut",
-          "ms": 0
-        },
-        "grade": {
-          "from": "neutral"
-        },
-        "effects": [
-          {
-            "kind": "dust",
-            "strength": "light"
-          }
-        ]
-      },
-      {
-        "id": "shot4",
-        "beat": "beat4",
-        "canvas": "tall",
-        "lines": [
-          "Even with this knowledge, I cannot explain why my father's bootprints were the only ones beneath that window."
-        ],
-        "layers": [
-          {
-            "asset": "plate4",
-            "depth": 1
-          }
-        ],
-        "camera": {
-          "from": {
-            "x": 50,
-            "y": 65,
-            "zoom": 120
-          },
-          "to": {
-            "x": 50,
-            "y": 65,
-            "zoom": 120
-          },
-          "easing": "linear"
-        },
-        "holdMs": 900,
-        "transition": {
-          "effect": "cut",
-          "ms": 0
-        },
-        "grade": {
-          "from": "neutral"
         }
       },
       {
-        "id": "shot5",
-        "beat": "beat5",
+        "id": "s3",
+        "beat": "beat3",
         "canvas": "landscape",
         "lines": [
-          "If I do nothing now, the healer who asks for hair again could be my next victim."
+          "Afterward I apprenticed to a witch hunter, learned to trace trails and expose cures.",
+          "My mentor grew too weak to travel; rumors spread that another healer demanded hair instead of silver."
         ],
         "layers": [
           {
-            "asset": "plate5",
+            "asset": "plate-training",
             "depth": 1
+          },
+          {
+            "asset": "cress-early",
+            "depth": 1.2,
+            "fadeOut": {
+              "at": 0.5,
+              "ms": 1500
+            }
+          },
+          {
+            "asset": "cress-late",
+            "depth": 1.2,
+            "fadeIn": {
+              "at": 0.5,
+              "ms": 1500
+            }
           }
         ],
         "camera": {
           "from": {
             "x": 50,
             "y": 60,
-            "zoom": 150
-          },
-          "to": {
-            "x": 50,
-            "y": 60,
-            "zoom": 150
-          },
-          "easing": "linear"
-        },
-        "holdMs": 900,
-        "transition": {
-          "effect": "cut",
-          "ms": 0
-        },
-        "grade": {
-          "from": "neutral"
-        },
-        "effects": [
-          {
-            "kind": "dust",
-            "strength": "light"
-          }
-        ]
-      },
-      {
-        "id": "shot6",
-        "beat": "beat6",
-        "canvas": "tall",
-        "lines": [
-          "I put on my jacket, clutching the embroidery, and step toward the open window."
-        ],
-        "layers": [
-          {
-            "asset": "plate6",
-            "depth": 1
-          }
-        ],
-        "camera": {
-          "from": {
-            "x": 50,
-            "y": 65,
             "zoom": 120
           },
           "to": {
             "x": 50,
-            "y": 65,
+            "y": 60,
             "zoom": 120
           },
           "easing": "linear"
@@ -891,29 +932,113 @@
         }
       },
       {
-        "id": "shot7",
-        "beat": "beat6",
+        "id": "s4",
+        "beat": "beat4",
         "canvas": "tall",
         "lines": [
-          "Only his bootprints lie there; the single braid I carry holds every clue I need.",
-          "I will follow these prints to find who killed my family."
+          "I keep my sister’s embroidery in my jacket pocket and stare at my father’s bootprints on the floor by the open window, wondering why they were footprints."
         ],
         "layers": [
           {
-            "asset": "plate7",
+            "asset": "plate-pocket",
             "depth": 1
           }
         ],
         "camera": {
           "from": {
             "x": 50,
-            "y": 65,
+            "y": 70,
+            "zoom": 160
+          },
+          "to": {
+            "x": 50,
+            "y": 60,
+            "zoom": 150
+          },
+          "easing": "linear"
+        },
+        "holdMs": 900,
+        "transition": {
+          "effect": "cut",
+          "ms": 0
+        },
+        "grade": {
+          "from": "neutral"
+        }
+      },
+      {
+        "id": "s5",
+        "beat": "beat5",
+        "canvas": "tall",
+        "lines": [
+          "If I ignore the healer’s demand for hair, I become a target or let others fall into unseen danger."
+        ],
+        "layers": [
+          {
+            "asset": "plate-parchment",
+            "depth": 1
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 70,
+            "zoom": 160
+          },
+          "to": {
+            "x": 50,
+            "y": 60,
+            "zoom": 160
+          },
+          "easing": "linear"
+        },
+        "holdMs": 900,
+        "transition": {
+          "effect": "dissolve",
+          "ms": 900
+        },
+        "grade": {
+          "from": "dread"
+        },
+        "effects": [
+          {
+            "kind": "fog",
+            "strength": "light"
+          }
+        ]
+      },
+      {
+        "id": "s6",
+        "beat": "beat6",
+        "canvas": "landscape",
+        "lines": [
+          "I set out to follow the healer’s trail and find why my father’s bootprints were unique, so I can stop this cycle.",
+          "I will not let them win."
+        ],
+        "layers": [
+          {
+            "asset": "plate-camp",
+            "depth": 1
+          },
+          {
+            "asset": "healer-appearance",
+            "depth": 1.2,
+            "fadeIn": {
+              "at": 0.5,
+              "ms": 1500
+            }
+          }
+        ],
+        "camera": {
+          "from": {
+            "x": 50,
+            "y": 70,
             "zoom": 120
           },
           "to": {
             "x": 50,
-            "y": 65,
-            "zoom": 120
+            "y": 70,
+            "zoom": 135
           },
           "easing": "linear"
         },
@@ -924,13 +1049,7 @@
         },
         "grade": {
           "from": "neutral"
-        },
-        "effects": [
-          {
-            "kind": "fog",
-            "strength": "light"
-          }
-        ]
+        }
       }
     ]
   }

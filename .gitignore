@@ -18,6 +18,7 @@ packages/api/storage/creature-catalogue.json
 packages/api/storage/prop-catalogue.json
 packages/api/storage/planning-stats.json
 packages/api/storage/saved-adventures/
+packages/api/storage/storyboard-archive/
 packages/api/storage/npc-faces/
 packages/api/storage/npc-frames/
 packages/addons/calendar-themes/*/

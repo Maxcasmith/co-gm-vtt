@@ -97,12 +97,26 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Pre Closed Testing Release List.md",
+                "file": "Ideas.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "Pre Closed Testing Release List"
+              "title": "Ideas"
+            }
+          },
+          {
+            "id": "92903f09236ba924",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "Spell prompt.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "Spell prompt"
             }
           },
           {
@@ -120,7 +134,7 @@
             }
           }
         ],
-        "currentTab": 6
+        "currentTab": 7
       },
       {
         "id": "677ae37ec860956c",
@@ -303,17 +317,18 @@
       "bases:Create new base": false
     }
   },
-  "active": "c1110c5db542af68",
+  "active": "92903f09236ba924",
   "lastOpenFiles": [
-    "Post Closed Testing Release New feature list.md",
     "Ideas.md",
+    "Spell prompt.md",
+    "Pre Closed Testing Release List.md",
+    "Post Closed Testing Release New feature list.md",
     "Character creation notes.md",
     "Homebrew/Optional Game Rules/Rogue.md",
     "Homebrew/Feats/Origin/Cursed Blood.md",
     "Homebrew/Feats/Origin/Spellbreaker.md",
     "Storyboard notes.md",
     "Session notes.md",
-    "Pre Closed Testing Release List.md",
     "Homebrew/Backgrounds/Witch Hunter.md",
     "Homebrew/Backgrounds/Lycanthrope.md",
     "Homebrew/Classes/Paladin -.md",

@@ -138,12 +138,13 @@ export function leakedNames(pack: SourcePack, text: string): string[] {
 export function strangerRoles(pack: SourcePack, people: Array<{ name: string; as: string }>): Array<{ name: string; as: string }> {
   const text = packText(pack);
   const bare = (n: string) => n.split(/\s+/).filter(w => !/^(?:Warden|Captain|Lord|Lady|Sir|Dame|Collector|Sergeant|Master|Mistress)$/.test(w)).join(' ');
-  const roles = [...people];
+  // Only the unmet: someone the world's own story names (its ruler, its villain) keeps their name.
+  const roles: Array<{ name: string; as: string }> = [];
   for (const name of pack.unmet ?? []) {
     const known = people.find(p => p.name === name || bare(p.name) === bare(name));
     const intro = text.match(new RegExp(String.raw`(?:\p{Lu}[\p{L}'’-]*['’]s\s+)?(\p{Ll}[\p{L}-]+),\s+` + bare(name), 'u'));
     const as = known?.as ?? (intro ? `the ${intro[1]}` : 'someone');
-    if (!known) roles.push({ name, as });
+    roles.push({ name, as });
     // Every way a pass might write them, longest first so a full name goes before its parts: "warden Dena Sar",
     // "Dena Sar", "Dena", "Sar".
     const title = name.split(/\s+/)[0]!;
@@ -164,5 +165,7 @@ export function strangerRoles(pack: SourcePack, people: Array<{ name: string; as
 export function tidyRoles(text: string): string {
   return text
     .replace(/\b(\p{L}+) (the \1)\b/giu, '$2')
-    .replace(/\b[Tt]he (\p{L}[\p{L}-]*), (\p{Lu}[\p{L}'’-]*['’]s) \1\b,?/gu, '$2 $1');
+    .replace(/\b[Tt]he (\p{L}[\p{L}-]*), (\p{Lu}[\p{L}'’-]*['’]s) \1\b,?/gu, '$2 $1')
+    // "Ilyr's the collector" → "Ilyr's collector".
+    .replace(/(\p{Lu}[\p{L}'’-]*['’]s) the\b/gu, '$1');
 }
