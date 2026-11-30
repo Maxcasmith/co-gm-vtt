@@ -33,6 +33,7 @@ import { installCrashLog, logError } from './logger.ts';
 import { LLM_STUB } from './providers/stub.ts';
 import { resumeWorldGen } from './worldGen.ts';
 import { resumeContinents } from './continentGen.ts';
+import { resumeWaterNames } from './waterNames.ts';
 import { resumeCrawlGen } from './dungeon/crawlGen.ts';
 
 app.use('/api/config', configRouter);
@@ -80,5 +81,6 @@ httpServer.listen(PORT, '0.0.0.0', () => {
   // A restart mid-generation leaves a campaign's world half-built — finish it.
   void resumeWorldGen();
   void resumeContinents();
+  void resumeWaterNames();
   void resumeCrawlGen();
 });

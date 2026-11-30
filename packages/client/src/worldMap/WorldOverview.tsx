@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CalendarStart, ContinentInfo, ContinentUpdate, GroupColor, PlayerWorldMap } from 'shared';
-import { continentAt, formatCalendarDate, hexSpace, isSnowy, landTerrain, landmassOf, type Landmass, type LandTerrain } from 'shared';
+import { continentAt, formatCalendarDate, hexSpace, isSnowy, islandChains, landTerrain, landmassOf, seaAnchors, type Landmass, type LandTerrain } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import Paginated from '../Paginated.tsx';
 
@@ -84,6 +84,8 @@ export function worldImageFor(seed: string): Promise<CanvasImageSource> {
   return image;
 }
 
+/** How near a sea's label (hex-space units) a click on open water picks that sea. */
+const SEA_PICK = 25;
 /** The kinds of place the browser groups the world into — its first level. */
 type Kind = 'continents' | 'islands' | 'seas';
 const KINDS: Array<{ key: Kind; label: string; one: string; many: string; none: string }> = [
@@ -105,6 +107,11 @@ export default function WorldOverview({ map, myTrack, onClose, voyage, calendar 
   const [hovering, setHovering] = useState(false);
   const land = landmassOf(map.seed);
   const extent = useMemo(() => extentOf(land), [land]);
+  // Where each named place's label sits (hex space): a continent's centre, a chain's middle, a sea's water.
+  const chains = useMemo(() => islandChains(land), [land]);
+  const spots = useMemo(() => new Map<string, { x: number; y: number }>([
+    ...land.seeds.filter(s => s.kind === 'continent').map(s => [s.id, s] as const), ...chains.map(c => [c.id, c] as const), ...seaAnchors(land).map(s => [s.id, s] as const),
+  ]), [land, chains]);
   const [image, setImage] = useState<CanvasImageSource | null>(null);
   useEffect(() => {
     let live = true;
@@ -144,11 +151,13 @@ export default function WorldOverview({ map, myTrack, onClose, voyage, calendar 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const c of labelled) {
-      const seed = land.seeds.find(s => s.id === c.id);
-      if (!seed) continue;
-      const p = toPx(seed.x, seed.y);
+      const spot = spots.get(c.id);
+      if (!spot) continue;
+      const p = toPx(spot.x, spot.y);
       const lit = glow.includes(c.id);
-      ctx.font = `${c.id === picked || lit ? 700 : 600} ${lit ? 17 : 14}px Cinzel, serif`;
+      // Seas in italic, smaller than the land, so water reads apart from land.
+      const sea = placesOf('seas').includes(c);
+      ctx.font = `${sea ? 'italic ' : ''}${c.id === picked || lit ? 700 : 600} ${(lit ? 17 : 14) - (sea ? 2 : 0)}px Cinzel, serif`;
       if (lit) {
         // A wide gold bloom (stacked passes), then a gold halo round the letters.
         ctx.shadowColor = 'rgba(255, 214, 120, 1)';
@@ -176,15 +185,17 @@ export default function WorldOverview({ map, myTrack, onClose, voyage, calendar 
       ctx.stroke();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [image, extent, size, labelled.map(c => c.id).join('|'), picked, glow.join('|'), myHex, land]);
+  }, [image, extent, size, labelled.map(c => c.id).join('|'), picked, glow.join('|'), myHex, spots]);
 
-  /** The named place under the pointer — a continent, or a named island chain — and its kind. */
+  /** The named place under the pointer — a continent, an island's chain, or the sea round its label — and its kind. */
   function placeAt(e: React.MouseEvent<HTMLCanvasElement>): { id: string; kind: Kind } | null {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width * 2 - 1) * extent, y = ((e.clientY - rect.top) / rect.height * 2 - 1) * extent;
     const owner = land.sampleAt(x, y).owner;
-    const k = owner ? KINDS.find(k => placesOf(k.key).some(p => p.id === owner)) : undefined;
-    return owner && k ? { id: owner, kind: k.key } : null;
+    const sea = owner ? undefined : placesOf('seas').find(s => { const p = spots.get(s.id); return p && Math.hypot(p.x - x, p.y - y) < SEA_PICK; });
+    const id = sea?.id ?? (owner && (chains.find(c => c.islands.includes(owner))?.id ?? owner));
+    const k = id ? KINDS.find(k => placesOf(k.key).some(p => p.id === id)) : undefined;
+    return id && k ? { id, kind: k.key } : null;
   }
   // Clicking land opens what it belongs to; pointing at it lights its label.
   function onClick(e: React.MouseEvent<HTMLCanvasElement>) {

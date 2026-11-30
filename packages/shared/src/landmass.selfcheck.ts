@@ -3,7 +3,7 @@
 // starting continent owns hex 0,0 and is about the old map's size, nothing else touches it, and
 // its heat map gives it some mountains and hills without burying it in them. Climate: the start sits in
 // the temperate band (not under snow), and across the seeds the world has both snowy ground and deserts.
-import { createLandmass, isSnowy, landTerrain } from './landmass.ts';
+import { createLandmass, isSnowy, islandChains, landTerrain, seaAnchors } from './landmass.ts';
 import { createTerrain, terrainHours, hexNeighbours, hexSpace, routeHours } from './worldMap.ts';
 
 function check(ok: unknown, msg: string): void { if (!ok) throw new Error(msg); }
@@ -63,4 +63,15 @@ check(world.snow > 0 && world.desert > 0, `the worlds have snowy (${world.snow})
 }
 // Difficult terrain doesn't stack: snow doubles open ground, up to forest's 4, and never slows forest or mountain more.
 check(terrainHours('road', true) === 2 && terrainHours('plains', true) === 4 && terrainHours('forest', true) === 4 && terrainHours('mountain', true) === 8, 'snowy hours');
+// Island chains hold each island at most once (small lone ones in none); each sea's label sits on open water between two continents.
+for (const seed of ['one', 'two', 'three']) {
+  const land = createLandmass(seed), isles = land.seeds.filter(s => s.kind === 'island').map(s => s.id).sort();
+  const chains = islandChains(land), seas = seaAnchors(land);
+  const inChains = chains.flatMap(c => c.islands);
+  check(new Set(inChains).size === inChains.length && inChains.every(id => isles.includes(id)), `${seed}: no island in two chains`);
+  check(chains.every(c => c.islands.length > 1 || Math.max(...land.seeds.filter(s => s.id === c.id).map(s => s.rx)) >= 7), `${seed}: a lone chain is a big island`);
+  check(chains.length >= 2 && chains.length < isles.length, `${seed}: ${chains.length} chains of ${isles.length} islands`);
+  check(seas.length >= 2, `${seed}: ${seas.length} seas`);
+  check(seas.every(s => !land.sampleAt(s.x, s.y).owner), `${seed}: sea labels on water`);
+}
 console.log('landmass selfcheck OK');

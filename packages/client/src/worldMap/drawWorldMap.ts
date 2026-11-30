@@ -1,5 +1,5 @@
 import type { GenreTone, GroupColor, Hex, MapLocation, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
-import { createTerrain, findRoute, type TerrainAt, landmassOf, hexEquals, hexKey, hexNeighbours, hexToPixel, parseHexKey, pixelToHex, regionAt, type Route } from 'shared';
+import { createTerrain, findRoute, type TerrainAt, islandChains, landmassOf, seaAnchors, hexEquals, hexKey, hexNeighbours, hexToPixel, parseHexKey, pixelToHex, regionAt, type Route } from 'shared';
 import { toScreen, toWorld, type Camera } from './useMapCamera.ts';
 import { PALETTES } from './terrainPalettes.ts';
 import { drawCoast, drawMarks, drawRivers, drawShading, drawTimeOfDay, MARKS_FROM_R, shadeStep, type ArtHex } from './terrainArt.ts';
@@ -232,6 +232,32 @@ export function drawWorldMap(d: DrawInput): void {
       const s = toScreen(cam, width, height, hexToPixel(region.hex, HEX));
       // Above the region's heart, clear of any town pin standing on it.
       ctx.fillText(region.name.toUpperCase(), s.x, s.y - Math.max(36, r * 3));
+    }
+  }
+
+  // Seas and island chains, named (WorldInfo) — seas in italic over open water, islands smaller.
+  if (map.world) {
+    const land = landmassOf(map.seed);
+    const spots = new Map([...islandChains(land), ...seaAnchors(land)].map(p => [p.id, p]));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const [list, font, colour] of [
+      [map.world.seas, `italic 600 ${Math.round(13 + 6 * cam.zoom)}px Cinzel, serif`, 'rgba(214,232,240,0.6)'],
+      [map.world.islands, `600 ${Math.round(10 + 3 * cam.zoom)}px Cinzel, serif`, 'rgba(240,235,222,0.75)'],
+    ] as const) {
+      ctx.font = font;
+      for (const place of list ?? []) {
+        const spot = spots.get(place.id);
+        if (!spot) continue;
+        // Hex space to world pixels: hexSpace is hexToPixel at size 1/√3.
+        const s = toScreen(cam, width, height, { x: spot.x * HEX * Math.sqrt(3), y: spot.y * HEX * Math.sqrt(3) });
+        if (s.x < -200 || s.x > width + 200 || s.y < -50 || s.y > height + 50) continue;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(14,12,16,0.45)';
+        ctx.strokeText(place.name, s.x, s.y);
+        ctx.fillStyle = colour;
+        ctx.fillText(place.name, s.x, s.y);
+      }
     }
   }
 

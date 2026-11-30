@@ -335,7 +335,7 @@ export function rebuildWorldMap(old: WorldMapState, regions: GenRegion[], startS
     }
   }
   const groupHexes = Object.fromEntries(Object.entries(old.groupHexes).map(([track, h]) => [track, moved(h!)]));
-  return { ...old, locations: fresh.locations, roads: fresh.roads, groupHexes, ...(fresh.world ? { world: fresh.world } : {}) };
+  return { ...old, locations: fresh.locations, roads: fresh.roads, groupHexes, ...(fresh.world ? { world: { ...old.world, ...fresh.world } } : {}) };
 }
 
 /** Settlements joined by a minimum spanning tree (shortest links first, by hex distance), each link

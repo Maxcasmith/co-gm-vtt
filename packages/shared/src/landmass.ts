@@ -70,8 +70,8 @@ export interface WorldInfo {
   /** The world's own name, from the world seed — the World view's title. */
   name?: string | undefined;
   continents: ContinentInfo[];
-  /** Named island chains ("the Thousand Isles") and seas, same shape — none are named yet. An island
-   * chain's id is one of its islands' LandSeed ids, where the World view puts its label. */
+  /** Named island chains ("the Thousand Isles") and seas, same shape (named after the continents —
+   * waterNames.ts). A chain's id is its IslandChain id, a sea's its SeaAnchor id; both from the seed. */
   islands?: ContinentInfo[] | undefined;
   seas?: ContinentInfo[] | undefined;
 }
@@ -246,6 +246,66 @@ export function landmassOf(seed: string): Landmass {
   let land = cache.get(seed);
   if (!land) { land = createLandmass(seed); cache.set(seed, land); }
   return land;
+}
+
+/** Islands closer than this (centre to centre, hexes) are one chain. */
+const CHAIN_REACH = 65;
+/** A lone island is named only this big (long half-axis, hexes; islands run 2.5–9) — smaller ones go unnamed. */
+const BIG_ISLAND = 7;
+/** A sea needs at least this much open water (hexes) on the line between its two shores. */
+const SEA_MIN_WATER = 12;
+
+/** A group of islands named together. `id` is its first island's LandSeed id; x, y the islands' middle. */
+export interface IslandChain { id: string; islands: string[]; x: number; y: number }
+/** A sea: the open water between two continents. x, y is the middle of that water, in hex space. */
+export interface SeaAnchor { id: string; between: [string, string]; x: number; y: number }
+
+/** The landmass's islands grouped into chains — near islands together. A lone island is a chain of
+ * one only if it's big (BIG_ISLAND); a small lone one belongs to no chain and goes unnamed. */
+export function islandChains(land: Landmass): IslandChain[] {
+  const isles = land.seeds.filter(s => s.kind === "island");
+  const root = new Map(isles.map(s => [s.id, s.id]));
+  const find = (id: string): string => { const r = root.get(id)!; return r === id ? id : find(r); };
+  for (const [i, a] of isles.entries()) for (const b of isles.slice(i + 1))
+    if (Math.hypot(a.x - b.x, a.y - b.y) < CHAIN_REACH) root.set(find(b.id), find(a.id));
+  const chains = new Map<string, LandSeed[]>();
+  for (const s of isles) chains.set(find(s.id), [...(chains.get(find(s.id)) ?? []), s]);
+  return [...chains.values()].filter(g => g.length > 1 || Math.max(g[0]!.rx, g[0]!.ry) >= BIG_ISLAND).map(group => {
+    const x = group.reduce((t, s) => t + s.x, 0) / group.length, y = group.reduce((t, s) => t + s.y, 0) / group.length;
+    // A long chain's middle can fall on a continent's coast — label its biggest island instead.
+    const big = group.reduce((m, s) => (s.rx * s.ry > m.rx * m.ry ? s : m));
+    const onContinent = land.seeds.find(s => s.id === land.sampleAt(x, y).owner)?.kind === "continent";
+    return { id: group[0]!.id, islands: group.map(s => s.id), ...(onContinent ? { x: big.x, y: big.y } : { x, y }) };
+  });
+}
+
+/** The seas: one between each continent and its two nearest, placed in the middle of the longest
+ * open water on the line between their centres. Pairs with too little water between, or a sea
+ * crowding one already placed, are skipped. */
+export function seaAnchors(land: Landmass): SeaAnchor[] {
+  const cs = land.seeds.filter(s => s.kind === "continent");
+  const pairs = new Set<string>();
+  for (const a of cs) {
+    const near = cs.filter(b => b !== a).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
+    for (const b of near.slice(0, 2)) pairs.add([a.id, b.id].sort().join("|"));
+  }
+  const seas: SeaAnchor[] = [];
+  for (const pair of [...pairs].sort()) {
+    const [a, b] = pair.split("|").map(id => cs.find(s => s.id === id)!) as [LandSeed, LandSeed];
+    const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y));
+    let best = { from: 0, len: 0 }, from = -1;
+    for (let k = 0; k <= steps; k++) {
+      const wet = !land.sampleAt(a.x + (b.x - a.x) * k / steps, a.y + (b.y - a.y) * k / steps).owner;
+      if (wet && from < 0) from = k;
+      if ((!wet || k === steps) && from >= 0) { const len = k - from; if (len > best.len) best = { from, len }; from = -1; }
+    }
+    if (best.len < SEA_MIN_WATER) continue;
+    const t = (best.from + best.len / 2) / steps;
+    const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+    if (seas.some(s => Math.hypot(s.x - x, s.y - y) < 40)) continue;
+    seas.push({ id: `s${seas.length}`, between: [a.id, b.id], x, y });
+  }
+  return seas;
 }
 
 /** The landmass a hex is on, for a map with continents — null at sea or on an old unbounded map. */

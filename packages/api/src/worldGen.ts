@@ -36,6 +36,7 @@ import { COMPASS, buildPoiSeedPrompt, poiMarks, readPoiSeeds } from './pointOfIn
 import { generateWorldState } from './session-processor/imagePrompts.ts';
 import { serialized } from './dungeon/creatureCatalogue.ts';
 import { logError } from './logger.ts';
+import { nameWaters } from './waterNames.ts';
 import { mirrorGeneration, outsideMirror } from './storage/mirror.ts';
 import { genStep, rollBackUnfinished } from './storage/genSteps.ts';
 import { classifyCampaignGenre } from './dungeon/genreTiles.ts';
@@ -151,6 +152,8 @@ async function seedWorld(slug: string, input: Pass1Input, provider: StoryProvide
     updateWorldMeta(slug, meta => { meta.genre = resolved; }, true),
   ]);
   await writeCampaignFile(slug, 'worldgen.json', JSON.stringify(st, null, 2));
+  // The islands and seas, named against the continents — in the background, never holding up play.
+  void nameWaters(slug, provider);
   return st;
 }
 

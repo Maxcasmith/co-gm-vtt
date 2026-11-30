@@ -1,5 +1,4 @@
 ### TODO
-Islands and seas need labelling for world map
 Populate all needed icons including spell icons
 Ensure sync up in exploration and dungeons
 Ensure dungeons get pre-genned where possible
@@ -15,6 +14,7 @@ Make "Start Session" and "End Session" only triggerable by account owner (Hide f
 Ensure levelled spells are in (At least until level 3-4)
 Ensure Witch Hunter and Lycanthrope origin feats work (Lycanthrope curse)
 Forgot password system
+Islands and seas need labelling for world map
 
 ---
 
