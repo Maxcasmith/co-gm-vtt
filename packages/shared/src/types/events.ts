@@ -607,8 +607,6 @@ export interface ClientToServerEvents {
   "reminder:get": () => void;
   /** Asks for the learned story events (answered with calendar:events) — each time the calendar opens. */
   "calendar:events:get": () => void;
-  "session:start": (payload: { campaignId: string }) => void;
-  "session:end": (payload: { campaignId: string }) => void;
   "token:move": (pos: TokenPosition) => void;
   /** Walk my own token to a cell of my group's town grid (shared townGrid.ts). */
   "town:move": (cell: { gx: number; gy: number }) => void;

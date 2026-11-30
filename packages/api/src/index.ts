@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { configRouter } from './routes/config.ts';
 import { campaignsRouter } from './routes/campaigns.ts';
+import { sessionControlRouter } from './sessionStart.ts';
 import { compendiumRouter } from './routes/compendium.ts';
 import { adventuresRouter } from './routes/adventures.ts';
 import { mapsRouter } from './routes/maps.ts';
@@ -61,6 +62,7 @@ app.use('/api/npc-faces', npcFacesRouter);
 app.use('/api/bug-reports', bugReportsRouter);
 app.use('/api/music', musicRouter);
 app.use('/api/campaigns', jukeboxRouter);
+app.use('/api/campaigns', sessionControlRouter);
 app.use('/api/loading', loadingScreensRouter);
 app.use('/api', authRouter);
 app.use('/api', userRouter);

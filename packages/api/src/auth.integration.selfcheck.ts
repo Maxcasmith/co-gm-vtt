@@ -17,6 +17,7 @@ import { setTrackLocations } from './partyGroups.ts';
 import { app, httpServer, activeSessions, registerDungeon, fightOf, unregisterFight } from './state.ts';
 import { registerSocketHandlers } from './socketHandlers/index.ts';
 import { campaignsRouter } from './routes/campaigns.ts';
+import { sessionControlRouter } from './sessionStart.ts';
 import { compendiumRouter } from './routes/compendium.ts';
 import { adventuresRouter } from './routes/adventures.ts';
 import { jukeboxRouter } from './routes/jukebox.ts';
@@ -166,6 +167,7 @@ async function main(): Promise<void> {
   app.use('/api/compendium', compendiumRouter);
   app.use('/api/adventures', adventuresRouter);
   app.use('/api/campaigns', jukeboxRouter);
+  app.use('/api/campaigns', sessionControlRouter);
   registerSocketHandlers();
   await new Promise<void>(r => httpServer.listen(0, '127.0.0.1', r));
   API = `http://127.0.0.1:${(httpServer.address() as AddressInfo).port}`;
@@ -260,10 +262,25 @@ async function main(): Promise<void> {
   const sa = await connectAs(ava);
   const sb = await connectAs(bo);
 
-  await check('a player starts the session', async () => {
+  await check('on SaaS, only the account that created the game starts its session', async () => {
+    activeSessions.delete(SLUG);
+    await writeWorldMeta(SLUG, { id: SLUG, name: 'Auth Test', campaignDir: SLUG, type: 'campaign', gamePassword: GAME_PASSWORD, ownerUserId: 'someone-else' });
+    process.env.DEPLOY_TARGET = 'saas';
+    try {
+      const signedOut = await fetch(`${API}/api/campaigns/${SLUG}/session/start`, { method: 'POST' });
+      assert.equal(signedOut.status, 403);
+      assert.deepEqual(await (await fetch(`${API}/api/campaigns/${SLUG}/session/control`)).json(), { owner: false });
+    } finally {
+      delete process.env.DEPLOY_TARGET;
+      await writeWorldMeta(SLUG, { id: SLUG, name: 'Auth Test', campaignDir: SLUG, type: 'campaign', gamePassword: GAME_PASSWORD });
+    }
+    assert.ok(!activeSessions.has(SLUG), 'a stranger started the session');
+  });
+
+  await check('on desktop, the host machine starts the session', async () => {
     clear();
     activeSessions.delete(SLUG);
-    sa.emit('session:start', { campaignId: SLUG });
+    assert.equal((await fetch(`${API}/api/campaigns/${SLUG}/session/start`, { method: 'POST' })).status, 200);
     await waitFor('session:state true', () => got('Bo', 'session:state', a => a[0] === true));
   });
 
@@ -525,7 +542,6 @@ async function main(): Promise<void> {
   await check("a socket can't act in another campaign", async () => {
     clear();
     sa.emit('roll:check', { campaignId: 'some-other-campaign', characterId: AVA.id, stat: 'str', skill: 'Athletics' });
-    sa.emit('session:end', { campaignId: 'some-other-campaign' });
     await sleep(500);
     assert.ok(!got('Ava', 'roll:result'));
   });

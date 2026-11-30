@@ -31,7 +31,7 @@ through combat chat, so runs don't stop at the first fight.
 **Resolved by research**
 - Driving a real server over sockets with fixture characters already works: `src/partyGroups.integration.selfcheck.ts`
   (`httpServer.listen(0)`, `registerSocketHandlers`, `issueToken`, `socket.io-client`).
-- A session starts with `session:start` (`socketHandlers/session.ts:18`); the DM is done when `dm:thinking` goes
+- A session starts with `POST /api/campaigns/:id/session/start` (`sessionStart.ts`); the DM is done when `dm:thinking` goes
   false; players talk with `chat:message` and roll with `roll:check` / `roll:save` (`socketHandlers/rolls.ts`).
 - A scratch copy of an adventure is one call, no LLM: `copyAdventureToCampaign` (`adventures/storage.ts:264`).
 - Swapping a feature's model for one process without writing config exists: `experiments/dm-model.ts`
@@ -46,7 +46,7 @@ through combat chat, so runs don't stop at the first fight.
    Max, 2026-11-22: a strong, consistent game on 20b carries over to paid models. Findings that are 20b quirks are
    in scope: fix them with general rules, engine checks or validators, never per-case prompt lines.
    A paid model runs only when named in env (`DM=…`, `overrideDmModel` pattern).
-2. Session end (`session:end`, hydration, recap) runs by default, since it's free on 20b. `END=0` skips it.
+2. Session end (`POST …/session/end`, hydration, recap) runs by default, since it's free on 20b. `END=0` skips it.
 3. Image generation (image workflows — tilesets, bestiary portraits, prop images are on today, `gpt-image-2`) and
    TTS are forced off for the run, in memory, never in `config.json`.
 
@@ -110,10 +110,10 @@ Accept: 10 lines for a canned scene read as a player, never as the DM.
 
 **2.3 `experiments/autoplay/play.ts`** — CREATING. **HARD** (timing: `dm:thinking`, `dmBatchWindowSeconds`, check
 prompts arriving after the reply; recommend Opus for this step). Flow: `copyAdventureToCampaign(ADVENTURE,
-__autoplay-<adv>-<stamp>)` → write the bot character → in-process server on port 0 → connect → `session:start` →
+__autoplay-<adv>-<stamp>)` → write the bot character → in-process server on port 0 → connect → `POST …/session/start` →
 loop TURNS: wait for `dm:thinking` false (timeout 180 s, logged as a finding) → a check asked of the bot gets
 `roll:check` / `roll:save` → else `chat:message` with `nextLine` → on a fight starting: phase 2 records it and stops
-the run. Then `session:end` (unless `END=0`), the auditor, the judge; delete the scratch campaign unless `KEEP=1`.
+the run. Then `POST …/session/end` (unless `END=0`), the auditor, the judge; delete the scratch campaign unless `KEEP=1`.
 Every workflow's model list is rewritten in memory to the local 20b and image/TTS flags off (one
 `localOnly()` beside `experiments/dm-model.ts`, same store-read override); a run refuses to start if any feature would
 still reach a paid provider.

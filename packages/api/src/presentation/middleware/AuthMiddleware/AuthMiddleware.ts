@@ -25,7 +25,7 @@ export async function licenseMiddleware(
 
 // The access token arrives in the httpOnly cookie (browsers — see presentation/authCookies.ts) or,
 // for non-browser callers, an "Authorization: Bearer <token>" header.
-function accessTokenFrom(req: AuthenticatedRequest): string | null {
+export function accessTokenFrom(req: Request): string | null {
   const fromCookie = req.cookies?.[ACCESS_COOKIE];
   if (typeof fromCookie === "string" && fromCookie) return fromCookie;
   const authHeader = req.headers.authorization;

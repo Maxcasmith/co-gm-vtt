@@ -10,8 +10,8 @@ FRONTEND_URL=http://localhost:5173
 # COOKIE_DOMAIN: leave blank on localhost. In production set the parent domain, e.g. .domain.com,
 # so the web site and payments.domain.com share one login.
 COOKIE_DOMAIN=
-# Browser origins allowed to make logged-in requests (web site + payments), comma-separated.
-AUTH_ORIGINS=http://localhost:5174,http://localhost:5175
+# Browser origins allowed to make logged-in requests (play client + web site + payments), comma-separated.
+AUTH_ORIGINS=http://localhost:5173,http://localhost:5174,http://localhost:5175
 
 # JWT Secret (CHANGE IN PRODUCTION! - for YOUR app's access tokens)
 JWT_SECRET=your-super-secret-jwt-key-change-this-in-production-32-chars-minimum

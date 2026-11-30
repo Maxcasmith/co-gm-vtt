@@ -1147,7 +1147,7 @@ whoever actually turns up. Intentional, don't re-flag:
   hero's HP, capped at 45%), so a bigger party meets more bodies, not bigger ones. Above low, two roles first when they
   fit. Selfcheck: 98% of 11,520 checks over 3 rosters × 4 tiers × parties 1-8 × levels 1-20 (most misses: a low fight
   over in under 2 rounds).
-- **When** (dungeon/encounterBuild.ts): every session start (socketHandlers/session.ts, before the recap) buys each
+- **When** (dungeon/encounterBuild.ts): every session start (sessionStart.ts, before the recap) buys each
   room not yet fought for the whole party; again each later session start until any of its bodies is discovered —
   then only its numbers are refitted, the count the party saw stays. A dungeon made mid-play is bought on the spot
   (effects.ts). A fight starting refits its room for the group in it (`groupOf`) and marks it `fought`: never touched
@@ -1607,6 +1607,12 @@ Decided with Max; don't re-flag:
   compendium/adventure writes need the admin token (`x-admin-token`, from `POST /api/admin/auth` with the
   license owner's account password, plus `admin.access` on SaaS: `api/src/adminAuth.ts`); `/admin` chat commands and the
   perf-log route are development-only.
+- **Start/End Session is the game owner's** (decided with Max, 2026-11-30; `api/src/gameOwner.ts`). Players need no
+  account, but creating a game does: creation stamps `WorldMeta.ownerUserId` from the login cookie. On SaaS only that
+  account sees and can use Start/End Session (REST `POST /api/campaigns/:id/session/start|end`, not the game socket,
+  which knows only the character). Desktop has no browser login, so there the owner is a browser on the host machine
+  (loopback). SaaS games with no `ownerUserId` (made before this) stay open to every player. The play client's origin
+  must be in `AUTH_ORIGINS` for the cookie to ride along.
 - **Tests:** `LLM_STUB=1 npx tsx src/auth.integration.selfcheck.ts` (api) drives every player
   endpoint and the refusals over a real in-process server. Under `LLM_STUB` the config hands out no
   API keys, so no paid model/image/TTS call can fire.
@@ -1783,7 +1789,7 @@ make them) still stream and wait.
   straight from red to green. Green clears (`WorldMeta.worldGenSeen`) when the next session starts.
   `WorldReadyWatcher` (app-wide) polls every 15s and toasts each change it sees.
 - **While red:** the lobby opens, characters can be made, the Progress tab shows its calls; Join is
-  disabled and `session:start` is ignored. Delete is blocked while red-pending or yellow (the saved
+  disabled and a session start (`POST /api/campaigns/:id/session/start`) is ignored. Delete is blocked while red-pending or yellow (the saved
   adventure is mid-write), allowed once failed. Failed shows the error and **Retry from where it
   stopped** (`POST /:id/generation/retry`, every environment).
 - **Every unit of work is a step** (`storage/genSteps.ts`): each file a step *creates* is journalled

@@ -73,8 +73,10 @@ export async function boot(): Promise<Server> {
   const local = await forceLocalOnly(); // image + audio off and keys blank in a stub run too
   const mods = await loadMods();
   const { campaignsRouter } = await import('@/routes/campaigns.ts');
+  const { sessionControlRouter } = await import('@/sessionStart.ts');
   const { registerSocketHandlers } = await import('@/socketHandlers/index.ts');
   mods.state.app.use('/api/campaigns', campaignsRouter);
+  mods.state.app.use('/api/campaigns', sessionControlRouter);
   registerSocketHandlers();
   await new Promise<void>(r => mods.state.httpServer.listen(0, '127.0.0.1', r));
   server = {
@@ -312,7 +314,7 @@ export async function startGame(o: GameOptions) {
   }
 
   async function start() {
-    socket.emit('session:start', { campaignId: slug });
+    await fetch(`${url}/api/campaigns/${slug}/session/start`, { method: 'POST' });
     await sleep(2000);
     await settle('the session start', TURN_TIMEOUT * 2);
   }
@@ -320,7 +322,7 @@ export async function startGame(o: GameOptions) {
   /** End the session (hydration runs), judge, audit, write the report; delete the scratch campaign unless `keep`. */
   async function finish(f: { end: boolean; judge: boolean; keep: boolean; dirName: string; key: string; headline: string }) {
     if (f.end && mods.state.activeSessions.has(slug)) {
-      socket.emit('session:end', { campaignId: slug });
+      await fetch(`${url}/api/campaigns/${slug}/session/end`, { method: 'POST' });
       const until = Date.now() + TURN_TIMEOUT * 3;
       while (!sessionEnded && Date.now() < until) await sleep(1000);
       if (!sessionEnded) extra.push({ detector: 'stalledTurn', severity: 'bug', signature: `stalledTurn:${slug}:end`, summary: 'session processing never reported back' });

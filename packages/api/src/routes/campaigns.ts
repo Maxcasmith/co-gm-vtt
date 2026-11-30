@@ -35,6 +35,7 @@ import { generateDmBrief } from '../session-processor/index.ts';
 import { processPortrait } from '../utils/image.ts';
 import { gamePasswordMatches, hashPassword, issueToken, passwordMatches, publicCharacter, tokenMatches } from '../characterAuth.ts';
 import { isAdminRequest } from '@/adminAuth.ts';
+import { claimGame } from '@/gameOwner.ts';
 import { characterMusicBase } from '@/routes/jukebox.ts';
 import { requireGamePassword } from './requireGamePassword.ts';
 import path from 'path';
@@ -273,6 +274,7 @@ campaignsRouter.post('/generate', licenseOrJwtMiddleware, async (req, res) => {
         writeCampaignFile(slug, 'meta.json', JSON.stringify({ tags, concept, createdAt: new Date().toISOString() }, null, 2)),
         ...(type === 'dungeon-crawl' ? [writeCampaignFile(slug, 'crawlgen.json', '{}')] : []),
       ]));
+      await claimGame(slug, req);
       res.json({ id: slug, name: title });
       void (type === 'campaign' ? runBackgroundPasses(slug) : runCrawlGen(slug));
     } catch (err) {
@@ -322,6 +324,7 @@ campaignsRouter.post('/generate', licenseOrJwtMiddleware, async (req, res) => {
       }),
       writeCampaignFile(slug, 'meta.json', JSON.stringify({ tags, concept, createdAt: new Date().toISOString() }, null, 2)),
     ]);
+    await claimGame(slug, req);
 
     send({ type: 'complete', id: slug, name: campaignName });
   } catch (err) {
@@ -410,6 +413,7 @@ campaignsRouter.post('/from-module', licenseOrJwtMiddleware, async (req, res) =>
       writeCampaignFile(slug, 'acts.json', JSON.stringify(brief.acts ?? [], null, 2)),
       ...(worldMeta ? [writeWorldMeta(slug, { ...worldMeta, genre })] : []),
     ]);
+    await claimGame(slug, req);
 
     send({ type: 'complete', id: slug, name: campaignName });
   } catch (err) {
@@ -439,6 +443,7 @@ campaignsRouter.post('/from-adventure', licenseOrJwtMiddleware, async (req, res)
   const slug = await uniqueSlug(slugify(campaignName));
   try {
     await copyAdventureToCampaign(adventureSlug, slug, campaignName);
+    await claimGame(slug, req);
     res.json({ id: slug, name: campaignName });
   } catch (err) {
     logError('routes/campaigns:from-adventure', err);

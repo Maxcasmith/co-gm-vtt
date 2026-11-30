@@ -120,6 +120,9 @@ export interface WorldMeta {
   /** Set once at creation, never changed. Tile-lookup key only — see GENRE_SETTINGS/GENRE_TONES.
    * Undefined on campaigns saved before this field existed; treated as "no genre map filtering". */
   genre?: CampaignGenre;
+  /** The signed-in account that created this game (SaaS) — only it may start and end sessions (api gameOwner.ts).
+   * Unset on desktop installs (no browser login there) and on games made before this field existed. */
+  ownerUserId?: string;
 }
 
 /** Which ability-score generation methods a game's character creation offers. At least one

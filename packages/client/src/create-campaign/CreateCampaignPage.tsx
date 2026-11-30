@@ -9,6 +9,8 @@ import TitleStep from './TitleStep.tsx';
 import NameStep from './NameStep.tsx';
 import GeneratingStep from './GeneratingStep.tsx';
 import { passwordsMismatch } from './passwordUtils.ts';
+import { useAppMeta } from '../AppMetaContext.tsx';
+import { credentialsFor } from '../sessionControl.ts';
 import '../app.css';
 
 const API = `http://${window.location.hostname}:3001`;
@@ -39,6 +41,8 @@ function tagsFromQuery(): string[] {
 }
 
 export default function CreateCampaignPage() {
+  // The login cookie rides along on the web, so the api records this account as the game's owner (api gameOwner.ts).
+  const credentials = credentialsFor(useAppMeta().platform);
   const conceptsCache = useRef<Map<string, WorldConcept[]>>(new Map());
   const initialTags = tagsFromQuery();
 
@@ -124,6 +128,7 @@ export default function CreateCampaignPage() {
     try {
       const res = await fetch(`${API}/api/campaigns/generate`, {
         method: 'POST',
+        credentials,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tags, concept, name: campaignName, type: campaignType, combat, puzzleDifficulty }),
       });
@@ -149,6 +154,7 @@ export default function CreateCampaignPage() {
     try {
       const res = await fetch(`${API}/api/campaigns/from-module`, {
         method: 'POST',
+        credentials,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ adventureSlug: selectedModule.slug, campaignName }),
       });
@@ -194,6 +200,7 @@ export default function CreateCampaignPage() {
     try {
       const res = await fetch(`${API}/api/campaigns/from-adventure`, {
         method: 'POST',
+        credentials,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ adventureSlug: selectedAdventure.slug, campaignName }),
       });

@@ -12,6 +12,8 @@ import DungeonLoadingOverlay from './DungeonLoadingOverlay.tsx';
 import StageTransition from './StageTransition.tsx';
 import StoryboardOverlay from './StoryboardOverlay.tsx';
 import IntroCurtain from './IntroCurtain.tsx';
+import { setSessionRunning, useSessionOwner } from './sessionControl.ts';
+import { useAppMeta } from './AppMetaContext.tsx';
 import PartyMemberOverlay from './PartyMemberOverlay.tsx';
 import CommandPalette from './CommandPalette.tsx';
 import CharacterSheetOverlay from './CharacterSheetOverlay.tsx';
@@ -287,7 +289,10 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
 
   // Ref so navigation interceptors always see the latest values without re-registering
   const shouldConfirmRef = useRef(false);
-  shouldConfirmRef.current = sessionActive && connected.length <= 1;
+  const sessionOwner = useSessionOwner(character.campaignId);
+  const { platform } = useAppMeta();
+  // Only the owner can end the session, so only they're asked to on leaving.
+  shouldConfirmRef.current = sessionOwner && sessionActive && connected.length <= 1;
 
   // Block refresh/close when session is live and we're the last one
   useEffect(() => {
@@ -633,17 +638,17 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       description: 'Keyboard shortcuts and how the game works',
       onSelect: () => setShortcutsOpen(true),
     },
-    sessionActive
+    ...(!sessionOwner ? [] : [sessionActive
       ? {
           label: 'End Session',
           description: 'Save notes and close the session',
-          onSelect: () => socketRef.current?.emit('session:end', { campaignId: character.campaignId }),
+          onSelect: () => void setSessionRunning(character.campaignId, false, platform),
         }
       : {
           label: 'Start Session',
           description: 'Begin session and get a recap from the Virtual DM',
-          onSelect: () => socketRef.current?.emit('session:start', { campaignId: character.campaignId }),
-        },
+          onSelect: () => void setSessionRunning(character.campaignId, true, platform),
+        }]),
     {
       label: 'Leave',
       description: 'Disconnect and return to the main menu',
@@ -810,7 +815,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <DungeonLoadingOverlay visible={mapLoading} generating={dungeonGenerating} />
       <DungeonLoadingOverlay visible={climaxPending} message="The story builds to its peak…" />
       <StageTransition stage={mapLoading || climaxPending ? 'loading' : combatActive ? 'combat' : 'explore'} />
-      {firstSession && !curtainUp && <IntroCurtain sessionActive={sessionActive} lifting={introDone && !storyboardQueue} onLifted={() => setCurtainUp(true)} worldMap={hasWorldMap} />}
+      {firstSession && !curtainUp && <IntroCurtain sessionActive={sessionActive} sessionOwner={sessionOwner} lifting={introDone && !storyboardQueue} onLifted={() => setCurtainUp(true)} worldMap={hasWorldMap} />}
       {storyboardQueue && <StoryboardOverlay queue={storyboardQueue} onDone={() => { setStoryboardQueue(null); setIntroDone(true); }} skippable={false} />}
       <PartyMemberOverlay characterId={viewingMemberId} campaignId={character.campaignId} onClose={() => setViewingMemberId(null)} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} header={<span className="palette-clock">{calendar ? `${formatCalendarDate(calendar, shownTime)}  •  ${formatClockTime(shownTime)}` : formatWorldTime(shownTime, '  •  ')}</span>} />
@@ -898,8 +903,9 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
             <div className="modal-actions">
               <Button variant="outline" color="secondary" onClick={() => setShowLeaveConfirm(false)}>Cancel</Button>
               <Button onClick={() => {
-                socketRef.current?.emit('session:end', { campaignId: character.campaignId });
-                setTimeout(() => { socketRef.current?.disconnect(); window.location.href = '/'; }, 400);
+                void setSessionRunning(character.campaignId, false, platform).finally(() => {
+                  socketRef.current?.disconnect(); window.location.href = '/';
+                });
               }}>
                 End Session &amp; Leave
               </Button>

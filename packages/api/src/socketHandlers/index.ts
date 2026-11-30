@@ -8,7 +8,6 @@ import '@/combat/stateEngine/hooks/HeroicInspirationHook.ts'; // likewise: the 2
 import { getCharacter } from '../storage.ts';
 import { tokenMatches } from '../characterAuth.ts';
 import { registerJoin, registerDisconnectHandler } from './connection.ts';
-import { registerSessionHandlers } from './session.ts';
 import { registerRollHandlers } from './rolls.ts';
 import { registerChatHandlers } from './chat.ts';
 import { registerNoteHandlers } from './notes.ts';
@@ -51,7 +50,6 @@ export function registerSocketHandlers(): void {
   io.on('connection', (socket) => {
     const ctx: JoinContext = { socket, ...socket.data };
     registerJoin(ctx);
-    registerSessionHandlers(ctx);
     registerRollHandlers(ctx);
     registerChatHandlers(ctx);
     registerNoteHandlers(ctx);

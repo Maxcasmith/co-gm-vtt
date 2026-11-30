@@ -48,10 +48,11 @@ export function clearAuthCookies(res: Response): void {
   res.clearCookie(SIGNED_IN_COOKIE, baseOptions());
 }
 
-// Browser origins allowed to make logged-in (cookie-carrying) requests: the web site and payments.
+// Browser origins allowed to make logged-in (cookie-carrying) requests: the play client (game owner checks,
+// gameOwner.ts), the web site and payments.
 // Comma-separated in AUTH_ORIGINS, e.g. "https://domain.com,https://payments.domain.com".
 export function authOrigins(): string[] {
-  const raw = process.env.AUTH_ORIGINS ?? "http://localhost:5174,http://localhost:5175";
+  const raw = process.env.AUTH_ORIGINS ?? "http://localhost:5173,http://localhost:5174,http://localhost:5175";
   return raw.split(",").map(o => o.trim()).filter(Boolean);
 }
 
