@@ -1,33 +1,65 @@
 {
   "Demiplane": {
     "resolution": "none",
-    "onHit": [
-      {
-        "type": "condition",
-        "condition": "Prone"
-      }
-    ]
+    "explorationCastable": true,
+    "asks": "Where is the door, and wood or stone — a new demiplane or one you made before?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}: {answer}. (DM: a shadowy Medium door on a flat surface opens on an empty 30-ft room for an hour; objects left inside stay; creatures inside when it ends may be shunted out Prone beside the door.)"
+    },
+    "todo": "The DM's: the room isn't a map."
   },
   "Incendiary Cloud": {
-    "resolution": "save",
+    "resolution": "none",
     "save": {
       "ability": "dex",
       "halfOnSave": true
     },
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 20,
       "origin": "point"
     },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Fire"
+        "damageType": "Fire",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "10d8",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "rollingHazard": {
+      "reachFt": 20,
+      "moveFt": 0,
+      "lightFt": 0,
+      "beam": true,
+      "driftFt": 10,
+      "obscures": true,
+      "rounds": 10
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(220,90,30,0.5)"
+    },
+    "todo": "Cloudkill's drifting cloud: it drifts away from her (RAW the direction is hers). Gust of Wind dispersing it isn't modelled."
   },
   "Maze": {
-    "resolution": "none"
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "hooks": [
+      {
+        "type": "vanish",
+        "plane": "labyrinthine demiplane",
+        "duration": {
+          "until": "rounds",
+          "rounds": 100
+        }
+      }
+    ],
+    "todo": "Its escape (a Study and a DC 20 Intelligence (Investigation) check) isn't offered — it comes back when the concentration ends."
   },
   "Mighty Fortress": {
     "resolution": "none"
@@ -50,16 +82,13 @@
     ]
   },
   "Tsunami": {
-    "resolution": "save",
-    "save": {
-      "ability": "str",
-      "halfOnSave": true
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Where does the wall of water rise, and which way?",
+    "dmRuling": {
+      "text": "{caster} spends a minute casting {spell}: {answer}. (DM: up to 300 ft long, 300 high and 50 thick; each creature in it saves Str at DC {dc}, 6d10 Bludgeoning or half. At the start of each of the caster's turns it rolls 50 ft away, 5d10 (one less d10 each round) to those it hits, a Str save; it shrinks 50 ft a round and ends at 0. Swimming in it needs a DC {dc} Strength (Athletics) check.)"
     },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Bludgeoning"
-      }
-    ]
+    "todo": "The DM's: far larger than a fight's map."
   }
 }

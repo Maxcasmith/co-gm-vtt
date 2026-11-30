@@ -1,12 +1,12 @@
 {
   "Astral Projection": {
     "resolution": "none",
-    "onHit": [
-      {
-        "type": "condition",
-        "condition": "Unconscious"
-      }
-    ]
+    "explorationCastable": true,
+    "asks": "Who goes (up to eight willing), and where on the Astral Plane?",
+    "dmRuling": {
+      "text": "{caster} spends an hour casting {spell}: {answer}. (DM: their bodies lie in suspended animation; their astral forms, tethered by silver cords, travel the Astral Plane and may enter other planes. A cut cord kills; an astral form at 0 HP returns to its body.)"
+    },
+    "notInCombat": true
   },
   "Time Ravage": {
     "resolution": "save",
@@ -22,6 +22,15 @@
     ]
   },
   "True Resurrection": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "raisesDead": {
+      "withinDays": 73000,
+      "fullHp": true
+    },
+    "todo": "Heroes only; no body is needed (the name is enough). Death by old age isn't checked."
   }
 }

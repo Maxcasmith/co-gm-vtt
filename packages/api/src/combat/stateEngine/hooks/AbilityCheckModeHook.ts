@@ -12,12 +12,18 @@ export class AbilityCheckModeHook extends Hook<'beforeTurn'> {
   readonly sign: 1 | -1;
   /** Saving throws with `ability` too (Rage) — read by hookSaveModeSources. */
   readonly alsoSaves: boolean;
+  /** Saving throws only, not checks (Beacon of Hope's Wisdom saves). */
+  readonly savesOnly: boolean;
+  /** Death Saving Throws too (Beacon of Hope) — read by deathSaveModeSources. */
+  readonly deathSaves: boolean;
 
-  constructor(props: HookProps & { ability: AbilityKey; sign: 1 | -1; alsoSaves?: boolean | undefined }) {
+  constructor(props: HookProps & { ability: AbilityKey; sign: 1 | -1; alsoSaves?: boolean | undefined; savesOnly?: boolean | undefined; deathSaves?: boolean | undefined }) {
     super(props);
     this.ability = props.ability;
     this.sign = props.sign;
     this.alsoSaves = props.alsoSaves ?? false;
+    this.savesOnly = props.savesOnly ?? false;
+    this.deathSaves = props.deathSaves ?? false;
   }
 
   matches(_ctx: TurnContext): boolean {

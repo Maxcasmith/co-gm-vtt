@@ -21,7 +21,31 @@
     ]
   },
   "Regenerate": {
-    "resolution": "none"
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "onHit": [
+      {
+        "type": "heal",
+        "noAbilityMod": true,
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "4d8+15",
+          "tiers": []
+        }
+      }
+    ],
+    "hooks": [
+      {
+        "type": "recurringDamage",
+        "regainsHp": 1,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      }
+    ],
+    "todo": "Regrowing severed parts is the narrator's."
   },
   "Reverse Gravity": {
     "resolution": "save",
@@ -30,20 +54,59 @@
       "halfOnSave": false
     },
     "area": {
-      "shape": "cylinder",
+      "shape": "sphere",
       "size": 50,
-      "width": 100,
       "origin": "point"
-    }
+    },
+    "hooks": [
+      {
+        "type": "levitate",
+        "heightFt": 100,
+        "fallsWhenEnds": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "speedModifier",
+        "multiplier": 0,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      }
+    ],
+    "todo": "Every creature in it saves (RAW only to grab a fixed object it can reach); a ceiling struck on the way up isn't. Lifted 100 ft, it falls (with damage) when the spell ends."
   },
   "Sequester": {
     "resolution": "none",
-    "onHit": [
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "willingOnly": true,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Invisible"
+        "type": "recurringDamage",
+        "conditionNames": [
+          "Invisible",
+          "Unconscious"
+        ],
+        "endsIfDamaged": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 315360000
+        }
+      },
+      {
+        "type": "nondetection",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 315360000
+        }
       }
-    ]
+    ],
+    "todo": "Until dispelled is ten years. Objects, the chosen ending condition and not ageing/eating are the narrator's."
   },
   "Simbul's Synostodweomer": {
     "resolution": "none"

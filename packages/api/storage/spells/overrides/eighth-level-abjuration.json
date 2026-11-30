@@ -1,37 +1,126 @@
 {
   "Antimagic Field": {
     "resolution": "none",
-    "area": {
-      "shape": "emanation",
-      "size": 10,
-      "origin": "self"
-    }
+    "antimagic": {
+      "radiusFt": 10
+    },
+    "todo": "Only heroes' spells are refused (in it, into it or out of it); creatures' spells, Magic actions, magic items going dormant, ongoing spells suppressed and teleporting are the narrator's."
   },
   "Holy Aura": {
-    "resolution": "save",
-    "save": {
-      "ability": "con",
-      "halfOnSave": false
-    },
+    "resolution": "none",
     "area": {
       "shape": "emanation",
       "size": 30,
       "origin": "self"
     },
-    "onHit": [
+    "targetsMin": 1,
+    "targetsMax": 20,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Blinded"
+        "type": "abilityCheckMode",
+        "checkAbility": "str",
+        "advantage": true,
+        "savesOnly": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "dex",
+        "advantage": true,
+        "savesOnly": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "con",
+        "advantage": true,
+        "savesOnly": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "int",
+        "advantage": true,
+        "savesOnly": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "wis",
+        "advantage": true,
+        "savesOnly": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "cha",
+        "advantage": true,
+        "savesOnly": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "attackerDisadvantage",
+        "allAttackers": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "todo": "Laid on those she picks within 30 ft at the casting (it doesn't follow her or reach those who step in later). A Fiend or Undead hitting one in melee being Blinded on a failed Con save isn't modelled."
   },
   "Mind Blank": {
     "resolution": "none",
-    "onHit": [
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "willingOnly": true,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Charmed"
+        "type": "damageResistance",
+        "resistanceMode": "immunity",
+        "damageType": "Psychic",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 86400
+        }
+      },
+      {
+        "type": "conditionImmunity",
+        "immuneConditions": [
+          "Charmed"
+        ],
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 86400
+        }
+      },
+      {
+        "type": "nondetection",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 86400
+        }
       }
-    ]
+    ],
+    "todo": "Unreadable thoughts and emotions, and no spell controlling its mind, are the Divination block plus the narrator's."
   }
 }

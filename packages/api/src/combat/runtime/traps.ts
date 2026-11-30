@@ -1,4 +1,5 @@
 import { characterSize, type CreatureType, type SpellSaveResult, type TrapEffect } from 'shared';
+import { spellTypeOf } from '@/combat/runtime/magicAura.ts';
 import { saveDungeon, listCharacters } from '../../storage.ts';
 import { toClientDungeon, broadcastDungeon, roomAt } from '../../dungeon/index.ts';
 import { addRoomDetail } from '../../dungeon/narrateEvents.ts';
@@ -88,10 +89,9 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
   // A spell's alert (Alarm) sounds "whenever a creature touches or enters" the area for as long as it lasts, and
   // the caster designates who doesn't set it off — here, the caster's whole side. It is not used up.
   const spellAlert = alarm && !!entity.placedBy;
-  if (spellAlert) {
-    const onPartySide = isPlayer || fightOf(cid, triggerId)?.findParticipant(triggerId)?.teamId === PLAYERS_TEAM_ID;
-    if (onPartySide) return;
-  } else {
+  const onPartySide = isPlayer || fightOf(cid, triggerId)?.findParticipant(triggerId)?.teamId === PLAYERS_TEAM_ID;
+  if ((spellAlert || trapDef.ignoresParty) && onPartySide) return; // the caster's side passes (Alarm, Glyph of Warding)
+  if (!spellAlert) {
     dungeon.entities = dungeon.entities.filter(e => e.id !== entity.id);
     void saveDungeon(cid, dungeon);
     broadcastDungeon(cid, dungeon);
@@ -109,6 +109,21 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
     return;
   }
 
+  // A glyph's blast (Glyph of Warding) catches every creature near it, not only the one that stepped on it.
+  const victims: { id: string; name: string; isPlayer: boolean }[] = [{ id: triggerId, name: triggerName, isPlayer }];
+  const fight = fightOf(cid, isPlayer ? (await listCharacters(cid)).find(c => c.name === triggerName)?.id ?? triggerId : triggerId);
+  if (trapDef.blastFt && fight) {
+    for (const p of fight.turnOrder) {
+      const at = dungeon.positions?.[p.isPlayer ? p.name : p.id];
+      if (!at || p.isDead() || p.id === triggerId || p.name === triggerName) continue;
+      if (Math.max(Math.abs(at.gx - entity.x), Math.abs(at.gy - entity.y)) * 5 <= trapDef.blastFt) victims.push({ id: p.isPlayer ? p.name : p.id, name: p.name, isPlayer: p.isPlayer });
+    }
+  }
+  for (const v of victims) await springOn(cid, dungeon, entity, trapDef, v.id, v.name, v.isPlayer);
+}
+
+/** One creature caught by a sprung trap: its save, the damage and conditions, the hooks a failed save leaves. */
+async function springOn(cid: string, dungeon: NonNullable<ReturnType<typeof dungeonOf>>, entity: NonNullable<ReturnType<typeof dungeonOf>>['entities'][number], trapDef: TrapEffect, triggerId: string, triggerName: string, isPlayer: boolean): Promise<void> {
   let participant: Participant | undefined;
   let targetId = triggerId;
 
@@ -125,7 +140,7 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
     if (!participant) return;
   }
 
-  logDebug(`[trap] ${triggerName} (isPlayer=${isPlayer}) steps on ${entity.name} at (${gx},${gy})`);
+  logDebug(`[trap] ${triggerName} (isPlayer=${isPlayer}) is caught by ${entity.name} at (${entity.x},${entity.y})`);
   let saved = false;
   let saveRoll: Awaited<ReturnType<typeof rollSavingThrow>> | undefined;
   if (trapDef.save) {
@@ -136,8 +151,8 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
     logDebug(`[trap] ${triggerName} triggers ${entity.name} — save vs DC${trapDef.save.dc}: ${saved ? 'SAVE' : 'FAIL'}`);
   }
 
-  const targetType: CreatureType = isPlayer ? 'Humanoid' : (participant.creature?.creatureType ?? 'Humanoid');
-  const rolledDamage = rollApplicableDamage(trapDef.effects, targetType, 1, 1);
+  const targetType: CreatureType = spellTypeOf(cid, participant);
+  const rolledDamage = rollApplicableDamage(trapDef.effects, targetType, 1, trapDef.slotLevel ?? 1);
   let damage: number | undefined;
   const left = rolledDamage && (trapDef.save ? await damageAfterSave(cid, targetId, trapDef.save.ability, rolledDamage.total, saved, trapDef.save.halfOnSave) : rolledDamage.total);
   if (rolledDamage && left) {
@@ -160,7 +175,7 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
   if (!saved && trapDef.hooks?.length) {
     const placer = entity.placedBy ? (await listCharacters(cid)).find(c => c.name === entity.placedBy) : undefined;
     await registerSpellHooks(getStateEngine(cid), trapDef.hooks, entity.name, {
-      ownerId: targetId, casterId: placer?.id ?? targetId, casterLevel: placer?.level ?? 1, slotLevel: 1,
+      ownerId: targetId, casterId: placer?.id ?? targetId, casterLevel: placer?.level ?? 1, slotLevel: trapDef.slotLevel ?? 1,
       currentRound: fightOf(cid, targetId)?.currentRound?.number ?? 1,
       ...(trapDef.save ? { dc: trapDef.save.dc } : {}), currentWorldTimeSecs: await getWorldTimeSecs(cid),
     });
@@ -178,7 +193,7 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
       spellName: entity.name,
       dc: trapDef.save.dc,
       saveAbility: trapDef.save.ability,
-      slotLevel: 1,
+      slotLevel: trapDef.slotLevel ?? 1,
       outcomes: [{
         targetId, targetName: triggerName, isPC: isPlayer,
         roll: saveRoll.roll, breakdown: saveRoll.breakdown, total: saveRoll.total, dc: trapDef.save.dc,

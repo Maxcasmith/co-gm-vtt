@@ -5,34 +5,50 @@
       "ability": "wis",
       "halfOnSave": false
     },
-    "onHit": [
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "asks": "Which restraint — Burial, Chaining, Hedged Prison, Minimus Containment or Slumber — and the condition that ends it?",
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Restrained"
+        "type": "leavesFight",
+        "duration": {
+          "until": "rounds",
+          "rounds": 1
+        }
       }
-    ]
+    ],
+    "dmRuling": {
+      "text": "{caster} casts {spell}: {answer}. (DM: a DC {dc} Wisdom save; a failure imprisons it until dispelled — no need to eat, breathe or age, hidden from Divination, unable to teleport — in the restraint chosen; a success makes it immune to this spell for 24 hours.)",
+      "inFight": "{caster}'s {spell}: {answer}. (DM: a creature that failed is imprisoned so until the spell is dispelled.)"
+    },
+    "todo": "An imprisoned creature leaves the fight alive (it counts toward victory, as Dismissal); the restraint and the ending condition are the DM's."
   },
   "Invulnerability": {
     "resolution": "none"
   },
   "Mass Heal": {
-    "resolution": "none"
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 20,
+    "cures": {
+      "conditions": [
+        "Blinded",
+        "Deafened",
+        "Poisoned"
+      ]
+    },
+    "todo": "The 700 is shared in the order picked, each to its maximum (RAW divided as she chooses).",
+    "sharedHeal": 700
   },
   "Prismatic Wall": {
-    "resolution": "save",
-    "save": {
-      "ability": "con",
-      "halfOnSave": true
+    "resolution": "none",
+    "raisesWall": {
+      "lengthFt": 90
     },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Fire"
-      },
-      {
-        "type": "condition",
-        "condition": "Blinded"
-      }
-    ]
+    "dmRuling": {
+      "inFight": "{caster} raises a {spell}. (DM: its seven layers — red to violet — each harm a creature passing through, DC {dc}; a creature that can see it and comes within 20 ft or starts its turn there saves Con or is Blinded for a minute.)",
+      "text": "{caster} casts {spell}."
+    },
+    "todo": "A straight 90-ft wall of cells for 10 minutes (no globe); its layers' effects on a creature crossing (it can't — it's wall cells) and the blinding glare are the DM's."
   }
 }

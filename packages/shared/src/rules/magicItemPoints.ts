@@ -103,6 +103,7 @@ export function potionPartPoints(p: ItemPart): number {
     case "movement": return p.mode === "fly" ? 13 : 1;
     case "darkvision": return p.ft > 60 ? 3 : 2;
     case "waterBreathing": return 3;
+    case "tongues": return 3;
     case "abilityScore": return SCORE_POINTS[Math.max(0, Math.min(11, p.score - 19))]!;
     case "narrative": return [0, 1, 3, 6][p.tier]!;
     default: return 0;

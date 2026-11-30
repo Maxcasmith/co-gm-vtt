@@ -1,5 +1,5 @@
 import type { AbilityKey, ActionResource, Character, Spell, StoredFamiliar } from "shared";
-import { asCastBy, spellMastery, applyMetamagics, metamagicBlocker, featureSpellFor, orbForSpell, hasClassLevel, ladderSpellNames, ladderChargeFor, ladderOnly, canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
+import { CREATURE_TYPES, asCastBy, spellMastery, applyMetamagics, metamagicBlocker, featureSpellFor, orbForSpell, hasClassLevel, ladderSpellNames, ladderChargeFor, ladderOnly, canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, explorationAim, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, componentsChecked, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
 import { dispatch } from "../events.ts";
 
 // Shared by the character sheet's Spells tab and the combat hotbar, so both cast through the
@@ -23,6 +23,8 @@ export interface SpellChoices {
   mode?: string | undefined;
   /** Find Familiar only — the FindFamiliarModal's pick. */
   familiar?: StoredFamiliar | undefined;
+  /** The answer a spell's `asks` question wants (Augury's plan, Locate Object's kind). */
+  question?: string | undefined;
   /** Slot level to cast at (upcasting) — unset means the lowest free slot that fits. */
   slotLevel?: number | undefined;
   /** Cast as a Ritual: no slot, 10 extra minutes (see ritualBlock). */
@@ -46,7 +48,9 @@ export function abilityOptionsFor(spell: Spell): AbilityKey[] | undefined {
 }
 
 export function modeOptionsFor(spell: Spell): string[] | undefined {
-  return spell.combat?.modeOptions;
+  // A cure that ends one condition (Lesser Restoration) is picked like a mode: it rides on chosenMode (api runtime/cure.ts).
+  const c = spell.combat;
+  return c?.modeOptions ?? (c?.cures?.one ? c.cures.conditions : c?.summonScales?.creatureTypeOptions ?? (c?.hookOptions ? Object.keys(c.hookOptions) : c?.maskTypePick ? [...CREATURE_TYPES] : c?.modeSpells ? Object.keys(c.modeSpells) : c?.grantsBreath?.damageTypes));
 }
 
 /** Slot levels this cast could go in — empty for cantrips and slot-free casts (invocation, free recast), which never upcast. */
@@ -58,7 +62,7 @@ export function upcastOptionsFor(character: Character, spell: Spell): number[] {
 }
 
 export function hasSpellChoices(character: Character, spell: Spell): boolean {
-  return !!(damageTypeChoice(character, spell) || commandOptionsFor(spell) || skillOptionsFor(spell) || abilityOptionsFor(spell) || modeOptionsFor(spell)) || upcastOptionsFor(character, spell).length > 1;
+  return !!(spell.combat?.asks || damageTypeChoice(character, spell) || commandOptionsFor(spell) || skillOptionsFor(spell) || abilityOptionsFor(spell) || modeOptionsFor(spell)) || upcastOptionsFor(character, spell).length > 1;
 }
 
 export function defaultSpellChoices(character: Character, spell: Spell): SpellChoices {
@@ -152,7 +156,7 @@ function noSlotFor(ctx: CastContext, spell: Spell): boolean {
  * same way: level-1, slot-spending casts only (a free recast never reaches it). */
 export function componentBlockReason(ctx: CastContext, spell: Spell): string | null {
   return castingBlocker(ctx.character)
-    ?? (spell.level === 1 && !isFreeRecast(ctx.character, spell) ? spellComponentBlocker(ctx.character, spell) : null);
+    ?? (componentsChecked(spell) && !isFreeRecast(ctx.character, spell) ? spellComponentBlocker(ctx.character, spell) : null);
 }
 
 /** A spell the character can cast right now: castable (cantrip, always prepared, prepared grid — shared preparation.ts) or from a held crystal/rod. */
@@ -173,6 +177,7 @@ export function castBlocked(ctx: CastContext, spell: Spell): boolean {
   const explorationCast = (spell.combat?.explorationCastable || spell.combat?.journalOnly) && !ctx.combatActive;
   return (
     !!spell.combat?.reactionTrigger || // Shield, Hellish Rebuke, Absorb Elements: offered when their trigger happens, never cast by hand
+    (!!spell.combat?.notInCombat && ctx.combatActive) || // Prayer of Healing's 10 minutes: out of a fight only (the server refuses it too)
     (!explorationCast && (!ctx.combatActive || !ctx.isMyTurn || !ctx.resources[castCost(ctx.character, spell)])) ||
     noSlotFor(ctx, spell) ||
     !!componentBlockReason(ctx, spell) ||
@@ -240,7 +245,7 @@ export function castSpell(ctx: CastContext, sheetSpell: Spell, choices: SpellCho
   const selfCast = !!orbForSpell(character, spell.name) || castsOnSelf(spell)
     || invocationSpell(character, spell.name)?.selfOnly
     || spell.combat?.journalOnly // a rite the table narrates (Ceremony): nothing on the map to pick
-    || (!ctx.combatActive && spell.combat?.explorationCastable && !spell.combat.placesTrap);
+    || (!ctx.combatActive && spell.combat?.explorationCastable && !spell.combat.placesTrap && !explorationAim(spell)); // a buff for others or a door to touch is aimed on the map
   if (selfCast && (!spell.combat?.area || spell.combat?.narrative)) {
     dispatch("vtt:combat:spell:cast", {
       casterName: character.name,
@@ -249,6 +254,7 @@ export function castSpell(ctx: CastContext, sheetSpell: Spell, choices: SpellCho
       slotLevel,
       targetIds: [character.id],
       chosenFamiliar: choices.familiar,
+      ...(choices.question ? { question: choices.question } : {}),
       ...(metamagic ? { metamagic } : {}),
       ...(choices.ritual ? { ritual: true } : {}),
       ...scroll,
@@ -267,6 +273,7 @@ export function castSpell(ctx: CastContext, sheetSpell: Spell, choices: SpellCho
     chosenAbility: abilityOptionsFor(spell) ? choices.ability : undefined,
     chosenMode: modeOptionsFor(spell) ? choices.mode : undefined,
     casterLevel: character.level,
+    ...(choices.question ? { question: choices.question } : {}),
     ...(choices.ritual ? { ritual: true as const } : {}),
     ...(metamagic ? { metamagic } : {}),
     ...scroll,

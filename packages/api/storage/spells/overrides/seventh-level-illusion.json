@@ -1,11 +1,31 @@
 {
   "Mirage Arcane": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "What land do you disguise (up to a mile square), and as what?",
+    "dmRuling": {
+      "text": "{caster} spends 10 minutes casting {spell}: {answer}. (DM: for 10 days it looks, sounds, smells and feels so — it can make clear ground Difficult Terrain or the reverse, and add structures, though not creatures. A piece taken out of the area vanishes; Truesight sees the true terrain, though it can still be touched.)"
+    },
+    "todo": "The DM's: the map's terrain isn't changed."
   },
   "Project Image": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "Where does your image appear (a place you have seen, within 500 miles)?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}, projecting an intangible double: {answer}. (DM: while the caster concentrates (up to a day) they see and hear through it, and a Magic action moves it 60 ft and makes it act and speak. Any damage ends it; a Study and an Intelligence (Investigation) check against DC {dc} sees through it.)"
+    },
+    "todo": "The DM's: the image isn't placed on a map (it's far off)."
   },
   "Simulacrum": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Which Beast or Humanoid do you copy?",
+    "dmRuling": {
+      "text": "{caster} spends 12 hours casting {spell} on {answer}. (DM: a Construct copy with the original's statistics but half its Hit Point maximum, friendly and obedient, acting on the caster's turn; it can't gain levels or rest, its HP mend only at 100 GP per point during a Long Rest, and it can't cast this spell. Casting the spell again destroys any earlier simulacrum.)"
+    },
+    "todo": "The DM's: the copy isn't made a companion."
   }
 }

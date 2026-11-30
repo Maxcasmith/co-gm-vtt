@@ -136,7 +136,7 @@ export async function heroKit(cid: string, p: Participant): Promise<HeroKit> {
   const held = new Set(Object.values(char?.equipment ?? {}));
   // A renamed weapon keeps what it is: "Witch Killer" alone read as no whip at all.
   const kind = (i: { name: string; baseWeapon?: string }) => i.baseWeapon && !i.name.toLowerCase().includes(i.baseWeapon.toLowerCase()) ? ` ${i.baseWeapon.toLowerCase()}` : '';
-  const gear = (char?.inventory ?? []).filter(i => i.quantity > 0).map(i => `${i.name}${kind(i)}${held.has(i.id) ? ' (equipped)' : ''}`).slice(0, 15);
+  const gear = (char?.inventory ?? []).filter(i => i.quantity > 0).sort((a, b) => Number(held.has(b.id)) - Number(held.has(a.id))).map(i => `${i.name}${kind(i)}${held.has(i.id) ? ' (equipped)' : ''}`).slice(0, 15); // what's in hand first: a full pack mustn't push it out
   return { name: p.name, spells: char?.spells ?? [], gear };
 }
 

@@ -406,8 +406,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => on('vtt:combat:spell:attack', ({ casterId, casterName, targetIds, spell, slotLevel, chosenDamageType, targetPart, metamagic, scrollId, itemCast }) => {
     socketRef.current?.emit('combat:spell:attack', { casterId, casterName, targetIds, spell, slotLevel, chosenDamageType, ...(targetPart ? { targetPart } : {}), ...(metamagic ? { metamagic } : {}), ...(scrollId ? { scrollId } : {}), ...(itemCast ? { itemCast } : {}) });
   }), []);
-  useEffect(() => on('vtt:combat:spell:cast', ({ casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, chosenFamiliar, originGx, originGy, aimGx, aimGy, metamagic, scrollId, itemCast }) => {
-    socketRef.current?.emit('combat:spell:cast', { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, ...(chosenFamiliar ? { chosenFamiliar } : {}), ...(originGx !== undefined ? { originGx, originGy } : {}), ...(aimGx !== undefined ? { aimGx, aimGy } : {}), ...(metamagic ? { metamagic } : {}), ...(scrollId ? { scrollId } : {}), ...(itemCast ? { itemCast } : {}) });
+  useEffect(() => on('vtt:combat:spell:cast', ({ casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, chosenFamiliar, originGx, originGy, aimGx, aimGy, metamagic, scrollId, itemCast, question, ritual }) => {
+    socketRef.current?.emit('combat:spell:cast', { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, ...(chosenFamiliar ? { chosenFamiliar } : {}), ...(originGx !== undefined ? { originGx, originGy } : {}), ...(aimGx !== undefined ? { aimGx, aimGy } : {}), ...(metamagic ? { metamagic } : {}), ...(scrollId ? { scrollId } : {}), ...(itemCast ? { itemCast } : {}), ...(question ? { question } : {}), ...(ritual ? { ritual } : {}) });
   }), []);
   useEffect(() => on('vtt:scroll:learn', payload => { socketRef.current?.emit('scroll:learn', payload); }), []);
   useEffect(() => on('vtt:potion:coat', payload => { socketRef.current?.emit('potion:coat', payload); }), []);
@@ -454,7 +454,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   }), [character.id]);
   // Movement resets to full only at the START of this player's turn, not on combat start
   useEffect(() => { if (!combatActive) { movementRef.current = 0; setMovementRemaining(0); } }, [combatActive]);
-  useEffect(() => on('vtt:combat:turn', ({ actorName, speedMultiplier, speedBonusFt, buffs, resync, movementRemainingFt }) => {
+  useEffect(() => on('vtt:combat:turn', ({ actorName, speedMultiplier, speedBonusFt, speedCapFt, buffs, resync, movementRemainingFt }) => {
     if (actorName !== character.name) return;
     setActiveBuffs(buffs ?? []);
     // A rejoin replay of the current turn must not refill movement already spent before the refresh.
@@ -463,7 +463,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       if (movementRemainingFt !== undefined) { movementRef.current = movementRemainingFt; setMovementRemaining(movementRemainingFt); }
       return;
     }
-    applyMovement(() => Math.floor((speedFt(character) + (speedBonusFt ?? 0)) * (speedMultiplier ?? 1)));
+    applyMovement(() => Math.min(speedCapFt ?? Infinity, Math.floor((speedFt(character) + (speedBonusFt ?? 0)) * (speedMultiplier ?? 1))));
   }), [character.name, character.speed, character.exhaustion]);
   useEffect(() => on('vtt:movement:used',   ({ ft }) => applyMovement(n => Math.max(0, n - ft))), []);
   useEffect(() => on('vtt:movement:gained', ({ ft }) => applyMovement(n => n + ft)), []);

@@ -5,12 +5,46 @@
       "ability": "con",
       "halfOnSave": true
     },
+    "targetsMin": 1,
+    "targetsMax": 1,
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Necrotic"
+        "damageType": "Necrotic",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "8d8",
+          "tiers": [
+            {
+              "atLevel": 5,
+              "value": "9d8"
+            },
+            {
+              "atLevel": 6,
+              "value": "10d8"
+            },
+            {
+              "atLevel": 7,
+              "value": "11d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "12d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "13d8"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "autoFailsIf": {
+      "creatureTypes": [
+        "Plant"
+      ]
+    },
+    "todo": "A nonmagical plant that isn't a creature (it just withers) is the narrator's."
   },
   "Shadow of Moil": {
     "resolution": "none",

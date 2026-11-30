@@ -1,5 +1,88 @@
 {
   "Foresight": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "willingOnly": true,
+    "hooks": [
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "str",
+        "advantage": true,
+        "alsoSaves": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "dex",
+        "advantage": true,
+        "alsoSaves": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "con",
+        "advantage": true,
+        "alsoSaves": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "int",
+        "advantage": true,
+        "alsoSaves": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "wis",
+        "advantage": true,
+        "alsoSaves": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "cha",
+        "advantage": true,
+        "alsoSaves": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      },
+      {
+        "type": "grantAdvantage",
+        "self": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      },
+      {
+        "type": "attackerDisadvantage",
+        "allAttackers": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      }
+    ],
+    "todo": "Casting it again doesn't end the earlier one on another creature."
   }
 }

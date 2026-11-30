@@ -5,12 +5,36 @@
       "ability": "dex",
       "halfOnSave": true
     },
+    "area": {
+      "shape": "line",
+      "size": 100,
+      "width": 5,
+      "origin": "point"
+    },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Force"
+        "damageType": "Force",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "6d10",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "hazardSave": {
+      "durationRounds": 100,
+      "oncePerTurn": true
+    },
+    "difficultTerrain": {
+      "multiplier": 2,
+      "durationRounds": 100
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(200,200,230,0.5)"
+    },
+    "todo": "A straight 100-ft line (no ring). Its Three-Quarters Cover isn't modelled."
   },
   "Chain Lightning": {
     "resolution": "save",
@@ -18,12 +42,23 @@
       "ability": "dex",
       "halfOnSave": true
     },
+    "targetsMin": 1,
+    "targetsMax": 4,
+    "targetsScaleWithSlot": true,
+    "targetsWithinFt": 30,
+    "withinFtOfFirst": true,
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Lightning"
+        "damageType": "Lightning",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "10d8",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "todo": "Objects as targets are the narrator's."
   },
   "Elminster's Effulgent Spheres": {
     "resolution": "attack",
@@ -60,20 +95,35 @@
       "halfOnSave": true
     },
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 60,
       "origin": "point"
     },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Cold"
-      },
-      {
-        "type": "condition",
-        "condition": "Restrained"
+        "damageType": "Cold",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "10d6",
+          "tiers": [
+            {
+              "atLevel": 7,
+              "value": "11d6"
+            },
+            {
+              "atLevel": 8,
+              "value": "12d6"
+            },
+            {
+              "atLevel": 9,
+              "value": "13d6"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "todo": "Freezing water (and the Restrained swimmers) and keeping the globe to throw later aren't modelled."
   },
   "Sunbeam": {
     "resolution": "save",
@@ -81,16 +131,34 @@
       "ability": "con",
       "halfOnSave": true
     },
+    "area": {
+      "shape": "line",
+      "size": 60,
+      "width": 5,
+      "origin": "self"
+    },
+    "sustainedActions": true,
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Radiant"
-      },
-      {
-        "type": "condition",
-        "condition": "Blinded"
+        "damageType": "Radiant",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "6d8",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "hooks": [
+      {
+        "type": "recurringDamage",
+        "conditionName": "Blinded",
+        "duration": {
+          "until": "startOfCasterNextTurn"
+        }
+      }
+    ],
+    "todo": "The mote of sunlight above her (30 ft bright, 30 dim) isn't lit. A later line is cast again for a Magic action at no slot (sustainedActions)."
   },
   "Wall of Ice": {
     "resolution": "save",
@@ -98,11 +166,35 @@
       "ability": "dex",
       "halfOnSave": true
     },
+    "targetsMin": 1,
+    "targetsMax": 20,
+    "raisesWall": {
+      "lengthFt": 100
+    },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Cold"
+        "damageType": "Cold",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "10d6",
+          "tiers": [
+            {
+              "atLevel": 7,
+              "value": "12d6"
+            },
+            {
+              "atLevel": 8,
+              "value": "14d6"
+            },
+            {
+              "atLevel": 9,
+              "value": "16d6"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "todo": "A straight 100-ft line of wall cells (no dome or globe); the creatures the caster picks in its path save (a creature there keeps its space — a gap — instead of being pushed aside). Its sections have no AC/HP, so no frigid-air sheet."
   }
 }

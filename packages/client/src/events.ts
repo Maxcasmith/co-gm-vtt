@@ -62,7 +62,7 @@ export type TargetingStartPayload =
   // viaFamiliar: Pact of the Chain — the click sends combat:familiar:attack instead; `weapon` is only a stand-in for the range ring.
   // unarmedMode: Unarmed Strike's Grapple/Shove option instead of damage (2024 PHB).
   | { kind: 'weapon'; weapon: Weapon; actionType: 'action' | 'bonusAction' | 'reaction'; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; viaFamiliar?: true; unarmedMode?: UnarmedMode; /** Weapon Mastery's free Cleave swing (resolveCleave). */ cleave?: true; /** One of Flurry of Blows' Unarmed Strikes. */ flurry?: true; /** A special ammunition stack fired from the inventory (shared types/ammoHeads.ts). */ ammoId?: string; /** Its burst's reach around the creature aimed at — the splash selector's outline. */ splashFt?: number }
-  | { kind: 'spell'; spell: Spell; casterId: string; actionType: 'action' | 'bonusAction' | 'reaction'; slotLevel?: number; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenAbility?: AbilityKey; chosenMode?: string; casterLevel?: number; ritual?: true; /** A Sorcerer's Metamagic option; `spell` is already shaped by it for the map. */ metamagic?: string[]; /** Read off this Spell Scroll (InventoryTab's Read): the scroll pays, not a slot. */ scrollId?: string; /** A magic item's power or spell: its charges pay. */ itemCast?: { itemId: string; part: number } }
+  | { kind: 'spell'; spell: Spell; casterId: string; actionType: 'action' | 'bonusAction' | 'reaction'; slotLevel?: number; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenAbility?: AbilityKey; chosenMode?: string; casterLevel?: number; ritual?: true; /** The answer to the spell's `asks` (Suggestion's words). */ question?: string; /** A Sorcerer's Metamagic option; `spell` is already shaped by it for the map. */ metamagic?: string[]; /** Read off this Spell Scroll (InventoryTab's Read): the scroll pays, not a slot. */ scrollId?: string; /** A magic item's power or spell: its charges pay. */ itemCast?: { itemId: string; part: number } }
   | { kind: 'ability'; abilityKey: string; label: string; casterId: string; actionCost: 'action' | 'bonusAction' | 'reaction' | 'free'; chosenAmount?: number; cureCondition?: Condition; includeSelf?: boolean }
   // A healing item drunk or given to a party member within 5 ft (InventoryTab, on the battle map) — the click sends vtt:consumable:used.
   | { kind: 'item'; item: Consumable; casterId: string; actionType: 'action' | 'bonusAction'; includeSelf: true };
@@ -72,7 +72,7 @@ export interface CombatAbilityUsePayload { casterId: string; casterName: string;
 export interface CombatAttackResultPayload extends AttackResult {}
 export interface CombatSpellAttackPayload { casterName: string; casterId: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string; targetPart?: string; metamagic?: string[]; scrollId?: string; itemCast?: { itemId: string; part: number } }
 export interface CombatSpellAttackResultPayload extends SpellAttackResult {}
-export interface CombatSpellCastPayload { casterName: string; casterId: string; spell: Spell; slotLevel: number; targetIds: string[]; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenAbility?: AbilityKey; chosenMode?: string; chosenFamiliar?: StoredFamiliar | undefined; originGx?: number; originGy?: number; aimGx?: number; aimGy?: number; ritual?: boolean; metamagic?: string[]; scrollId?: string; itemCast?: { itemId: string; part: number } }
+export interface CombatSpellCastPayload { casterName: string; casterId: string; spell: Spell; slotLevel: number; targetIds: string[]; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenAbility?: AbilityKey; chosenMode?: string; chosenFamiliar?: StoredFamiliar | undefined; originGx?: number; originGy?: number; aimGx?: number; aimGy?: number; ritual?: boolean; question?: string; metamagic?: string[]; scrollId?: string; itemCast?: { itemId: string; part: number } }
 export interface CombatPreviewResultPayload { preview: AttackPreview | null }
 export interface CombatFamiliarAttackPayload { attackerId: string; targetId: string }
 export interface FamiliarDeletePayload { characterId: string; name: string }
@@ -111,7 +111,7 @@ export interface GoalDeletePayload { characterId: string; id: string }
 export interface GoalsFetchPayload { characterId: string }
 /** A boss finale holding the fight (api/combat/finishHim.ts): only `promptedName` may speak; nobody while the DM narrates. */
 export interface CombatCinematicPayload { active: boolean; promptedName: string | null; meter: number }
-export interface CombatTurnPayload { actorId: string; actorName: string; speedMultiplier?: number; speedBonusFt?: number; buffs?: string[]; resync?: boolean; movementRemainingFt?: number }
+export interface CombatTurnPayload { actorId: string; actorName: string; speedMultiplier?: number; speedBonusFt?: number; speedCapFt?: number; buffs?: string[]; resync?: boolean; movementRemainingFt?: number }
 export type CombatTurnEndPayload = Record<string, never>
 export interface ConditionEscapeAttemptPayload { targetId: string; name: Condition }
 export interface CombatStandPayload { targetId: string }
@@ -398,6 +398,8 @@ export interface VTTEventMap {
   'vtt:combat:study:moves': { targetId: string; targetName: string; moves: StudyOption[]; slots: number; known: EnemySkill[] };
   'vtt:combat:study:full': { skill: EnemySkill; known: EnemySkill[] };
   'vtt:combat:illusion:move': { illusionId: string; gx: number; gy: number };
+  /** Roll your own rolling hazard (Flaming Sphere) — api runtime/rollingHazard.ts. */
+  'vtt:combat:hazard:move': { hazardId: string; gx: number; gy: number };
   'vtt:combat:grapple:release': GrappleReleasePayload;
   'vtt:character:refetch': CharacterRefetchPayload;
   'vtt:character:levelUp': CharacterLevelUpPayload;

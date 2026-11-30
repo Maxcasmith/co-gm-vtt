@@ -1,16 +1,13 @@
 {
   "Antipathy/Sympathy": {
-    "resolution": "save",
-    "save": {
-      "ability": "wis",
-      "halfOnSave": false
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Antipathy or sympathy, on which creature or object, against which kind of creature?",
+    "dmRuling": {
+      "text": "{caster} spends an hour casting {spell}: {answer}. (DM: for 10 days, a creature of that kind coming within 120 ft makes a DC {dc} Wisdom save — antipathy: Frightened, fleeing it; sympathy: Charmed, drawn to it (Incapacitated within 5 ft of it). A creature that ends its turn out of 120 ft re-saves; one that succeeds is immune for a minute.)"
     },
-    "onHit": [
-      {
-        "type": "condition",
-        "condition": "Charmed"
-      }
-    ]
+    "todo": "The DM's: nothing on the map reads the kinds."
   },
   "Befuddlement": {
     "resolution": "save",
@@ -18,12 +15,29 @@
       "ability": "int",
       "halfOnSave": true
     },
+    "targetsMin": 1,
+    "targetsMax": 1,
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Psychic"
+        "damageType": "Psychic",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "10d12",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "hooks": [
+      {
+        "type": "noSpells",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 2592000
+        }
+      }
+    ],
+    "todo": "No Magic action isn't checked; the monthly re-save and Greater Restoration/Heal/Wish ending it are the DM's. A creature's own spells (stat-block actions) aren't blocked — heroes' casting is."
   },
   "Dominate Monster": {
     "resolution": "save",
@@ -31,27 +45,72 @@
       "ability": "wis",
       "halfOnSave": false
     },
-    "onHit": [
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "advantageIfFighting": true,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Charmed"
+        "type": "recurringDamage",
+        "conditionName": "Charmed",
+        "saveToEnd": {
+          "ability": "wis"
+        },
+        "resavesOnDamage": {
+          "advantage": false
+        },
+        "resaveOnlyOnDamage": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 600
+        }
       }
-    ]
+    ],
+    "todo": "Charmed, not commanded (no domination control — Laterbase, as Dominate Beast/Person). The 9th-level 8 hours isn't modelled."
   },
   "Glibness": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "hooks": [
+      {
+        "type": "glibness",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      }
+    ],
+    "todo": "Truth-detecting magic reading her as truthful is the narrator's."
   },
   "Power Word Stun": {
-    "resolution": "save",
-    "save": {
-      "ability": "con",
-      "halfOnSave": false
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "powerWord": {
+      "maxHp": 150,
+      "hooks": [
+        {
+          "type": "recurringDamage",
+          "conditionName": "Stunned",
+          "saveToEnd": {
+            "ability": "con"
+          },
+          "recurringStage": "afterTurn",
+          "duration": {
+            "until": "rounds",
+            "rounds": 600
+          }
+        }
+      ],
+      "elseHooks": [
+        {
+          "type": "speedModifier",
+          "capFt": 0,
+          "duration": {
+            "until": "startOfCasterNextTurn"
+          }
+        }
+      ]
     },
-    "onHit": [
-      {
-        "type": "condition",
-        "condition": "Stunned"
-      }
-    ]
+    "todo": "No assumptions."
   }
 }

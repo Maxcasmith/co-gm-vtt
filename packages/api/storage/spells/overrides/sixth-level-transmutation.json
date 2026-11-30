@@ -31,6 +31,9 @@
       "ability": "dex",
       "halfOnSave": false
     },
+    "targetsMin": 0,
+    "targetsMax": 1,
+    "disintegrates": true,
     "onHit": [
       {
         "type": "damage",
@@ -41,12 +44,21 @@
           "tiers": [
             {
               "atLevel": 7,
-              "value": "3d6"
+              "value": "13d6+40"
+            },
+            {
+              "atLevel": 8,
+              "value": "16d6+40"
+            },
+            {
+              "atLevel": 9,
+              "value": "19d6+40"
             }
           ]
         }
       }
-    ]
+    ],
+    "todo": "A creature (not a hero) dropped to 0 is just dead. Nonmagical objects and gear turned to dust are the narrator's. Aimed at a Wall of Force cell (its point), the wall is destroyed."
   },
   "Flesh to Stone": {
     "resolution": "save",
@@ -54,12 +66,42 @@
       "ability": "con",
       "halfOnSave": false
     },
-    "onHit": [
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "autoSavesIf": {
+      "creatureTypes": [
+        "Construct"
+      ]
+    },
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Petrified"
+        "type": "recurringDamage",
+        "conditionName": "Restrained",
+        "escalatesTo": [
+          "Petrified"
+        ],
+        "saveToEnd": {
+          "ability": "con"
+        },
+        "recurringStage": "afterTurn",
+        "tallyTo": 3,
+        "saveEndsSpell": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "hooksOnSave": [
+      {
+        "type": "speedModifier",
+        "capFt": 0,
+        "duration": {
+          "until": "startOfCasterNextTurn"
+        }
+      }
+    ],
+    "todo": "Petrified for the spell's duration (it ends with the concentration); permanent after a full minute of concentration isn't modelled."
   },
   "Investiture of Flame": {
     "resolution": "save",
@@ -129,7 +171,13 @@
     ]
   },
   "Move Earth": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "Which area (up to 40 ft on a side) and how do you reshape it?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}: {answer}. (DM: dirt, sand or clay only — no natural stone or stonework; the change can't exceed half the area's largest side, and takes 10 minutes to finish, so nobody is trapped or hurt by it. Every 10 minutes of concentration (up to 2 hours) a new area can be picked.)"
+    },
+    "todo": "The DM's: the map's ground isn't reshaped."
   },
   "Tasha's Otherworldly Guise": {
     "resolution": "none",
@@ -155,11 +203,63 @@
   },
   "Wind Walk": {
     "resolution": "none",
-    "onHit": [
+    "explorationCastable": true,
+    "notInCombat": true,
+    "targetsMin": 1,
+    "targetsMax": 11,
+    "willingOnly": true,
+    "grantsLasting": [
       {
-        "type": "condition",
-        "condition": "Prone"
+        "kind": "movement",
+        "mode": "fly"
       }
-    ]
+    ],
+    "hooks": [
+      {
+        "type": "damageResistance",
+        "resistanceMode": "resistance",
+        "damageType": "Bludgeoning",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      },
+      {
+        "type": "damageResistance",
+        "resistanceMode": "resistance",
+        "damageType": "Piercing",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      },
+      {
+        "type": "damageResistance",
+        "resistanceMode": "resistance",
+        "damageType": "Slashing",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      },
+      {
+        "type": "conditionImmunity",
+        "immuneConditions": [
+          "Prone"
+        ],
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      },
+      {
+        "type": "noAttacks",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      }
+    ],
+    "todo": "Fly 300 ft isn't a number (the flying is); reverting (a Magic action, Stunned for a minute) and the slow descent when it ends aren't modelled; it lasts its 8 hours."
   }
 }

@@ -62,9 +62,10 @@ export function dexLine(stats: CharacterStats): RollModifier { return { label: '
 /** 2024 Exhaustion's −2 per level on every D20 Test, as a modifier line — empty when unexhausted.
  * Attack sites must fold it into the to-hit lines before summing attackBonus, or reconcile()
  * cancels it back out as "Other effects". */
-export function exhaustionLine(holder: { exhaustion?: number | undefined } | undefined): RollModifier[] {
+export function exhaustionLine(holder: { exhaustion?: number | undefined; revivalPenalty?: number | undefined } | undefined): RollModifier[] {
   const value = exhaustionPenalty(holder?.exhaustion);
-  return value ? [{ label: 'Exhaustion', value }] : [];
+  const back = holder?.revivalPenalty ? [{ label: 'Back from the dead', value: -holder.revivalPenalty }] : []; // Raise Dead's -4, easing each Long Rest
+  return [...(value ? [{ label: 'Exhaustion', value }] : []), ...back];
 }
 
 /** Initiative is a Dexterity check (2024 PHB), so anything affecting checks (Poisoned) applies to it too. */
@@ -221,6 +222,7 @@ export function rollApplicableHeal(
     formulas.push(dice);
   }
   if (!formulas.length) return undefined;
+  if (applicable.every(e => e.noAbilityMod)) abilityMod = 0; // Heal's flat 70
   return { total: Math.max(0, total + abilityMod), formula: `${formulas.join(' + ')}${fmtMod(abilityMod)}` };
 }
 

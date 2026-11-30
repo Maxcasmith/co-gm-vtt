@@ -3,6 +3,7 @@
 //   LLM_STUB=1 npx vitest run src/combat/classes/cleric3.test.ts   (from packages/api)
 import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
+import { applyCondition } from '@/combat/runtime/statusEffects.ts';
 import type { Character, Spell } from 'shared';
 import { ALL_SOURCES, FEATURE_SPELLS, applyLevelUp, isAlwaysPrepared, levelGains, levelUpSections, ownedFeatureSpells, preparedLimit } from 'shared';
 import { getCharacter, updateCharacter } from '@/storage.ts';
@@ -66,6 +67,7 @@ describe('Cleric 3', () => {
     await castAt('Aid', [ARIA, BEX], 2);
     assert.deepStrictEqual(await slotsUsed(), [0, 1, 0], `Aid on a level-2 slot: ${blocked.at(-1) ?? ''}`);
     f.aria.refillResources();
+    await applyCondition(SLUG, BEX, 'Poisoned', BEX); // something to cure: a cast with nothing to end is refused (runtime/cure.ts)
     await castAt('Lesser Restoration', [BEX], 2);
     assert.deepStrictEqual(await slotsUsed(), [0, 2, 0], `Lesser Restoration too: ${blocked.at(-1) ?? ''}`);
     f.teardown();

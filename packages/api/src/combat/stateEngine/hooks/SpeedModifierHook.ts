@@ -15,11 +15,14 @@ export class SpeedModifierHook extends Hook<'beforeTurn'> {
   readonly stage = 'beforeTurn' as const;
   readonly multiplier: number;
   readonly bonusFt: number;
+  /** Speed can't be more than this (Gaseous Form). */
+  readonly capFt: number | undefined;
 
-  constructor(props: HookProps & { multiplier?: number | undefined; bonusFt?: number | undefined }) {
+  constructor(props: HookProps & { multiplier?: number | undefined; bonusFt?: number | undefined; capFt?: number | undefined }) {
     super(props);
     this.multiplier = props.multiplier ?? 1;
     this.bonusFt = props.bonusFt ?? 0;
+    this.capFt = props.capFt;
   }
 
   matches(ctx: TurnContext): boolean {

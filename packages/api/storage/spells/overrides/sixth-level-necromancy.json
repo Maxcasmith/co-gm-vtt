@@ -6,19 +6,70 @@
       "halfOnSave": true
     },
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 60,
       "origin": "point"
     },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Necrotic"
+        "damageType": "Necrotic",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "8d8",
+          "tiers": [
+            {
+              "atLevel": 7,
+              "value": "10d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "12d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "14d8"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "todo": "No assumptions."
   },
   "Create Undead": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "grantsCompanion": {
+      "name": "Ghoul",
+      "cr": 1,
+      "hp": 22,
+      "ac": 13,
+      "speed": 30,
+      "size": "Medium",
+      "creatureType": "Undead",
+      "stats": {
+        "str": 13,
+        "dex": 15,
+        "con": 10,
+        "int": 7,
+        "wis": 10,
+        "cha": 6
+      },
+      "attacks": [
+        {
+          "name": "Bite",
+          "bonus": 4,
+          "damage": "2d6+2",
+          "damageType": "Piercing"
+        }
+      ]
+    },
+    "companionCount": {
+      "base": 3,
+      "perSlotAbove": 1
+    },
+    "todo": "Ghoul stats from memory of the Monster Manual (not re-checked); its paralysing claws aren't. Night-only and the corpses needed aren't checked; reasserting control after 24 hours isn't tracked."
   },
   "Eyebite": {
     "resolution": "save",
@@ -26,12 +77,62 @@
       "ability": "wis",
       "halfOnSave": false
     },
-    "onHit": [
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "sustainedActions": true,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Frightened"
+        "type": "recurringDamage",
+        "conditionName": "Unconscious",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        },
+        "endsIfDamaged": true,
+        "endsOnlyThis": true
       }
-    ]
+    ],
+    "modeSpells": {
+      "Asleep": {
+        "hooks": [
+          {
+            "type": "recurringDamage",
+            "conditionName": "Unconscious",
+            "duration": {
+              "until": "rounds",
+              "rounds": 10
+            },
+            "endsIfDamaged": true,
+            "endsOnlyThis": true
+          }
+        ]
+      },
+      "Panicked": {
+        "hooks": [
+          {
+            "type": "recurringDamage",
+            "conditionName": "Frightened",
+            "duration": {
+              "until": "rounds",
+              "rounds": 10
+            }
+          }
+        ]
+      },
+      "Sickened": {
+        "hooks": [
+          {
+            "type": "recurringDamage",
+            "conditionName": "Poisoned",
+            "duration": {
+              "until": "rounds",
+              "rounds": 10
+            }
+          }
+        ]
+      }
+    },
+    "todo": "Asleep's shake awake isn't offered; Panicked's forced Dash away and its end out of sight aren't modelled; a creature that saved isn't barred from a later target pick."
   },
   "Harm": {
     "resolution": "save",
@@ -39,25 +140,31 @@
       "ability": "con",
       "halfOnSave": true
     },
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "drainsMaxHp": true,
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Necrotic"
+        "damageType": "Necrotic",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "14d6",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "todo": "A hero's lowered maximum is a negative HP boost lasting until restored (Greater Restoration's DM ruling); a creature's lasts its fight."
   },
   "Magic Jar": {
-    "resolution": "save",
-    "save": {
-      "ability": "cha",
-      "halfOnSave": false
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Which vessel holds your soul?",
+    "dmRuling": {
+      "text": "{caster} spends a minute casting {spell}, their soul passing into {answer} while their body lies catatonic. (DM: from it they may return to the body or try to possess a Humanoid within 100 ft — a DC {dc} Charisma save; on a failure they control its body (its HP, Str/Dex/Con, Speed and senses; their own mind and spells) and its soul is trapped in the vessel. Until dispelled.)"
     },
-    "onHit": [
-      {
-        "type": "condition",
-        "condition": "Incapacitated"
-      }
-    ]
+    "todo": "The DM's: possession isn't modelled."
   },
   "Soul Cage": {
     "resolution": "none"

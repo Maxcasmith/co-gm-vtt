@@ -2,10 +2,15 @@
   "Aid": {
     "resolution": "none",
     "targetsMin": 1,
-    "targetsMax": 3
+    "targetsMax": 3,
+    "explorationCastable": true,
+    "maxHpBoost": { "amount": 5, "perSlotAbove": 5 }
   },
   "Arcane Lock": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "locksObject": true,
+    "todo": "The password (spoken within 5 ft, unlocks it for 1 minute) is the narrator's; Knock's 10-minute suppression and Dispel Magic come with those spells."
   },
   "Arcane Vigor": {
     "resolution": "none"
@@ -14,29 +19,45 @@
     "resolution": "none"
   },
   "Lesser Restoration": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "cures": { "conditions": ["Blinded", "Deafened", "Paralyzed", "Poisoned"], "one": true }
   },
   "Pass without Trace": {
     "resolution": "none",
-    "area": {
-      "shape": "emanation",
-      "size": 30,
-      "origin": "self"
-    }
+    "explorationCastable": true,
+    "aura": { "radiusFt": 30, "affects": "allies", "includesHolder": true, "effect": { "kind": "checkBonus", "skill": "Stealth", "value": 10 } },
+    "todo": "\"Leave no tracks\" is the narrator's (no tracking system). The creatures that benefit are the caster's side, not a per-creature choice."
   },
   "Prayer of Healing": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "grantsShortRest": true,
+    "oncePerLongRest": true,
+    "targetsMin": 1,
+    "targetsMax": 5,
+    "onHit": [{ "type": "heal", "scaling": { "mode": "spell-slot", "base": "2d8", "tiers": [{"atLevel": 3, "value": "3d8"}, {"atLevel": 4, "value": "4d8"}, {"atLevel": 5, "value": "5d8"}, {"atLevel": 6, "value": "6d8"}, {"atLevel": 7, "value": "7d8"}, {"atLevel": 8, "value": "8d8"}, {"atLevel": 9, "value": "9d8"}] } }],
+    "todo": "Heroes only (a creature ally takes no rest). The 10-minute casting does not move the world clock, and \"remain within range for the entire casting\" is checked once, at the cast."
   },
   "Protection from Poison": {
     "resolution": "none",
-    "onHit": [
-      {
-        "type": "condition",
-        "condition": "Poisoned"
-      }
+    "explorationCastable": true,
+    "cures": { "conditions": ["Poisoned"] },
+    "hooks": [
+      { "type": "damageResistance", "damageType": "Poison", "resistanceMode": "resistance", "duration": { "until": "gameTime", "gameSecs": 3600 } },
+      { "type": "saveAdvantageVs", "saveAdvantageVs": ["Poisoned"], "duration": { "until": "gameTime", "gameSecs": 3600 } }
     ]
   },
   "Warding Bond": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "hooks": [
+      { "type": "acModifier", "value": 1, "duration": { "until": "gameTime", "gameSecs": 3600 } },
+      { "type": "rollModifier", "flatBonus": 1, "sign": 1, "savesOnly": true, "duration": { "until": "gameTime", "gameSecs": 3600 } },
+      { "type": "damageResistance", "damageType": "All", "resistanceMode": "resistance", "duration": { "until": "gameTime", "gameSecs": 3600 } },
+      { "type": "shareDamage", "bondRangeFt": 60, "duration": { "until": "gameTime", "gameSecs": 3600 } }
+    ],
+    "todo": "The distance is swept after a dragged move and at each turn's end, not every step of an AI walk. Out of a fight no damage passes through the bond."
   }
 }

@@ -9,32 +9,27 @@
     ]
   },
   "Gate": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "Which plane and place, and do you call a creature by name?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}: {answer}. (DM: a 5-to-20-ft portal to that plane while the caster concentrates (up to a minute); a named creature on that plane is drawn through to the nearest unoccupied space, not under the caster's control.)"
+    }
   },
   "Storm of Vengeance": {
-    "resolution": "save",
-    "save": {
-      "ability": "con",
-      "halfOnSave": true
-    },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Thunder"
-      },
-      {
-        "type": "condition",
-        "condition": "Deafened"
-      }
-    ]
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "Where does the storm gather?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}: {answer}. (DM: a 300-ft-radius storm cloud while the caster concentrates — on cast each creature under it saves Con at DC {dc} or takes 2d6 Thunder and is Deafened for 5 minutes; then, round by round: acid rain 4d6, six lightning bolts 10d6 (Dex), hail 2d6, and winds that hamper flying and ranged attacks.)"
+    }
   },
   "Wish": {
     "resolution": "none",
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Necrotic"
-      }
-    ]
+    "explorationCastable": true,
+    "asks": "What do you wish for (duplicating a spell of 8th level or lower, or something greater)?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}: {answer}. (DM: duplicating a spell of 8th level or lower just happens; anything greater is the DM's, likely twisted, and the stress leaves the caster weakened (Str 3 for 2d4 days, 1d10 Necrotic per spell cast until a Long Rest) with a 33% chance of never casting Wish again.)"
+    }
   }
 }

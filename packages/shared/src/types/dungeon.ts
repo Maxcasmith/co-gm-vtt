@@ -3,6 +3,7 @@ import type { DungeonClimax, DungeonPhase, DungeonStory, DungeonQuestline, FactC
 import type { EffectSpec, HookSpec } from "./spells.ts";
 import type { AbilityKey } from "./character.ts";
 import type { Condition } from "./conditions.ts";
+import type { HazardCell } from "./dungeonHazards.ts";
 import type { GenreSetting, GenreTone } from "./world.ts";
 import type { ItemDocument } from "./items.ts";
 import type { DungeonPuzzle } from "./puzzles.ts";
@@ -354,6 +355,7 @@ export interface TrapEffect {
   radiusFt?: number;
   /** A creature larger than this never sets it off (Snare: "a Small, Medium, or Large creature"). */
   maxTriggerSize?: CreatureSize;
+  /** A spell's glyph (Glyph of Warding): every creature within `blastFt` saves, not only who sprang it; its dice at `slotLevel`; the caster's side never sets it off (`ignoresParty`). */ blastFt?: number; slotLevel?: number; ignoresParty?: boolean;
   /** Hooks the creature that springs it (and fails the save) gets, registered like a spell's own — Snare's end-of-turn Dexterity save and Arcana escape. */
   hooks?: HookSpec[];
   /** kind === 'seal' only — the door it locks when it springs (a portcullis dropping over the chapel door). Locked
@@ -502,6 +504,29 @@ export interface DungeonEntity {
   /** Held shut by the dungeon's puzzle (Dungeon.puzzle): never forced or picked — its answer opens it, or a way past
    * the Director judges (an alternative, or a silver bullet it logs). */
   puzzleLock?: boolean;
+  /** A door or container held by Arcane Lock (api dungeon/arcaneLock.ts): no key, pick or force opens it; the caster and
+   * the creatures they designated (player names, the token keys) open and close it freely, and shut it is locked again. */
+  /** A warding circle (Magic Circle): api runtime/magicCircle.ts. `calm`: its warded types attack those inside normally (Hallow). */ ward?: { types: CreatureType[]; radiusFt: number; casterId: string; prison?: boolean; calm?: boolean;
+    /** A dome (Leomund's Tiny Hut): only `allowed` (inside at the casting) pass; opaque from outside; low spells can't cross. */ hut?: boolean; allowed?: string[];
+    /** A private sanctum (Mordenkainen's): Divination can't target those inside; nothing teleports across its edge. */ sanctum?: boolean;
+    /** A shell (Antilife Shell): an Emanation round `casterId` that moves with them; no creature but these types crosses its edge. */ shell?: { passes: CreatureType[] };
+    /** A globe (Globe of Invulnerability): spells of `maxLevel` or lower from outside can't reach in. */ globe?: { maxLevel: number };
+    /** An antimagic field round `casterId`, moving with them: no spell in, into or out of it. */ antimagic?: boolean };
+  /** A conjured wall (Wall of Force/Stone): the cells it turned to wall, floor again when the spell ends. api runtime/walls.ts. */
+  raisedWall?: { casterId: string; cells: { gx: number; gy: number }[]; /** Magical force (Disintegrate destroys it). */ force?: boolean };
+  /** A spell's passage through a wall (Passwall): its cells are wall again when the entity's time runs out (sweepGameTimeExpiries). */
+  openedPassage?: { cells: { gx: number; gy: number }[] };
+  /** Delayed Blast Fireball's bead: the dice gathered so far, and the burst's DC and radius. api runtime/evocation7.ts. */
+  bead?: { casterId: string; dice: number; die: number; dc: number; radiusFt: number };
+  arcaneLock?: { casterId: string; allowed: string[]; /** Knock: anyone can open and close it until then (world seconds). */ suppressedUntilSecs?: number };
+  /** A spell's rolling hazard (Flaming Sphere, api combat/runtime/rollingHazard.ts): its caster rolls it `moveFt` with a
+   * Bonus Action; `effectId` is the saveEffect id of the burning ground around it. */
+  rolling?: { casterId: string; moveFt: number; reachFt: number; effectId: string; /** A beam (Moonbeam): moved with an Action, lands over creatures, everyone it lands on saves. */ beam?: boolean;
+    /** A spectral weapon (Spiritual Weapon): no ground; it strikes a foe within 5 ft when it appears and after each move. */ strike?: { slotLevel: number; /** Bigby's Hand: what it does, and the caster's DC for its saves. */ hand?: "fist" | "push" | "grasp" | "interpose"; dc?: number; /** Conjure Fey: a hit lays the spell's hooks. */ laysHooks?: boolean };
+    /** A pack (Conjure Animals): moved for free on the caster's turn, once a round; `movedRound` is the round it last moved. */ pack?: boolean; movedRound?: number;
+    /** Damage it has dealt, against `damageCap` (Guardian of Faith); a hound's bite (Faithful Hound). */ dealt?: number; damageCap?: number; bite?: { ability: AbilityKey; dice: string; dc: number };
+    /** An emanation (Spirit Guardians): centred on this creature, it moves when they do (rollingHazard.ts followCaster). */ follows?: string;
+    /** Drifts this far away from its caster at each of their turn starts (Cloudkill). */ driftFt?: number };
 }
 
 /** A lasting change to an obstacle. The model names it and picks the factor; the game sets what it's worth. */
@@ -680,25 +705,7 @@ export interface Dungeon {
    * (pruned wherever a new round starts, see pruneExpiredHazardCells in runtime.ts) rather than
    * driving a dedicated StateEngine hook, since a hazard belongs to the map, not to a participant.
    */
-  hazardCells?: {
-    gx: number; gy: number;
-    multiplier?: number | undefined; obscures?: boolean | undefined; expiresOnRound?: number | undefined;
-    /** The fight whose rounds `expiresOnRound` counts — several fights can run at once, each with its own round number. */
-    fightId?: string | undefined;
-    /** How this cell is drawn (Canvas.tsx's drawHazardCell) — omitted entirely for a hazard with no visual (none exist today, but the mechanic doesn't require one). */
-    style?: 'vines' | 'smudge' | undefined;
-    color?: string | undefined;
-    /** Light this cell gives off, in feet from its centre (Create Bonfire's fire). */
-    emission?: number | undefined;
-    /** The spell that laid this cell — it goes when the caster loses concentration on it (Entangle's vines, Fog Cloud, Create Bonfire's fire). */
-    spell?: { casterId: string; name: string } | undefined;
-    /**
-     * Ground that makes a creature save when it moves into the cell or ends its turn in it (Create Bonfire's burn, Grease's fall): `ability` save
-     * against `dc`, failing takes `dice` of `damageType` and/or gains `condition`. `id` is shared by every cell of one cast, so a 3x3 patch is
-     * one hazard; `oncePerTurn` limits a creature to one entry save per turn per cast.
-     */
-    saveEffect?: { id: string; ability: AbilityKey; dc: number; dice?: string | undefined; damageType?: string | undefined; condition?: Condition | undefined; oncePerTurn: boolean } | undefined;
-  }[];
+  hazardCells?: HazardCell[];
   /**
    * Hand-placed static light sources — fixed position, same radius/cutoff/wall-block rules as
    * `lightSources` below. Generated lights don't go here: anything with an `emission` (props,

@@ -24,9 +24,12 @@ export class RetaliationDamageHook extends Hook<'afterDamage'> {
   private readonly slotLevel: number;
   /** Whether the owner still had temp HP when the previous hit resolved — i.e. when this one landed. */
   private hadTempHp = true;
+  /** Fire Shield: no temp HP needed, it lasts its duration. */
+  private readonly ignoresTempHp: boolean;
 
-  constructor(props: HookProps & { scaling?: Scaling | undefined; damageType?: string | undefined; casterLevel?: number | undefined; slotLevel?: number | undefined }) {
+  constructor(props: HookProps & { scaling?: Scaling | undefined; damageType?: string | undefined; casterLevel?: number | undefined; slotLevel?: number | undefined; ignoresTempHp?: boolean | undefined }) {
     super(props);
+    this.ignoresTempHp = props.ignoresTempHp ?? false;
     this.scaling = props.scaling;
     this.damageType = props.damageType;
     this.casterLevel = props.casterLevel ?? 1;
@@ -41,12 +44,13 @@ export class RetaliationDamageHook extends Hook<'afterDamage'> {
     const cid = engine.campaignId;
     const dice = resolveSpellDamageDice(this.scaling, this.casterLevel, this.slotLevel) ?? this.scaling?.base;
     const attacker = fightOf(cid, ctx.sourceId)?.findParticipant(ctx.sourceId);
-    if (this.hadTempHp && ctx.isMelee && dice && attacker && !attacker.isPlayer && !attacker.isDead()) {
+    if ((this.ignoresTempHp || this.hadTempHp) && ctx.isMelee && dice && attacker && !attacker.isPlayer && !attacker.isDead()) {
       const amount = rollDice(dice);
       console.log(`[hook] ${attacker.name} takes ${amount} ${this.damageType ?? ''} retaliation from ${this.source}`.replace('  ', ' '));
       await applyDamageToCreature(cid, attacker.id, amount, { sourceId: this.ownerId, damageType: this.damageType, via: 'spell' });
     }
 
+    if (this.ignoresTempHp) return;
     const owner = fightOf(cid, this.ownerId)?.findParticipant(this.ownerId);
     this.hadTempHp = !!owner && owner.tempHp > 0;
     if (!this.hadTempHp) engine.unregister(this.id);

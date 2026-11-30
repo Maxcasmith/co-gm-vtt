@@ -221,7 +221,7 @@ export async function runActions(
         : revealVote(cid, dungeon, speaker, audience));
     } else if (c.cmd === 'open') {
       const lock = dungeon?.entities.find(e => e.id === c.target && e.type === 'loot' && e.locked);
-      if (lock && !await openWithCarriedKey(cid, dungeon!, lock, speaker)) { out.results.push(lock.puzzleLock && !lock.requiresKeyId ? `${name(c.target)} is held shut by the puzzle here — it opens when that part is solved` : `${name(c.target)} is locked and stays shut — its key, a lockpick or force would open it`); continue; }
+      if (lock && !await openWithCarriedKey(cid, dungeon!, lock, speaker)) { out.results.push(lock.puzzleLock && !lock.requiresKeyId ? `${name(c.target)} is held shut by the puzzle here — it opens when that part is solved` : lock.arcaneLock ? `${name(c.target)} is held shut by magic — no key, pick or force opens it` : `${name(c.target)} is locked and stays shut — its key, a lockpick or force would open it`); continue; }
       if (lock) await saveDungeon(cid, dungeon!);
       out.results.push(`opened ${name(c.target)}`);
       say(`${speaker} opens ${name(c.target)}.`);
@@ -229,7 +229,7 @@ export async function runActions(
       // A dungeon loot's contents: coins to the purse, the rest built into items as a pickup is; then it's empty.
       const loot = dungeon?.entities.find(e => e.id === c.from && e.type === 'loot');
       const contents = loot?.contents ?? [];
-      if (loot?.locked && !await openWithCarriedKey(cid, dungeon!, loot, speaker)) { out.results.push(loot.puzzleLock && !loot.requiresKeyId ? `${name(c.from)} is held shut by the puzzle here — nothing comes out until that part is solved` : `${name(c.from)} is locked — nothing comes out of it until its key, a lockpick or force opens it`); continue; }
+      if (loot?.locked && !await openWithCarriedKey(cid, dungeon!, loot, speaker)) { out.results.push(loot.puzzleLock && !loot.requiresKeyId ? `${name(c.from)} is held shut by the puzzle here — nothing comes out until that part is solved` : loot.arcaneLock ? `${name(c.from)} is held shut by magic — nothing comes out of it` : `${name(c.from)} is locked — nothing comes out of it until its key, a lockpick or force opens it`); continue; }
       if (!loot || !contents.length) { out.results.push(`found nothing to take in ${name(c.from)}`); continue; }
       const effects: TagEffect[] = [];
       const itemNames: string[] = [];

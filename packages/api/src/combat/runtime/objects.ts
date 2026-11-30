@@ -1,8 +1,8 @@
 import type { Character, Dungeon, DungeonEntity, RollModifier, Spell, SpellAttackResult } from 'shared';
-import { BURNING_DICE, inArea, isTargetableObject, objectProfile } from 'shared';
+import { BURNING_DICE, inArea, isTargetableObject, objectProfile, resolveSpellDamageDice } from 'shared';
 import type { SpellArea } from 'shared';
 import { broadcastDungeon } from '../../dungeon/index.ts';
-import { dungeonsIn, fightDungeon, getStateEngine, toFightOf } from '../../state.ts';
+import { dungeonsIn, fightDungeon, fightOf, getStateEngine, toFightOf } from '../../state.ts';
 import type { Encounter } from '../../domain/encounter.ts';
 import { extinguishBurning } from './burning.ts';
 import { applyCondition } from './statusEffects.ts';
@@ -170,4 +170,23 @@ export async function igniteObjectsInArea(
   cid: string, fight: Encounter, area: SpellArea, origin: { gx: number; gy: number }, aim: { gx: number; gy: number }, isSelf: boolean,
 ): Promise<void> {
   await igniteObjectsWhere(cid, fight, (x, y) => inArea(area, origin.gx, origin.gy, aim.gx, aim.gy, x + 0.5, y + 0.5, isSelf));
+}
+
+/** A damaging area that hits objects too (Shatter, `damagesObjects`): every unattended prop with a cell in it takes the spell's damage,
+ * rolled once for them all. Out of a fight there is nothing to aim at. */
+export async function damageObjectsInArea(cid: string, casterId: string, spell: Spell, casterLevel: number, slotLevel: number, origin: { gx: number; gy: number }, aim?: { gx: number; gy: number }): Promise<void> {
+  const area = spell.combat?.area;
+  const dmg = spell.combat?.onHit?.find(e => e.type === 'damage');
+  const fight = fightOf(cid, casterId);
+  const dungeon = fight && fightDungeon(cid, fight);
+  if (!area || !dmg || !dungeon) return;
+  const dice = resolveSpellDamageDice(dmg.scaling, casterLevel, slotLevel) ?? dmg.scaling?.base;
+  if (!dice) return;
+  const amount = rollDice(dice);
+  const isSelf = area.origin === 'self';
+  for (const e of [...dungeon.entities]) {
+    if (!isTargetableObject(e)) continue;
+    const cells = Array.from({ length: (e.width ?? 1) * (e.height ?? 1) }, (_, i) => [e.x + (i % (e.width ?? 1)), e.y + Math.floor(i / (e.width ?? 1))] as const);
+    if (cells.some(([x, y]) => inArea(area, origin.gx, origin.gy, aim?.gx ?? origin.gx, aim?.gy ?? origin.gy, x + 0.5, y + 0.5, isSelf))) await damageObject(cid, dungeon, e, amount);
+  }
 }

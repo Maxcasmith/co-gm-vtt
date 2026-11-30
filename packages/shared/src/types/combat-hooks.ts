@@ -76,6 +76,9 @@ export interface AttackContext {
   total: number;
   /** Re-derived after each stage; do not write. */
   hit: boolean;
+  /** A hook turned this hit away whatever the roll (Mirror Image: a duplicate was struck) — every attack path reads it after the
+   * hit is re-derived. */
+  negatedBy?: string | undefined;
 }
 
 export interface DamageContext {
@@ -284,7 +287,8 @@ export interface HookContextMap {
  * choice for anything cast during exploration that needs to actually run out.
  */
 export interface HookDuration {
-  until: "startOfOwnerTurn" | "startOfCasterNextTurn" | "endOfOwnerNextTurn" | "endOfCasterNextTurn" | "endOfCombat" | "rounds" | "gameTime";
+  /** endOfOwnerTurn: the end of the owner's current turn (Stinking Cloud's "until the end of the current turn"). */
+  until: "startOfOwnerTurn" | "startOfCasterNextTurn" | "endOfOwnerTurn" | "endOfOwnerNextTurn" | "endOfCasterNextTurn" | "endOfCombat" | "rounds" | "gameTime";
   rounds?: number;
   /** gameTime only — how many game-seconds from the moment of casting until this expires. */
   gameSecs?: number;

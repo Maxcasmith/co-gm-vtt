@@ -26,6 +26,7 @@ export * from "./types/wildShape.ts";
 export * from "./types/werewolf.ts";
 export * from "./types/metamagic.ts";
 export * from "./types/dungeon.ts";
+export * from "./types/dungeonHazards.ts";
 export * from "./types/threads.ts";
 export * from "./types/questlines.ts";
 export * from "./types/config.ts";

@@ -1,7 +1,7 @@
 import type { Character } from 'shared';
-import { GREATER_DI_LOCKOUT, hasFeature, spellMastery, martialArtsDie, monkLevel, resourceMax, spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, ladderChargeFor, ladderOnly, ladderFocusFor, ladderKind, spellComponentBlocker, consumeSpellMaterial, castingBlocker, freeOfMaterial } from 'shared';
+import { GREATER_DI_LOCKOUT, hasFeature, spellMastery, martialArtsDie, monkLevel, resourceMax, spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, ladderChargeFor, ladderOnly, ladderFocusFor, ladderKind, spellComponentBlocker, consumeSpellMaterial, castingBlocker, freeOfMaterial, componentsChecked, SPELL_MATERIALS, payCoins } from 'shared';
 import { getCharacter, updateCharacter } from '../../storage.ts';
-import { io, campaignRoom, fightOf, playerSocketIds } from '../../state.ts';
+import { io, campaignRoom, fightOf, playerSocketIds, getStateEngine } from '../../state.ts';
 import { rollD20, keptDie, rollDice } from '../dice.ts';
 import { postChat } from '../../partyGroups.ts';
 import { applyHealingToPlayer } from './damage.ts';
@@ -88,12 +88,16 @@ export async function offerLuckAttackReroll(
  * The one gate every slot-spending cast goes through: V/S/M components (spellComponentBlocker),
  * then a slot of exactly `slotLevel` (at or above the spell's own level — upcasting), then burning
  * a consumed material. Returns why the cast was refused, or null if it went ahead. Untrained armor refuses
- * everything, cantrips included; otherwise cantrips (slotLevel 0) pass free. Components are only checked for level-1 spells — SPELL_MATERIALS has
- * no entries above that yet (see the Laterbase).
+ * everything, cantrips included; otherwise cantrips (slotLevel 0) pass free. Components are checked for levels 1-2 (componentsChecked) — SPELL_MATERIALS has
+ * no entries above level 2 yet.
  */
 export async function trySpendSpellCast(cid: string, charId: string, char: Character, slotLevel: number, spellName: string): Promise<string | null> {
   const armorBlock = castingBlocker(char); // every spell, cantrips too (armor, a dead wand) — before the free-cantrip return
   if (armorBlock) return armorBlock;
+  const mist = getStateEngine(cid).getHooksOwnedBy(charId, 'noAttacks')[0]; // Gaseous Form
+  if (mist) return `${mist.source}: you can't attack or cast spells in this form.`;
+  const beast = getStateEngine(cid).getHooksOwnedBy(charId, 'polymorph')[0] ?? getStateEngine(cid).getHooksOwnedBy(charId, 'noSpells')[0]; // Polymorph, Befuddlement
+  if (beast) return `${beast.source}: you can't cast spells${beast.kind === 'polymorph' ? ' in this form' : ''}.`;
   // A Spell Scroll being read (scrolls.ts) is the whole price: no slot, no Material components, cantrips included.
   if (await spendScrollCast(cid, char, spellName)) return null;
   if (slotLevel <= 0) return null;
@@ -101,7 +105,7 @@ export async function trySpendSpellCast(cid: string, charId: string, char: Chara
   if (spell && slotLevel < spell.level) return `${spellName} needs at least a level ${spell.level} slot`;
   // Non-null in both messages: ladderOnly means a held focus grants the spell.
   if (spell && slotLevel > spell.level && ladderOnly(char, spellName)) return `${spellName} can't be upcast through a ${ladderKind(ladderFocusFor(char, spellName)!)}`;
-  const blocker = spell?.level === 1 ? spellComponentBlocker(char, spell) : null;
+  const blocker = spell && componentsChecked(spell) ? spellComponentBlocker(char, spell) : null;
   if (blocker) return blocker;
   if (!(await trySpendSpellSlot(cid, charId, char, spellName, slotLevel))) {
     return ladderOnly(char, spellName) ? `${spellName} has already been drawn from your ${ladderKind(ladderFocusFor(char, spellName)!)}; it returns after a Long Rest` : 'No spell slots left';
@@ -110,12 +114,22 @@ export async function trySpendSpellCast(cid: string, charId: string, char: Chara
   return null;
 }
 
+/** A consumed coin-paid material (Gentle Repose's 2 CP) with no item to burn: taken from the purse. */
+async function payMaterialCoins(cid: string, charId: string, char: Character, spellName: string): Promise<void> {
+  const m = SPELL_MATERIALS[spellName];
+  const purse = m?.consumed && m.coinCp ? payCoins(char, m.coinCp) : null;
+  if (!purse) return;
+  await updateCharacter(cid, charId, c => ({ ...c, ...(payCoins(c, m!.coinCp!) ?? {}) }));
+  const sid = playerSocketIds.get(charId);
+  if (sid) io.to(sid).emit('character:reward:update', { characterId: charId });
+}
+
 /** Burns the spell's consumed material component (Find Familiar's incense, Illusory Script's ink), if it has one. */
 export async function burnSpellMaterial(cid: string, charId: string, char: Character, spellName: string): Promise<void> {
   const inventory = char.inventory ?? [];
   if (freeOfMaterial(char, spellName)) return; // Wild Companion: no Material component to burn
   const next = consumeSpellMaterial(inventory, spellName);
-  if (next === inventory) return;
+  if (next === inventory) { await payMaterialCoins(cid, charId, char, spellName); return; }
   await updateCharacter(cid, charId, c => ({ ...c, inventory: consumeSpellMaterial(c.inventory ?? [], spellName) }));
   const sid = playerSocketIds.get(charId);
   if (sid) io.to(sid).emit('character:inventory:set', { characterId: charId, inventory: next });
@@ -131,7 +145,7 @@ export function spellCastBlocker(char: Character, slotLevel: number, spellName: 
   if (slotLevel <= 0 || scrollCastFor(char.id, spellName)) return null;
   const spell = findSpell(spellName);
   if (spell && slotLevel < spell.level) return `${spellName} needs at least a level ${spell.level} slot`;
-  const blocker = spell?.level === 1 ? spellComponentBlocker(char, spell) : null;
+  const blocker = spell && componentsChecked(spell) ? spellComponentBlocker(char, spell) : null;
   if (blocker) return blocker;
   const miKey = freeCastKeyForSpell(char, spellName);
   if (invocationSpell(char, spellName) || (spellMastery(char, spellName) && slotLevel === spell?.level) || (miKey && trySpendResource(char, miKey)) || spendSpellSlot(char, slotLevel)) return null;

@@ -18,6 +18,13 @@
     ]
   },
   "Clone": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Whose clone, and of what age?",
+    "dmRuling": {
+      "text": "{caster} spends an hour casting {spell}: {answer}. (DM: an inert duplicate grows in the vessel over 120 days and keeps while the vessel is undisturbed. If the original dies after that, its soul — free and willing — passes into the clone, with its memories and abilities but none of its equipment.)"
+    },
+    "todo": "The DM's: the clone isn't tracked."
   }
 }

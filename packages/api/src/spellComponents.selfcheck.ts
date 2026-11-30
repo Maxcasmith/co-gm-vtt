@@ -1,13 +1,13 @@
-// Level-1 V/S/M casting gate, checked spell by spell — `tsx src/spellComponents.selfcheck.ts [School]`
+// Level 1-2 V/S/M casting gate, checked spell by spell — `tsx src/spellComponents.selfcheck.ts [School]`
 // from packages/api (no school = every school). Mirrors the 2024 PHB rule spellComponentBlocker encodes.
 import assert from 'node:assert';
-import { parseComponents, spellComponentBlocker, consumeSpellMaterial, materialIsHardRequired, grantComponentPouch, moveInventoryItem, isContainer, SPELL_MATERIALS, Wand, Longsword, ComponentPouch, Container, Diamond } from 'shared';
+import { componentsChecked, SPELL_COMPONENT_MAX_LEVEL, parseComponents, spellComponentBlocker, consumeSpellMaterial, materialIsHardRequired, grantComponentPouch, moveInventoryItem, isContainer, SPELL_MATERIALS, Wand, Longsword, ComponentPouch, Container, Diamond } from 'shared';
 import type { Character } from 'shared';
 import { ALL_SPELLS } from './routes/spells.ts';
 
 const school = process.argv[2];
-const spells = ALL_SPELLS.filter(s => s.level === 1 && (!school || s.school === school));
-assert.ok(spells.length > 0, `no level-1 spells for school "${school}"`);
+const spells = ALL_SPELLS.filter(s => componentsChecked(s) && (!school || s.school === school));
+assert.ok(spells.length > 0, `no level 1-${SPELL_COMPONENT_MAX_LEVEL} spells for school "${school}"`);
 
 type Caster = Pick<Character, 'inventory' | 'equipment' | 'conditions'>;
 const bare: Caster = { inventory: [], equipment: {}, conditions: [] };
@@ -75,4 +75,4 @@ if (!school) {
   assert.equal(spellComponentBlocker({ inventory: [new Diamond()], equipment: {}, conditions: [] }, ALL_SPELLS.find(sp => sp.name === 'Chromatic Orb')!), null, 'Revivify Diamond covers Chromatic Orb');
   console.log('ok  grant / move / diamond');
 }
-console.log(`\n${spells.length} level-1 ${school ? `${school} ` : ""}spells pass.`);
+console.log(`\n${spells.length} level 1-${SPELL_COMPONENT_MAX_LEVEL} ${school ? `${school} ` : ""}spells pass.`);

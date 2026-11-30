@@ -6,16 +6,31 @@
       "halfOnSave": true
     },
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 40,
       "origin": "point"
     },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Fire"
+        "damageType": "Fire",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "20d6",
+          "tiers": []
+        }
+      },
+      {
+        "type": "damage",
+        "damageType": "Bludgeoning",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "20d6",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "todo": "One 40-ft sphere on the point (RAW four); the two types are summed as one Fire roll (as Ice Storm). Objects burning are the narrator's."
   },
   "Ravenous Void": {
     "resolution": "save",

@@ -33,6 +33,8 @@ export interface EffectSpec {
   /** Caster picks one at cast time (Chromatic Orb, Chaos Bolt) — damageType above is the default. */
   damageTypeOptions?: string[];
   scaling?: Scaling; // present for damage/heal/tempHp effects
+  /** heal only — no spellcasting modifier added (Heal's flat 70). */
+  noAbilityMod?: boolean;
   condition?: Condition;
   duration?: {
     value: number;
@@ -82,7 +84,7 @@ export interface EffectSpec {
  * 'dcModifier' is Innate Sorcery's +1 to the owner's own spell save DC — reuses `value` the same
  * way acModifier does, just added at each DC computation site (dcBonusFor) instead of an AC one.
  */
-export type HookType = "castMarker" | "healingBlock" | "acModifier" | "recurringDamage" | "onHitBonusDamage" | "grantAdvantage" | "damageResistance" | "acOverride" | "retaliateDamage" | "attackerDisadvantage" | "sanctuaryWard" | "speedModifier" | "linkedActionEconomy" | "reactionLock" | "actionUnlock" | "rollModifier" | "conditionImmunity" | "illusionTag" | "movementDamage" | "illuminationSource" | "weaponAttackOverride" | "dcModifier" | "forcedTurn" | "tether" | "abilityCheckMode" | "provokeImmunity" | "sacredWeapon" | "vanish" | "blink";
+export type HookType = "castMarker" | "healingBlock" | "acModifier" | "recurringDamage" | "onHitBonusDamage" | "grantAdvantage" | "damageResistance" | "acOverride" | "retaliateDamage" | "attackerDisadvantage" | "sanctuaryWard" | "speedModifier" | "linkedActionEconomy" | "reactionLock" | "actionUnlock" | "rollModifier" | "conditionImmunity" | "illusionTag" | "movementDamage" | "illuminationSource" | "weaponAttackOverride" | "dcModifier" | "forcedTurn" | "tether" | "abilityCheckMode" | "provokeImmunity" | "sacredWeapon" | "vanish" | "blink" | "saveAdvantageVs" | "shareDamage" | "seesInvisible" | "revealedTo" | "magicAura" | "mirrorImage" | "outgoingDamagePenalty" | "levitate" | "maxHealing" | "nondetection" | "forcedDodge" | "extraAction" | "noAttacks" | "deathWard" | "unhindered" | "confusion" | "polymorph" | "movedTo" | "divineWord" | "noSpells" | "glibness" | "leavesFight";
 
 /**
  * A hook declared by a spell, instantiated into a live Hook class by the engine's factory
@@ -124,6 +126,28 @@ export interface HookSpec {
   endsIfCasterDamages?: boolean;
   /** recurringDamage only (Friends): ends the moment the target takes damage from anyone. */
   endsIfDamaged?: boolean;
+  /** recurringDamage + saveToEnd: a success ends the whole spell on the owner (every hook of it, and the concentration once nobody
+   * holds any), not just this hook (Ray of Enfeeblement). */
+  saveEndsSpell?: boolean;
+  /** outgoingDamagePenalty only — the die taken off each damage roll its owner makes (Ray of Enfeeblement: 8). */
+  penaltyDie?: number;
+  /** outgoingDamagePenalty only — just its weapon hits, and never below 1 (Reduce). */
+  weaponHitsOnly?: boolean;
+  /** recurringDamage only (Invisibility): ends the moment its owner makes an attack roll or casts a spell (actedOffensively). */
+  endsIfOwnerActs?: boolean;
+  /** endsIfOwnerActs / endsIfDamaged: only this hook ends, the spell goes on (Mislead's double outlasts its Invisibility; Eyebite's
+   * sleeper waking leaves it free to pick another). */
+  endsOnlyThis?: boolean;
+  /** recurringDamage + saveToEnd: the saves are tallied — `tallyTo` successes end it, `tallyTo` failures and it stays with no more saves (Contagion). */
+  tallyTo?: number;
+  /** recurringDamage: Hit Points regained at each tick (Regenerate's 1 at the start of each turn). */
+  regainsHp?: number;
+  /** levitate: when it ends the creature falls, taking falling damage (Reverse Gravity), not floating down. */
+  fallsWhenEnds?: boolean;
+  /** recurringDamage only (Calm Emotions): ends when an ally of the owner that the owner can see takes damage. */
+  endsIfAllySeenDamaged?: boolean;
+  /** recurringDamage only (Calm Emotions' Indifference): the owner doesn't count the caster's side as foes (AI target choice). */
+  pacifies?: boolean;
   /** recurringDamage only (Turn Undead): ends the moment its caster gains an incapacitating condition (Incapacitated, Stunned, Unconscious, ...). */
   endsIfCasterIncapacitated?: boolean;
   /** recurringDamage only (Friends): ends the moment the caster makes an attack roll, deals damage, or forces anyone to make a saving throw. */
@@ -132,6 +156,10 @@ export interface HookSpec {
   revealsOnEnd?: boolean;
   /** recurringDamage only — rerolled at the same time as the tick; a success unregisters the hook (and clears the tracked condition(s)) instead of just skipping that tick's damage. */
   saveToEnd?: { ability: AbilityKey };
+  /** recurringDamage + saveToEnd: the save is owed only when the owner can't see the caster (Fear). */
+  saveOnlyUnseen?: boolean;
+  /** recurringDamage + saveToEnd: the save comes first and the damage only on a failure (Phantasmal Killer). */
+  saveBeforeDamage?: boolean;
   /** recurringDamage only — player-initiated escape (spend an action, roll this skill vs the hook's own dc) instead of an automatic per-turn save (Ensnaring Strike/Entangle's Strength (Athletics) check, as opposed to saveToEnd's Searing Smite-style reroll). Skill name must be a key of SKILL_ABILITY. */
   escapeSkillCheck?: string;
   /** recurringDamage + escapeSkillCheck: a success ends the whole spell for everyone (concentration included), not just this hook (Ensnaring Strike's "On a success, the spell ends"; Entangle frees only the one who rolled). */
@@ -150,12 +178,18 @@ export interface HookSpec {
   multiplier?: number;
   /** vanish only — where the creature goes (Banishment's "a harmless demiplane"). It comes back when the source ends. */
   plane?: string;
+  /** vanish only — a refuge the party chose (Rope Trick): a hero inside counts as gone from the fight (partyFled), not held. */
+  refuge?: boolean;
   /** rollModifier only — a fixed amount instead of a die (Sundering Blow's +5). */
   flatBonus?: number;
+  /** rollModifier + savesOnly — only saves with this ability (Slow's -2 to Dex saves). */
+  saveAbility?: AbilityKey;
   /** rollModifier with appliesToAttacker — the hook's caster's own attacks don't get it (Sundering Blow: "another creature"). */
   notByCaster?: true;
   /** speedModifier only — flat feet added to base speed before multiplier (Longstrider's +10). */
   bonusFt?: number;
+  /** speedModifier only — Speed can't be more than this (Gaseous Form's Fly 10). */
+  capFt?: number;
   /**
    * grantAdvantage only — false (default) grants advantage to attacks made AGAINST the hook's
    * owner (Faerie Fire's outline, Guiding Bolt's guiding light). true flips it: advantage on
@@ -180,10 +214,24 @@ export interface HookSpec {
   appliesToAttacker?: boolean;
   /** rollModifier only — scopes the modifier to ability checks using one chosen skill (Guidance) instead of attack rolls/saves. Registers under kind 'rollModifierCheck', with the hook's `skill` set from SpellHookContext.chosenSkill (the caster's cast-time pick, see SpellCombatMeta.skillOptions) — queried by roll:check (socketHandlers/rolls.ts), not the attack/save sites. */
   scopedToChosenSkill?: boolean;
-  /** rollModifier only — narrows it to saving throws only (Mind Sliver's "-1d4 from the next saving throw"), not attack rolls too. Registers under kind 'rollModifierSaveOnly', queried by rollSavingThrow alongside the plain 'rollModifier' kind Bless/Bane use — never by the attack-roll sites. */
+  /** rollModifier only — checks with this one skill, fixed by the spell (Enthrall: Perception). */
+  skill?: string;
+  /** rollModifier / abilityCheckMode — narrows it to saving throws only (Mind Sliver's "-1d4 from the next saving throw"), not attack rolls too. Registers under kind 'rollModifierSaveOnly', queried by rollSavingThrow alongside the plain 'rollModifier' kind Bless/Bane use — never by the attack-roll sites. */
   savesOnly?: boolean;
   /** conditionImmunity only — condition(s) this hook's owner can't be given while it's registered (Heroism's Frightened immunity) — checked by applyCondition (runtime.ts), which silently no-ops instead of applying a listed condition. */
   immuneConditions?: Condition[];
+  /** saveAdvantageVs only — Advantage on saves to avoid or end these conditions (Protection from Poison: Poisoned). */
+  saveAdvantageVs?: Condition[];
+  /** attackerDisadvantage only — every attacker, not listed types (Blur). */
+  allAttackers?: boolean;
+  /** mirrorImage only — how many duplicates (Mirror Image: 3). */
+  duplicates?: number;
+  /** levitate only — how high it lifts its owner (Levitate: 20). */
+  heightFt?: number;
+  /** attackerDisadvantage only — an attacker perceiving the owner with one of these senses is immune (Blur: blindsight, truesight). */
+  exceptSenses?: string[];
+  /** shareDamage only — the bond ends past this distance between caster and owner (Warding Bond: 60). */
+  bondRangeFt?: number;
   /** illusionTag only — label for what's being concealed (Disguise Self's "Disguised"), shown back to whoever successfully investigates it. The DC itself is always the caster's own spell save DC (ctx.dc), not authored here. */
   illusionTagName?: string;
   /** movementDamage only — how many feet the owner has to move in one leg before this fires (Booming Blade's 5ft). Reuses `scaling`/`damageType` from the damage effect fields above. */
@@ -210,6 +258,8 @@ export interface HookSpec {
   escalatesTo?: Condition[];
   /** recurringDamage only — each time the owner takes damage it rolls the hook's save again, with Advantage if set, and a success ends the effect (Tasha's Hideous Laughter). */
   resavesOnDamage?: { advantage: boolean };
+  /** recurringDamage + resavesOnDamage: no save at the turn edge — only when it's hurt (Dominate Beast). */
+  resaveOnlyOnDamage?: boolean;
   /** recurringDamage only — ends when someone within 5 ft spends an action to shake the owner (Sleep). */
   endsIfShaken?: boolean;
   /** forcedTurn only — on the owner's next turn it moves toward or away from the caster using its Speed (Command: Approach stops within 5 ft, Flee runs as far as it can), then the turn is over. */
@@ -228,6 +278,16 @@ export interface HookSpec {
   onTarget?: boolean;
   /** grantAdvantage + self + disadvantage only — the Disadvantage doesn't apply to attacks against the caster (Compelled Duel: "against creatures other than you"). */
   exceptCaster?: boolean;
+  /** grantAdvantage only — the Disadvantage counts only against the caster (Bestow Curse). */
+  onlyCaster?: boolean;
+  /** retaliateDamage only — it lasts whether or not the owner has Temporary Hit Points (Fire Shield; Armor of Agathys needs them). */
+  ignoresTempHp?: boolean;
+  /** onHitBonusDamage only — just on an attack roll's hit against a creature within this many feet of the owner (Conjure Minor Elementals). */
+  targetWithinFt?: number;
+  /** A save spell's hook owned by the caster, marked on the creature that failed (Bestow Curse's extra Necrotic on her hits). */
+  onCaster?: boolean;
+  /** forcedDodge only — the save at the start of each of the owner's turns (Bestow Curse: Wis); a failure spends the turn Dodging. */
+  dodgeSave?: AbilityKey;
   /** grantAdvantage + self only — the Advantage holds only against SpellHookContext.markedTargetId, and isn't spent on anyone else (Vex: "your next attack roll against that creature"). */
   markedTargetOnly?: boolean;
   /** grantAdvantage + self only — the Advantage is for the owner's next attack roll, ability check OR saving throw, whichever comes first (Silvery Barbs). */
@@ -244,6 +304,8 @@ export interface HookSpec {
   checkAbility?: AbilityKey;
   /** abilityCheckMode only — saving throws with that ability get the same mode (Rage: Strength checks and saves). */
   alsoSaves?: boolean;
+  /** abilityCheckMode only — Death Saving Throws too (Beacon of Hope). With `savesOnly`, saves alone: not checks. */
+  alsoDeathSaves?: boolean;
   /**
    * Same meaning and shape as EffectSpec.appliesIf — gates the whole spec (hook AND any
    * conditionName it applies) to targets of a matching creature type, checked once against
@@ -276,6 +338,10 @@ export function spellVfxElement(combat: SpellCombatMeta | undefined, chosenDamag
   const hookDamage = combat?.hooks?.find(h => h.type !== "damageResistance" && h.damageType);
   return vfxElementOf(chosenDamageType ?? firstDamage?.damageType ?? hookDamage?.damageType);
 }
+
+/** What a concentrated spell's aura does (api runtime/auras.ts turns it into an AuraDef): a skill bonus (Pass without Trace),
+ * Resistance to damage types, or 1 HP for an ally starting its turn at 0 (Aura of Life). */
+export type SpellAuraEffect = { kind: "checkBonus"; skill: string; value: number } | { kind: "resistance"; types: string[] } | { kind: "dyingHeal"; amount: number };
 
 export interface SpellCombatMeta {
   /** The Metamagic options shaping this cast (metamagic.ts; two with Sorcery Incarnate) — set on the server's copy only, read where the cast resolves. */
@@ -329,6 +395,8 @@ export interface SpellCombatMeta {
   areaHeal?: string;
   /** Every target must be within this many feet of every other (Cause Fear's extra creatures: "within 30 feet of each other"). Refused before anything is spent; see targetClusterBlocker. */
   targetsWithinFt?: number;
+  /** targetsWithinFt is measured from the first target only (Chain Lightning's leaping bolts), not between every pair. */
+  withinFtOfFirst?: boolean;
   /** Range (ft) to use instead of the CSV `range` column, for a spell whose text says "Self" but reaches a target (Lightning Lure: Self, one creature within 15 feet). Read through spellRangeFeet. */
   rangeFtOverride?: number;
   /** Range that grows with the caster's level ("the range doubles at 5, 11 and 17" — Spare the Dying): the last tier the caster has reached wins; below the first, the CSV/override range stands. */
@@ -339,6 +407,9 @@ export interface SpellCombatMeta {
   ignitesFlammable?: boolean;
   /** placesTrap only: a creature larger than this never sets the trap off (Snare: Small, Medium or Large). */
   trapMaxSize?: CreatureSize;
+  /** placesTrap only: when it springs, every creature within this many feet of it is caught (Glyph of Warding's 20 ft), and
+   * the caster's side never sets it off. */
+  trapBlastFt?: number;
   /** The caster must be holding a main-hand weapon whose name contains one of these words (Shillelagh: Club, Quarterstaff). Checked before anything is spent — see heldWeaponBlocker. */
   requiresHeldWeapon?: string[];
   /** The target gains no benefit from Half or Three-Quarters Cover against this spell's save or attack roll (Sacred Flame, Spellfire Flare). Total Cover still shields it. */
@@ -394,11 +465,250 @@ export interface SpellCombatMeta {
     /** Not spent by a throw (Produce Flame's flame stays in your hand for the duration); Magic Stone's pebbles are. */
     reusable?: boolean;
     /** The casting ability modifier is added to damage as well as the attack (Magic Stone); Produce Flame's isn't. */
-    addsModToDamage?: boolean };
-  grantsItem?: { name: string; quantity: number; description: string; effect: string; actionCost: "action" | "bonusAction"; foodPoints?: number };
+    addsModToDamage?: boolean;
+    /** The conjured weapon sheds this much light while held (Flame Blade: 10 bright + 10 dim). */
+    lightFt?: number };
+  grantsItem?: { name: string; quantity: number; description: string; effect: string; actionCost: "action" | "bonusAction"; foodPoints?: number;
+    /** Each unit's weight (lb). */ weight?: number;
+    /** How long it lasts when that isn't the spell's duration (Create Food and Water: Instantaneous, spoils in 24 hours). */ lastsSecs?: number };
   /** Lasting effects laid on each creature it reaches, as an Alchemy potion's are (api runtime/potions.ts addLasting): Fly's
    * fly Speed (the Flying condition), Darkvision's sight. They last the spell's duration, and its concentration if it has one. */
   grantsLasting?: ItemPart[];
+  /** Raises each target's Hit Point maximum and current HP by `amount` (+ `perSlotAbove` per slot level above the spell's)
+   * for the spell's duration — not temporary HP (Aid). api runtime/hpBoost.ts. */
+  /** `dice`: rolled for each creature instead of `amount` (Heroes' Feast's 2d10); `secs`: how long, when the spell's own duration
+   * isn't it (an Instantaneous feast's 24 hours). The spell's `hooks` are laid on each creature too. */
+  maxHpBoost?: { amount: number; perSlotAbove?: number; dice?: string; secs?: number };
+  /** The nonmagical weapon in the target's hand becomes magic: +bonus to attack and damage for the spell's duration, one
+   * more at each slot level in `plusOneAtSlots` (Magic Weapon). api runtime/magicWeapon.ts. */
+  enchantsWeapon?: { bonus: number; plusOneAtSlots?: number[] };
+  /** Magically locks the shut door or container (an entity id in the cast's targets) the caster touches; the other
+   * targets that are party members are designated to pass it (Arcane Lock). api dungeon/arcaneLock.ts. */
+  locksObject?: boolean;
+  /** Unlocks the locked, stuck or barred door or container aimed at within `rangeFt`, or suppresses an Arcane Lock on it for 10
+   * minutes, with a loud knock (Knock). api dungeon/arcaneLock.ts. */
+  unlocks?: { rangeFt: number };
+  /** A hazard object placed on the aimed (unoccupied) cell: whoever ends a turn within `reachFt` saves against the spell
+   * (its `save`, `onHit` damage, half on a success); a Bonus Action rolls it up to `moveFt`, and a creature it rolls into
+   * saves and stops it; it sheds light `lightFt` bright + `lightFt` dim and lasts the concentration (Flaming Sphere).
+   * api runtime/rollingHazard.ts. */
+  rollingHazard?: { reachFt: number; moveFt: number; lightFt: number;
+    /** A beam (Moonbeam): can be put on creatures; everyone in it saves when it appears or lands, on entering (once a turn) and at
+     * the end of a turn there; an Action moves it, straight to the cell, over anyone between. */
+    beam?: boolean;
+    /** A spectral weapon (Spiritual Weapon): no ground around it; when it appears and after each Bonus Action move it makes a
+     * melee spell attack (the caster's) at the nearest foe within 5 ft, for the spell's `onHit` damage + the casting modifier. */
+    strikes?: boolean;
+    /** A pack (Conjure Animals): a beam that needs an unoccupied space, spares the caster's side, and moves up to `moveFt` for
+     * free on the caster's turn (once a round) instead of for an Action. */
+    pack?: boolean;
+    /** An eye (Arcane Eye): no ground, nothing it does — the caster's view from it is the narrator's; moved with a Bonus Action. */
+    eye?: boolean;
+    /** An emanation (Spirit Guardians): a beam centred on the caster that moves with them (foes only, as a pack). */
+    emanation?: boolean;
+    /** The turn edge a creature in it saves at: 'start' (Guardian of Faith) instead of the end. */
+    turnTrigger?: "start";
+    /** No save as it appears — only moving near it or the turn edge (Guardian of Faith). */
+    noAppearSave?: boolean;
+    /** It is gone once it has dealt this much damage in all (Guardian of Faith's 60). */
+    damageCap?: number;
+    /** No ground: at the start of each of the caster's turns it bites one foe within 5 ft — this save or these dice of Force
+     * (Mordenkainen's Faithful Hound). Moved with a Magic action. */
+    bite?: { ability: AbilityKey; dice: string };
+    /** Rounds it lasts in a fight (default 10: a minute). */
+    rounds?: number;
+    /** It drifts this far straight away from its caster at the start of each of their turns, no action (Cloudkill). */
+    driftFt?: number;
+    /** Its ground is Heavily Obscured (Cloudkill's fog). */
+    obscures?: boolean;
+    /** Its ground is Difficult Terrain (Insect Plague's swarm). */
+    difficult?: boolean;
+    /** A striking hand (Bigby's Hand, with `strikes`): what it does to a foe within 5 ft — a fist's strike (no modifier), a push,
+     * a grapple, or nothing the engine reads (Interposing). api runtime/hand.ts. */
+    hand?: "fist" | "push" | "grasp" | "interpose";
+    /** A striking spirit's hit lays the spell's `hooks` on the creature it hit (Conjure Fey's Frightened). */
+    hitLaysHooks?: boolean;
+    /** The caster's side in it is healed these dice + the casting modifier instead of saving (Conjure Celestial's Healing Light). */
+    healsAllies?: string;
+    /** A failed save lays the spell's `hooks` (Conjure Elemental's Restrained), joined to the concentration; with `holdsOne`, no
+     * one else saves while a creature is held. */
+    appliesHooks?: boolean;
+    holdsOne?: boolean };
+  /** Teleports the caster to the aimed cell: open, unoccupied, in sight, within `rangeFt` (Misty Step). No Opportunity
+   * Attacks. Aimed like a point area (`area` + `rangeFtOverride`). api runtime/teleport.ts. */
+  teleportsCaster?: { rangeFt: number;
+    /** Any spot in range, seen or not (Dimension Door: one you can visualize or describe). */
+    unseen?: boolean;
+    /** One willing creature within 5 ft (the cast's target) comes along, landing within 5 ft of the caster (Dimension Door). */
+    bringsOne?: boolean;
+    /** Landing on an occupied space: no teleport, and each traveller takes these dice of Force (Dimension Door) — instead of a refusal. */
+    blockedDamage?: string };
+  /** An omen about a plan the caster names (the cast's `question`): the DM answers Weal / Woe / Weal and woe / Indifference
+   * (Augury). api runtime/augury.ts. */
+  omen?: boolean;
+  /** The cast asks the caster a question in words (the cast's `question`; this is the sheet's label) and is refused without one
+   * (Augury's plan, Locate Object's kind). */
+  asks?: string;
+  /** The answer to `asks` may run to this many words at most (Sending's 25). */
+  asksMaxWords?: number;
+  /** The cast-time pick chooses which hook set the save branch lays on a failure (Calm Emotions: Indifference or Calm); the
+   * client offers the keys in its mode picker, the first is the default. Like commandEffects, without the word list. */
+  hookOptions?: Record<string, HookSpec[]>;
+  /** A spell the DM plays out: `text` with {caster} {spell} {answer} {dc} {hours} filled in by the engine ({hours} = hoursBase +
+   * hoursPerSlot per slot level above the spell's). api runtime/dmRuling.ts. */
+  dmRuling?: { text: string; hoursBase?: number; hoursPerSlot?: number;
+    /** Told in a fight too, beside the spell's own resolution there (Suggestion: what the Charmed creature pursues). */
+    inFight?: string;
+    /** Each casting after the first before a Long Rest adds this chance of no answer (Divination's 25%, as Augury's). */
+    noAnswerChance?: number };
+  /** Its target must understand the caster — a creature that knows no language is refused (Suggestion). */
+  understands?: boolean;
+  /** An attack-roll spell that misses still deals half its damage, and nothing that rides a hit (Melf's Acid Arrow). */
+  halfOnMiss?: boolean;
+  /** Hooks a target that MADE its save gets (Ray of Enfeeblement: Disadvantage on its next attack). */
+  hooksOnSave?: HookSpec[];
+  /** The cast-time pick is a creature type (the client's mode picker lists them all); a `magicAura` hook masks the target as it
+   * (Arcanist's / Nystul's Magic Aura). */
+  maskTypePick?: boolean;
+  /** Gives the creature touched a breath it can exhale (`breathGrant` → the "Dragon's Breath (exhale)" feature spell): one of
+   * `damageTypes` (the mode picker; the first by default), `dice` by slot. api runtime/breath.ts. */
+  grantsBreath?: { damageTypes: string[]; dice: Scaling };
+  /** The save's DC is this, not the caster's own (a breath another's spell gave). */
+  fixedDc?: number;
+  /** A creature on the caster's side doesn't save — it's willing (Enlarge/Reduce: only an unwilling target saves). */
+  alliesWilling?: boolean;
+  /** Only willing creatures, none larger than `targetMaxSize`: a target hostile to the caster, or too big, refuses the cast
+   * (Rope Trick's space). api spellCastSteps castStepRefusal. */
+  willingOnly?: boolean;
+  /** Stone Shape: a wall cell the cast's point names, within reach, opens into a passage. api spellCastSteps shapeStone. */
+  shapesStone?: boolean;
+  /** A barrier round the caster (Antilife Shell): a `radiusFt` Emanation that moves with them, which no creature but `passes`
+   * types crosses; it ends if the caster's move pushes it over one. Held by concentration. api runtime/magicCircle.ts raiseShell. */
+  shell?: { radiusFt: number; passes: CreatureType[] };
+  /** A held spell's special function that ends it (Dispel Evil and Good): 'break' frees the creature touched of Charmed and
+   * Frightened; 'dismiss' sends a creature of `types` within 5 ft home on a failed Charisma save. api runtime/dispelEvil.ts. */
+  dispelsEvil?: { mode: "break" | "dismiss"; types: CreatureType[] };
+  /** One level of Exhaustion goes from each target (Greater Restoration); a cast with none to ease is refused. api runtime/cure.ts. */
+  easesExhaustion?: boolean;
+  /** A wall of `lengthFt` from the cast's point toward its aim, laid as wall cells until the concentration ends (Wall of Force,
+   * Wall of Stone). api runtime/walls.ts. */
+  raisesWall?: { lengthFt: number; /** A creation of magical force — Disintegrate destroys it (Wall of Force). */ force?: boolean;
+    /** Instead of a line, a ring of wall round a square this many feet on a side, centred on the point (Forcecage). */ ringFt?: number };
+  /** An illusory double of the caster on their own cell, moved `rangeFt` with a Magic action (Mislead); it ends with the concentration. */
+  placesDouble?: { rangeFt: number };
+  /** Brings a hero dead no more than `withinDays` back at 1 HP, out of a fight (Raise Dead); `d20Penalty` on its D20 Tests, 1 off each
+   * Long Rest (Character.revivalPenalty); `newBody`: a d10 on the species table, told to the DM (Reincarnate). api runtime/raiseDead.ts. */
+  raisesDead?: { withinDays: number; d20Penalty?: number; newBody?: boolean; /** Back with every Hit Point (Resurrection), not 1. */ fullHp?: boolean };
+  /** A passage `depthFt` deep through the wall at the cast's point, away from the caster, for the spell's duration (Passwall).
+   * api runtime/walls.ts openPassage. */
+  opensPassage?: { depthFt: number };
+  /** A failed save moves the target to the cast's point if within `ft` of it (Telekinesis): hook `movedTo`. api runtime/walls.ts. */
+  movesTarget?: { ft: number };
+  /** An immobile barrier round the caster (Globe of Invulnerability): a spell of `maxLevel` or lower (+1 per slot above the spell's)
+   * cast from outside can't reach anything in it. Held by concentration. api runtime/magicCircle.ts raiseGlobe. */
+  globe?: { radiusFt: number; maxLevel: number };
+  /** An Emanation round the caster that moves with them: no spell is cast in it, into it or out of it (Antimagic Field). api runtime/magicCircle.ts. */
+  antimagic?: { radiusFt: number };
+  /** A power word: a creature of `maxHp` or fewer takes `hooks`, one with more `elseHooks` — no save (Power Word Stun). api runtime/powerWords.ts. */
+  powerWord?: { maxHp: number; hooks: HookSpec[]; elseHooks?: HookSpec[];
+    /** At `maxHp` or fewer it dies; above, it takes `elseDamage` (Power Word Kill). */ kills?: boolean; elseDamage?: { dice: string; damageType: string } };
+  /** Hit Points shared among the targets in the order picked, each to its maximum at most (Mass Heal's 700). api runtime/powerWords.ts. */
+  sharedHeal?: number;
+  /** A failed save's damage also lowers the target's Hit Point maximum by as much, never below 1 (Harm). api runtime/saveGates.ts. */
+  drainsMaxHp?: boolean;
+  /** Disintegrate: a hero it drops to 0 is dust (permadead); aimed at a wall of force (`raisesWall.force`), it destroys it. */
+  disintegrates?: boolean;
+  /** A bead on the cast's point: `baseDice` d`die` (+1 per slot above), +1 die each time the caster's turn ends, bursting in a
+   * `radiusFt` sphere (Dex, half) when the spell ends (Delayed Blast Fireball). api runtime/evocation7.ts. */
+  bead?: { baseDice: number; die: number; radiusFt: number };
+  /** Prismatic Spray: a d8 ray per creature in the area, each its own Dex save. api runtime/evocation7.ts. */
+  prismatic?: boolean;
+  /** The caster's own save against a fixed DC first (Contact Other Plane): a failure is `dice` of `damageType` and `condition` until a
+   * Long Rest, and the spell does nothing more; a success goes on to its DM ruling. api runtime/selfSave.ts. */
+  selfSave?: { ability: AbilityKey; dc: number; dice: string; damageType: string; condition: Condition };
+  /** A Reaction to a creature within `rangeFt` casting a spell: its Con save or the spell does nothing (Counterspell).
+   * api runtime/counterspell.ts. */
+  counters?: { rangeFt: number };
+  /** Ends the spells on the creature or object picked: those up to the slot's level outright, higher ones on a check
+   * (DC 10 + their level) — Dispel Magic. api runtime/dispel.ts. */
+  dispels?: boolean;
+  /** This spell is a curse (Hex, Bestow Curse) — what Remove Curse (`endsCurses`) ends. */
+  curse?: boolean;
+  /** Ends every `curse` spell on the creature touched (Remove Curse). api runtime/dispel.ts. */
+  endsCurses?: boolean;
+  /** Creatures of these types fail its save outright (Blight: a Plant). api runtime/saveGates.ts. */
+  autoFailsIf?: { creatureTypes: CreatureType[] };
+  /** Sunlight at the aimed point: Bright Light for `radiusFt`, Dim as far again, dispelling overlapping Darkness of its
+   * level or lower (Daylight). api runtime/daylight.ts. */
+  sunlight?: { radiusFt: number };
+  /** How many `grantsCompanion` creatures one casting makes: `base` + `perSlotAbove` per slot level above the spell's (Animate Dead). */
+  /** `byAbilityMod`: as many as the caster's spellcasting modifier instead of `base` (Animate Objects). */
+  companionCount?: { base: number; perSlotAbove: number; byAbilityMod?: boolean };
+  /** How long what an Instantaneous spell makes lasts on the world clock (Animate Dead's 24 hours of control) — expiryOf. */
+  lastsSecs?: number;
+  /** The caster regains Hit Points equal to half the damage the spell dealt (Vampiric Touch). api combatSpellAttack.ts. */
+  drainsHalf?: boolean;
+  /** Hooks laid on each creature the spell held when its concentration ends (Haste's lethargy). api concentration.ts. */
+  whenEnds?: HookSpec[];
+  /** The caster must stand beside stone (a wall cell) to cast it (Meld into Stone). api spellCastSteps castStepRefusal. */
+  needsStone?: boolean;
+  /** A warded cube of `sideFt` at the aimed point (Mordenkainen's Private Sanctum): no Divination at creatures inside, no
+   * teleporting in or out. api runtime/magicCircle.ts raiseSanctum. */
+  sanctum?: { sideFt: number };
+  /** A stationary dome of `radiusFt` around the caster (Leomund's Tiny Hut). api runtime/magicCircle.ts raiseHut. */
+  hut?: { radiusFt: number };
+  /** Lays its `area` (a line from the aimed point) as a wall of wind for `durationRounds`: ranged weapon attacks through it
+   * miss and fog or gas on it is blown away (Wind Wall). api runtime/hazards.ts. */
+  windWall?: { durationRounds: number };
+  /** A wall of fire (Wall of Fire): its line, opaque, and a band of `bandFt` on the side away from the caster — standing in either
+   * at a turn's end or walking in deals the spell's damage, no save. api spellCastSteps raiseFireWall. */
+  fireWall?: { bandFt: number; durationRounds: number };
+  /** A circle of `radiusFt` on the ground against these creature types (Magic Circle); cast with the mode named
+   * `prisonMode` it is reversed into a prison. api runtime/magicCircle.ts. */
+  /** `calm`: no Disadvantage on the warded types' attacks (Hallow — that's Magic Circle's). A spell lasting "Until dispelled" lays it for good. */
+  wardCircle?: { radiusFt: number; types: CreatureType[]; prisonMode?: string; calm?: boolean };
+  targetMaxSize?: CreatureSize;
+  /** Heats the metal a creature holds or wears (Heat Metal): `dice` Fire, a Con save to drop it, Disadvantage while it's kept.
+   * api runtime/heatMetal.ts. */
+  heatsMetal?: { dice: Scaling };
+  /** Cast again while concentrating on it, it is cast with these fields over its own (Heat Metal: a Bonus Action, no slot). */
+  sustainedRecast?: Partial<SpellCombatMeta>;
+  /** A spell of options, each its own mechanics (Alter Self): the cast-time pick (`chosenMode`, offered by the client's mode picker)
+   * merges that option's fields over the spell's before it resolves (`withChosenMode`); the first is the default. */
+  modeSpells?: Record<string, Partial<SpellCombatMeta>>;
+  /** A zone over its area (a fight only): creatures standing in it have `conditions` and are immune to `immuneTo` damage (Silence:
+   * Silenced + Deafened, Thunder). api runtime/zones.ts. */
+  zone?: { conditions: Condition[]; immuneTo?: string[]; durationRounds: number };
+  /** Creatures of these types save against it with Disadvantage (Shatter: Constructs). */
+  saveDisadvantageIf?: { creatureTypes: CreatureType[] };
+  /** Unattended objects in its area take its damage too (Shatter). api runtime/objects.ts damageObjectsInArea. */
+  damagesObjects?: boolean;
+  /** The held object sheds light `ft` (bright + dim) for good (Continual Flame). api runtime/heldLight.ts. */
+  lightsHeldObject?: { ft: number };
+  /** The nearest creature (of `creatureTypes`) or object of the kind the caster names, within `rangeFt` (Locate Animals or
+   * Plants, Locate Object). api runtime/locate.ts. */
+  locates?: { kind: "creature" | "object"; rangeFt: number; creatureTypes?: CreatureType[] };
+  /** Mind reading in modes (cast-time `modeOptions`, THOUGHT_MODES): Sense / Read / Probe Deeper within `rangeFt` (Detect
+   * Thoughts). api runtime/thoughts.ts. */
+  thoughts?: { rangeFt: number };
+  /** Cast again while concentrating on it, it is a Magic action at no slot that keeps the concentration (Detect Thoughts). */
+  sustainedActions?: boolean;
+  /** Ends these conditions on each target: all of them, or with `one` only one — the caster's pick (the cast's
+   * `chosenMode`, offered by the client's mode picker), else the first in this list the target has (Lesser Restoration).
+   * A cast with nothing to cure on any target is refused before anything is spent. api runtime/cure.ts. */
+  cures?: { conditions: Condition[]; one?: boolean };
+  /** Each target that is a hero gains the benefits of a Short Rest (Hit Dice spent for them, as for an offline party
+   * member), then its `onHit` heal (Prayer of Healing). api runtime/spellRest.ts. */
+  grantsShortRest?: boolean;
+  /** A creature can't be affected by this spell again until it finishes a Long Rest (Character.spellRestLocks). */
+  oncePerLongRest?: boolean;
+  /** Refused in a fight (its casting takes too long to be played as one turn's action: Prayer of Healing's 10 minutes). */
+  notInCombat?: boolean;
+  /** An Emanation around the caster while they concentrate on this spell, read by the aura framework (api runtime/auras.ts,
+   * shared rules/auras.ts AuraDef): who it reaches from the caster's side, and a data-only effect (Pass without Trace). */
+  aura?: { radiusFt: number; affects: "allies" | "enemies" | "all"; includesHolder: boolean; effect: SpellAuraEffect;
+    /** More effects on the same aura (Aura of Life: Necrotic Resistance and the 1 HP for the dying). */
+    alsoEffects?: SpellAuraEffect[] };
   /**
    * Every other living creature within this many feet of the resolved target also rolls the
    * same save against the same gated damage effects (Hail of Thorns' "target and each creature
@@ -424,6 +734,21 @@ export interface SpellCombatMeta {
    * separate dismiss/expiry flow, same as any other party ally today.
    */
   grantsCompanion?: Omit<EnemyStatBlock, "id">;
+  /** A 2024 summon stat block that scales with the spell's level (Otherworldly Steed): AC acBase + level, HP hpBase +
+   * hpPerLevel x level, its attack at the caster's spell attack bonus for `dice` + level, of the damage type its creature
+   * type gives (the cast-time pick from creatureTypeOptions, riding on chosenMode; the first by default). `replacesOwn`:
+   * casting it again replaces the one the caster had. Applied by api companionFor. */
+  summonScales?: {
+    acBase: number; hpBase: number; hpPerLevel: number;
+    attack: { name: string; dice: string; damageTypeByCreatureType: Record<string, string>; /** Added to the damage beside the spell's level (Giant Insect's +3). */ flatBonus?: number;
+      /** One more die per slot level above the spell's (Animate Objects' Slam). */ diePerSlotAbove?: boolean };
+    creatureTypeOptions: CreatureType[];
+    replacesOwn?: boolean;
+    /** Multiattack: half the spell's level, rounded down (Summon Dragon's Rends). */
+    multiattackHalfLevel?: boolean;
+    /** AC, HP and damage don't add the slot level (Animate Objects' fixed stat block). */
+    flat?: boolean;
+  };
   /**
    * Conjures a followable, non-creature object at the caster's own position (Tenser's Floating
    * Disk) — a DungeonEntity of type 'object' with followsId set to the caster, snapped to catch
@@ -441,6 +766,8 @@ export interface SpellCombatMeta {
    * itself.
    */
   difficultTerrain?: { multiplier: number; durationRounds: number };
+  /** Its area's ground deals `dice` of `damageType` for every 5 ft a creature moves into or within it (Spike Growth). api runtime/spikes.ts. */
+  stepDamage?: { dice: string; damageType: string };
   /**
    * Lays Heavily Obscured over this spell's area on cast (Fog Cloud) — any attack roll whose
    * line between attacker and target crosses one of these cells (or whose target stands in one)
@@ -449,7 +776,7 @@ export interface SpellCombatMeta {
    * outside an active encounter, so — unlike gameTime hooks — this isn't placed when the spell
    * is cast during exploration, only mid-combat.
    */
-  obscuresArea?: { durationRounds: number };
+  obscuresArea?: { durationRounds: number; /** Magical darkness (Darkness): nonmagical light can't light it, and light spells of 2nd level or lower in it are dispelled. */ darkness?: boolean };
   /** Buttons offered at cast time for a "choose one of these named options" spell (Command's Halt/Approach/Drop/Flee/Grovel) — same idea as an EffectSpec's damageTypeOptions, just spell-wide instead of per-effect since Command's options aren't all damage. Picked value arrives as chosenCommand and must be one of these (the server refuses any other word); the first is the default. What each does is `commandEffects`. */
   commandOptions?: string[];
   /** Cast-time skill picker (Guidance's "choose a skill") — same shape as commandOptions/damageTypeOptions, just for a rollModifier hook's scopedToChosenSkill. Picked value arrives as chosenSkill and is threaded into SpellHookContext. */
@@ -461,7 +788,7 @@ export interface SpellCombatMeta {
   /** A target with an Intelligence score above this is refused (Beast Bond: "fails if the beast's Intelligence score is 4 or higher"). */
   targetsMaxInt?: number;
   /** On cast, the caster is told in chat what lies within `rangeFt` that the spell senses — creatures of these types (Detect Evil and Good), creatures with a spell effect on them and its school (Detect Magic), creatures that attack with poison (Detect Poison and Disease). A wall between blocks it ("blocked by 1 foot of stone, dirt, or wood"). One reading at the cast, not a running one. */
-  senses?: { rangeFt: number; creatureTypes?: CreatureType[]; spellEffects?: boolean; poisonous?: boolean };
+  senses?: { rangeFt: number; creatureTypes?: CreatureType[]; spellEffects?: boolean; poisonous?: boolean; /** Creatures that know a language or are telepathic (Detect Thoughts). */ thinking?: boolean; /** Traps in sight — that they are there and the kind of danger, not where (Find Traps). */ traps?: boolean };
   /** Touching a creature, the caster is told in chat which ongoing spells are affecting it (Identify's second paragraph). */
   revealsSpells?: boolean;
   /** The save is made with Advantage against a caster who is already fighting the target — it is hostile to the caster in a fight (Charm Person: "if you or your allies are fighting it"). */
@@ -487,7 +814,21 @@ export interface SpellCombatMeta {
    * type come from the spell's own onHit), Grease's fall (`condition`). `oncePerTurn` (default true) limits a creature to one entry save per
    * turn per cast — Grease says "enters the area *or* ends its turn there" with no such limit, so it turns it off. `ignites` sets flammable props alight.
    */
-  hazardSave?: { durationRounds: number; ignites?: boolean; condition?: Condition; oncePerTurn?: boolean };
+  hazardSave?: { durationRounds: number; ignites?: boolean; condition?: Condition; oncePerTurn?: boolean;
+    /** A failed save lays the spell's `hooks` (Web's escapable Restrained) instead of a bare condition. */
+    appliesHooks?: boolean;
+    /** 'start': the save is owed at the start of a turn there, not the end (Web). */
+    turnTrigger?: "start" | "end";
+    /** A failure pushes the creature this far from the caster (Gust of Wind). */
+    pushFt?: number;
+    /** A failure also ends the creature's Concentration (Sleet Storm). */
+    breaksConcentration?: boolean;
+    /** No save as it appears: only entering and turn edges owe one (Sleet Storm). */
+    noCastSave?: boolean;
+    /** Puts out flames in the area as it appears (Sleet Storm): Burning props and creatures. */
+    douses?: boolean;
+    /** A failure costs the creature its Action and Bonus Action this turn (Stinking Cloud). */
+    losesActions?: boolean };
   /** No effect on the map: the cast announces itself and the table / AI GM does the rest (Mage Hand, Prestidigitation, ...). Never asks for a target, in a fight or out of one. */
   narrative?: boolean;
   /** Cast-time mode picker for a utility spell that offers several effects (Mold Earth, Control Flames): the labels shown. The pick arrives as chosenMode; the ones with an entry in modeEffects do something in a fight, the rest are narrative. */
@@ -604,7 +945,7 @@ export function targetTypeBlocker(spell: Pick<Spell, "combat">, targets: { name:
 export function targetClusterBlocker(spell: Pick<Spell, "name" | "combat">, targets: { name: string; gx: number; gy: number; elevFt?: number }[]): string | undefined {
   const limit = spell.combat?.targetsWithinFt;
   if (limit === undefined) return undefined;
-  for (const a of targets) for (const b of targets) {
+  for (const a of spell.combat?.withinFtOfFirst ? targets.slice(0, 1) : targets) for (const b of targets) { // Chain Lightning: each within reach of the first
     if (gap3dFt(a, "Medium", a.elevFt ?? 0, b, "Medium", b.elevFt ?? 0) > limit) return `${spell.name}: ${a.name} and ${b.name} are more than ${limit} feet apart`;
   }
   return undefined;
@@ -640,7 +981,9 @@ export function parseRangeFeet(range: string): number {
   if (t === "touch") return 5;
   if (t === "sight" || t === "unlimited") return Infinity;
   const m = t.match(/(\d+)\s*feet/);
-  return m ? Number(m[1]) : 0;
+  if (m) return Number(m[1]);
+  const miles = t.match(/(\d+)\s*miles?/); // Meteor Swarm, Storm of Vengeance: "1 mile"
+  return miles ? Number(miles[1]) * 5280 : 0;
 }
 
 /**
@@ -683,7 +1026,7 @@ export function resolveSpellDamageDice(
  */
 export function aiCastRoute(spell: Pick<Spell, "range" | "combat">): "attack" | "target" | "self" | "area" | undefined {
   const c = spell.combat;
-  if (!c || c.reactionTrigger || c.placesTrap || c.placesIllusion || c.journalOnly || c.modeOptions?.length || c.grantsCompanion || c.grantsItem || c.followingObject || c.narrative || c.requiresRangedHit || c.launchesObject) return undefined;
+  if (!c || c.reactionTrigger || c.placesTrap || c.placesIllusion || c.journalOnly || c.modeOptions?.length || c.grantsCompanion || c.grantsItem || c.followingObject || c.narrative || c.requiresRangedHit || c.launchesObject || c.teleportsCaster) return undefined;
   if (c.resolution === "attack") return "attack";
   if (c.area) return "area";
   if (spellRangeFeet(spell) === 0) return !c.save && c.onHit?.some(e => e.type === "damage") ? undefined : "self";
@@ -697,6 +1040,27 @@ export function aiCastRoute(spell: Pick<Spell, "range" | "combat">): "attack" | 
 export function castsOnSelf(spell: Pick<Spell, "range" | "combat">): boolean {
   const c = spell.combat;
   return spellRangeFeet(spell) === 0 || !!(c?.grantsCompanion || c?.grantsItem || c?.followingObject || c?.narrative);
+}
+
+/**
+ * What a cast out of a fight is aimed at on the map: a door or container (`locksObject`), the party members a ranged
+ * buff or cure lands on (its hooks, lasting effects, raised maximum or cures — the server's exploration branch hands them to the
+ * targets picked), or nothing — undefined: it is cast on the caster at once.
+ */
+/** The spell as cast with the option picked (`modeSpells`): that option's fields over the spell's own — the first option with none picked. */
+export function withChosenMode<S extends Pick<Spell, "combat">>(spell: S, chosenMode: string | undefined): S {
+  const options = spell.combat?.modeSpells;
+  if (!options) return spell;
+  const picked = (chosenMode && options[chosenMode]) || Object.values(options)[0];
+  return picked ? { ...spell, combat: { ...spell.combat!, ...picked } } : spell;
+}
+
+export function explorationAim(spell: Pick<Spell, "range" | "combat">): "entity" | "party" | "point" | undefined {
+  const c = spell.combat;
+  if (c?.locksObject || c?.unlocks || c?.dispels) return "entity";
+  if (c?.teleportsCaster) return "point";
+  if (castsOnSelf(spell) || c?.placesTrap || c?.dmRuling) return undefined; // a DM ruling picks nobody on the map
+  return c?.hooks?.length || c?.grantsLasting?.length || c?.maxHpBoost || c?.enchantsWeapon || c?.cures || c?.grantsShortRest ? "party" : undefined;
 }
 
 /**

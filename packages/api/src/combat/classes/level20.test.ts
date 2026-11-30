@@ -15,7 +15,7 @@ import { ALL_SPELLS } from '@/routes/spells.ts';
 import { Encounter, Round, PLAYERS_TEAM_ID } from '@/domain/encounter.ts';
 import { registerFight, unregisterFight } from '@/state.ts';
 import { addPlayersToFight, buildPlayerParticipant } from '@/combat/runtime/lifecycle.ts';
-import { SLUG, aria, blocked, bootFixture, castAt, character, check, dungeon, fight, hpOf, idOf, plainSwing, replyToOffers, shutdownFixture, sleep, spellOf, sword, withDice } from '@/spells/fixture.ts';
+import { SLUG, focus, aria, blocked, bootFixture, castAt, character, check, dungeon, fight, hpOf, idOf, plainSwing, replyToOffers, shutdownFixture, sleep, spellOf, sword, withDice } from '@/spells/fixture.ts';
 
 const ARIA = idOf('Aria');
 const BEX = idOf('Bex');
@@ -128,7 +128,8 @@ describe('Level 20', () => {
 
   // ── Wizard: Signature Spells ──
   check('Signature Spells: a Wizard 20 casts each pick once at level 3 with no slot; an upcast spends its slot and keeps the free cast; Wizard 19 none', async () => {
-    const signature = { featureChoices: { 'Signature Spells': ['Fireball', 'Lightning Bolt'] }, spells: ['Fireball', 'Lightning Bolt'] };
+    // A focus in the pack: Fireball's Material component is gated now (levels 1-3).
+    const signature = { featureChoices: { 'Signature Spells': ['Fireball', 'Lightning Bolt'] }, spells: ['Fireball', 'Lightning Bolt'], inventory: [sword, focus] as never };
     const fireball = (slot: number) => withDice(0.05, () => castAt('Fireball', ['z1'], slot, { originGx: 9, originGy: 5 })); // 20 ft round z1, clear of Aria and Bex
     await as('Wizard', 20, { ...signature, spellSlotsUsed: [0, 0, 3] }); // every level 3 slot spent
     assert.strictEqual(freeCastKeyForSpell(await sheet(), 'Lightning Bolt'), 'signatureSpell2');

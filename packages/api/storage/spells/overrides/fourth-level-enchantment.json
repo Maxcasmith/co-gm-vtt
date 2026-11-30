@@ -1,16 +1,28 @@
 {
   "Charm Monster": {
     "resolution": "save",
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "targetsScaleWithSlot": true,
     "save": {
       "ability": "wis",
       "halfOnSave": false
     },
-    "onHit": [
+    "advantageIfFighting": true,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Charmed"
+        "type": "recurringDamage",
+        "conditionName": "Charmed",
+        "endsIfCasterDamages": true,
+        "endsIfAllyDamages": true,
+        "revealsOnEnd": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
       }
-    ]
+    ],
+    "todo": "Charm Person's shape without the Humanoid limit: Friendly to the caster is the narrator's."
   },
   "Compulsion": {
     "resolution": "save",
@@ -18,12 +30,33 @@
       "ability": "wis",
       "halfOnSave": false
     },
-    "onHit": [
+    "targetsMin": 1,
+    "targetsMax": 12,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Charmed"
+        "type": "recurringDamage",
+        "conditionName": "Charmed",
+        "saveToEnd": {
+          "ability": "wis"
+        },
+        "saveEndsSpell": true,
+        "recurringStage": "afterTurn",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "forcedTurn",
+        "forcedMove": "awayFromCaster",
+        "everyTurn": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "todo": "The direction is straight away from the caster (RAW one she designates each turn with a Bonus Action); it takes its turn after the walk rather than only moving."
   },
   "Confusion": {
     "resolution": "save",
@@ -32,10 +65,39 @@
       "halfOnSave": false
     },
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 10,
       "origin": "point"
-    }
+    },
+    "hooks": [
+      {
+        "type": "confusion",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "reactionLock",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "recurringDamage",
+        "saveToEnd": {
+          "ability": "wis"
+        },
+        "saveEndsSpell": true,
+        "recurringStage": "afterTurn",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      }
+    ],
+    "todo": "A 1 wanders without a random direction (it just loses the action); 7-8's random melee attack is an ordinary turn. The radius grows 5 ft per slot above 4 — not modelled."
   },
   "Dominate Beast": {
     "resolution": "save",
@@ -43,12 +105,30 @@
       "ability": "wis",
       "halfOnSave": false
     },
-    "onHit": [
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "targetsOnly": [
+      "Beast"
+    ],
+    "advantageIfFighting": true,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Charmed"
+        "type": "recurringDamage",
+        "conditionName": "Charmed",
+        "saveToEnd": {
+          "ability": "wis"
+        },
+        "resavesOnDamage": {
+          "advantage": false
+        },
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        },
+        "resaveOnlyOnDamage": true
       }
-    ]
+    ],
+    "todo": "Charmed, not commanded: it doesn't switch sides or take her orders (no domination control yet — Laterbase). Longer durations from higher slots aren't modelled."
   },
   "Raulothim's Psychic Lance": {
     "resolution": "save",

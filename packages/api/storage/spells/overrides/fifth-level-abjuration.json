@@ -9,11 +9,14 @@
   },
   "Antilife Shell": {
     "resolution": "none",
-    "area": {
-      "shape": "emanation",
-      "size": 10,
-      "origin": "self"
-    }
+    "shell": {
+      "radiusFt": 10,
+      "passes": [
+        "Construct",
+        "Undead"
+      ]
+    },
+    "todo": "Allies are barred too (RAW: every creature but Constructs and Undead); its caster carries it. Reach and ranged attacks and spells cross it (nothing blocks them). Laid on a fight's map only."
   },
   "Circle of Power": {
     "resolution": "none",
@@ -24,37 +27,157 @@
     }
   },
   "Dispel Evil and Good": {
-    "resolution": "save",
-    "save": {
-      "ability": "cha",
-      "halfOnSave": false
-    }
+    "resolution": "none",
+    "modeSpells": {
+      "Ward": {
+        "hooks": [
+          {
+            "type": "attackerDisadvantage",
+            "creatureTypes": [
+              "Celestial",
+              "Elemental",
+              "Fey",
+              "Fiend",
+              "Undead"
+            ],
+            "duration": {
+              "until": "rounds",
+              "rounds": 10
+            }
+          }
+        ]
+      },
+      "Break Enchantment": {
+        "sustainedActions": true,
+        "targetsMin": 1,
+        "targetsMax": 1,
+        "dispelsEvil": {
+          "mode": "break",
+          "types": [
+            "Celestial",
+            "Elemental",
+            "Fey",
+            "Fiend",
+            "Undead"
+          ]
+        }
+      },
+      "Dismissal": {
+        "sustainedActions": true,
+        "targetsMin": 1,
+        "targetsMax": 1,
+        "dispelsEvil": {
+          "mode": "dismiss",
+          "types": [
+            "Celestial",
+            "Elemental",
+            "Fey",
+            "Fiend",
+            "Undead"
+          ]
+        }
+      }
+    },
+    "todo": "Break Enchantment ends Charmed and Frightened whatever caused them (conditions don't record their source); possession isn't modelled. A dismissed creature leaves the fight as one that fled (it counts toward victory). The Shadowfell/Feywild destinations are the narrator's."
   },
   "Greater Restoration": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "modeSpells": {
+      "Exhaustion": {
+        "easesExhaustion": true
+      },
+      "Charmed or Petrified": {
+        "cures": {
+          "conditions": [
+            "Charmed",
+            "Petrified"
+          ],
+          "one": true
+        }
+      },
+      "Curse": {
+        "endsCurses": true
+      },
+      "Ability score or Hit Point maximum": {
+        "asks": "What reduction does it undo?",
+        "dmRuling": {
+          "text": "{caster} casts {spell}, undoing {answer}. (DM: one reduction to an ability score or to the Hit Point maximum ends.)"
+        }
+      }
+    },
+    "todo": "Curse mode lifts every spell curse on it (RAW one) and no cursed item's attunement; ability-score and HP-maximum reductions are the DM's (nothing in the engine lowers them)."
   },
   "Hallow": {
     "resolution": "none",
-    "onHit": [
-      {
-        "type": "condition",
-        "condition": "Frightened"
-      }
-    ]
+    "explorationCastable": true,
+    "notInCombat": true,
+    "wardCircle": {
+      "radiusFt": 60,
+      "types": [
+        "Aberration",
+        "Celestial",
+        "Elemental",
+        "Fey",
+        "Fiend",
+        "Undead"
+      ],
+      "calm": true
+    },
+    "asks": "Which extra effect — Courage, Darkness, Daylight, Peaceful Rest, Extradimensional Interference, Fear, Resistance, Silence, Tongues or Vulnerability — and for whom?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}: the 60-ft hallowed ground also carries {answer}. (DM: the extra effect lasts as long as the ward — until dispelled.)"
+    },
+    "todo": "Wards all six types (RAW the caster's pick) at the full 60 ft. A Charmed or Frightened already on someone isn't suppressed inside — only new ones from the warded types are refused. A second Hallow overlapping isn't refused. The extra effect is the DM's."
   },
   "Mass Cure Wounds": {
     "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 6,
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 30,
       "origin": "point"
-    }
+    },
+    "onHit": [
+      {
+        "type": "heal",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "5d8",
+          "tiers": [
+            {
+              "atLevel": 6,
+              "value": "6d8"
+            },
+            {
+              "atLevel": 7,
+              "value": "7d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "8d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "9d8"
+            }
+          ]
+        }
+      }
+    ],
+    "todo": "Up to six of those picked inside the sphere, in the order picked. No assumptions."
   },
   "Planar Binding": {
-    "resolution": "save",
-    "save": {
-      "ability": "cha",
-      "halfOnSave": false
-    }
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Which Celestial, Elemental, Fey or Fiend do you bind, and what do you command?",
+    "dmRuling": {
+      "text": "{caster} spends an hour casting {spell} on {answer}. (DM: the creature, within 60 ft throughout, makes a DC {dc} Charisma save; on a failure it is bound to serve for 24 hours from a 5th-level slot — 10 days from a 6th, 30 from a 7th, 180 from an 8th, a year and a day from a 9th — following their commands as best it can; a Hostile one twists them to its own ends. A creature summoned by another spell has that spell extended to match.)"
+    },
+    "todo": "The DM's: a bound creature isn't made a companion on the map, the save is rolled at the table, and the upcast durations are read off the text by the DM (the slot used is in the cast line)."
   }
 }

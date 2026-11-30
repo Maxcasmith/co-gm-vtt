@@ -1,4 +1,4 @@
-import type { TurnContext, RollModifier } from 'shared';
+import type { TurnContext, RollModifier, AbilityKey } from 'shared';
 import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
 import { rollDice } from '../../dice.ts';
@@ -36,19 +36,22 @@ export class RollModifierHook extends Hook<'beforeTurn'> {
   readonly dieSize: number;
   readonly sign: 1 | -1;
   readonly skill: string | undefined;
+  /** Only saves with this ability (Slow). */
+  readonly saveAbility: AbilityKey | undefined;
   readonly consumeOnUse: boolean;
   /** A fixed amount instead of a die (Harpy Feather's −1): `dieSize` is then ignored. */
   readonly flat: number | undefined;
   /** A `rollModifierVsAttacker` this attacker's rolls don't get (Sundering Blow's barbarian). */
   readonly exceptAttackerId: string | undefined;
 
-  constructor(props: HookProps & { dieSize: number; sign: 1 | -1; skill?: string | undefined; consumeOnUse?: boolean | undefined; flat?: number | undefined; exceptAttackerId?: string | undefined }) {
+  constructor(props: HookProps & { dieSize: number; sign: 1 | -1; skill?: string | undefined; consumeOnUse?: boolean | undefined; flat?: number | undefined; exceptAttackerId?: string | undefined; saveAbility?: AbilityKey | undefined }) {
     super(props);
     this.exceptAttackerId = props.exceptAttackerId;
     this.flat = props.flat;
     this.dieSize = props.dieSize;
     this.sign = props.sign;
     this.skill = props.skill;
+    this.saveAbility = props.saveAbility;
     this.consumeOnUse = props.consumeOnUse ?? false;
   }
 

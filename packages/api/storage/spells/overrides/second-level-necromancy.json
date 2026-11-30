@@ -9,14 +9,76 @@
     ]
   },
   "Gentle Repose": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "narrative": true,
+    "dmRuling": {
+      "text": "{caster} casts {spell} on the remains they touch: for 10 days they don't decay and can't become Undead, and those days don't count toward the time limit for raising them. (DM: hold to that.)"
+    },
+    "todo": "No engine side: the game records no time of death, so no raising time limit (Revivify's 1 minute included) is enforced for it to extend. Copper pieces (consumed) are enforced in the end-of-level-2 component pass."
   },
   "Ray of Enfeeblement": {
     "resolution": "save",
     "save": {
       "ability": "con",
       "halfOnSave": false
-    }
+    },
+    "hooks": [
+      {
+        "type": "recurringDamage",
+        "saveToEnd": {
+          "ability": "con"
+        },
+        "recurringStage": "afterTurn",
+        "saveEndsSpell": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "str",
+        "alsoSaves": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "grantAdvantage",
+        "self": true,
+        "disadvantage": true,
+        "weaponAttacksOnly": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "outgoingDamagePenalty",
+        "penaltyDie": 8,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      }
+    ],
+    "hooksOnSave": [
+      {
+        "type": "grantAdvantage",
+        "self": true,
+        "disadvantage": true,
+        "consumeOnUse": true,
+        "duration": {
+          "until": "startOfCasterNextTurn"
+        }
+      }
+    ],
+    "vfx": {
+      "shape": "line"
+    },
+    "todo": "'Strength-based attack rolls' are taken as every weapon attack it makes (creatures don't record which ability an attack uses); a finesse or ranged attack by a hero isn't told apart."
   },
   "Wither and Bloom": {
     "resolution": "save",

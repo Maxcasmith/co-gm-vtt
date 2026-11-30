@@ -53,6 +53,87 @@ export const MATERIAL_TRADES: Record<string, { trades: Trade[]; price?: number }
   "Pork Rind": { trades: ["general-store"], price: 0.01 },
   "Morsel of Food": { trades: ["general-store"], price: 0.01 },
   "Tart and Feather": { trades: ["general-store"], price: 0.05 },
+  // Level 2's costed materials (a focus can't stand in for them).
+  "Gold Dust": { trades: ["jeweller"] },
+  "Platinum Rings": { trades: ["jeweller"] },
+  "Ruby Dust": { trades: ["jeweller"] },
+  "Jade Dust": { trades: ["jeweller"] },
+  "Onyx": { trades: ["jeweller"] },
+  "Powdered Gemstones": { trades: ["jeweller"] },
+  "Gem": { trades: ["jeweller"] },
+  "Gilded Acorn": { trades: ["jeweller"] },
+  "Divinatory Tokens": { trades: ["mystic"] },
+  "Book": { trades: ["bookseller"] },
+  // Level 3's.
+  "Powdered Diamond": { trades: ["jeweller"] },
+  "Diamond Dust": { trades: ["jeweller"] },
+  "Jeweled Horn or Glass Eye": { trades: ["jeweller"] },
+  "Silver Pin": { trades: ["jeweller"] },
+  "Gilded Flower": { trades: ["jeweller"] },
+  "Gilded Skull": { trades: ["jeweller"] },
+  "Tear-Filled Gem": { trades: ["jeweller"] },
+  // Level 4's.
+  "Rare Chest and Replica": { trades: ["jeweller"] },
+  "Gem-Encased Undead Eyeball": { trades: ["mystic"] },
+  "Gilded Playing Card": { trades: ["jeweller"] },
+  "Platinum-Inlaid Vial": { trades: ["jeweller"] },
+  "Lockbox": { trades: ["jeweller"] },
+  "Gold-Inlaid Vial": { trades: ["jeweller"] },
+  // Level 5's.
+  "Moonstone": { trades: ["jeweller"] },
+  "Agate": { trades: ["jeweller"] },
+  "Crystal Rod": { trades: ["jeweller"] },
+  "Sunburst Pendant": { trades: ["jeweller"] },
+  "Holy Incense": { trades: ["temple", "shrine"] },
+  "Ruby": { trades: ["jeweller"] },
+  "Incense and Ivory Strips": { trades: ["temple", "shrine"] },
+  "Jewel": { trades: ["jeweller"] },
+  "Rare Oils": { trades: ["apothecary"] },
+  "Scrying Focus": { trades: ["mystic"] },
+  "Reliquary": { trades: ["temple", "shrine"] },
+  "Dragon-Engraved Object": { trades: ["jeweller"] },
+  "Rare Inks": { trades: ["bookseller"] },
+  // Level 6's.
+  "Black Pearl Powder": { trades: ["jeweller"] },
+  "Gem-Encrusted Statuette": { trades: ["jeweller"] },
+  "Jewel-Encrusted Dagger": { trades: ["jeweller"] },
+  "Black Onyx": { trades: ["jeweller"] },
+  "Sapphire": { trades: ["jeweller"] },
+  "Opal": { trades: ["jeweller"] },
+  "Divination Tools": { trades: ["mystic"] },
+  "Platinum-Plated Dragon Scale": { trades: ["jeweller"] },
+  "Fine Ruby Dust": { trades: ["jeweller"] },
+  "Silver Rod": { trades: ["jeweller"] },
+  "Gem-Encrusted Bowl": { trades: ["jeweller"] },
+  "Soul Vessel": { trades: ["mystic"] },
+  "Silver Cage": { trades: ["jeweller"] },
+  "Bloody Vial": { trades: ["mystic"] },
+  "Outer-Planes Symbol": { trades: ["mystic"] },
+  "Mushroom Powder": { trades: ["apothecary"] },
+  // Level 7's.
+  "Quicksilver, Doll and Crystal Rod": { trades: ["mystic"] },
+  "Dragon Statuette": { trades: ["jeweller"] },
+  "Pure Ruby Dust": { trades: ["jeweller"] },
+  "Miniature Door": { trades: ["jeweller"] },
+  "Miniature Sword": { trades: ["jeweller"] },
+  "Forked Metal Rod": { trades: ["mystic"] },
+  "Statuette of the Caster": { trades: ["jeweller"] },
+  "Flawless Diamond": { trades: ["jeweller"] },
+  "Gem Dust": { trades: ["jeweller"] },
+  "Powdered Ruby": { trades: ["jeweller"] },
+  "Fine Powdered Diamond": { trades: ["jeweller"] },
+  "Platinum Cord": { trades: ["jeweller"] },
+  // Level 8's.
+  "Clone Diamond and Vessel": { trades: ["jeweller"] },
+  "Holy Reliquary": { trades: ["temple", "shrine"] },
+  // Level 9's.
+  "Jacinth and Silver Bar": { trades: ["jeweller"] },
+  "Gate Diamond": { trades: ["jeweller"] },
+  "Statuette of the Target": { trades: ["jeweller"] },
+  "Adamantine Piece": { trades: ["jeweller"] },
+  "Jade Circlet": { trades: ["jeweller"] },
+  "Diamond-Dust Hourglass": { trades: ["jeweller"] },
+  "Diamonds": { trades: ["jeweller"] },
 };
 
 const isRanged = (w: Weapon) => w.properties.includes("ammunition");
@@ -84,7 +165,8 @@ function materialGoods(trades: readonly Trade[], spellNames: Iterable<string>): 
   for (const spell of spellNames) {
     const m = SPELL_MATERIALS[spell];
     const sold = m && MATERIAL_TRADES[m.name];
-    if (!m || !sold || !sold.trades.some(t => trades.includes(t)) || out.has(m.id)) continue;
+    // One stock line per material; spells sharing one (Diamond Dust: Nondetection 25, Stoneskin 100) sell it at the dearest's worth.
+    if (!m || !sold || !sold.trades.some(t => trades.includes(t)) || (out.get(m.id)?.cost ?? -1) >= (m.cost ?? sold.price ?? 0)) continue;
     out.set(m.id, { ...m, cost: m.cost ?? sold.price });
   }
   return [...out.values()];

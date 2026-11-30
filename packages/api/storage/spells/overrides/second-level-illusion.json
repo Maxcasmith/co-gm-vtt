@@ -1,27 +1,64 @@
 {
   "Blur": {
-    "resolution": "none"
+    "resolution": "none",
+    "hooks": [
+      {
+        "type": "attackerDisadvantage",
+        "allAttackers": true,
+        "exceptSenses": [
+          "blindsight",
+          "truesight"
+        ],
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      }
+    ]
   },
   "Invisibility": {
     "resolution": "none",
-    "onHit": [
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "targetsScaleWithSlot": true,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Invisible"
+        "type": "recurringDamage",
+        "conditionName": "Invisible",
+        "endsIfOwnerActs": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
       }
-    ]
+    ],
+    "todo": "'Deals damage' without an attack roll (a hazard it set, an ally's spell) isn't caught; an attack or a cast is."
   },
   "Magic Mouth": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "narrative": true,
+    "asks": "The object, the message (25 words or fewer), its trigger, and whether it repeats",
+    "dmRuling": {
+      "text": "{caster} casts {spell}: {answer} (DM: the mouth appears on that object and speaks in {caster}'s voice whenever its trigger \u2014 something seen or heard within 30 ft of the object \u2014 happens; it lasts until dispelled, or ends after one telling if {caster} said so.)"
+    },
+    "todo": "The DM plays the trigger; the mouth isn't placed on the map. Jade dust (10 GP, consumed) is enforced in the end-of-level-2 component pass."
   },
   "Mirror Image": {
     "resolution": "none",
-    "onHit": [
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Blinded"
+        "type": "mirrorImage",
+        "duplicates": 3,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "todo": "Combat only (1 minute in rounds). The duplicates aren't drawn on the map."
   },
   "Nathair's Mischief": {
     "resolution": "save",
@@ -42,7 +79,19 @@
     ]
   },
   "Nystul's Magic Aura": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "maskTypePick": true,
+    "hooks": [
+      {
+        "type": "magicAura",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 86400
+        }
+      }
+    ],
+    "todo": "Mask only. False Aura (an object's magical aura) has nothing to act on: objects carry no magic data and Detect Magic senses creatures. 'Same target every day for 30 days' isn't tracked. A target is anyone willing (not checked)."
   },
   "Phantasmal Force": {
     "resolution": "save",
@@ -50,17 +99,28 @@
       "ability": "int",
       "halfOnSave": false
     },
-    "area": {
-      "shape": "cube",
-      "size": 10,
-      "origin": "point"
-    },
-    "onHit": [
+    "hooks": [
       {
-        "type": "damage",
-        "damageType": "Psychic"
+        "type": "recurringDamage",
+        "damageType": "Psychic",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "2d8",
+          "tiers": []
+        },
+        "escapeSkillCheck": "Investigation",
+        "escapeEndsSpell": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "dmRuling": {
+      "text": "",
+      "inFight": "{caster} crafts a phantasm in a creature's mind. (DM: one that failed its save perceives a phantasm no larger than a 10-ft cube that only it can sense; describe it, and play out how it rationalises it. A dangerous one deals it 2d8 Psychic each turn; it can Study it \u2014 Investigation against DC {dc} \u2014 to see through it.)"
+    },
+    "todo": "The 2d8 is dealt at the start of each of the target's turns (RAW: on each of the caster's turns, when it is in or within 5 ft of a dangerous phantasm), and every phantasm counts as dangerous. The phantasm isn't placed on the map. The Study is the hold's escape check (an action)."
   },
   "Shadow Blade": {
     "resolution": "none",
@@ -74,19 +134,24 @@
   "Silence": {
     "resolution": "none",
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 20,
       "origin": "point"
     },
-    "onHit": [
-      {
-        "type": "condition",
-        "condition": "Deafened"
-      },
-      {
-        "type": "condition",
-        "condition": "Silenced"
-      }
-    ]
+    "zone": {
+      "conditions": [
+        "Silenced",
+        "Deafened"
+      ],
+      "immuneTo": [
+        "Thunder"
+      ],
+      "durationRounds": 100
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(120,120,160,0.25)"
+    },
+    "todo": "Combat only. 'Entirely inside' is the creature's cell. Silenced blocks Verbal spells only where the component gate applies (level 1 today; the end-of-level-2 pass must widen it \u2014 cantrips too). Sound passing through (hearing across it) isn't modelled. Forced movement in or out doesn't re-sync until the creature next moves."
   }
 }

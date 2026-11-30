@@ -1,10 +1,15 @@
 {
   "Animal Messenger": {
-    "resolution": "save",
-    "save": {
-      "ability": "cha",
-      "halfOnSave": false
-    }
+    "resolution": "none",
+    "explorationCastable": true,
+    "narrative": true,
+    "asks": "Your message (25 words), the place you have visited, and who should get it",
+    "dmRuling": {
+      "text": "{caster} casts {spell} \u2014 a Tiny Beast of their choice within 30 ft that they can see makes a DC {dc} Charisma save (it succeeds automatically if its CR isn't 0). On a failure it sets off to deliver this for up to {hours} hours, about 25 miles a day (50 if it flies): \"{answer}\". (DM: play out the beast and whether the message arrives.)",
+      "hoursBase": 24,
+      "hoursPerSlot": 48
+    },
+    "todo": "The beast, its save and its journey are the DM's (no world travel for creatures)."
   },
   "Calm Emotions": {
     "resolution": "save",
@@ -13,10 +18,41 @@
       "halfOnSave": false
     },
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 20,
       "origin": "point"
-    }
+    },
+    "affectsOnly": [
+      "Humanoid"
+    ],
+    "hookOptions": {
+      "Indifference": [
+        {
+          "type": "recurringDamage",
+          "pacifies": true,
+          "endsIfDamaged": true,
+          "endsIfAllySeenDamaged": true,
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ],
+      "Calm": [
+        {
+          "type": "conditionImmunity",
+          "immuneConditions": [
+            "Charmed",
+            "Frightened"
+          ],
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ]
+    },
+    "todo": "One pick for the whole cast, not per creature. Indifferent toward the caster's whole side (not chosen creatures). A Charmed/Frightened it had is ended, not suppressed (it doesn't come back when the spell ends)."
   },
   "Crown of Madness": {
     "resolution": "save",
@@ -36,7 +72,27 @@
     "save": {
       "ability": "wis",
       "halfOnSave": false
-    }
+    },
+    "explorationCastable": true,
+    "autoSavesIfHostile": true,
+    "targetsMin": 1,
+    "targetsMax": 20,
+    "hooks": [
+      {
+        "type": "rollModifier",
+        "flatBonus": -10,
+        "sign": 1,
+        "skill": "Perception",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 60
+        }
+      }
+    ],
+    "dmRuling": {
+      "text": "{caster} casts {spell} \u2014 creatures of their choice within 60 ft that they can see make a DC {dc} Wisdom save (any creature {caster} or their companions are fighting succeeds automatically). On a failure a creature has -10 to Wisdom (Perception) checks and Passive Perception for 1 minute. (DM: rule who listens and fails, and play out what they miss.)"
+    },
+    "todo": "In a fight every other side counts as fighting the caster, so only her own side can fail there. Out of a fight the DM rules the saves (NPCs there aren't combatants). Passive Perception isn't lowered in the engine."
   },
   "Gift of Gab": {
     "resolution": "none"
@@ -47,10 +103,24 @@
       "ability": "wis",
       "halfOnSave": false
     },
-    "onHit": [
+    "targetsOnly": [
+      "Humanoid"
+    ],
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "targetsScaleWithSlot": true,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Paralyzed"
+        "type": "recurringDamage",
+        "conditionName": "Paralyzed",
+        "saveToEnd": {
+          "ability": "wis"
+        },
+        "recurringStage": "afterTurn",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
     ]
   },
@@ -72,12 +142,26 @@
       "ability": "wis",
       "halfOnSave": false
     },
-    "onHit": [
+    "explorationCastable": true,
+    "understands": true,
+    "asks": "Your suggestion (25 words or fewer)",
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Charmed"
+        "type": "recurringDamage",
+        "conditionName": "Charmed",
+        "endsIfCasterDamages": true,
+        "endsIfAllyDamages": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
       }
-    ]
+    ],
+    "dmRuling": {
+      "text": "{caster} casts {spell} on a creature within 30 ft that can hear and understand them \u2014 a DC {dc} Wisdom save. On a failure it is Charmed for up to 8 hours (or until {caster} or an ally damages it) and pursues this as well as it can: \"{answer}\". (DM: rule the save, and end it early once the suggestion is done.)",
+      "inFight": "{caster}'s suggestion: \"{answer}\". (DM: a creature that failed and is Charmed pursues it as well as it can, while it lasts.)"
+    },
+    "todo": "In a fight the Charmed rules hold (it can't target her) but what it does about the suggestion is the DM's. Not checked: that the suggestion sounds achievable and harmless; ending when the task is done."
   },
   "Tasha's Mind Whip": {
     "resolution": "save",
@@ -93,15 +177,12 @@
     ]
   },
   "Zone of Truth": {
-    "resolution": "save",
-    "save": {
-      "ability": "cha",
-      "halfOnSave": false
+    "resolution": "none",
+    "explorationCastable": true,
+    "narrative": true,
+    "dmRuling": {
+      "text": "{caster} casts {spell} \u2014 a 15-foot-radius sphere on a point within 60 ft, for 10 minutes. A creature that enters it for the first time on a turn or starts its turn there makes a DC {dc} Charisma save; on a failure it can't speak a deliberate lie while inside (it may be evasive). {caster} knows who saves and who fails. (DM: rule the saves and tell {caster} the results.)"
     },
-    "area": {
-      "shape": "cube",
-      "size": 15,
-      "origin": "point"
-    }
+    "todo": "Social and run by the DM; the zone isn't placed on the map."
   }
 }

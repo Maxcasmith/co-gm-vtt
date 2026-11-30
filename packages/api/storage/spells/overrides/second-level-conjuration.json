@@ -39,25 +39,108 @@
   },
   "Find Steed": {
     "resolution": "none",
-    "onHit": [
-      {
-        "type": "condition",
-        "condition": "Incapacitated"
-      }
-    ]
+    "explorationCastable": true,
+    "grantsCompanion": {
+      "name": "Otherworldly Steed",
+      "cr": 0,
+      "hp": 25,
+      "ac": 12,
+      "speed": 60,
+      "size": "Large",
+      "stats": {
+        "str": 18,
+        "dex": 12,
+        "con": 14,
+        "int": 6,
+        "wis": 12,
+        "cha": 8
+      },
+      "attacks": [],
+      "endsOnOwnerDeath": true
+    },
+    "summonScales": {
+      "acBase": 10,
+      "hpBase": 5,
+      "hpPerLevel": 10,
+      "attack": {
+        "name": "Otherworldly Slam",
+        "dice": "1d8",
+        "damageTypeByCreatureType": {
+          "Celestial": "Radiant",
+          "Fey": "Psychic",
+          "Fiend": "Necrotic"
+        }
+      },
+      "creatureTypeOptions": [
+        "Celestial",
+        "Fey",
+        "Fiend"
+      ],
+      "replacesOwn": true
+    },
+    "todo": "Not modelled yet: riding it (no mounted-combat system), its Fly 60 ft from a 4th-level slot, the Fell Glare / Fey Step / Healing Touch bonus actions, Life Bond, sharing the caster's Initiative, and leaving behind what it carried."
   },
   "Flaming Sphere": {
-    "resolution": "save",
+    "resolution": "none",
     "save": {
       "ability": "dex",
       "halfOnSave": true
     },
+    "area": {
+      "shape": "sphere",
+      "size": 5,
+      "origin": "point"
+    },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Fire"
+        "damageType": "Fire",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "2d6",
+          "tiers": [
+            {
+              "atLevel": 3,
+              "value": "3d6"
+            },
+            {
+              "atLevel": 4,
+              "value": "4d6"
+            },
+            {
+              "atLevel": 5,
+              "value": "5d6"
+            },
+            {
+              "atLevel": 6,
+              "value": "6d6"
+            },
+            {
+              "atLevel": 7,
+              "value": "7d6"
+            },
+            {
+              "atLevel": 8,
+              "value": "8d6"
+            },
+            {
+              "atLevel": 9,
+              "value": "9d6"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "rollingHazard": {
+      "reachFt": 5,
+      "moveFt": 30,
+      "lightFt": 20
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(255,110,20,0.45)"
+    },
+    "todo": "Rolling it over barriers up to 5 ft tall and across 10 ft pits isn't modelled (walls stop it). Flammable objects it touches aren't lit yet."
   },
   "Healing Spirit": {
     "resolution": "none",
@@ -71,7 +154,17 @@
     "resolution": "none"
   },
   "Misty Step": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "rangeFtOverride": 30,
+    "area": {
+      "shape": "sphere",
+      "size": 5,
+      "origin": "point"
+    },
+    "teleportsCaster": {
+      "rangeFt": 30
+    }
   },
   "Spray of Cards": {
     "resolution": "save",
@@ -116,16 +209,32 @@
       "size": 20,
       "origin": "point"
     },
-    "onHit": [
+    "hooks": [
       {
-        "type": "damage",
-        "damageType": "Fire"
-      },
-      {
-        "type": "condition",
-        "condition": "Restrained"
+        "type": "recurringDamage",
+        "conditionName": "Restrained",
+        "escapeSkillCheck": "Athletics",
+        "duration": {
+          "until": "rounds",
+          "rounds": 600
+        }
       }
-    ]
+    ],
+    "difficultTerrain": {
+      "multiplier": 2,
+      "durationRounds": 600
+    },
+    "hazardSave": {
+      "durationRounds": 600,
+      "appliesHooks": true,
+      "oncePerTurn": true,
+      "turnTrigger": "start"
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(230,230,230,0.55)"
+    },
+    "todo": "Not modelled: Lightly Obscured inside (the engine's obscurement is Heavily Obscured only), the collapse when nothing anchors it, burning away to fire (2d4), and a Restrained creature forced out of the webs staying Restrained."
   },
   "Wristpocket": {
     "resolution": "none"

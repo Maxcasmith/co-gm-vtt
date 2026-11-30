@@ -1,4 +1,5 @@
 import type { TurnContext, Scaling, Condition, AbilityKey, RollBreakdown } from 'shared';
+import { canSee } from '@/combat/runtime/proximity.ts';
 import { resolveSpellDamageDice } from 'shared';
 import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
@@ -48,7 +49,28 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
   /** scaling/tempHpScaling mode 'ability-mod' only (Heroism) — see Scaling's own doc. */
   private readonly casterAbilityMod: number | undefined;
   private conditionNames: Condition[];
+  /** Calm Emotions: the owner doesn't count the caster's side as foes (pacifiedBy, statusEffects.ts). */
+  readonly pacifies: boolean;
+  /** Calm Emotions: ends when an ally of the owner it can see takes damage (checkDamageEndings). */
+  readonly endsIfAllySeenDamaged: boolean;
+  /** Invisibility: ends when its owner attacks or casts (actedOffensively, statusEffects.ts). */
+  readonly endsIfOwnerActs: boolean;
+  /** Mislead: acting ends only this hook, not the spell. */
+  readonly endsOnlyThis: boolean;
+  /** Contagion: saves tallied to this many of either. */
+  private readonly tallyTo: number | undefined;
+  private tally = { saved: 0, failed: 0 };
+  /** Regenerate: HP regained each tick. */
+  private readonly regainsHp: number;
+  /** Ray of Enfeeblement: a made saveToEnd ends the whole spell on the owner (endSpellEarly), not just this hook. */
+  readonly saveEndsSpell: boolean;
   private saveToEnd: { ability: AbilityKey } | undefined;
+  /** Fear: the save to end it only when the owner can't see the caster. */
+  private readonly saveOnlyUnseen: boolean;
+  /** Dominate Beast: its only save is the one when it's hurt. */
+  private readonly resaveOnlyOnDamage: boolean;
+  /** Phantasmal Killer: save first; a success ends it before any damage. */
+  private readonly saveBeforeDamage: boolean;
   /** Sleep: what the conditions become on its first failed save (see HookSpec.escalatesTo). */
   private readonly escalatesTo: Condition[] | undefined;
   /** The spell's own save DC, computed once by the caster's stats at cast time — Searing Smite rerolls against this same number every turn, it doesn't change. Also the DC an escapeSkillCheck attempt is rolled against. */
@@ -85,7 +107,17 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     casterAbilityMod?: number | undefined;
     conditionName?: Condition | undefined;
     conditionNames?: Condition[] | undefined;
+    pacifies?: boolean | undefined;
+    endsIfAllySeenDamaged?: boolean | undefined;
+    endsIfOwnerActs?: boolean | undefined;
+    endsOnlyThis?: boolean | undefined;
+    tallyTo?: number | undefined;
+    regainsHp?: number | undefined;
+    saveEndsSpell?: boolean | undefined;
     saveToEnd?: { ability: AbilityKey } | undefined;
+    saveOnlyUnseen?: boolean | undefined;
+    resaveOnlyOnDamage?: boolean | undefined;
+    saveBeforeDamage?: boolean | undefined;
     dc?: number | undefined;
     stage?: 'beforeTurn' | 'afterTurn' | undefined;
     escapeSkillCheck?: string | undefined;
@@ -112,6 +144,9 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     this.casterAbilityMod = props.casterAbilityMod;
     this.conditionNames = props.conditionNames ?? (props.conditionName ? [props.conditionName] : []);
     this.saveToEnd = props.saveToEnd;
+    this.saveOnlyUnseen = props.saveOnlyUnseen ?? false;
+    this.resaveOnlyOnDamage = props.resaveOnlyOnDamage ?? false;
+    this.saveBeforeDamage = props.saveBeforeDamage ?? false;
     this.dc = props.dc;
     this.escapeSkillCheck = props.escapeSkillCheck;
     this.escapeEndsSpell = props.escapeEndsSpell ?? false;
@@ -125,6 +160,13 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     this.escalatesTo = props.escalatesTo;
     this.resavesOnDamage = props.resavesOnDamage;
     this.endsIfShaken = props.endsIfShaken ?? false;
+    this.pacifies = props.pacifies ?? false;
+    this.endsIfAllySeenDamaged = props.endsIfAllySeenDamaged ?? false;
+    this.endsIfOwnerActs = props.endsIfOwnerActs ?? false;
+    this.endsOnlyThis = props.endsOnlyThis ?? false;
+    this.tallyTo = props.tallyTo;
+    this.regainsHp = props.regainsHp ?? 0;
+    this.saveEndsSpell = props.saveEndsSpell ?? false;
   }
 
   /** Whether this hook is what's keeping `name` on its owner. */
@@ -197,6 +239,15 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     const cid = engine.campaignId;
     const participant = fightOf(cid, this.ownerId)?.findParticipant(this.ownerId);
     if (!participant || participant.isDead()) return;
+    if (this.saveBeforeDamage && this.saveToEnd && this.dc !== undefined) {
+      const { saved, breakdown } = await rollSavingThrow(cid, this.ownerId, this.saveToEnd.ability, this.dc, this.conditionNames, [], isMagicalEffect(this.source, this.damageType));
+      emitCombatRoll(cid, this.ownerId, { actorName: participant.name, label: `${this.saveToEnd.ability.toUpperCase()} save vs ${this.source}`, dc: this.dc, success: saved, breakdown });
+      if (saved) { // Phantasmal Killer's success ends the spell; Conjure Elemental's only frees this creature
+        if (this.saveEndsSpell) await endSpellEarly(cid, this);
+        else { engine.unregister(this.id); await this.clearConditions(cid); }
+        return;
+      }
+    }
 
     const dice = resolveSpellDamageDice(this.scaling, this.casterLevel, this.slotLevel, this.casterAbilityMod) ?? this.scaling?.base;
     if (dice) {
@@ -230,13 +281,27 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
       }
     }
 
-    if (!this.saveToEnd || this.dc === undefined) return;
+    if (this.regainsHp > 0) { // Regenerate
+      const { applyHealingToPlayer, applyHealingToCreature } = await import('@/combat/runtime/damage.ts');
+      if (participant.isPlayer) applyHealingToPlayer(cid, participant, participant.id, this.regainsHp, this.source, this.casterId);
+      else applyHealingToCreature(cid, participant.id, this.regainsHp);
+    }
+
+    if (!this.saveToEnd || this.dc === undefined || this.saveBeforeDamage) return;
+    if (this.saveOnlyUnseen && canSee(cid, this.ownerId, this.casterId)) return; // Fear: still in sight of the caster
+    if (this.resaveOnlyOnDamage) return; // Dominate Beast: only when hurt
+    if (this.tallyTo && this.tally.failed >= this.tallyTo) return; // Contagion: it has set in
     const { saved, roll, bonus, total, breakdown } = await rollSavingThrow(cid, this.ownerId, this.saveToEnd.ability, this.dc, this.conditionNames, [], isMagicalEffect(this.source, this.damageType));
     console.log(`[hook] ${participant.name} save vs ${this.source} DC${this.dc}: d20=${roll}${fmtMod(bonus)}=${total} — ${saved ? 'ENDS' : 'CONTINUES'}`);
     emitCombatRoll(cid, this.ownerId, { actorName: participant.name, label: `${this.saveToEnd.ability.toUpperCase()} save to end ${this.source}`, dc: this.dc, success: saved, breakdown });
+    if (this.tallyTo) { // Contagion: only the third success ends it
+      if (saved) this.tally.saved++; else this.tally.failed++;
+      if (!saved && this.tally.failed >= this.tallyTo && this.escalatesTo) await this.escalate(cid); // Flesh to Stone: the third failure petrifies
+      if (!saved || this.tally.saved < this.tallyTo) return;
+    }
     if (saved) {
       // "On a successful save, the spell ends" (Tasha's Hideous Laughter, Sleep): the caster stops concentrating once nobody is left under it.
-      if (this.escalatesTo || this.resavesOnDamage) await endSpellEarly(cid, this);
+      if (this.escalatesTo || this.resavesOnDamage || this.saveEndsSpell) await endSpellEarly(cid, this);
       else {
         engine.unregister(this.id);
         await this.clearConditions(cid);

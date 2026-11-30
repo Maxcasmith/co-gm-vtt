@@ -1,4 +1,5 @@
 import type { GroupColor, Hex, LocationDetail, TownState, TravelEventSign, WorldMapState } from 'shared';
+import { endSummonsOfDead } from '@/combat/runtime/summons.ts';
 import { EXHAUSTION_MAX, MARCH_STEP_MS, hexEquals, isVisibleLocation, playerWorldMap, regionAt, routeHours, trackOf, trackTown } from 'shared';
 import { io, campaignRoom, fightOf, locationOf, playerSocketIds, availableNemeses, getStateEngine } from '../state.ts';
 import { listCharacters, listEntitySlugs, placeNameKey, readCampaignFile, readEntity, readManifest, readNemeses, readNotes, readQuests, VISIBLE_QUEST_STATUSES, readWorldMap, updateCharacter, updateTownMap, updateWorldMap, writeEntityPart } from '../storage.ts';
@@ -145,6 +146,7 @@ async function addExhaustion(cid: string, charId: string, levels: number): Promi
 export async function exhaustionDeath(cid: string, c: { id: string; name: string; deathState?: string | undefined }): Promise<void> {
   if (c.deathState !== 'dead') return;
   io.to(campaignRoom(cid)).emit('combat:player:dead', { characterId: c.id, characterName: c.name });
+  await endSummonsOfDead(cid, c.id);
   const alive = await listCharacters(cid);
   if (!alive.some(a => (a.currentHp ?? 1) > 0)) endCombatDefeated(cid);
 }

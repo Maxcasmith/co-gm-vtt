@@ -1,5 +1,6 @@
 import type { Ammunition, AmmoHeadKey, Item, DamageContext, Weapon, WeaponMastery, Spell, RollModifier, CreatureType, Character, AbilityKey, UnarmedMode, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, isMagicWeapon, WEREWOLF_CLAWS_ID, critThreshold, overwhelmingStrike, empoweredStrikeType, hasFeature, hasFightingStyle, speedFt, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS, SHIELD_BASH_ID, shieldBashFor, offHandAsWielded, effectiveArmorTraining } from 'shared';
+import { maskedType, spellTypeOf } from '@/combat/runtime/magicAura.ts';
+import { COVER_BONUS, CREATURE_SIZES, isMagicWeapon, weaponPlus, requiresConcentration, concentrationSecsAt, WEREWOLF_CLAWS_ID, critThreshold, overwhelmingStrike, empoweredStrikeType, hasFeature, hasFightingStyle, speedFt, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS, SHIELD_BASH_ID, shieldBashFor, offHandAsWielded, effectiveArmorTraining } from 'shared';
 import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
 import { landCoating } from '@/combat/runtime/potions.ts';
 import { resolveAmmoHead } from '@/combat/runtime/ammoHeads.ts';
@@ -20,11 +21,11 @@ import { conditionModeSources, recklessModeSources, targetModeSources } from '..
 import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty, endHostilityCharms } from '../combat/runtime/damage.ts';
 import { findPart, partStruck } from '../combat/bodyParts.ts';
 import { finaleTells } from '../combat/finishHim.ts';
-import { isLineObscured } from '../combat/runtime/hazards.ts';
+import { isLineObscured, windWallBlocks } from '../combat/runtime/hazards.ts';
 import { trySpendSpellCast, offerLuckAttackReroll, combatProwess, strokeOfLuckAttack } from '../combat/runtime/resources.ts';
 import { emitResources } from '../combat/runtime/shared.ts';
-import { applyCondition, breakSanctuaryOn, revealHidden, charmerIds } from '../combat/runtime/statusEffects.ts';
-import { breakConcentration, linkConcentrationCondition, linkConcentrationTarget } from '../combat/runtime/concentration.ts';
+import { applyCondition, breakSanctuaryOn, actedOffensively, charmerIds } from '../combat/runtime/statusEffects.ts';
+import { breakConcentration, linkConcentrationCondition, linkConcentrationTarget, startConcentrating } from '@/combat/runtime/concentration.ts';
 import { rollSavingThrow, effectConditions, emitCombatRoll } from '../combat/runtime/rolls.ts';
 import { coverFrom } from '../combat/runtime/cover.ts';
 import { hookAttackModeSources } from '../combat/stateEngine/attackModeSources.ts';
@@ -79,6 +80,7 @@ function weaponToHit(cid: string, char: Character, attackerId: string, weapon: W
     { label: castSource ? `${statName} (${castSource})` : statName, value: statBonus },
     ...(isProficient ? [{ label: 'Proficiency', value: charProf }] : []),
     ...(weapon.attackBonus ? [{ label: `${weapon.name} (Legend)`, value: weapon.attackBonus }] : []),
+    ...(weapon.spellBonus ? [{ label: weapon.spellBonus.source, value: weapon.spellBonus.bonus }] : []),
     // Archery Fighting Style: +2 to attack rolls with ranged weapons.
     ...(hasFightingStyle(char, 'Archery') && !isMelee && !imbuedBy ? [{ label: 'Archery', value: 2 }] : []),
     ...sacredWeaponLine(getStateEngine(cid), char, weapon.id),
@@ -290,6 +292,8 @@ export async function resolvePlayerAttack(
       const char = await getCharacter(cid, attackerId);
       const creature = encounter.findCreature(targetId);
       if (!char || !creature || creature.isDead()) return;
+      const mist = getStateEngine(cid).getHooksOwnedBy(attackerId, 'noAttacks')[0]; // Gaseous Form
+      if (mist) { const sid = playerSocketIds.get(attackerId); if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `${mist.source}: you can't attack in this form` }); return; }
       if (isVanished(cid, targetId)) { const sid = playerSocketIds.get(attackerId); if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `${creature.name} isn't here — it has vanished` }); return; }
       // Only a weapon in hand (or an Unarmed Strike) attacks, and with the server's copy of it — never the payload's stats.
       const held = weapon.id === 'unarmed-strike' ? unarmedStrikeFor(char)
@@ -456,7 +460,7 @@ export async function resolvePlayerAttack(
       ], char), toHitLines);
       let roll = keptDie(breakdown);
       if (attacker) attacker.attackRolledThisTurn = true;
-      await revealHidden(cid, attackerId); // the swing keeps the Hide's Invisible Advantage; the Hide ends once it is rolled
+      await actedOffensively(cid, attackerId); // the swing keeps the Hide's Invisible Advantage; the Hide ends once it is rolled
       const atkCtx = await engine.trigger('afterAttackRoll', await engine.trigger('beforeAttackRoll', {
         attackerId, attackerName,
         targetId, targetName: creature.name,
@@ -470,13 +474,14 @@ export async function resolvePlayerAttack(
       }));
       if (encounter.ended) return;
       await attackRollStages(cid, atkCtx); // the generic roll stages, after the attack's own
+      if (isRangedWeapon(weapon) && attackerPos && targetPos && windWallBlocks(cid, attackerName, attackerPos.gx, attackerPos.gy, targetPos.gx, targetPos.gy)) atkCtx.negatedBy ??= 'Wind Wall';
 
       // Re-derived from the context rather than the pre-hook locals — see CONTEXT MUTATION in
       // shared/types/combat-hooks.ts.
       let total = atkCtx.total = atkCtx.d20 + atkCtx.attackBonus;
       // Improved Critical (Champion): weapon and Unarmed Strike attack rolls crit on a 19 too.
       const critOn = critThreshold(char);
-      let hit = atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac, critOn);
+      let hit = atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac, critOn) && !atkCtx.negatedBy; // Mirror Image
       let isCrit = atkCtx.d20 >= critOn;
       breakdown = reconcile(breakdown, atkCtx.d20, atkCtx.attackBonus);
 
@@ -488,7 +493,7 @@ export async function resolvePlayerAttack(
           roll = atkCtx.d20 = rerolled;
           breakdown = reconcile(breakdown, rerolled, atkCtx.attackBonus);
           total = atkCtx.total = rerolled + atkCtx.attackBonus;
-          hit = atkCtx.hit = resolveHit(rerolled, atkCtx.attackBonus, atkCtx.ac, critOn);
+          hit = atkCtx.hit = resolveHit(rerolled, atkCtx.attackBonus, atkCtx.ac, critOn) && !atkCtx.negatedBy;
           isCrit = rerolled >= critOn;
         }
       }
@@ -548,7 +553,7 @@ export async function resolvePlayerAttack(
         // A magic weapon's +N (2024 PHB) adds to its damage as well as the attack roll — folded into the flat bonus.
         // Cleave's extra swing adds the ability modifier only when it's negative.
         const cleaveDropsMod = cleave && statBonus > 0;
-        damageStatBonus = (offhandStatBonus && !cleaveDropsMod && (!imbuedBy || weapon.properties.includes(IMBUED_PLUS_MOD)) ? statBonus : 0) + (weapon.attackBonus || 0);
+        damageStatBonus = (offhandStatBonus && !cleaveDropsMod && (!imbuedBy || weapon.properties.includes(IMBUED_PLUS_MOD)) ? statBonus : 0) + weaponPlus(weapon);
         damage = damageRoll + damageStatBonus;
         if (brutal) damage += rollDice(`${brutal.length * (isCrit ? 2 : 1)}d10`); // 2d10 with two blows (Barbarian 17); a Critical Hit doubles the dice
         if (atkCtx.d20 === 20) damage += overwhelmingStrike(char); // Boon of Irresistible Offense
@@ -580,6 +585,10 @@ export async function resolvePlayerAttack(
               const sid = playerSocketIds.get(attackerId);
               if (sid) io.to(sid).emit('combat:attack:blocked', { reason: refusal });
               pending = undefined;
+            } else if (requiresConcentration(bonusSpell)) {
+              // A concentration smite cast on the hit (Shining Smite): held from now; its hooks link to it below.
+              await breakConcentration(cid, attackerId);
+              await startConcentrating(cid, attackerId, bonusSpell.name, [], [], encounter.currentRound?.number, concentrationSecsAt(bonusSpell, bonusSlot));
             }
           }
           if (pending?.chargeOnHit && !bonusSpell) {
@@ -627,13 +636,13 @@ export async function resolvePlayerAttack(
             // A critical hit doubles the smite's dice too (the second pass maxed under Perkins Crit).
             const critExtra = (r: { formula: string } | undefined, again: () => { total: number } | undefined) =>
               !isCrit || !r ? 0 : houseRules.perkinsCrit ? maxDiceValue(r.formula) : (again()?.total ?? 0);
-            const rolled = rollApplicableDamage(ungatedDamage, creature.creatureType, pending.casterLevel, pending.slotLevel);
-            let bonusTotal = (rolled?.total ?? 0) + critExtra(rolled, () => rollApplicableDamage(ungatedDamage, creature.creatureType, pending.casterLevel, pending.slotLevel));
+            const rolled = rollApplicableDamage(ungatedDamage, maskedType(cid, targetId, creature.creatureType), pending.casterLevel, pending.slotLevel);
+            let bonusTotal = (rolled?.total ?? 0) + critExtra(rolled, () => rollApplicableDamage(ungatedDamage, maskedType(cid, targetId, creature.creatureType), pending.casterLevel, pending.slotLevel));
             let bonusType = rolled?.damageType;
             if (gatedDamage.length && (!pending.save || !saved || pending.save.halfOnSave)) {
-              const gatedRolled = rollApplicableDamage(gatedDamage, creature.creatureType, pending.casterLevel, pending.slotLevel);
+              const gatedRolled = rollApplicableDamage(gatedDamage, maskedType(cid, targetId, creature.creatureType), pending.casterLevel, pending.slotLevel);
               if (gatedRolled) {
-                const gatedTotal = gatedRolled.total + critExtra(gatedRolled, () => rollApplicableDamage(gatedDamage, creature.creatureType, pending.casterLevel, pending.slotLevel));
+                const gatedTotal = gatedRolled.total + critExtra(gatedRolled, () => rollApplicableDamage(gatedDamage, maskedType(cid, targetId, creature.creatureType), pending.casterLevel, pending.slotLevel));
                 bonusTotal += saved ? Math.floor(gatedTotal / 2) : gatedTotal;
                 bonusType ??= gatedRolled.damageType;
               }
@@ -659,7 +668,7 @@ export async function resolvePlayerAttack(
               const splashTargetId = pickChainTarget(cid, targetId, new Set([targetId]), pending.splashRadiusFt);
               const splashParticipant = splashTargetId ? encounter.findParticipant(splashTargetId) : undefined;
               if (splashParticipant && !splashParticipant.isDead()) {
-                const splashType: CreatureType = splashParticipant.isPlayer ? 'Humanoid' : (splashParticipant.creature?.creatureType ?? 'Humanoid');
+                const splashType: CreatureType = spellTypeOf(cid, splashParticipant);
                 const splashRolled = rollApplicableDamage(
                   pending.splashOnHit, splashType, pending.casterLevel, pending.slotLevel, undefined, pending.casterAbilityMod,
                 );

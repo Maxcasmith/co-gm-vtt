@@ -4,26 +4,108 @@
   },
   "Conjure Fey": {
     "resolution": "none",
+    "area": {
+      "shape": "sphere",
+      "size": 5,
+      "origin": "point"
+    },
     "onHit": [
       {
-        "type": "condition",
-        "condition": "Frightened"
+        "type": "damage",
+        "damageType": "Psychic",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "3d12",
+          "tiers": [
+            {
+              "atLevel": 7,
+              "value": "4d12"
+            },
+            {
+              "atLevel": 8,
+              "value": "5d12"
+            },
+            {
+              "atLevel": 9,
+              "value": "6d12"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "rollingHazard": {
+      "reachFt": 5,
+      "moveFt": 30,
+      "lightFt": 0,
+      "strikes": true,
+      "hitLaysHooks": true,
+      "rounds": 100
+    },
+    "hooks": [
+      {
+        "type": "recurringDamage",
+        "conditionName": "Frightened",
+        "duration": {
+          "until": "startOfCasterNextTurn"
+        }
+      }
+    ],
+    "todo": "The spirit flies to the cell (RAW teleports to an unoccupied space within 30 ft); it strikes the nearest foe within 5 ft. The Frightened is of her (the spirit isn't a source the engine reads)."
   },
   "Drawmij's Instant Summons": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Which object (10 lb or less, 6 ft or shorter) do you mark?",
+    "dmRuling": {
+      "text": "{caster} spends a minute casting {spell}, marking {answer} and inscribing its name on the sapphire. (DM: until dispelled; a Magic action speaking the name and crushing the sapphire brings it to the caster's hand from anywhere — or, if someone holds it, tells the caster who and where they are. Each casting needs its own sapphire.)"
+    },
+    "todo": "The DM's: the later recall isn't a button; the item doesn't move by itself."
   },
   "Heroes' Feast": {
     "resolution": "none",
-    "area": {
-      "shape": "cube",
-      "size": 10,
-      "origin": "point"
-    }
+    "explorationCastable": true,
+    "notInCombat": true,
+    "targetsMin": 1,
+    "targetsMax": 12,
+    "maxHpBoost": {
+      "amount": 0,
+      "dice": "2d10",
+      "secs": 86400
+    },
+    "hooks": [
+      {
+        "type": "damageResistance",
+        "resistanceMode": "resistance",
+        "damageType": "Poison",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 86400
+        }
+      },
+      {
+        "type": "conditionImmunity",
+        "immuneConditions": [
+          "Frightened",
+          "Poisoned"
+        ],
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 86400
+        }
+      }
+    ],
+    "todo": "Its benefits start when cast (RAW after the hour-long meal). Up to twelve heroes picked; the feast itself isn't laid on the map."
   },
   "Planar Ally": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Which entity do you beseech, and what service do you ask?",
+    "dmRuling": {
+      "text": "{caster} spends 10 minutes casting {spell}: {answer}. (DM: the entity sends a Celestial, Elemental or Fiend of its choosing (a named one, perhaps); it owes nothing, and bargains: about 100 GP a minute, 1,000 GP an hour or 10,000 GP a day of service, or a quest, or a sacrifice — less if the task suits its nature. A task can last up to 10 days.)"
+    },
+    "todo": "The DM's: the ally isn't made a companion."
   },
   "Scatter": {
     "resolution": "save",
@@ -39,7 +121,13 @@
     "resolution": "none"
   },
   "Transport via Plants": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "Which plant here, and which plant you have seen or touched do you link it to?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}, linking {answer}. (DM: for 10 minutes any creature steps into the Large-or-larger plant here and out of the other for 5 ft of movement, at any distance on this plane.)"
+    },
+    "todo": "The DM's: maps have no plants, and the party isn't moved."
   },
   "Wall of Thorns": {
     "resolution": "save",
@@ -47,14 +135,60 @@
       "ability": "dex",
       "halfOnSave": true
     },
+    "area": {
+      "shape": "line",
+      "size": 60,
+      "width": 5,
+      "origin": "point"
+    },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Piercing"
+        "damageType": "Piercing",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "7d8",
+          "tiers": [
+            {
+              "atLevel": 7,
+              "value": "8d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "9d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "10d8"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "hazardSave": {
+      "durationRounds": 100,
+      "oncePerTurn": true
+    },
+    "difficultTerrain": {
+      "multiplier": 4,
+      "durationRounds": 100
+    },
+    "obscuresArea": {
+      "durationRounds": 100
+    },
+    "hazardVisual": {
+      "style": "vines",
+      "color": "rgba(60,110,40,0.6)"
+    },
+    "todo": "A straight 60-ft line (no ring); the moving-through save deals the cast's Piercing (RAW Slashing). Blocking sight is its Heavily Obscured cells."
   },
   "Word of Recall": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "Who goes (up to five willing within 5 ft), and to which sanctuary — or is this the casting that designates one?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}: {answer}. (DM: they appear at the nearest unoccupied spaces to the sanctuary spot — if one was designated by casting it there; otherwise nothing happens.)"
+    },
+    "todo": "The DM's: the sanctuary isn't tracked and the party isn't moved."
   }
 }

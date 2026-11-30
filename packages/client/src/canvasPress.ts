@@ -1,5 +1,5 @@
 import type { EnemyStatBlock, Dungeon, TurnOrderEntry } from 'shared';
-import { creatureInArea, isTargetableObject, partSpecsFor, spellRangeFeet, spellTargetCount, closedDoorCells } from 'shared';
+import { creatureInArea, explorationAim, isTargetableObject, partSpecsFor, spellRangeFeet, spellTargetCount, closedDoorCells } from 'shared';
 import { dispatch} from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
 import { CELL, TOKEN_R, DOOR_BUTTON_R } from './canvas/constants.ts';
@@ -129,6 +129,25 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
       };
     }
 
+    // A spell cast out of a fight at a door or container (Arcane Lock), or at party members (Aid, Longstrider): click it /
+    // them (as many as the spell allows); a click on empty ground casts at the ones picked so far, or cancels with none.
+    if (exploring && targetingRef.current?.kind === 'spell' && explorationAim(targetingRef.current.spell)) {
+      const t = targetingRef.current;
+      const playerPos = tokenPositions[player];
+      const aim = explorationAim(t.spell);
+      const entity = aim === 'entity' && playerPos ? lockableAt(mx, my, hdCellSz, playerPos, reachCells(t)) : undefined;
+      const ally = aim === 'party' ? allyAt(mx, my, reachCells(t), true) : undefined;
+      const cell = aim === 'point' ? { originGx: Math.floor(mx / hdCellSz), originGy: Math.floor(my / hdCellSz) } : undefined;
+      e.preventDefault();
+      return () => {
+        if (cell) dispatch('vtt:combat:spell:cast', { casterName: player, casterId: t.casterId, spell: t.spell, slotLevel: t.slotLevel ?? t.spell.level, targetIds: [t.casterId], ...cell });
+        else if (entity) castPicked(t, [entity.id]);
+        else if (ally) pickTarget(t, ally);
+        else if (multiTargetsRef.current.length) castPicked(t);
+        else dispatch('vtt:targeting:cancel', {});
+      };
+    }
+
     // Door click — toggle open/closed. Works regardless of turn/combat state (not gated by
     // exploring or isMyTurn — an environment interaction, not an action-economy one), but not
     // while actively targeting a spell/attack, so a click meant to cancel targeting doesn't also
@@ -154,11 +173,14 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
       if (movingIllusion) {
         e.preventDefault();
         return () => {
-          dispatch('vtt:combat:illusion:move', { illusionId: movingIllusion, gx: Math.floor(mx / hdCellSz), gy: Math.floor(my / hdCellSz) });
+          const at = { gx: Math.floor(mx / hdCellSz), gy: Math.floor(my / hdCellSz) };
+          // A rolling hazard (Flaming Sphere) rolls; an image (Silent Image) moves.
+          if (dungeon.entities.some(en => en.id === movingIllusion && en.rolling)) dispatch('vtt:combat:hazard:move', { hazardId: movingIllusion, ...at });
+          else dispatch('vtt:combat:illusion:move', { illusionId: movingIllusion, ...at });
           movingIllusionRef.current = null;
         };
       }
-      const ownImage = dungeon.entities.find(en => en.placedBy === player && en.illusion?.moveRangeFt
+      const ownImage = dungeon.entities.find(en => ((en.placedBy === player && en.illusion?.moveRangeFt) || en.rolling?.casterId === characterId)
         && mx >= en.x * hdCellSz && mx <= (en.x + (en.width ?? 1)) * hdCellSz && my >= en.y * hdCellSz && my <= (en.y + (en.height ?? 1)) * hdCellSz);
       if (ownImage) {
         e.preventDefault();
@@ -227,7 +249,7 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
             trapCell = { originGx: ring.gx, originGy: ring.gy };
           }
           e.preventDefault();
-          return () => dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel: targetingNow.slotLevel ?? targetingNow.spell.level, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill, chosenAbility: targetingNow.chosenAbility, chosenMode: targetingNow.chosenMode, ...trapCell, aimGx: origin.dirGx, aimGy: origin.dirGy, ...(targetingNow.scrollId ? { scrollId: targetingNow.scrollId } : {}), ...(targetingNow.itemCast ? { itemCast: targetingNow.itemCast } : {}), ...(targetingNow.metamagic ? { metamagic: targetingNow.metamagic } : {}) });
+          return () => dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel: targetingNow.slotLevel ?? targetingNow.spell.level, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill, chosenAbility: targetingNow.chosenAbility, chosenMode: targetingNow.chosenMode, ...trapCell, aimGx: origin.dirGx, aimGy: origin.dirGy, ...(targetingNow.scrollId ? { scrollId: targetingNow.scrollId } : {}), ...(targetingNow.itemCast ? { itemCast: targetingNow.itemCast } : {}), ...(targetingNow.metamagic ? { metamagic: targetingNow.metamagic } : {}), ...(targetingNow.question ? { question: targetingNow.question } : {}) });
         }
 
         // Discrete multi-target casts (Magic Missile darts, Bless/Aid allies, Spellfire
@@ -240,22 +262,7 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
         // for them, same as before.
         function tryCastOnTarget(targetId: string): boolean {
           if (targetingNow.kind !== 'spell') return false;
-          const slotLevel = targetingNow.slotLevel ?? targetingNow.spell.level;
-          const { max } = spellTargetCount(targetingNow.spell, slotLevel, targetingNow.casterLevel);
-          multiTargetsRef.current = [...multiTargetsRef.current, targetId];
-          if (multiTargetsRef.current.length < max) {
-            setMultiTargetsPicked(multiTargetsRef.current.length);
-            return true;
-          }
-          const targetIds = multiTargetsRef.current;
-          multiTargetsRef.current = [];
-          setMultiTargetsPicked(0);
-          if (targetingNow.spell.combat?.resolution === 'attack') {
-            dispatch('vtt:combat:spell:attack', { casterName: player, casterId: targetingNow.casterId, targetIds, spell: targetingNow.spell, slotLevel, chosenDamageType: targetingNow.chosenDamageType, ...(targetingNow.scrollId ? { scrollId: targetingNow.scrollId } : {}), ...(targetingNow.itemCast ? { itemCast: targetingNow.itemCast } : {}), ...(targetingNow.metamagic ? { metamagic: targetingNow.metamagic } : {}) });
-          } else {
-            dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill, chosenAbility: targetingNow.chosenAbility, chosenMode: targetingNow.chosenMode, ...(targetingNow.scrollId ? { scrollId: targetingNow.scrollId } : {}), ...(targetingNow.itemCast ? { itemCast: targetingNow.itemCast } : {}), ...(targetingNow.metamagic ? { metamagic: targetingNow.metamagic } : {}) });
-          }
-          return true;
+          return pickTarget(targetingNow, targetId);
         }
 
         // Study (an 'ability' targeting with the key 'study', so it shares the dock pip and the 60 ft ring): examine the creature
@@ -306,6 +313,15 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
             };
           }
 
+          // A door or container to lock (Arcane Lock): one click on it casts.
+          if (targetingNow.kind === 'spell' && (targetingNow.spell.combat?.locksObject || targetingNow.spell.combat?.unlocks || targetingNow.spell.combat?.dispels)) {
+            const lock = lockableAt(mx, my, hdCellSz, playerPos, maxRangeCells);
+            if (lock) {
+              e.preventDefault();
+              return () => { castPicked(targetingNow, [lock.id]); };
+            }
+          }
+
           // "A creature or an object" (Fire Bolt, Eldritch Blast, ...): a prop is a legal attack-roll
           // target. Clicked anywhere on its footprint; range runs to the nearest cell of it.
           if (targetingNow.kind === 'spell' && targetingNow.spell.combat?.targetsObjects && dungeon) {
@@ -349,9 +365,12 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
             }
           }
         }
-        // Clicked empty — cancel targeting
+        // Clicked empty — cast at the creatures picked so far (fewer than the spell allows), or cancel with none
         e.preventDefault();
-        return () => dispatch('vtt:targeting:cancel', {});
+        return () => {
+          if (targetingNow.kind === 'spell' && multiTargetsRef.current.length) castPicked(targetingNow);
+          else dispatch('vtt:targeting:cancel', {});
+        };
       }
     }
 
@@ -398,6 +417,39 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
         return;
       }
     }
+  }
+
+  /** Casts the targeting spell at the creatures picked so far (or `targetIds`), and clears the picks. */
+  function castPicked(t: Extract<TargetingStartPayload, { kind: 'spell' }>, targetIds = multiTargetsRef.current): void {
+    multiTargetsRef.current = [];
+    setMultiTargetsPicked(0);
+    const slotLevel = t.slotLevel ?? t.spell.level;
+    const extra = { ...(t.scrollId ? { scrollId: t.scrollId } : {}), ...(t.itemCast ? { itemCast: t.itemCast } : {}), ...(t.metamagic ? { metamagic: t.metamagic } : {}) };
+    if (t.spell.combat?.resolution === 'attack') {
+      dispatch('vtt:combat:spell:attack', { casterName: player, casterId: t.casterId, targetIds, spell: t.spell, slotLevel, chosenDamageType: t.chosenDamageType, ...extra });
+    } else {
+      dispatch('vtt:combat:spell:cast', { casterName: player, casterId: t.casterId, spell: t.spell, slotLevel, targetIds, chosenDamageType: t.chosenDamageType, chosenCommand: t.chosenCommand, chosenSkill: t.chosenSkill, chosenAbility: t.chosenAbility, chosenMode: t.chosenMode, ...(t.ritual ? { ritual: true } : {}), ...(t.question ? { question: t.question } : {}), ...extra });
+    }
+  }
+
+  /** Adds a target to the picks; once the spell has as many as it allows, it is cast. */
+  function pickTarget(t: Extract<TargetingStartPayload, { kind: 'spell' }>, targetId: string): boolean {
+    const { max } = spellTargetCount(t.spell, t.slotLevel ?? t.spell.level, t.casterLevel);
+    multiTargetsRef.current = [...multiTargetsRef.current, targetId];
+    if (multiTargetsRef.current.length < max) setMultiTargetsPicked(multiTargetsRef.current.length);
+    else castPicked(t);
+    return true;
+  }
+
+  /** The door or container under the pointer, within `reach` cells of `from` (Arcane Lock's touch). */
+  function lockableAt(mx: number, my: number, cellSz: number, from: { gx: number; gy: number }, reach: number) {
+    return dungeon?.entities.find(en => {
+      if (en.type !== 'door' && en.type !== 'loot') return false;
+      const w = en.width ?? 1, h = en.height ?? 1;
+      if (mx < en.x * cellSz || mx > (en.x + w) * cellSz || my < en.y * cellSz || my > (en.y + h) * cellSz) return false;
+      const nx = Math.min(Math.max(from.gx, en.x), en.x + w - 1), ny = Math.min(Math.max(from.gy, en.y), en.y + h - 1);
+      return Math.max(Math.abs(nx - from.gx), Math.abs(ny - from.gy)) <= reach;
+    });
   }
   return pressAction;
 }

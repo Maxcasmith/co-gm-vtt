@@ -47,6 +47,8 @@ export class Creature {
   species?: string;
   /** Blindsight / Truesight and how far: what sees past Invisible. */
   senses: NonNullable<EnemyStatBlock['senses']>;
+  /** The languages it knows (and Telepathy), when its stat block says — undefined when it doesn't. */
+  languages?: string[] | undefined;
   conditions: ActiveCondition[];
   damageResistances: string[];
   damageVulnerabilities: string[];
@@ -137,6 +139,7 @@ export class Creature {
     this.creatureType = data.creatureType ?? 'Humanoid';
     if (data.species !== undefined) this.species = data.species;
     this.senses = data.senses ?? [];
+    if (data.languages) this.languages = data.languages;
     this.conditions = data.conditions ?? [];
     this.damageResistances = data.damageResistances ?? [];
     this.damageVulnerabilities = data.damageVulnerabilities ?? [];

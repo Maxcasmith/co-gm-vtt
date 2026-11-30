@@ -247,6 +247,7 @@
     ]
   },
   "Hex": {
+    "curse": true,
     "autoHit": true,
     "resolution": "none",
     "abilityOptions": [

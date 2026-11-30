@@ -16,7 +16,11 @@ export type AuraEffect =
   /** Half Cover while inside: +2 AC against attacks and to Dexterity saves (Nature's Sanctuary). */
   | { kind: "halfCover" }
   /** Resistance to these damage types while inside (Nature's Sanctuary's Nature's Ward type). */
-  | { kind: "resistance"; types: (holder: Character) => string[] };
+  | { kind: "resistance"; types: (holder: Character) => string[] }
+  /** An ally at 0 Hit Points who starts its turn inside regains this many (Aura of Life). */
+  | { kind: "dyingHeal"; amount: number }
+  /** A flat bonus to checks with one skill while inside (Pass without Trace's +10 Stealth). */
+  | { kind: "checkBonus"; skill: string; value: number };
 
 /**
  * An aura: an Emanation around its holder. Data, not code — a new aura (a homebrew subclass's, a magic item's) is one entry:

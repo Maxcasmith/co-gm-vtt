@@ -1,4 +1,5 @@
 import type { AmmoHeadKey, EffectSpec, HookSpec } from 'shared';
+import { spellTypeOf } from '@/combat/runtime/magicAura.ts';
 import { AMMO_GROUND_ROUNDS, AMMO_HEAD_DC, AMMO_HEADS } from 'shared';
 import { randomUUID } from 'crypto';
 import { fightOf, getStateEngine, positionsOf } from '../../state.ts';
@@ -72,7 +73,7 @@ export async function resolveAmmoHead(cid: string, a: {
   let extra: { total: number; damageType: string } | undefined;
   if (h.onHit) {
     const effects: EffectSpec[] = [{ type: 'damage', damageType: h.onHit.damageType, scaling: { mode: 'spell-slot', base: h.onHit.dice, tiers: [] } }];
-    const type = target.isPlayer ? 'Humanoid' : (target.creature?.creatureType ?? 'Humanoid');
+    const type = spellTypeOf(cid, target);
     // A Critical Hit rolls the head's dice twice, like any extra damage dice on the hit.
     const rolled = (rollApplicableDamage(effects, type, 1, 0)?.total ?? 0) + (a.isCrit ? rollApplicableDamage(effects, type, 1, 0)?.total ?? 0 : 0);
     const engine = getStateEngine(cid);
@@ -86,7 +87,7 @@ export async function resolveAmmoHead(cid: string, a: {
   if (h.rider && !target.isDead()) {
     await registerSpellHooks(getStateEngine(cid), [RIDERS[h.rider]], a.sourceName, {
       ownerId: a.targetId, casterId: a.attackerId, casterLevel: 1, slotLevel: 0, currentRound: fight.currentRound?.number ?? 1, dc,
-      targetCreatureType: target.isPlayer ? 'Humanoid' : (target.creature?.creatureType ?? 'Humanoid'),
+      targetCreatureType: spellTypeOf(cid, target),
     });
   }
   return extra;

@@ -375,7 +375,7 @@ describe('Level 1 conjuration', () => {
     const owl = (await loadPartyAllies(SLUG)).find(a => a.name === 'Mog')!;
     assert.ok(owl, 'summoned, under the name she gave it');
     assert.deepStrictEqual([owl.creatureType, owl.size, owl.hp, owl.ac, owl.speed, owl.attacks.length, owl.familiar, owl.ownerId], ['Fiend', 'Tiny', 1, 11, 60, 0, true, idOf('Aria')], 'an Owl, but a Fiend; it can\'t attack');
-    assert.strictEqual((await inventoryOf()).find(i => i.name === 'Incense')!.quantity, 2, 'the incense is consumed');
+    assert.strictEqual((await inventoryOf()).find(i => i.name === 'Incense')!.quantity, 19, 'the incense is consumed');
     assert.deepStrictEqual(await slotsUsed(), [1, 0, 0], 'a 1st-level slot');
     assert.strictEqual(f.aria.actionsRemaining, 0, 'cast in a fight it is spent as the Action (the hour-long casting is not modelled)');
     await resetSlots(); f.aria.refillResources();

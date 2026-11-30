@@ -1,6 +1,13 @@
 {
   "Contingency": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Which spell (5th level or lower, an action to cast, able to target you), and what triggers it?",
+    "dmRuling": {
+      "text": "{caster} spends 10 minutes casting {spell}, binding {answer}. (DM: for 10 days, the contingent spell takes effect on the caster alone the moment the trigger first happens, then Contingency ends. Only one at a time; it ends if the 1,500 GP statuette leaves the caster's person.)"
+    },
+    "todo": "The DM's: only Contingency's slot is spent (RAW the contingent spell's too), and nothing watches for the trigger."
   },
   "Druid Grove": {
     "resolution": "none",
@@ -14,32 +21,69 @@
     "resolution": "none"
   },
   "Forbiddance": {
-    "resolution": "auto",
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Variable (caster chooses: Radiant or Necrotic)",
-        "scaling": {
-          "mode": "spell-slot",
-          "base": "5d10",
-          "tiers": []
-        }
-      }
-    ]
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Which area, which creature types (Aberrations, Celestials, Elementals, Fey, Fiends, Undead), Radiant or Necrotic, and a password?",
+    "dmRuling": {
+      "text": "{caster} spends 10 minutes casting {spell} over {answer}. (DM: for a day, up to 40,000 sq ft and 30 ft high: no teleporting or planar travel in; a creature of a chosen type entering for the first time on a turn or ending its turn there takes 5d10 of the chosen type — none if it speaks the password as it enters. It can't overlap another Forbiddance.)"
+    },
+    "todo": "The DM's: its area is larger than a fight's map and isn't laid."
   },
   "Globe of Invulnerability": {
     "resolution": "none",
-    "area": {
-      "shape": "emanation",
-      "size": 10,
-      "origin": "self"
-    }
+    "globe": {
+      "radiusFt": 10,
+      "maxLevel": 5
+    },
+    "todo": "Only heroes' spells are checked (a creature's spell isn't — they have no cast path through it); a spell is refused whole if any target is inside (RAW it lands on those outside). It doesn't move."
   },
   "Guards and Wards": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Which area (up to 2,500 sq ft), who is spared, the password, and the extra spell effect?",
+    "dmRuling": {
+      "text": "{caster} spends an hour casting {spell} over {answer}. (DM: for 24 hours — fog fills its corridors (Heavily Obscured, a 50% chance at each branch of going the wrong way); its doors are Arcane Locked, up to ten hidden as wall; webs fill its stairs (as Web, regrowing in 10 minutes); plus the extra effect — Dancing Lights, Magic Mouth, Stinking Cloud, Gust of Wind or Suggestion. Each effect can be dispelled; Dispel Magic doesn't end the spell itself.)"
+    },
+    "todo": "The DM's: nothing is laid on the map."
   },
   "Heal": {
-    "resolution": "none"
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "onHit": [
+      {
+        "type": "heal",
+        "noAbilityMod": true,
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "70",
+          "tiers": [
+            {
+              "atLevel": 7,
+              "value": "80"
+            },
+            {
+              "atLevel": 8,
+              "value": "90"
+            },
+            {
+              "atLevel": 9,
+              "value": "100"
+            }
+          ]
+        }
+      }
+    ],
+    "cures": {
+      "conditions": [
+        "Blinded",
+        "Deafened",
+        "Poisoned"
+      ]
+    },
+    "todo": "No assumptions."
   },
   "Primordial Ward": {
     "resolution": "none"

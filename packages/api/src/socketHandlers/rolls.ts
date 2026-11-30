@@ -18,7 +18,7 @@ import { inSession } from './context.ts';
 import { logError } from '../logger.ts';
 import { runRoll } from '../combat/runtime/rollPipeline.ts';
 import { checkDcs, dcOutcome, saveDcs } from '../rollDcs.ts';
-import { auraSaveLines } from '@/combat/runtime/auras.ts';
+import { auraCheckLines, auraSaveLines } from '@/combat/runtime/auras.ts';
 
 export function registerRollHandlers(ctx: JoinContext): void {
   const { socket } = ctx;
@@ -47,10 +47,11 @@ export function registerRollHandlers(ctx: JoinContext): void {
       const label = skill ?? (STAT_FULL[stat.toUpperCase()] ?? stat.toUpperCase());
       // Through the roll stages (rollPipeline.ts): its DCs are what the game knows it's measured against (rollDcs).
       const dcs = await checkDcs(campaignId, char, skill, label);
+      const aura = await auraCheckLines(campaignId, characterId, skill); // Pass without Trace's +10 Stealth
       const { breakdown } = await runRoll(campaignId,
         { rollerId: characterId, rollerName: char.name, kind: 'check', label, skill, ability: statKey, dcs: dcs.all },
         () => rollCheck(getStateEngine(campaignId), characterId, char.stats, char, char, statKey, skill,
-          [luckSpent && adv('Luck Point'), helped && adv('Help'), light === 'dim' && /^perception$/i.test(skill ?? '') && dis('Dim light')]),
+          [luckSpent && adv('Luck Point'), helped && adv('Help'), light === 'dim' && /^perception$/i.test(skill ?? '') && dis('Dim light')], aura),
         async (_ctx, final) => {
           const d20 = keptDie(final);
           console.log(`[roll] ${char.name} rolls ${label}: ${final.total}`);

@@ -5,6 +5,8 @@
       "ability": "con",
       "halfOnSave": true
     },
+    "targetsMin": 1,
+    "targetsMax": 1,
     "onHit": [
       {
         "type": "damage",
@@ -15,10 +17,21 @@
           "tiers": []
         }
       }
-    ]
+    ],
+    "todo": "A Humanoid it kills rising as her Zombie is the narrator's."
   },
   "Resurrection": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "raisesDead": {
+      "withinDays": 36500,
+      "d20Penalty": 4,
+      "fullHp": true
+    },
+    "todo": "Heroes only. Death by old age and Undead-at-death aren't checked; the toll on the caster for one dead a year or more (no spells and Disadvantage until a Long Rest) isn't applied."
   },
   "Tether Essence": {
     "resolution": "save",

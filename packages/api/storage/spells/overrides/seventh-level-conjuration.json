@@ -1,42 +1,102 @@
 {
   "Conjure Celestial": {
-    "resolution": "save",
+    "resolution": "none",
     "save": {
       "ability": "dex",
       "halfOnSave": true
     },
+    "area": {
+      "shape": "sphere",
+      "size": 10,
+      "origin": "point"
+    },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Radiant"
+        "damageType": "Radiant",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "6d12",
+          "tiers": [
+            {
+              "atLevel": 8,
+              "value": "7d12"
+            },
+            {
+              "atLevel": 9,
+              "value": "8d12"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "rollingHazard": {
+      "reachFt": 10,
+      "moveFt": 30,
+      "lightFt": 10,
+      "beam": true,
+      "pack": true,
+      "healsAllies": "4d12",
+      "rounds": 100
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(255,250,200,0.35)"
+    },
+    "todo": "The light is picked for her: foes are seared, her side healed (RAW her choice per creature). The healing doesn't grow with the slot (+1d12 per slot above 7th is only the searing). Moved free once a round on her turn (RAW as she moves). The cylinder is the 5x5 square of a rolling hazard."
   },
   "Dream of the Blue Veil": {
     "resolution": "none"
   },
   "Etherealness": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "willingOnly": true,
+    "hooks": [
+      {
+        "type": "vanish",
+        "plane": "Border Ethereal",
+        "refuge": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      }
+    ],
+    "dmRuling": {
+      "text": "{caster} casts {spell}, stepping into the Border Ethereal for up to 8 hours. (DM: they move through the world unseen and unseeable — creatures not on the Ethereal Plane can't perceive or touch them, nor they those creatures; they see the real world grey, no farther than 60 ft. Moving up or down costs double. When it ends they return where they stand, shunted out of an occupied space for 2 Force per foot moved.)"
+    },
+    "todo": "In a fight it's Rope Trick's refuge (off the battlefield; the party counts as away). Moving about while ethereal, and the upcast's extra creatures, are the DM's."
   },
   "Mordenkainen's Magnificent Mansion": {
     "resolution": "none",
-    "area": {
-      "shape": "cube",
-      "size": 10,
-      "origin": "point"
-    }
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Where is the door, and who may enter?",
+    "dmRuling": {
+      "text": "{caster} spends a minute casting {spell}: {answer}. (DM: a shimmering door, 5 ft wide and 10 tall, opens onto an extradimensional dwelling of up to 50 contiguous 10-ft cubes, furnished as the caster likes, with food for a nine-course banquet for 100 and a hundred invisible servants who can't harm anyone. It lasts 24 hours; anyone inside at the end is expelled to the nearest open space by the entrance.)"
+    },
+    "todo": "The DM's: the party isn't moved into it."
   },
   "Plane Shift": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "Who joins hands (up to eight willing), and which plane and place?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}: {answer}. (DM: the circle arrives in or near that destination — the DM's call — or at a teleportation circle on that plane whose sigil sequence the caster knows.)"
+    },
+    "todo": "The DM's: the party isn't moved."
   },
   "Teleport": {
-    "resolution": "auto",
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Force"
-      }
-    ]
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "Who goes (up to eight willing) and where — and how well do you know it?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}: {answer}. (DM: roll 1d100 on the Teleportation Outcome table for that familiarity — permanent circle or linked object: on target; very familiar 01-05 mishap, 06-13 similar area, 14-24 off target, 25-00 on target; seen casually 01-33/34-43/44-53/54-00; viewed once 01-43/44-53/54-73/74-00; false destination 01-50 mishap, 51-00 similar area. A mishap deals 3d10 Force to each and rolls again.)"
+    },
+    "todo": "The DM's: the party isn't moved and the d100 is rolled at the table."
   },
   "Temple of the Gods": {
     "resolution": "save",

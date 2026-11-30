@@ -13,35 +13,82 @@
     ]
   },
   "Continual Flame": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "narrative": true,
+    "lightsHeldObject": {
+      "ft": 40
+    },
+    "todo": "The object is the one in the caster's hand (no picking a prop on the map). Bright and dim light are drawn as one 40 ft light. Ruby dust (50 GP, consumed) is enforced in the end-of-level-2 component pass."
   },
   "Darkness": {
     "resolution": "none",
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 15,
       "origin": "point"
-    }
+    },
+    "obscuresArea": {
+      "durationRounds": 100,
+      "darkness": true
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(10,10,20,0.85)"
+    },
+    "todo": "Combat only (cast outside a fight it lays nothing). Not modelled: casting it on an object (an Emanation that moves with it), Darkvision being unable to see through it (it's Heavily Obscured, which already blocks sight lines), and dispelling Continual Flame on an item (only light spells borne by a creature in the area)."
   },
   "Flame Blade": {
-    "resolution": "attack",
-    "attackType": "melee",
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Fire",
-        "scaling": {
-          "mode": "spell-slot",
-          "base": "3d6",
-          "tiers": [
-            {
-              "atLevel": 3,
-              "value": "1d6"
-            }
-          ]
-        }
+    "resolution": "none",
+    "rangeFtOverride": 0,
+    "explorationCastable": true,
+    "grantsWeapon": {
+      "name": "Flame Blade",
+      "quantity": 1,
+      "description": "A scimitar-shaped blade of fire in your hand. Attack with it as a Magic action: a melee spell attack for Fire damage plus your spellcasting modifier.",
+      "damage": "3d6",
+      "damageType": "Fire",
+      "range": 5,
+      "properties": [],
+      "reusable": true,
+      "addsModToDamage": true,
+      "lightFt": 20,
+      "damageScaling": {
+        "mode": "spell-slot",
+        "base": "3d6",
+        "tiers": [
+          {
+            "atLevel": 3,
+            "value": "4d6"
+          },
+          {
+            "atLevel": 4,
+            "value": "5d6"
+          },
+          {
+            "atLevel": 5,
+            "value": "6d6"
+          },
+          {
+            "atLevel": 6,
+            "value": "7d6"
+          },
+          {
+            "atLevel": 7,
+            "value": "8d6"
+          },
+          {
+            "atLevel": 8,
+            "value": "9d6"
+          },
+          {
+            "atLevel": 9,
+            "value": "10d6"
+          }
+        ]
       }
-    ]
+    },
+    "todo": "Letting go of it (and evoking it again as a Bonus Action) isn't modelled. Attacking with it is the weapon-attack button, so Extra Attack may give more than RAW's one Magic-action attack. Bright 10 + dim 10 drawn as one 20 ft light."
   },
   "Gust of Wind": {
     "resolution": "save",
@@ -54,30 +101,186 @@
       "size": 60,
       "width": 10,
       "origin": "self"
-    }
+    },
+    "onHit": [
+      {
+        "type": "push",
+        "distance": 15
+      }
+    ],
+    "difficultTerrain": {
+      "multiplier": 2,
+      "durationRounds": 10
+    },
+    "hazardSave": {
+      "durationRounds": 10,
+      "oncePerTurn": false,
+      "pushFt": 15
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(200,220,255,0.25)"
+    },
+    "todo": "Moving through it costs double whichever way you go (RAW: only toward the caster). Not modelled: turning the line with a Bonus Action, dispersing gas/fog, putting out flames. Entering the line is no save (only ending a turn there, as RAW)."
   },
   "Melf's Acid Arrow": {
     "resolution": "attack",
     "attackType": "ranged",
+    "halfOnMiss": true,
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Acid"
+        "damageType": "Acid",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "4d4",
+          "tiers": [
+            {
+              "atLevel": 3,
+              "value": "5d4"
+            },
+            {
+              "atLevel": 4,
+              "value": "6d4"
+            },
+            {
+              "atLevel": 5,
+              "value": "7d4"
+            },
+            {
+              "atLevel": 6,
+              "value": "8d4"
+            },
+            {
+              "atLevel": 7,
+              "value": "9d4"
+            },
+            {
+              "atLevel": 8,
+              "value": "10d4"
+            },
+            {
+              "atLevel": 9,
+              "value": "11d4"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "hooks": [
+      {
+        "type": "recurringDamage",
+        "damageType": "Acid",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "2d4",
+          "tiers": [
+            {
+              "atLevel": 3,
+              "value": "3d4"
+            },
+            {
+              "atLevel": 4,
+              "value": "4d4"
+            },
+            {
+              "atLevel": 5,
+              "value": "5d4"
+            },
+            {
+              "atLevel": 6,
+              "value": "6d4"
+            },
+            {
+              "atLevel": 7,
+              "value": "7d4"
+            },
+            {
+              "atLevel": 8,
+              "value": "8d4"
+            },
+            {
+              "atLevel": 9,
+              "value": "9d4"
+            }
+          ]
+        },
+        "recurringStage": "afterTurn",
+        "duration": {
+          "until": "endOfOwnerNextTurn"
+        },
+        "priority": 5
+      }
+    ],
+    "vfx": {
+      "shape": "missile"
+    }
   },
   "Moonbeam": {
-    "resolution": "save",
+    "resolution": "none",
     "save": {
       "ability": "con",
       "halfOnSave": true
     },
+    "area": {
+      "shape": "sphere",
+      "size": 5,
+      "origin": "point"
+    },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Radiant"
+        "damageType": "Radiant",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "2d10",
+          "tiers": [
+            {
+              "atLevel": 3,
+              "value": "3d10"
+            },
+            {
+              "atLevel": 4,
+              "value": "4d10"
+            },
+            {
+              "atLevel": 5,
+              "value": "5d10"
+            },
+            {
+              "atLevel": 6,
+              "value": "6d10"
+            },
+            {
+              "atLevel": 7,
+              "value": "7d10"
+            },
+            {
+              "atLevel": 8,
+              "value": "8d10"
+            },
+            {
+              "atLevel": 9,
+              "value": "9d10"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "rollingHazard": {
+      "reachFt": 5,
+      "moveFt": 60,
+      "lightFt": 5,
+      "beam": true
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(220,230,255,0.4)"
+    },
+    "vfx": {
+      "shape": "strike"
+    },
+    "todo": "The 5-ft-radius cylinder is the 3x3 cells round the aimed one. Not modelled: shape-shifters reverting, its height (40 ft: a flyer above is still caught), dim light (a small light is drawn). Once-a-turn holds for appearing, landing and entering; the end-of-turn save is always owed."
   },
   "Rime's Binding Ice": {
     "resolution": "save",
@@ -100,12 +303,23 @@
   "Scorching Ray": {
     "resolution": "attack",
     "attackType": "ranged",
+    "targetsMin": 1,
+    "targetsMax": 3,
+    "targetsScaleWithSlot": true,
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Fire"
+        "damageType": "Fire",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "2d6",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "vfx": {
+      "shape": "missile"
+    }
   },
   "Shatter": {
     "resolution": "save",
@@ -114,16 +328,60 @@
       "halfOnSave": true
     },
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 10,
       "origin": "point"
     },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Thunder"
+        "damageType": "Thunder",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "3d8",
+          "tiers": [
+            {
+              "atLevel": 3,
+              "value": "4d8"
+            },
+            {
+              "atLevel": 4,
+              "value": "5d8"
+            },
+            {
+              "atLevel": 5,
+              "value": "6d8"
+            },
+            {
+              "atLevel": 6,
+              "value": "7d8"
+            },
+            {
+              "atLevel": 7,
+              "value": "8d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "9d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "10d8"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "saveDisadvantageIf": {
+      "creatureTypes": [
+        "Construct"
+      ]
+    },
+    "damagesObjects": true,
+    "vfx": {
+      "shape": "explosion"
+    },
+    "todo": "Objects take one roll of the damage between them (creatures roll their own). Magical objects aren't told apart (every prop counts as nonmagical)."
   },
   "Snilloc's Snowball Swarm": {
     "resolution": "save",
@@ -144,7 +402,62 @@
     ]
   },
   "Spiritual Weapon": {
-    "resolution": "none"
+    "resolution": "none",
+    "area": {
+      "shape": "sphere",
+      "size": 5,
+      "origin": "point"
+    },
+    "onHit": [
+      {
+        "type": "damage",
+        "damageType": "Force",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "1d8",
+          "tiers": [
+            {
+              "atLevel": 3,
+              "value": "2d8"
+            },
+            {
+              "atLevel": 4,
+              "value": "3d8"
+            },
+            {
+              "atLevel": 5,
+              "value": "4d8"
+            },
+            {
+              "atLevel": 6,
+              "value": "5d8"
+            },
+            {
+              "atLevel": 7,
+              "value": "6d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "7d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "8d8"
+            }
+          ]
+        }
+      }
+    ],
+    "rollingHazard": {
+      "reachFt": 0,
+      "moveFt": 20,
+      "lightFt": 0,
+      "strikes": true
+    },
+    "vfx": {
+      "shape": "strike"
+    },
+    "todo": "It picks the nearest foe within 5 ft itself (the most hurt on a tie) \u2014 no target click. The to-hit is ability + Proficiency only (no Bless, cover, conditions or Advantage); its look (weapon of your choice) isn't drawn."
   },
   "Warding Wind": {
     "resolution": "none"

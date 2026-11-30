@@ -13,7 +13,6 @@ import { rollD20, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice
 import { conditionModeSources, elusive, targetModeSources } from '../conditions/rollModeFor.ts';
 import { tryEscapeGrapple } from './grapple.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
-import type { AttackerDisadvantageHook } from '../stateEngine/hooks/AttackerDisadvantageHook.ts';
 import type { TacticalContext } from '../ai/types.ts';
 import { runManoeuvres, runTurn } from '../tactics/executionLoop.ts';
 import { creatureKit } from '../tactics/creatureKit.ts';
@@ -28,7 +27,7 @@ import { delay, emitResources } from './shared.ts';
 import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
 import { coverFrom } from './cover.ts';
 import { sizeOf, tokenKey } from '../ai/planEvaluator.ts';
-import { isLineObscured } from './hazards.ts';
+import { isLineObscured, windWallBlocks } from './hazards.ts';
 import { checkSanctuary } from './statusEffects.ts';
 import { postChat } from '../../partyGroups.ts';
 import { auraCover } from '@/combat/runtime/auras.ts';
@@ -206,11 +205,7 @@ export async function resolveCreatureAttack(
     ? (targetCharForAttack?.id ?? targetParticipant.id)
     : targetParticipant.id;
   const targetHolder = targetParticipant.isPlayer ? targetCharForAttack : encounter.findCreature(targetParticipant.id);
-  // Protection from Evil and Good — disadvantage imposed on the warded target's attacker
-  // when the attacker's own creature type is on the spell's list, checked pre-roll same as
-  // grantAdvantage (the d20 is already picked by the time beforeAttackRoll's chain runs).
-  const wardedAgainst = engine.getHooksOwnedBy(targetKeyId, 'attackerDisadvantage')
-    .some(h => (h as AttackerDisadvantageHook).appliesTo(creature.creatureType ?? 'Humanoid'));
+  // Protection from Evil and Good / Blur — the target's attackerDisadvantage — come in with hookAttackModeSources below.
   // Protection Fighting Style — offered only when the target is a player (protectors are
   // always player-controlled too); suspends here while the protector decides.
   const protectedAgainst = targetParticipant.isPlayer && await offerProtectionReaction(
@@ -234,7 +229,7 @@ export async function resolveCreatureAttack(
   let breakdown = withModifiers(rollD20(elusive(targetCharForAttack, [
     ...conditionModeSources(creature, 'attack'), ...targetModeSources(targetHolder ?? {}, targetParticipant, positions[tokenKey(actor)] && targetPos ? feetApart(cid, actor.id, targetParticipant.id) ?? gapFt(positions[tokenKey(actor)]!, sizeOf(actor), targetPos, sizeOf(targetParticipant)) : undefined),
     ...grappleAttackSources({ id: actor.id, conditions: creature.conditions }, { id: targetKeyId, conditions: targetHolder?.conditions }),
-    wardedAgainst && dis('Protection from Evil and Good'), protectedAgainst && dis('Protection Fighting Style'),
+    protectedAgainst && dis('Protection Fighting Style'),
     luckDisadvantage && dis('Luck Point'), ...hookAttackModeSources(engine, actor.id, targetKeyId, 'weapon'),
     // Fog Cloud: it can't see through the cloud any better than a player can.
     obscured && dis('Obscured'),
@@ -262,9 +257,10 @@ export async function resolveCreatureAttack(
   }));
   if (encounter.ended) return;
   await attackRollStages(cid, atkCtx); // the generic roll stages, after the attack's own
+  if ((atk.range ?? 5) > 10 && from && targetPos && windWallBlocks(cid, tokenKey(actor), from.gx, from.gy, targetPos.gx, targetPos.gy)) atkCtx.negatedBy ??= 'Wind Wall'; // a shot, not a boulder: ponytail treats every ranged creature attack as one
 
   atkCtx.total = atkCtx.d20 + atkCtx.attackBonus;
-  atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac);
+  atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac) && !atkCtx.negatedBy; // Mirror Image
   breakdown = reconcile(breakdown, atkCtx.d20, atkCtx.attackBonus);
   let isCrit = atkCtx.d20 === 20;
   const houseRules = await getHouseRules(cid);

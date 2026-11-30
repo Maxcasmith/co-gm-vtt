@@ -93,6 +93,7 @@ export function readPart(v: unknown): ItemPart | null {
     case "movement": { const mode = oneOf(POTION_MOVES, p.mode); return mode ? { kind: "movement", mode } : null; }
     case "darkvision": return { kind: "darkvision", ft: int(p.ft, 30, 120, 60) };
     case "waterBreathing": return { kind: "waterBreathing" };
+    case "tongues": return { kind: "tongues" };
     case "abilityScore": { const ability = oneOf(ABILITIES, p.ability); return ability ? { kind: "abilityScore", ability, score: int(p.score, 19, 30, 21) } : null; }
     case "attunement": return { kind: "attunement" };
     case "requires": { const proficiency = str(p.proficiency), className = str(p.className); return proficiency || className ? { kind: "requires", ...(proficiency ? { proficiency } : {}), ...(className ? { className } : {}) } : null; }

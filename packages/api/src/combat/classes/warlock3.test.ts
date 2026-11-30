@@ -91,7 +91,7 @@ describe('Warlock 3', () => {
     assert.ok(levelGains('Warlock', 3, FIEND).spells.every(s => s.source === FIEND));
     await asWarlock(3, FIEND, { spells: FIEND_SPELLS, spellSources: Object.fromEntries(FIEND_SPELLS.map(n => [n, FIEND])) });
     const f = setup();
-    await castAt('Suggestion', ['z1'], 2);
+    await castAt('Suggestion', ['z1'], 2, { question: 'Drop your weapon and leave.' }); // Suggestion asks for its words (runtime/augury.ts askedBlocker)
     assert.strictEqual((await getCharacter(SLUG, ARIA))!.pactSlotsUsed, 1);
     f.aria.refillResources();
     await castAt('Scorching Ray', ['z1'], 2);

@@ -15,6 +15,17 @@ import { DRACONIC_ANCESTRIES, CLASS_SPELLCASTING_ABILITY, CLASS_WEAPON_PROFS, cl
 
 export type AbilityKey = "str" | "dex" | "con" | "int" | "wis" | "cha";
 
+/** A time-limited raise to a Hit Point maximum (and current HP) — not temporary Hit Points. The same source again replaces it. */
+export interface HpBoost {
+  id: string;
+  /** The spell or effect that gave it. */
+  source: string;
+  casterId: string;
+  amount: number;
+  /** World-clock second it ends at. */
+  expiresAtSecs: number;
+}
+
 export interface CharacterStats {
   str: number;
   dex: number;
@@ -117,9 +128,11 @@ export interface Character {
   deathState?: "dead" | "permadead" | "buried";
   /** Exhaustion level, 0–6 (2024 PHB) — see rules/exhaustion.ts. Unset = 0. */
   exhaustion?: number | undefined;
+  /** Back from the dead (Raise Dead): this much off every D20 Test, 1 less after each Long Rest. Unset = 0. */
+  revivalPenalty?: number | undefined;
   /** Memorial record — written each time they drop to 0 HP (applyDamageToPlayer), so whichever death
    * finally sticks carries who dropped them and where. Only shown once deathState is permanent. */
-  death?: { killedBy?: string | undefined; diedAt?: string | undefined };
+  death?: { killedBy?: string | undefined; diedAt?: string | undefined; /** World time they died (Revivify's "within the last minute"). */ diedAtSecs?: number | undefined };
   // Innate damage-type modifiers from species/class features (e.g. a Tiefling's Fire resistance).
   // Same shape and application path as EnemyStatBlock's — see DamageResistanceHook.
   damageResistances?: string[];
@@ -194,6 +207,14 @@ export interface Character {
   marks?: CharacterMark[] | undefined;
   /** Potions working on them now (rules/potions.ts) — their lasting parts count like a worn item's, until they run out. */
   activePotions?: ActivePotion[] | undefined;
+  /** Raises to the Hit Point maximum that last a while (Aid): api combat/runtime/hpBoost.ts adds each one to `maxHp` and takes it off when it runs out. */
+  hpBoosts?: HpBoost[] | undefined;
+  /** Spells that can't affect this character again until they finish a Long Rest (Prayer of Healing) — emptied by one. */
+  spellRestLocks?: string[] | undefined;
+  /** How often each spell was cast since the last Long Rest, for spells whose chances read it (Augury) — emptied by one. */
+  spellCastsSinceLongRest?: Record<string, number> | undefined;
+  /** A breath another's spell gave them (Dragon's Breath): the exhale feature spell is theirs while it lasts — gone with the caster's concentration. */
+  breathGrant?: { damageType: string; dice: string; dc: number; casterId: string } | undefined;
   // Lifetime combat tallies — accumulated in-memory per encounter (runtime.ts combatScores)
   // and flushed onto the character sheet once, in endCombat.
   enemiesKilled?: number;

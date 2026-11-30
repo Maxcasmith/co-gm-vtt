@@ -64,30 +64,160 @@
     ]
   },
   "Gaseous Form": {
-    "resolution": "save",
-    "save": {
-      "ability": "con",
-      "halfOnSave": false
-    },
-    "onHit": [
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "willingOnly": true,
+    "grantsLasting": [
       {
-        "type": "condition",
-        "condition": "Prone"
+        "kind": "movement",
+        "mode": "fly"
       }
-    ]
+    ],
+    "hooks": [
+      {
+        "type": "speedModifier",
+        "capFt": 10,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      },
+      {
+        "type": "damageResistance",
+        "resistanceMode": "resistance",
+        "damageType": "Bludgeoning",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      },
+      {
+        "type": "damageResistance",
+        "resistanceMode": "resistance",
+        "damageType": "Piercing",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      },
+      {
+        "type": "damageResistance",
+        "resistanceMode": "resistance",
+        "damageType": "Slashing",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      },
+      {
+        "type": "conditionImmunity",
+        "immuneConditions": [
+          "Prone"
+        ],
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "str",
+        "advantage": true,
+        "savesOnly": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "dex",
+        "advantage": true,
+        "savesOnly": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "con",
+        "advantage": true,
+        "savesOnly": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      },
+      {
+        "type": "noAttacks",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      }
+    ],
+    "todo": "Moving through other creatures' spaces and narrow openings, and not talking or handling objects, aren't modelled; ending it with a Magic action and at 0 HP aren't either (concentration ends it)."
   },
   "Haste": {
-    "resolution": "save",
-    "save": {
-      "ability": "dex",
-      "halfOnSave": false
-    },
-    "onHit": [
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "willingOnly": true,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Incapacitated"
+        "type": "speedModifier",
+        "multiplier": 2,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "acModifier",
+        "value": 2,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "dex",
+        "advantage": true,
+        "savesOnly": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "extraAction",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "whenEnds": [
+      {
+        "type": "recurringDamage",
+        "conditionName": "Incapacitated",
+        "duration": {
+          "until": "endOfOwnerNextTurn"
+        }
+      },
+      {
+        "type": "speedModifier",
+        "multiplier": 0,
+        "duration": {
+          "until": "endOfOwnerNextTurn"
+        }
+      }
+    ],
+    "todo": "The extra action is a full action (RAW: Attack with one attack, Dash, Disengage, Hide or Utilize only). Lethargy lands only on a creature in a fight."
   },
   "Lightning Arrow": {
     "resolution": "save",
@@ -104,24 +234,57 @@
   },
   "Meld into Stone": {
     "resolution": "none",
-    "onHit": [
+    "explorationCastable": true,
+    "needsStone": true,
+    "hooks": [
       {
-        "type": "damage",
-        "damageType": "Force"
-      },
-      {
-        "type": "condition",
-        "condition": "Prone"
+        "type": "vanish",
+        "plane": "the stone",
+        "refuge": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
       }
-    ]
+    ],
+    "dmRuling": {
+      "text": "{caster} casts {spell} and steps into the stone, merging with it for up to 8 hours: nothing of them can be seen or sensed without magic. (DM: they can't see out, hear with Disadvantage, may cast spells on themselves, and leave with 5 ft of movement where they went in; breaking the stone expels them Prone with 6d6 Force, destroying it 50.)"
+    },
+    "todo": "In a fight it is Rope Trick's refuge: off the map until the fight ends (no stepping out mid-fight). Damage to the stone expelling them isn't modelled. Any wall counts as stone."
   },
   "Plant Growth": {
     "resolution": "none",
+    "explorationCastable": true,
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 100,
       "origin": "point"
-    }
+    },
+    "modeOptions": [
+      "Overgrowth",
+      "Enrichment"
+    ],
+    "modeEffects": {
+      "Overgrowth": {
+        "difficultTerrain": {
+          "multiplier": 4,
+          "durationRounds": 100000
+        }
+      }
+    },
+    "modeSpells": {
+      "Overgrowth": {},
+      "Enrichment": {
+        "dmRuling": {
+          "text": "{caster} casts {spell} (Enrichment, 8 hours): every plant within half a mile is enriched for 365 days and yields twice the food at harvest. (DM: once a year per plant.)"
+        }
+      }
+    },
+    "hazardVisual": {
+      "style": "vines",
+      "color": "rgba(60,120,40,0.4)"
+    },
+    "todo": "Overgrowth assumes the area is all plants (the map has no plant layer) and lays on a fight's map only; carving out areas to spare isn't modelled. Instantaneous: it lasts as long as the map's cells do."
   },
   "Slow": {
     "resolution": "save",
@@ -133,23 +296,134 @@
       "shape": "cube",
       "size": 40,
       "origin": "point"
-    }
+    },
+    "targetsMax": 6,
+    "hooks": [
+      {
+        "type": "speedModifier",
+        "multiplier": 0.5,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "acModifier",
+        "value": -2,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "rollModifier",
+        "savesOnly": true,
+        "saveAbility": "dex",
+        "flatBonus": 2,
+        "sign": -1,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "reactionLock",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "linkedActionEconomy",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "recurringDamage",
+        "saveToEnd": {
+          "ability": "wis"
+        },
+        "saveEndsSpell": true,
+        "recurringStage": "afterTurn",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      }
+    ],
+    "todo": "Only one attack with the Attack action and the 25% chance a Somatic spell fails aren't modelled. Up to six of the caster's picks in the cube (the client picks who's in it)."
   },
   "Speak with Plants": {
     "resolution": "none",
+    "explorationCastable": true,
     "area": {
-      "shape": "emanation",
+      "shape": "sphere",
       "size": 30,
-      "origin": "self"
-    }
+      "origin": "point"
+    },
+    "modeOptions": [
+      "Ask the plants",
+      "Clear plant terrain",
+      "Make plant terrain"
+    ],
+    "modeEffects": {
+      "Clear plant terrain": {
+        "clearsDifficultTerrain": true
+      },
+      "Make plant terrain": {
+        "difficultTerrain": {
+          "multiplier": 2,
+          "durationRounds": 100
+        }
+      }
+    },
+    "modeSpells": {
+      "Ask the plants": {
+        "asks": "What do you ask the plants?",
+        "dmRuling": {
+          "text": "{caster} casts {spell}: the plants within 30 ft stir and answer — {answer} (DM: they know who and what passed through the area, and the weather, in the past day; a Plant creature here can be spoken with too.)"
+        }
+      },
+      "Clear plant terrain": {},
+      "Make plant terrain": {}
+    },
+    "hazardVisual": {
+      "style": "vines",
+      "color": "rgba(60,120,40,0.4)"
+    },
+    "todo": "The terrain modes act around the cast point the client sends (the caster's own cell for this Self spell) and assume the ground has plants; any Difficult Terrain there is cleared, not only plant growth."
   },
   "Tiny Servant": {
     "resolution": "none"
   },
   "Water Breathing": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 10,
+    "willingOnly": true,
+    "grantsLasting": [
+      {
+        "kind": "waterBreathing"
+      }
+    ],
+    "todo": "The engine has no drowning yet: the effect is on the sheet for the narrator."
   },
   "Water Walk": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 10,
+    "willingOnly": true,
+    "grantsLasting": [
+      {
+        "kind": "narrative",
+        "text": "Walks on water, mud, snow, quicksand and lava as on solid ground (lava's heat still burns); a Bonus Action to pass into the liquid or back out.",
+        "tier": 2
+      }
+    ],
+    "todo": "No liquid terrain on the map: the effect is narrative, on the sheet for the narrator."
   }
 }

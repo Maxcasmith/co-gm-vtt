@@ -18,10 +18,11 @@
   },
   "Programmed Illusion": {
     "resolution": "none",
-    "area": {
-      "shape": "cube",
-      "size": 30,
-      "origin": "point"
-    }
+    "explorationCastable": true,
+    "asks": "What illusion (a 30-ft cube at most), its script, and its trigger?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}: {answer}. (DM: imperceptible until its trigger — something seen or heard within 30 ft — then it performs up to 5 minutes, and rests 10 minutes before it can again. Until dispelled. Physical touch passes through it; a Study and an Intelligence (Investigation) check against DC {dc} sees through it.)"
+    },
+    "todo": "The DM's: the image isn't placed and nothing watches the trigger."
   }
 }

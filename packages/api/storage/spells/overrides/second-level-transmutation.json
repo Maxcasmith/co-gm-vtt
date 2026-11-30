@@ -1,9 +1,93 @@
 {
   "Alter Self": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "modeSpells": {
+      "Aquatic Adaptation": {
+        "grantsLasting": [
+          {
+            "kind": "movement",
+            "mode": "swim"
+          },
+          {
+            "kind": "waterBreathing"
+          }
+        ]
+      },
+      "Natural Weapons (claws)": {
+        "grantsWeapon": {
+          "name": "Natural Weapons (claws)",
+          "quantity": 1,
+          "description": "Your claws: an Unarmed Strike that deals 1d6 Slashing and uses your spellcasting ability to hit and for damage.",
+          "damage": "1d6",
+          "damageType": "Slashing",
+          "range": 5,
+          "properties": [],
+          "reusable": true,
+          "addsModToDamage": true
+        }
+      },
+      "Natural Weapons (fangs)": {
+        "grantsWeapon": {
+          "name": "Natural Weapons (fangs)",
+          "quantity": 1,
+          "description": "Your fangs: an Unarmed Strike that deals 1d6 Piercing and uses your spellcasting ability to hit and for damage.",
+          "damage": "1d6",
+          "damageType": "Piercing",
+          "range": 5,
+          "properties": [],
+          "reusable": true,
+          "addsModToDamage": true
+        }
+      },
+      "Natural Weapons (horns)": {
+        "grantsWeapon": {
+          "name": "Natural Weapons (horns)",
+          "quantity": 1,
+          "description": "Your horns: an Unarmed Strike that deals 1d6 Piercing and uses your spellcasting ability to hit and for damage.",
+          "damage": "1d6",
+          "damageType": "Piercing",
+          "range": 5,
+          "properties": [],
+          "reusable": true,
+          "addsModToDamage": true
+        }
+      },
+      "Natural Weapons (hooves)": {
+        "grantsWeapon": {
+          "name": "Natural Weapons (hooves)",
+          "quantity": 1,
+          "description": "Your hooves: an Unarmed Strike that deals 1d6 Bludgeoning and uses your spellcasting ability to hit and for damage.",
+          "damage": "1d6",
+          "damageType": "Bludgeoning",
+          "range": 5,
+          "properties": [],
+          "reusable": true,
+          "addsModToDamage": true
+        }
+      },
+      "Change Appearance": {
+        "narrative": true,
+        "asks": "How do you look now?",
+        "dmRuling": {
+          "text": "{caster} casts {spell} and changes their appearance \u2014 same size and basic shape, none of their statistics change: {answer} (DM: describe them so from now on; they can change it again with a Magic action.)"
+        }
+      }
+    },
+    "todo": "Swapping to another option is a new casting (RAW: a Magic action). Natural Weapons is a conjured weapon in hand (it is the Unarmed Strike), dropped when the concentration ends."
   },
   "Barkskin": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "grantsLasting": [
+      {
+        "kind": "acFloor",
+        "ac": 17
+      }
+    ],
+    "todo": "Heroes only (a lasting effect lives on the sheet); a creature ally gets nothing."
   },
   "Blindness/Deafness": {
     "resolution": "save",
@@ -11,16 +95,40 @@
       "ability": "con",
       "halfOnSave": false
     },
-    "onHit": [
-      {
-        "type": "condition",
-        "condition": "Blinded"
-      },
-      {
-        "type": "condition",
-        "condition": "Deafened"
-      }
-    ]
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "targetsScaleWithSlot": true,
+    "hookOptions": {
+      "Blinded": [
+        {
+          "type": "recurringDamage",
+          "conditionName": "Blinded",
+          "saveToEnd": {
+            "ability": "con"
+          },
+          "recurringStage": "afterTurn",
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ],
+      "Deafened": [
+        {
+          "type": "recurringDamage",
+          "conditionName": "Deafened",
+          "saveToEnd": {
+            "ability": "con"
+          },
+          "recurringStage": "afterTurn",
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ]
+    },
+    "todo": "One pick for every target (RAW lets each differ). Combat only (1 minute in rounds)."
   },
   "Cordon of Arrows": {
     "resolution": "save",
@@ -48,16 +156,53 @@
     ]
   },
   "Dragon's Breath": {
-    "resolution": "save",
-    "save": {
-      "ability": "dex",
-      "halfOnSave": true
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "grantsBreath": {
+      "damageTypes": [
+        "Acid",
+        "Cold",
+        "Fire",
+        "Lightning",
+        "Poison"
+      ],
+      "dice": {
+        "mode": "spell-slot",
+        "base": "3d6",
+        "tiers": [
+          {
+            "atLevel": 3,
+            "value": "4d6"
+          },
+          {
+            "atLevel": 4,
+            "value": "5d6"
+          },
+          {
+            "atLevel": 5,
+            "value": "6d6"
+          },
+          {
+            "atLevel": 6,
+            "value": "7d6"
+          },
+          {
+            "atLevel": 7,
+            "value": "8d6"
+          },
+          {
+            "atLevel": 8,
+            "value": "9d6"
+          },
+          {
+            "atLevel": 9,
+            "value": "10d6"
+          }
+        ]
+      }
     },
-    "area": {
-      "shape": "cone",
-      "size": 15,
-      "origin": "point"
-    }
+    "todo": "Heroes only (the exhale is a hotbar feature spell). The cone's 'origin' is the exhaler. Combat only."
   },
   "Earthbind": {
     "resolution": "save",
@@ -67,27 +212,137 @@
     }
   },
   "Enhance Ability": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "targetsScaleWithSlot": true,
+    "abilityOptions": [
+      "str",
+      "dex",
+      "int",
+      "wis",
+      "cha"
+    ],
+    "hooks": [
+      {
+        "type": "abilityCheckMode",
+        "advantage": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      }
+    ],
+    "todo": "One ability for every target (RAW lets each differ)."
   },
   "Enlarge/Reduce": {
     "resolution": "save",
     "save": {
       "ability": "con",
       "halfOnSave": false
-    }
+    },
+    "alliesWilling": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "hookOptions": {
+      "Enlarge": [
+        {
+          "type": "abilityCheckMode",
+          "checkAbility": "str",
+          "advantage": true,
+          "alsoSaves": true,
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        },
+        {
+          "type": "onHitBonusDamage",
+          "weaponAttacksOnly": true,
+          "scaling": {
+            "mode": "spell-slot",
+            "base": "1d4",
+            "tiers": []
+          },
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ],
+      "Reduce": [
+        {
+          "type": "abilityCheckMode",
+          "checkAbility": "str",
+          "alsoSaves": true,
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        },
+        {
+          "type": "outgoingDamagePenalty",
+          "penaltyDie": 4,
+          "weaponHitsOnly": true,
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ]
+    },
+    "todo": "The size change isn't applied to the map (a creature keeps its space; growing into walls isn't resolved) \u2014 tell it in the narration. Objects can't be targeted. Willing = on the caster's side."
   },
   "Heat Metal": {
-    "resolution": "save",
-    "save": {
-      "ability": "con",
-      "halfOnSave": false
-    },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Fire"
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "heatsMetal": {
+      "dice": {
+        "mode": "spell-slot",
+        "base": "2d8",
+        "tiers": [
+          {
+            "atLevel": 3,
+            "value": "3d8"
+          },
+          {
+            "atLevel": 4,
+            "value": "4d8"
+          },
+          {
+            "atLevel": 5,
+            "value": "5d8"
+          },
+          {
+            "atLevel": 6,
+            "value": "6d8"
+          },
+          {
+            "atLevel": 7,
+            "value": "7d8"
+          },
+          {
+            "atLevel": 8,
+            "value": "8d8"
+          },
+          {
+            "atLevel": 9,
+            "value": "9d8"
+          }
+        ]
       }
-    ]
+    },
+    "sustainedRecast": {
+      "actionCostOverride": "bonusAction",
+      "sustainedActions": true
+    },
+    "vfx": {
+      "shape": "strike",
+      "element": "fire"
+    },
+    "todo": "A creature is taken to hold or wear metal; a hero must have a weapon in hand or body armor on (what it's made of isn't checked). A dropped weapon still hot (re-heating it with nobody holding it) isn't modelled: a re-cast heats the same creature. Range on a re-cast isn't re-checked."
   },
   "Immovable Object": {
     "resolution": "none"
@@ -102,17 +357,55 @@
     ]
   },
   "Knock": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "unlocks": {
+      "rangeFt": 60
+    },
+    "todo": "Doors and containers on the map only (manacles, padlocks on a creature aren't objects here). One lock per object anyway (the engine keeps one). The knock is a chat line; no monster hears it yet."
   },
   "Levitate": {
     "resolution": "save",
     "save": {
       "ability": "con",
       "halfOnSave": false
-    }
+    },
+    "alliesWilling": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "hooks": [
+      {
+        "type": "levitate",
+        "heightFt": 20,
+        "duration": {
+          "until": "rounds",
+          "rounds": 100
+        }
+      },
+      {
+        "type": "speedModifier",
+        "multiplier": 0,
+        "duration": {
+          "until": "rounds",
+          "rounds": 100
+        }
+      }
+    ],
+    "todo": "Speed 0 while aloft (no walls or ceiling to push along). Changing its altitude later and lifting objects aren't modelled. Combat only."
   },
   "Magic Weapon": {
-    "resolution": "none"
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "explorationCastable": true,
+    "enchantsWeapon": {
+      "bonus": 1,
+      "plusOneAtSlots": [
+        3,
+        6
+      ]
+    },
+    "todo": "The weapon in a hero's main hand (Touch range and a creature's or loose weapon aren't modelled). Ammunition isn't a target here."
   },
   "Maximilian's Earthen Grasp": {
     "resolution": "save",
@@ -144,39 +437,131 @@
     }
   },
   "Rope Trick": {
-    "resolution": "none"
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 8,
+    "explorationCastable": true,
+    "willingOnly": true,
+    "targetMaxSize": "Medium",
+    "hooks": [
+      {
+        "type": "vanish",
+        "plane": "extradimensional space",
+        "refuge": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 600
+        }
+      }
+    ],
+    "dmRuling": {
+      "text": "{caster} casts {spell}: the rope rises and an Invisible 3-by-5-foot portal at its top opens onto an extradimensional space for 1 hour. Up to eight Medium or smaller creatures can climb in and pull the rope up after them; attacks, spells and other effects can't pass in or out, though those inside can see out. Anything inside drops out when it ends. (DM: whoever is inside can't be found or reached until then.)"
+    },
+    "todo": "In a fight the creatures it takes (touched, willing, Medium or smaller) vanish into the space until the fight ends \u2014 no climbing out early, no seeing out; with every hero inside, the party has fled. Out of a fight it is a DM ruling (no rest-danger system to gate). The rope's climb and its 60-ft reach aren't modelled."
   },
   "Shining Smite": {
     "resolution": "none",
+    "requiresMeleeHit": true,
+    "auraColor": "#fff3b0",
+    "impactColor": "#fff3b0",
+    
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Radiant"
+        "damageType": "Radiant",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "2d6",
+          "tiers": [
+            {
+              "atLevel": 3,
+              "value": "3d6"
+            },
+            {
+              "atLevel": 4,
+              "value": "4d6"
+            },
+            {
+              "atLevel": 5,
+              "value": "5d6"
+            },
+            {
+              "atLevel": 6,
+              "value": "6d6"
+            },
+            {
+              "atLevel": 7,
+              "value": "7d6"
+            },
+            {
+              "atLevel": 8,
+              "value": "8d6"
+            },
+            {
+              "atLevel": 9,
+              "value": "9d6"
+            }
+          ]
+        }
+      }
+    ],
+    "hooks": [
+      {
+        "type": "grantAdvantage",
+        "outlines": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       },
       {
-        "type": "condition",
-        "condition": "Invisible"
+        "type": "illuminationSource",
+        "illuminationRadiusFt": 5,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "todo": "Bright Light 5 ft is the illumination hook's light (its own bright/dim split as Faerie Fire's). 'Attackers have Advantage' isn't gated on seeing it, as Faerie Fire."
   },
   "Skywrite": {
     "resolution": "none"
   },
   "Spider Climb": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "targetsScaleWithSlot": true,
+    "willingOnly": true,
+    "grantsLasting": [
+      {
+        "kind": "movement",
+        "mode": "climb"
+      }
+    ],
+    "todo": "The Climb Speed is on the sheet (the narrator and the player see it); the map has no walls or ceilings to stand on, so in a fight it changes nothing yet. Hands free is fiction."
   },
   "Spike Growth": {
-    "resolution": "auto",
+    "resolution": "none",
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 20,
       "origin": "point"
     },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Piercing"
-      }
-    ]
+    "difficultTerrain": {
+      "multiplier": 2,
+      "durationRounds": 100
+    },
+    "stepDamage": {
+      "dice": "2d4",
+      "damageType": "Piercing"
+    },
+    "hazardVisual": {
+      "style": "vines",
+      "color": "#6b8e23"
+    },
+    "todo": "Camouflage (a Wisdom (Perception) check to notice it before entering) isn't modelled: the spikes are drawn for everyone, and the AI walks into them anyway. Forced movement (a push) through it isn't charged. Combat only (laid at the point the caster aims in a fight)."
   }
 }

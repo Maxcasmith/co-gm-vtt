@@ -1,12 +1,112 @@
 {
   "Fire Shield": {
-    "resolution": "auto",
-    "onHit": [
+    "resolution": "none",
+    "hooks": [
       {
-        "type": "damage",
-        "damageType": "Fire"
+        "type": "illuminationSource",
+        "illuminationRadiusFt": 10,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 600
+        }
+      },
+      {
+        "type": "damageResistance",
+        "resistanceMode": "resistance",
+        "damageType": "Fire",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 600
+        }
+      },
+      {
+        "type": "retaliateDamage",
+        "ignoresTempHp": true,
+        "damageType": "Cold",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "2d8",
+          "tiers": []
+        },
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 600
+        }
       }
-    ]
+    ],
+    "modeSpells": {
+      "Warm shield": {
+        "hooks": [
+          {
+            "type": "illuminationSource",
+            "illuminationRadiusFt": 10,
+            "duration": {
+              "until": "gameTime",
+              "gameSecs": 600
+            }
+          },
+          {
+            "type": "damageResistance",
+            "resistanceMode": "resistance",
+            "damageType": "Cold",
+            "duration": {
+              "until": "gameTime",
+              "gameSecs": 600
+            }
+          },
+          {
+            "type": "retaliateDamage",
+            "ignoresTempHp": true,
+            "damageType": "Fire",
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "2d8",
+              "tiers": []
+            },
+            "duration": {
+              "until": "gameTime",
+              "gameSecs": 600
+            }
+          }
+        ]
+      },
+      "Chill shield": {
+        "hooks": [
+          {
+            "type": "illuminationSource",
+            "illuminationRadiusFt": 10,
+            "duration": {
+              "until": "gameTime",
+              "gameSecs": 600
+            }
+          },
+          {
+            "type": "damageResistance",
+            "resistanceMode": "resistance",
+            "damageType": "Fire",
+            "duration": {
+              "until": "gameTime",
+              "gameSecs": 600
+            }
+          },
+          {
+            "type": "retaliateDamage",
+            "ignoresTempHp": true,
+            "damageType": "Cold",
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "2d8",
+              "tiers": []
+            },
+            "duration": {
+              "until": "gameTime",
+              "gameSecs": 600
+            }
+          }
+        ]
+      }
+    },
+    "todo": "Any melee hit (RAW: from within 5 ft — a reach weapon's hit from 10 ft burns too). The light is the illumination hook's."
   },
   "Fount of Moonlight": {
     "resolution": "save",
@@ -49,12 +149,57 @@
       "ability": "dex",
       "halfOnSave": true
     },
+    "area": {
+      "shape": "sphere",
+      "size": 20,
+      "origin": "point"
+    },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Bludgeoning"
+        "damageType": "Bludgeoning",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "2d10",
+          "tiers": [
+            {
+              "atLevel": 5,
+              "value": "3d10"
+            },
+            {
+              "atLevel": 6,
+              "value": "4d10"
+            },
+            {
+              "atLevel": 7,
+              "value": "5d10"
+            },
+            {
+              "atLevel": 8,
+              "value": "6d10"
+            },
+            {
+              "atLevel": 9,
+              "value": "7d10"
+            }
+          ]
+        }
+      },
+      {
+        "type": "damage",
+        "damageType": "Cold",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "4d6",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "difficultTerrain": {
+      "multiplier": 2,
+      "durationRounds": 1
+    },
+    "todo": "The two damage types are summed as one roll of the first type (Bludgeoning) — a creature resisting only Cold resists none of it. The 40-ft height isn't."
   },
   "Sickening Radiance": {
     "resolution": "save",
@@ -119,19 +264,61 @@
     "resolution": "save",
     "save": {
       "ability": "dex",
-      "halfOnSave": false
+      "halfOnSave": true
     },
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 20,
       "origin": "point"
     },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Acid"
+        "damageType": "Acid",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "10d4",
+          "tiers": [
+            {
+              "atLevel": 5,
+              "value": "12d4"
+            },
+            {
+              "atLevel": 6,
+              "value": "14d4"
+            },
+            {
+              "atLevel": 7,
+              "value": "16d4"
+            },
+            {
+              "atLevel": 8,
+              "value": "18d4"
+            },
+            {
+              "atLevel": 9,
+              "value": "20d4"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "hooks": [
+      {
+        "type": "recurringDamage",
+        "damageType": "Acid",
+        "recurringStage": "afterTurn",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "5d4",
+          "tiers": []
+        },
+        "duration": {
+          "until": "endOfOwnerNextTurn"
+        }
+      }
+    ],
+    "todo": "No assumptions."
   },
   "Wall of Fire": {
     "resolution": "save",
@@ -139,11 +326,52 @@
       "ability": "dex",
       "halfOnSave": true
     },
+    "area": {
+      "shape": "line",
+      "size": 60,
+      "width": 5,
+      "origin": "point"
+    },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Fire"
+        "damageType": "Fire",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "5d8",
+          "tiers": [
+            {
+              "atLevel": 5,
+              "value": "6d8"
+            },
+            {
+              "atLevel": 6,
+              "value": "7d8"
+            },
+            {
+              "atLevel": 7,
+              "value": "8d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "9d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "10d8"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "fireWall": {
+      "bandFt": 10,
+      "durationRounds": 10
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(255,90,20,0.5)"
+    },
+    "todo": "A straight wall from the aimed point (no ring); the burning side is the one away from the caster (RAW her pick). The 20-ft height isn't."
   }
 }

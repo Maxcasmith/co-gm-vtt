@@ -1,16 +1,12 @@
 {
   "Control Water": {
-    "resolution": "save",
-    "save": {
-      "ability": "str",
-      "halfOnSave": true
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "Which effect — Flood, Part Water, Redirect Flow or Whirlpool — and where?",
+    "dmRuling": {
+      "text": "{caster} casts {spell} on the water within a 100-ft cube: {answer}. (DM: Flood raises standing water 20 ft or sends a 20-ft wave; Part Water opens a trench; Redirect Flow turns its current; a Whirlpool, in water 50 ft square and 25 ft deep, pulls creatures within 25 ft of it 10 ft closer — entering it or ending a turn there is a DC {dc} Strength save, 2d8 Bludgeoning or half on a success; swimming free takes an action and a DC {dc} Strength (Athletics) check. A Magic action on their later turns repeats it or picks another.)"
     },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Bludgeoning"
-      }
-    ]
+    "todo": "The DM's: maps have no water to raise, part or spin, so the whirlpool's damage is narrated."
   },
   "Elemental Bane": {
     "resolution": "save",
@@ -21,11 +17,13 @@
   },
   "Fabricate": {
     "resolution": "none",
-    "area": {
-      "shape": "cube",
-      "size": 10,
-      "origin": "point"
-    }
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "What do you make, and from what?",
+    "dmRuling": {
+      "text": "{caster} spends 10 minutes casting {spell}: {answer}. (DM: same material only — up to Large from 10-ft cube of it, Medium for metal or stone; quality follows the raw materials; no creatures or magic items; weapons, armor and other fine work need proficiency with the matching Artisan's Tools.)"
+    },
+    "todo": "The DM's: no item is put into her inventory."
   },
   "Guardian of Nature": {
     "resolution": "save",
@@ -45,12 +43,66 @@
     "save": {
       "ability": "wis",
       "halfOnSave": false
-    }
+    },
+    "alliesWilling": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "hooks": [
+      {
+        "type": "polymorph",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      }
+    ],
+    "todo": "The Beast is picked for her: a foe the feeblest with no wings, an ally the toughest its CR or level allows (forms: the Wild Shape list, CR 1 at most). An ally takes it willingly (no save). The form's one attack only; it can't speak isn't modelled."
   },
   "Stone Shape": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "shapesStone": true,
+    "asks": "What do you shape the stone into?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}, shaping a Medium or smaller stone object, or a 5-foot section of stone, into {answer}. (DM: any shape they like — a weapon, a statue, a coffer, a passage through a 5-ft wall, a door sealed shut; up to two hinges and a latch, nothing finer.)"
+    },
+    "todo": "In a fight, a wall cell she touches (aimed beside her) opens into a passage; anything else is the DM's. Walls count as stone."
   },
   "Stoneskin": {
-    "resolution": "none"
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "willingOnly": true,
+    "explorationCastable": true,
+    "hooks": [
+      {
+        "type": "damageResistance",
+        "resistanceMode": "resistance",
+        "damageType": "Bludgeoning",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      },
+      {
+        "type": "damageResistance",
+        "resistanceMode": "resistance",
+        "damageType": "Piercing",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      },
+      {
+        "type": "damageResistance",
+        "resistanceMode": "resistance",
+        "damageType": "Slashing",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      }
+    ],
+    "todo": "No assumptions."
   }
 }

@@ -162,6 +162,9 @@ export class Weapon extends Item {
   silvered?: boolean;
   /** Hidden from the player: magical even without a +N — a werewolf doesn't resist it (isMagicWeapon). */
   magic?: boolean;
+  /** Made magic for a while by a spell (Magic Weapon): +bonus to attack and damage until the world clock passes it
+   * (api combat/runtime/magicWeapon.ts). Read through weaponPlus. */
+  spellBonus?: { source: string; casterId: string; bonus: number; expiresAtSecs: number } | undefined;
 
   constructor(props: Omit<ItemProps, "type"> & {
     damage: string;
@@ -200,8 +203,13 @@ export class Weapon extends Item {
 }
 
 /** A magic weapon: flagged so, or carrying a +N (2024 PHB — a +1 weapon is magical). */
-export function isMagicWeapon(w: Pick<Weapon, "magic" | "attackBonus">): boolean {
-  return !!w.magic || (w.attackBonus ?? 0) > 0;
+export function isMagicWeapon(w: Pick<Weapon, "magic" | "attackBonus" | "spellBonus">): boolean {
+  return !!w.magic || weaponPlus(w) > 0;
+}
+
+/** A weapon's whole +N to attack and damage: its own (Legend tier) and a spell's while it lasts (Magic Weapon). */
+export function weaponPlus(w: Pick<Weapon, "attackBonus" | "spellBonus">): number {
+  return (w.attackBonus ?? 0) + (w.spellBonus?.bonus ?? 0);
 }
 
 export class Armor extends Item {
@@ -308,10 +316,13 @@ export class Container extends Item {
 export class SpellMaterial extends Item {
   declare type: "spellMaterial";
   consumed: boolean;
+  /** Paid in coins (Gentle Repose's 2 CP): a purse holding this many copper pieces' worth covers it, and pays it if consumed. */
+  coinCp?: number;
 
-  constructor(props: Omit<ItemProps, "type"> & { consumed?: boolean }) {
+  constructor(props: Omit<ItemProps, "type"> & { consumed?: boolean; coinCp?: number }) {
     super({ ...props, type: "spellMaterial" as const });
     this.consumed = props.consumed ?? false;
+    if (props.coinCp) this.coinCp = props.coinCp;
   }
 }
 

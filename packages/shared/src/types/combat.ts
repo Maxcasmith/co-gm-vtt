@@ -533,6 +533,10 @@ export interface EnemyStatBlock {
   familiar?: true;
   /** The spell that conjured this ally (Find Familiar, Unseen Servant): it is gone when that spell ends — at `expiresAtSecs`, or when the spell's own rule says (0 Hit Points, too far from its caster). Absent on an ordinary recruited ally. */
   summonedBy?: string;
+  /** A summon that disappears when its owner dies (Find Steed) - api runtime/summons.ts endSummonsOfDead. */
+  endsOnOwnerDeath?: true;
+  /** A summon that ends on taking any damage (Phantom Steed) - api runtime/damage.ts applyDamageToCreature. */
+  endsOnDamage?: true;
   /** Gone at its owner's next Long Rest (Druid Wild Companion's familiar). */
   endsOnLongRest?: true;
   /** World-clock second the summoning spell runs out (spellDurationSecs added to the cast time). Absent for a spell with no fixed duration. */

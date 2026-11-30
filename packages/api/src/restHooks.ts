@@ -15,6 +15,8 @@ import { workOn } from './socketHandlers/crafting.ts';
 import { rechargeAll } from './combat/runtime/magicItems.ts';
 import { expirePotions } from './combat/runtime/potions.ts';
 import { getWorldTimeSecs } from './combat/runtime/environment.ts';
+import { endUntilLongRest } from '@/combat/runtime/selfSave.ts';
+import { easeRevival } from '@/combat/runtime/raiseDead.ts';
 
 export interface BeforeRestCtx { campaignId: string; char: Character; restType: 'short' | 'long' }
 export interface AfterRestCtx extends BeforeRestCtx { party: Character[]; choice?: RestChoice | undefined; outcome: RestOutcome }
@@ -29,6 +31,10 @@ export const BEFORE_REST: ((ctx: BeforeRestCtx) => Promise<Character>)[] = [
 ];
 
 export const AFTER_REST: ((ctx: AfterRestCtx) => Promise<void>)[] = [
+  // What lasts until a Long Rest ends with one (Contact Other Plane's Incapacitated).
+  async ({ campaignId, char, restType }) => {
+    if (restType === 'long') { await endUntilLongRest(campaignId, char.id); await easeRevival(campaignId, char.id); } // and Raise Dead's toll eases
+  },
   // An elixir lasts until a Long Rest (Alchemy, combat/runtime/potions.ts); the rest's own hours ran the clock on the rest.
   async ({ campaignId, char, restType }) => {
     if (restType === 'long') await expirePotions(campaignId, await getWorldTimeSecs(campaignId), [char.id]);

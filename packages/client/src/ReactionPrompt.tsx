@@ -35,6 +35,7 @@ const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
   cunningStrike: 'Full Sneak Attack',
   darkLuck: 'Keep the roll',
   countercharm: 'Let it stand',
+  counter: 'Let it be cast',
   brutalStrike: 'Keep the Advantage',
   tacticalMaster: 'Weapon\'s own Mastery',
   indomitable: 'Keep the roll',
@@ -246,6 +247,10 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
             ) : option.kind === 'indomitable' ? (
               <p className="reaction-detail">
                 Your {option.sourceName} failed with {option.attackTotal}. Spend Indomitable to reroll it with {option.targetName}? The new roll stands.
+              </p>
+            ) : option.kind === 'counter' ? (
+              <p className="reaction-detail">
+                {option.attackerName} is casting {option.sourceName}. Use your Reaction and a slot to cast {option.spellName}? It makes a Constitution save or the spell does nothing.
               </p>
             ) : option.kind === 'countercharm' ? (
               <p className="reaction-detail">

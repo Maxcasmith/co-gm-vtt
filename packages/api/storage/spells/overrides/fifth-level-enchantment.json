@@ -5,29 +5,40 @@
       "ability": "wis",
       "halfOnSave": false
     },
-    "onHit": [
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "targetsOnly": [
+      "Humanoid"
+    ],
+    "advantageIfFighting": true,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Charmed"
+        "type": "recurringDamage",
+        "conditionName": "Charmed",
+        "saveToEnd": {
+          "ability": "wis"
+        },
+        "resavesOnDamage": {
+          "advantage": false
+        },
+        "resaveOnlyOnDamage": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "todo": "Charmed, not commanded: it doesn't switch sides or take orders (no domination control — Laterbase, as Dominate Beast). The longer concentration from higher slots isn't modelled."
   },
   "Geas": {
-    "resolution": "save",
-    "save": {
-      "ability": "wis",
-      "halfOnSave": false
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Who do you bind, and to what command?",
+    "dmRuling": {
+      "text": "{caster} spends a minute casting {spell} on {answer}. (DM: a DC {dc} Wisdom save — automatic success if it can't understand; a failure leaves it Charmed for 30 days (365 from a 7th or 8th-level slot, until ended from a 9th), taking 5d10 Psychic at most once a day when it acts directly against the command. A suicidal command ends the spell; Remove Curse, Greater Restoration or Wish end it.)"
     },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Psychic"
-      },
-      {
-        "type": "condition",
-        "condition": "Charmed"
-      }
-    ]
+    "todo": "The DM's: the target is out of the engine's fight, and the daily 5d10 is played at the table."
   },
   "Hold Monster": {
     "resolution": "save",
@@ -35,12 +46,24 @@
       "ability": "wis",
       "halfOnSave": false
     },
-    "onHit": [
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "targetsScaleWithSlot": true,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Paralyzed"
+        "type": "recurringDamage",
+        "conditionName": "Paralyzed",
+        "saveToEnd": {
+          "ability": "wis"
+        },
+        "recurringStage": "afterTurn",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "todo": "No assumptions."
   },
   "Modify Memory": {
     "resolution": "save",
@@ -48,12 +71,30 @@
       "ability": "wis",
       "halfOnSave": false
     },
-    "onHit": [
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "advantageIfFighting": true,
+    "explorationCastable": true,
+    "asks": "Which memory (an event in the last day, 10 minutes at most) do you change, and how?",
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Charmed"
+        "type": "recurringDamage",
+        "conditionNames": [
+          "Charmed",
+          "Incapacitated"
+        ],
+        "endsIfDamaged": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "dmRuling": {
+      "text": "{caster} casts {spell} on a creature, reshaping its memory: {answer}. (DM: a DC {dc} Wisdom save, with Advantage if they're fighting it; on a failure it is Charmed and Incapacitated, unaware but listening, for up to a minute of concentration — damage or another spell ends it with nothing changed. The memory takes hold when the spell ends, if it understood; an illogical one is dismissed as a bad dream.)",
+      "inFight": "{caster} reshapes the memory of the creature held by {spell}: {answer}. (DM: it takes hold when the spell ends, if it understands the words and nothing has hurt it; an illogical one is dismissed as a bad dream.)"
+    },
+    "todo": "In a fight the save and the hold are the engine's; the new memory is the DM's. Being targeted by another spell ending it isn't wired (only damage)."
   },
   "Synaptic Static": {
     "resolution": "save",

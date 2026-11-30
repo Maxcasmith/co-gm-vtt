@@ -19,6 +19,11 @@ export async function endSummon(cid: string, allyId: string, why?: string): Prom
   if (why) void postChat(cid, { text: why, senderName: 'System', timestamp: Date.now() }, [allyId]);
 }
 
+/** Its owner died: every summon that disappears with them (`endsOnOwnerDeath`: Find Steed) goes. */
+export async function endSummonsOfDead(cid: string, ownerId: string): Promise<void> {
+  for (const a of (await loadPartyAllies(cid)).filter(x => x.ownerId === ownerId && x.endsOnOwnerDeath)) await endSummon(cid, a.id, `${a.name} vanishes.`);
+}
+
 /**
  * Everything a spell conjured for a while that has now run out on the world clock (called wherever it advances): Goodberry's uneaten
  * berries, and a summoned ally (Unseen Servant's hour).

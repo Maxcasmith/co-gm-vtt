@@ -5,16 +5,44 @@
       "ability": "con",
       "halfOnSave": false
     },
+    "targetsMin": 1,
+    "targetsMax": 1,
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Necrotic"
+        "damageType": "Necrotic",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "11d8",
+          "tiers": []
+        }
+      }
+    ],
+    "hooks": [
+      {
+        "type": "recurringDamage",
+        "conditionName": "Poisoned",
+        "saveToEnd": {
+          "ability": "con"
+        },
+        "recurringStage": "afterTurn",
+        "tallyTo": 3,
+        "saveEndsSpell": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 604800
+        }
       },
       {
-        "type": "condition",
-        "condition": "Poisoned"
+        "type": "abilityCheckMode",
+        "savesOnly": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 604800
+        }
       }
-    ]
+    ],
+    "todo": "The ability picked at the cast (chosenAbility) has Disadvantage on its saves while the hook lasts. An effect that would end Poisoned isn't made to pass a Con save first (Lesser Restoration just ends it)."
   },
   "Danse Macabre": {
     "resolution": "none"
@@ -46,9 +74,27 @@
     ]
   },
   "Raise Dead": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "raisesDead": {
+      "withinDays": 10,
+      "d20Penalty": 4
+    },
+    "todo": "Heroes only (a dead creature isn't kept). Missing body parts and Undead-when-it-died aren't checked; neutralizing poisons is moot (death cleared them)."
   },
   "Reincarnate": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "raisesDead": {
+      "withinDays": 10,
+      "newBody": true
+    },
+    "todo": "Heroes only. The species roll is told to the DM — the sheet's species and traits aren't changed. Back at 1 HP (the 2024 text sets none)."
   }
 }

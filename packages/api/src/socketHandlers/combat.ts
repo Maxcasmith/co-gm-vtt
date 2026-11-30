@@ -30,6 +30,8 @@ import { fearBlocks } from '../combat/runtime/fear.ts';
 import type { ActionUnlockHook } from '../combat/stateEngine/hooks/ActionUnlockHook.ts';
 import { releaseGrapple, dragGrappled, endBrokenGrapples } from '../combat/runtime/grapple.ts';
 import { checkDungeonProximity, toggleDoor, updateFollowers, useStairs } from '../dungeon/runtime.ts';
+import { endBondsApart } from '@/combat/runtime/bond.ts';
+import { moveRollingHazard } from '@/combat/runtime/rollingHazard.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
 import { postChat, readChatContext } from '../partyGroups.ts';
@@ -86,9 +88,10 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       // floor at all), rather than trusting whatever gx/gy the socket message carries. A shut
       // door blocks a route the same as a wall.
       const cells = dungeon.cells;
+      let route: { gx: number; gy: number }[] | null = null;
       if (cells) {
         const doorBlocked = closedDoorCells(dungeon, { forMovement: true });
-        const route = origin ? findPath(cells, origin.gx, origin.gy, gx, gy, undefined, doorBlocked) : null;
+        route = origin ? findPath(cells, origin.gx, origin.gy, gx, gy, undefined, doorBlocked) : null;
         const blocked = origin
           ? !route
           : cells[gy]?.[gx] !== 1 || doorBlocked?.has(`${gx},${gy}`);
@@ -116,6 +119,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       positions[tokenId] = { gx, gy };
       toDungeon(campaignId, dungeon.id).except(socket.id).emit('token:moved', { tokenId, gx, gy });
       updateFollowers(campaignId, tokenId, gx, gy);
+      void endBondsApart(campaignId); // Warding Bond: past 60 ft apart, it ends
       // A grappler drags whoever they hold; any grapple now out of reach (the held creature was
       // dragged by the GM, say) ends.
       const moverFight = fightOf(campaignId, tokenId);
@@ -124,7 +128,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
         if (origin) dragGrappled(campaignId, moverFight, mover, origin, { gx, gy });
         await endBrokenGrapples(campaignId, moverFight);
       }
-      if (origin) void checkMovementTriggers(campaignId, tokenId, origin.gx, origin.gy, gx, gy);
+      if (origin) void checkMovementTriggers(campaignId, tokenId, origin.gx, origin.gy, gx, gy, route ?? undefined);
 
       if (connected.has(tokenId)) {
         void checkDungeonProximity(campaignId, gx, gy, tokenId);
@@ -342,6 +346,12 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       if (fightOf(cid, charId) && !trySpendAction(cid, charId, 'action')) return;
       moveIllusion(cid, dungeon, entity, gx, gy);
     })();
+  });
+
+  // Roll your own rolling hazard (Flaming Sphere): a Bonus Action, up to its move (runtime/rollingHazard.ts).
+  socket.on('combat:hazard:move', ({ hazardId, gx, gy }: { hazardId: string; gx: number; gy: number }) => {
+    if (!inSession(ctx)) return;
+    void moveRollingHazard(campaignId, charId, hazardId, gx, gy).then(reason => { if (reason) socket.emit('combat:attack:blocked', { reason }); });
   });
 
   socket.on('combat:attack', ({ cleave, ...payload }: { attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; unarmedMode?: UnarmedMode; targetPart?: string; cleave?: boolean; flurry?: boolean }) => {

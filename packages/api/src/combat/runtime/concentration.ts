@@ -11,7 +11,17 @@ import { postChat } from '../../partyGroups.ts';
 import { endLastingFrom } from './potions.ts';
 import { clearHazardsOf } from './hazards.ts';
 import { clearIllusionsOf } from './illusions.ts';
+import { clearRollingHazardsOf } from '@/combat/runtime/rollingHazard.ts';
+import { dropConjuredWeapons } from '@/combat/runtime/conjuredWeapons.ts';
+import { syncAllZones } from '@/combat/runtime/zones.ts';
+import { endBreathsFrom } from '@/combat/runtime/breath.ts';
 import { VanishHook } from '@/combat/runtime/vanish.ts';
+import { LevitateHook } from '@/combat/runtime/levitate.ts';
+import { PolymorphHook } from '@/combat/runtime/polymorph.ts';
+import { clearShellsOf } from '@/combat/runtime/magicCircle.ts';
+import { releaseHandGrapples } from '@/combat/runtime/hand.ts';
+import { lowerWallsOf } from '@/combat/runtime/walls.ts';
+import { detonateBeads } from '@/combat/runtime/evocation7.ts';
 import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
 
 /** Ends whatever targetId is concentrating on — tears down its linked hooks. No-op if not concentrating. */
@@ -26,14 +36,36 @@ export async function breakConcentration(cid: string, targetId: string): Promise
   const engine = getStateEngine(cid);
   for (const ownerId of link.targetIds) {
     for (const hook of engine.hooksFrom(ownerId, link.spellName)) {
-      if (hook instanceof RecurringDamageHook || hook instanceof VanishHook) await hook.forceEnd(engine); // a banished creature comes back
+      if (hook instanceof RecurringDamageHook || hook instanceof VanishHook || hook instanceof LevitateHook || hook instanceof PolymorphHook) await hook.forceEnd(engine); // a banished creature comes back; a levitated one floats down
     }
     engine.unregisterBySource(ownerId, link.spellName);
+  }
+  engine.unregisterBySource(targetId, link.spellName); // and the caster's own hooks of it (Bestow Curse's Necrotic rider)
+  { // and what it summoned (Giant Insect)
+    const [{ loadPartyAllies }, { endSummon }] = await Promise.all([import('@/storage.ts'), import('@/combat/runtime/summons.ts')]);
+    for (const a of (await loadPartyAllies(cid)).filter(x => x.ownerId === targetId && x.summonedBy === link.spellName)) await endSummon(cid, a.id, `${a.name} vanishes.`);
+  }
+  // What it leaves behind on those it held (Haste's lethargy).
+  const after = findSpell(link.spellName)?.combat?.whenEnds;
+  if (after?.length) {
+    const { registerSpellHooks } = await import('@/combat/stateEngine/registerSpellHooks.ts'); // lazy: it reaches back here
+    for (const ownerId of link.targetIds) {
+      if (!fightOf(cid, ownerId)?.findParticipant(ownerId)) continue;
+      await registerSpellHooks(engine, after, `${link.spellName} (wearing off)`, { ownerId, casterId: targetId, casterLevel: 1, slotLevel: 1, currentRound: fightOf(cid, ownerId)?.currentRound?.number ?? 1 });
+    }
   }
   for (const { targetId: heldId, name } of link.conditions ?? []) await clearCondition(cid, heldId, name);
   await endLastingFrom(cid, link.targetIds, targetId, link.spellName); // a spell's lasting effects (Fly) end with it
   clearHazardsOf(cid, targetId, link.spellName); // damaging ground (Create Bonfire) ends with the concentration
+  await syncAllZones(cid, targetId); // and a zone's conditions go with its cells (Silence)
   clearIllusionsOf(cid, targetId, link.spellName); // so does a placed image (Silent Image)
+  clearRollingHazardsOf(cid, targetId, link.spellName); // and a rolling sphere (Flaming Sphere)
+  clearShellsOf(cid, targetId, link.spellName); // and a barrier round the caster (Antilife Shell)
+  await releaseHandGrapples(cid, targetId, link.spellName); // and what its hand held (Bigby's Hand)
+  lowerWallsOf(cid, targetId, link.spellName); // and a conjured wall (Wall of Force)
+  await detonateBeads(cid, targetId, link.spellName); // and a bead bursts (Delayed Blast Fireball)
+  await dropConjuredWeapons(cid, targetId, link.spellName); // and a conjured blade (Flame Blade)
+  await endBreathsFrom(cid, targetId); // and a breath given (Dragon's Breath)
   const conditions = await holder.update(c => removeCondition(c, 'Concentrating'));
   // Unlike setCondition's other callers (applyCondition/removeConditionByName), this wrote
   // directly via the holder and skipped the broadcast — the client's own copy of `conditions`
@@ -86,13 +118,16 @@ export async function startConcentrating(
   /** How long it lasts when the slot it was cast with stretches it (concentrationSecsAt); the spell's own duration otherwise. */
   durationSecs?: number,
 ): Promise<void> {
+  // A sustained spell called on again while held (Call Lightning's next bolt) keeps its first casting's clock.
+  const held = (await conditionsHolder(cid, casterId))?.conditions?.find(c => c.name === 'Concentrating')?.concentration;
+  const keptExpiry = held?.spellName === spellName && findSpell(spellName)?.combat?.sustainedRecast ? held.expiresAtSecs : undefined;
   await breakConcentration(cid, casterId);
   const holder = await conditionsHolder(cid, casterId);
   if (!holder) return;
   // Concentration isn't a per-fight thing: it outlasts the encounter until lost, cancelled, or the
   // spell's duration runs out on the world clock (expireConcentration).
   const secs = durationSecs ?? (() => { const spell = findSpell(spellName); return spell && concentrationSecs(spell); })();
-  const expiresAtSecs = secs ? await getWorldTimeSecs(cid) + secs : undefined;
+  const expiresAtSecs = keptExpiry ?? (secs ? await getWorldTimeSecs(cid) + secs : undefined);
   const conditions = await holder.update(c => [...removeCondition(c, 'Concentrating'), { name: 'Concentrating' as const, concentration: { spellName, targetIds: hookedTargetIds, ...(expiresAtSecs ? { expiresAtSecs } : {}), ...(linkedConditions.length ? { conditions: linkedConditions } : {}), ...(startedRound !== undefined ? { startedRound } : {}) } }]);
   console.log(`[concentration] ${holder.label} begins concentrating on ${spellName}`);
   io.to(campaignRoom(cid)).emit('character:condition:update', { targetId: casterId, conditions });

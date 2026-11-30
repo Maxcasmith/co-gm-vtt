@@ -106,6 +106,8 @@ export type ItemPart =
   | { kind: "movement"; mode: (typeof POTION_MOVES)[number] }
   | { kind: "darkvision"; ft: number }
   | { kind: "waterBreathing" }
+  /** Understands every spoken language, and is understood (Tongues) — characterLanguages reads it. */
+  | { kind: "tongues" }
   /** The ability's score becomes this, unless it's higher already (Giant Strength). */
   | { kind: "abilityScore"; ability: AbilityKey; score: number }
   /** Only someone proficient with this (a skill, tool or "wind instruments"), or of this class, can use it. */

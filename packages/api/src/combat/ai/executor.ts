@@ -15,6 +15,7 @@ import { AcModifierHook } from '../stateEngine/hooks/AcModifierHook.ts';
 import { RoundExpiryHook } from '../stateEngine/hooks/ExpiryHook.ts';
 import { damageAfterSave } from '@/combat/runtime/evasion.ts';
 import { postChat } from '../../partyGroups.ts';
+import { counterspelled } from '@/combat/runtime/counterspell.ts';
 
 /**
  * Runs whatever a plan's actions[]-sourced action does — the counterpart to runEnemyAI's existing
@@ -23,6 +24,7 @@ import { postChat } from '../../partyGroups.ts';
  * behavior with no equivalent to reuse, so they land here instead of growing runEnemyAI further.
  */
 export async function executeSpecialAction(cid: string, actor: Participant, action: EnemyAction, target: Participant, round: number): Promise<void> {
+  if (await counterspelled(cid, actor, action.name)) { announce(cid, actor, `${actor.name}'s ${action.name} is countered.`); return; } // the action is spent
   switch (action.kind) {
     case 'aoe': return executeAoe(cid, actor, action, target);
     case 'heal': return executeHeal(cid, actor, action, target);

@@ -1,4 +1,6 @@
-import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellSaveOutcome, CreatureType, Character, ActionResource, DungeonEntity, EffectSpec, AbilityKey, SpellCombatMeta, Dungeon } from 'shared';
+import type { Condition, DamageContext, StoredFamiliar, Weapon, Spell, SpellSaveOutcome, CreatureType, Character, ActionResource, DungeonEntity, EffectSpec, AbilityKey, SpellCombatMeta, Dungeon } from 'shared';
+import { cellOfId } from '@/combat/runtime/proximity.ts';
+import { recomputeLightSources } from '@/combat/runtime/environment.ts';
 import { heightApart } from '@/combat/runtime/proximity.ts';
 import { closedDoorCells, resolveForcedMovement, SIZE_CELLS, gap3dFt, gapFt, type CreatureSize, creatureInArea, inArea, spellRangeFeet, type SpellArea, spellcastingAbilityFor, isWeapon, statMod, resolveSpellDamageDice, characterSenses, illuminationAt, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, speedFt, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, attacksPerAction, hasFeature } from 'shared';
 import { randomUUID } from 'crypto';
@@ -12,6 +14,7 @@ import { spellSaveDc } from '../combat/stateEngine/hooks/DcModifierHook.ts';
 import { rollApplicableDamage } from '../combat/dice.ts';
 import { applyDamageToCreature, applyDamageToPlayer } from '../combat/runtime/damage.ts';
 import { endSummon } from '../combat/runtime/summons.ts';
+import { findSpell } from '@/routes/spells.ts';
 import { emitResources } from '../combat/runtime/shared.ts';
 import { commitEquipment } from './inventory.ts';
 import { effectiveSpeedFor } from '../combat/runtime/statusEffects.ts';
@@ -170,20 +173,21 @@ export async function resolveSaveDamage(
 
 /** When a spell that lasts a fixed time runs out on the world clock — undefined for one that doesn't (Instantaneous, Until dispelled). */
 export async function expiryOf(cid: string, spell: Spell): Promise<number | undefined> {
-  const secs = spellDurationSecs(spell);
+  const secs = spellDurationSecs(spell) ?? spell.combat?.lastsSecs; // an Instantaneous spell's creation (Animate Dead)
   return secs ? await getWorldTimeSecs(cid) + secs : undefined;
 }
 
 /** Drops a spell's `grantsItem` spec straight into the caster's inventory (Goodberry's ten berries) — stacked as one Consumable entry, same shape `consumable:used` already decrements. They vanish when the spell's duration runs out (expireSpellCreations). */
 export async function grantItem(cid: string, casterId: string, spec: NonNullable<Spell['combat']>['grantsItem'], spell: Spell): Promise<void> {
   if (!spec) return;
-  const expiresAtSecs = await expiryOf(cid, spell);
+  const expiresAtSecs = spec.lastsSecs ? await getWorldTimeSecs(cid) + spec.lastsSecs : await expiryOf(cid, spell);
   const item = {
     id: randomUUID(), type: 'consumable' as const,
     name: spec.name, description: spec.description, quantity: spec.quantity,
     effect: spec.effect, actionCost: spec.actionCost,
     // What it adds to a Long Rest's food pot (Goodberry: a day's nourishment a berry).
     ...(spec.foodPoints !== undefined ? { foodPoints: spec.foodPoints } : {}),
+    ...(spec.weight !== undefined ? { weight: spec.weight } : {}),
     ...(expiresAtSecs !== undefined ? { expiresAtSecs } : {}),
   };
   await updateCharacter(cid, casterId, c => ({ ...c, inventory: [...(c.inventory ?? []), item] }));
@@ -197,13 +201,14 @@ export async function grantItem(cid: string, casterId: string, spec: NonNullable
  * previous stack is replaced rather than added to. They fade at the next Long Rest, standing in for the minute.
  * The granted weapon (pebbles, Produce Flame's flame) lands in the main hand, ready to throw.
  */
-export async function grantWeapon(cid: string, casterId: string, spec: NonNullable<Spell['combat']>['grantsWeapon'], spellName: string): Promise<void> {
+export async function grantWeapon(cid: string, casterId: string, spec: NonNullable<Spell['combat']>['grantsWeapon'], spellName: string, slotLevel = 0): Promise<void> {
   if (!spec) return;
   const tag = `${IMBUED_PREFIX}${spellName}`;
   const char = await getCharacter(cid, casterId);
   const pebble = {
     id: randomUUID(), type: 'weapon' as const, name: spec.name, description: spec.description, quantity: spec.quantity,
-    damage: spec.damageScaling ? (resolveSpellDamageDice(spec.damageScaling, char?.level ?? 1, 0) ?? spec.damage) : spec.damage, damageType: spec.damageType, attackBonus: 0, range: spec.range,
+    damage: spec.damageScaling ? (resolveSpellDamageDice(spec.damageScaling, char?.level ?? 1, slotLevel) ?? spec.damage) : spec.damage, damageType: spec.damageType, attackBonus: 0, range: spec.range,
+    ...(spec.lightFt ? { lightEmissionRangeFt: spec.lightFt } : {}),
     properties: [...spec.properties, tag, ...(spec.reusable ? [IMBUED_REUSABLE] : []), ...(spec.addsModToDamage ? [IMBUED_PLUS_MOD] : [])],
     isFinesse: false, expiresOnLongRest: true,
   };
@@ -240,10 +245,12 @@ export function sanitizeFamiliar(raw: StoredFamiliar | undefined): StoredFamilia
  * Fiend), and a Pact of the Chain special form's stat block when the caster has the Pact; it's tagged `familiar` so a later summon replaces it
  * (grantCompanion). Every companion records the spell that conjured it and when that runs out.
  */
-export function companionFor(char: Character, spell: Spell, familiar: StoredFamiliar | undefined, expiresAtSecs: number | undefined): NonNullable<Spell['combat']>['grantsCompanion'] {
+export function companionFor(char: Character, spell: Spell, familiar: StoredFamiliar | undefined, expiresAtSecs: number | undefined, at: { slotLevel?: number; chosenMode?: string | undefined } = {}): NonNullable<Spell['combat']>['grantsCompanion'] {
   const base = spell.combat?.grantsCompanion;
   if (!base) return base;
   const summoned = { summonedBy: spell.name, ...(expiresAtSecs !== undefined ? { expiresAtSecs } : {}) };
+  const scales = spell.combat?.summonScales;
+  if (scales) return { ...base, ...scaledSummon(char, spell, scales, at.slotLevel ?? spell.level, at.chosenMode), ...summoned };
   if (spell.name !== 'Find Familiar') return { ...base, ...summoned };
   const pact = familiar?.form && char.invocations?.includes('Pact of the Chain') ? PACT_FAMILIAR_FORMS[familiar.form] : undefined;
   const beast = familiar?.beast ? FAMILIAR_FORMS[familiar.beast] : undefined;
@@ -258,6 +265,28 @@ export function companionFor(char: Character, spell: Spell, familiar: StoredFami
     familiar: true,
     ...summoned,
   };
+}
+
+/** A summonScales stat block at `level`: its AC, HP, creature type and attack (the caster's spell attack bonus). */
+function scaledSummon(char: Character, spell: Spell, s: NonNullable<SpellCombatMeta['summonScales']>, level: number, picked: string | undefined) {
+  const creatureType = s.creatureTypeOptions.find(t => t === picked) ?? s.creatureTypeOptions[0]!;
+  // shortcut: ability + Proficiency only - a wand or focus's +N to spell attacks isn't counted; add it if a summon should get it.
+  const bonus = statMod(char.stats[spellcastingAbilityFor(char, spell.name)]) + (char.proficiencyBonus ?? 2);
+  const lv = s.flat ? 0 : level; // Animate Objects: a fixed stat block
+  const [count, die] = s.attack.dice.split('d');
+  const dice = s.attack.diePerSlotAbove ? `${Number(count) + Math.max(0, level - spell.level)}d${die}` : s.attack.dice;
+  return {
+    creatureType, ac: s.acBase + lv, hp: s.hpBase + s.hpPerLevel * lv, ...(s.multiattackHalfLevel ? { multiattack: Math.floor(level / 2) } : {}),
+    attacks: [{ name: s.attack.name, bonus, damage: `${dice}+${lv + (s.attack.flatBonus ?? 0)}`, damageType: s.attack.damageTypeByCreatureType[creatureType] ?? 'Force' }],
+  };
+}
+
+/** How many companions a cast conjures: one, `companionCount`'s base (+ per slot above), or the caster's modifier (Animate Objects). */
+export function companionsWanted(char: Character, spell: Spell, slotLevel: number): number {
+  const cc = spell.combat?.companionCount;
+  if (!cc) return 1;
+  const base = cc.byAbilityMod ? Math.max(1, statMod(char.stats[spellcastingAbilityFor(char, spell.name)])) : cc.base;
+  return base + cc.perSlotAbove * Math.max(0, slotLevel - spell.level);
 }
 
 /** Saves the summoned familiar to the caster's stored list (upsert by name) for the modal to offer next time. */
@@ -287,7 +316,15 @@ export async function grantCompanion(cid: string, casterId: string, casterName: 
     // FAMILIAR_NAMES catches familiars summoned before the `familiar` tag existed.
     for (const old of (await loadPartyAllies(cid)).filter(a => a.ownerId === casterId && (a.familiar || FAMILIAR_NAMES.has(a.name)))) await endSummon(cid, old.id);
   }
-  await applyEffects(cid, [{ type: 'party_join', ally: { ...spec, id, ownerId: casterId } }], [casterId]);
+  // One at a time (Find Steed): the one the caster already had goes.
+  if (spec.summonedBy && findSpell(spec.summonedBy)?.combat?.summonScales?.replacesOwn) {
+    for (const old of (await loadPartyAllies(cid)).filter(a => a.ownerId === casterId && a.summonedBy === spec.summonedBy)) await endSummon(cid, old.id);
+  }
+  // party_join keeps one ally per name: a second of the same kind (Animate Dead's zombies) is numbered.
+  const taken = new Set((await loadPartyAllies(cid)).map(a => a.name));
+  let name = spec.name;
+  for (let n = 2; taken.has(name); n++) name = `${spec.name} ${n}`;
+  await applyEffects(cid, [{ type: 'party_join', ally: { ...spec, name, id, ownerId: casterId } }], [casterId]);
   const pos = positionsOf(cid, casterName)[casterName] ?? positionsOf(cid, casterName)[casterId];
   if (pos) {
     const positions = positionsOf(cid, casterName);
@@ -449,7 +486,7 @@ const DAMAGE_TYPE_VISUAL: Record<string, { color: string; style?: 'fire' }> = {
   slashing: { color: '#e0b84a' },
 };
 export function impactVisualFor(spellCombat: Spell['combat'], damageType: string | undefined): { color: string; style?: 'fire' } {
-  if (spellCombat?.impactColor) return { color: spellCombat.impactColor, style: spellCombat.impactStyle };
+  if (spellCombat?.impactColor) return { color: spellCombat.impactColor, ...(spellCombat.impactStyle ? { style: spellCombat.impactStyle } : {}) };
   const key = damageType?.toLowerCase();
   return (key && DAMAGE_TYPE_VISUAL[key]) || { color: '#e8e8e8' };
 }
@@ -461,7 +498,7 @@ export function impactVisualFor(spellCombat: Spell['combat'], damageType: string
  * combat:spell:cast handler below). The trap sits inert until checkTrapAt (shared with
  * dungeon-authored traps) fires when something later steps on its cell.
  */
-export async function placeTrapSpell(cid: string, char: Character, casterName: string, spell: Spell, originGx: number | undefined, originGy: number | undefined): Promise<void> {
+export async function placeTrapSpell(cid: string, char: Character, casterName: string, spell: Spell, originGx: number | undefined, originGy: number | undefined, slotLevel = spell.level): Promise<void> {
   const combat = spell.combat;
   const dungeon = dungeonOf(cid, casterName);
   if (!dungeon || originGx === undefined || originGy === undefined) {
@@ -480,6 +517,8 @@ export async function placeTrapSpell(cid: string, char: Character, casterName: s
       ...(combat?.save ? { save: { ability: combat.save.ability, dc, halfOnSave: combat.save.halfOnSave } } : {}),
       effects: combat?.onHit ?? [],
       ...(combat?.trapRadiusFt ? { radiusFt: combat.trapRadiusFt } : {}),
+      ...(combat?.trapBlastFt ? { blastFt: combat.trapBlastFt, ignoresParty: true } : {}),
+      slotLevel,
     },
   };
   dungeon.entities = [...dungeon.entities, entity];
@@ -517,8 +556,10 @@ export async function placeFollowingObject(cid: string, casterId: string, caster
  */
 export function placeHazardCells(
   cid: string, origin: { gx: number; gy: number }, area: SpellArea,
-  spec: { multiplier?: number | undefined; obscures?: boolean | undefined; durationRounds: number; saveEffect?: NonNullable<Dungeon['hazardCells']>[number]['saveEffect'] } | undefined, fight: Encounter,
+  spec: { multiplier?: number | undefined; obscures?: boolean | undefined; darkness?: boolean | undefined; zone?: { conditions: Condition[]; immuneTo: string[] } | undefined; perStep?: { dice: string; damageType: string } | undefined; deflects?: boolean | undefined; durationRounds: number; saveEffect?: NonNullable<Dungeon['hazardCells']>[number]['saveEffect'] } | undefined, fight: Encounter,
   spell: { casterId: string; name: string }, visual?: NonNullable<Spell['combat']>['hazardVisual'],
+  /** Where a directional area (a Self line or cone: Gust of Wind) is aimed; a point area ignores it. */
+  aim?: { gx: number; gy: number },
 ): void {
   if (!spec) return;
   const dungeon = fightDungeon(cid, fight);
@@ -531,9 +572,9 @@ export function placeHazardCells(
   for (let dx = -reach; dx <= reach; dx++) {
     for (let dy = -reach; dy <= reach; dy++) {
       const gx = cx + dx, gy = cy + dy;
-      if (!inArea(area, origin.gx, origin.gy, origin.gx, origin.gy, gx + 0.5, gy + 0.5, false)) continue;
+      if (!inArea(area, origin.gx, origin.gy, aim?.gx ?? origin.gx, aim?.gy ?? origin.gy, gx + 0.5, gy + 0.5, area.origin === 'self')) continue;
       added.push({
-        gx, gy, multiplier: spec.multiplier, obscures: spec.obscures, saveEffect: spec.saveEffect, expiresOnRound, fightId: fight.id, spell,
+        gx, gy, multiplier: spec.multiplier, obscures: spec.obscures, ...(spec.darkness ? { darkness: true } : {}), ...(spec.zone ? { zone: spec.zone } : {}), ...(spec.perStep ? { perStep: spec.perStep } : {}), ...(spec.deflects ? { deflects: true } : {}), saveEffect: spec.saveEffect, expiresOnRound, fightId: fight.id, spell,
         style: visual?.style, color: visual?.color, emission: visual?.emission,
       });
     }
@@ -541,6 +582,17 @@ export function placeHazardCells(
   dungeon.hazardCells = [...(dungeon.hazardCells ?? []), ...added];
   void saveDungeon(cid, dungeon);
   broadcastDungeon(cid, dungeon);
+  if (spec.darkness) void dispelLightsIn(cid, dungeon, added);
+}
+
+/** Darkness: a light spell of 2nd level or lower whose bearer stands in the darkness is dispelled (2024 Darkness). */
+async function dispelLightsIn(cid: string, dungeon: Dungeon, cells: { gx: number; gy: number }[]): Promise<void> {
+  const engine = getStateEngine(cid);
+  const inside = (id: string) => { const at = cellOfId(cid, id); return !!at && cells.some(c => c.gx === at.gx && c.gy === at.gy); };
+  for (const h of engine.getHooksByKind('illuminationSource')) {
+    if ((findSpell(h.source)?.level ?? 99) <= 2 && inside(h.ownerId)) engine.unregisterBySource(h.ownerId, h.source);
+  }
+  await recomputeLightSources(cid, dungeon);
 }
 
 /** Returns Difficult Terrain cells inside the area to normal ground (Mold Earth's "cause the ground to become normal terrain"). Fog and other obscuring hazards are left alone. */

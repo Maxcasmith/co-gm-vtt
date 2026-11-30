@@ -10,16 +10,13 @@
     ]
   },
   "Delayed Blast Fireball": {
-    "resolution": "save",
-    "save": {
-      "ability": "dex",
-      "halfOnSave": true
+    "resolution": "none",
+    "bead": {
+      "baseDice": 12,
+      "die": 6,
+      "radiusFt": 20
     },
-    "area": {
-      "shape": "cube",
-      "size": 20,
-      "origin": "point"
-    }
+    "todo": "A creature touching or throwing the bead isn't offered; the burst is the end of the concentration (a broken one too). Flammable objects catching fire are the narrator's."
   },
   "Divine Word": {
     "resolution": "save",
@@ -27,12 +24,19 @@
       "ability": "cha",
       "halfOnSave": false
     },
-    "onHit": [
+    "targetsMin": 1,
+    "targetsMax": 20,
+    "actionCostOverride": "bonusAction",
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Deafened"
+        "type": "divineWord",
+        "duration": {
+          "until": "rounds",
+          "rounds": 1
+        }
       }
-    ]
+    ],
+    "todo": "Its targets are those she picks within 30 ft. A creature dying of it has no death saves (a hero is dealt its HP + maximum). The 24-hour bar on returning is the narrator's."
   },
   "Fire Storm": {
     "resolution": "save",
@@ -42,31 +46,38 @@
     },
     "area": {
       "shape": "cube",
-      "size": 10,
+      "size": 30,
       "origin": "point"
     },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Fire"
+        "damageType": "Fire",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "7d10",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "todo": "The ten 10-ft cubes are one 30-ft cube on the point (no arranging); flammable objects catching fire are the narrator's."
   },
   "Forcecage": {
-    "resolution": "save",
-    "save": {
-      "ability": "cha",
-      "halfOnSave": false
+    "resolution": "none",
+    "raisesWall": {
+      "lengthFt": 0,
+      "ringFt": 20,
+      "force": true
     },
-    "area": {
-      "shape": "cube",
-      "size": 20,
-      "origin": "point"
-    }
+    "todo": "A cage only (no solid box blocking spells); a ring of wall cells just outside the 20-ft square round the point, so a creature inside can't walk out (it can't be seen through either — RAW Invisible bars). Teleporting out on a Cha save isn't offered."
   },
   "Mordenkainen's Sword": {
-    "resolution": "attack",
-    "attackType": "melee",
+    "resolution": "none",
+    "area": {
+      "shape": "sphere",
+      "size": 5,
+      "origin": "point"
+    },
     "onHit": [
       {
         "type": "damage",
@@ -77,29 +88,25 @@
           "tiers": []
         }
       }
-    ]
+    ],
+    "rollingHazard": {
+      "reachFt": 5,
+      "moveFt": 30,
+      "lightFt": 0,
+      "strikes": true,
+      "rounds": 10
+    },
+    "todo": "Spiritual Weapon's strike: it attacks the nearest foe within 5 ft (RAW her pick)."
   },
   "Prismatic Spray": {
-    "resolution": "save",
-    "save": {
-      "ability": "dex",
-      "halfOnSave": true
-    },
+    "resolution": "none",
     "area": {
       "shape": "cone",
       "size": 60,
-      "origin": "point"
+      "origin": "self"
     },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Fire"
-      },
-      {
-        "type": "condition",
-        "condition": "Blinded"
-      }
-    ]
+    "prismatic": true,
+    "todo": "Violet's second save (to be sent to another plane) isn't — the Blinded lasts to the start of her next turn. Indigo's Petrified lasts until restored (a 10-hour hold, Flesh to Stone's tally)."
   },
   "Whirlwind": {
     "resolution": "save",

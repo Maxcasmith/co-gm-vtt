@@ -10,15 +10,21 @@ import { Hook, type HookProps } from '../Hook.ts';
  */
 export class AttackerDisadvantageHook extends Hook<'beforeAttackRoll'> {
   readonly stage = 'beforeAttackRoll' as const;
+  /** Empty: every attacker (Blur). */
   readonly creatureTypes: CreatureType[];
+  /** An attacker that perceives the owner with one of these senses, in range, is immune (Blur: Blindsight, Truesight). */
+  readonly exceptSenses: string[];
 
-  constructor(props: HookProps & { creatureTypes: CreatureType[] }) {
+  constructor(props: HookProps & { creatureTypes: CreatureType[]; exceptSenses?: string[] | undefined }) {
     super(props);
     this.creatureTypes = props.creatureTypes;
+    this.exceptSenses = props.exceptSenses ?? [];
   }
 
-  appliesTo(attackerType: CreatureType): boolean {
-    return this.creatureTypes.includes(attackerType);
+  /** Whether an attacker of this type, with these senses at this distance (ft), attacks with Disadvantage. */
+  appliesTo(attackerType: CreatureType, senses: { kind: string; rangeFt: number }[] = [], distanceFt?: number): boolean {
+    if (this.creatureTypes.length && !this.creatureTypes.includes(attackerType)) return false;
+    return !senses.some(s => this.exceptSenses.includes(s.kind) && (distanceFt === undefined || distanceFt <= s.rangeFt));
   }
 
   matches(ctx: AttackContext): boolean {

@@ -8,14 +8,38 @@
     "area": {
       "shape": "cone",
       "size": 30,
-      "origin": "point"
+      "origin": "self"
     },
-    "onHit": [
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Frightened"
+        "type": "recurringDamage",
+        "conditionName": "Frightened",
+        "saveToEnd": {
+          "ability": "wis"
+        },
+        "saveOnlyUnseen": true,
+        "recurringStage": "afterTurn",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        },
+        "saveEndsSpell": true
+      },
+      {
+        "type": "forcedTurn",
+        "forcedMove": "awayFromCaster",
+        "everyTurn": true,
+        "dropsHeld": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "vfx": {
+      "shape": "cone"
+    },
+    "todo": "What it holds is dropped on its first turn (Command's Drop), not at the instant of the failed save. \"The safest route\" is straight away from the caster (Command's Flee walk)."
   },
   "Hypnotic Pattern": {
     "resolution": "save",
@@ -28,22 +52,74 @@
       "size": 30,
       "origin": "point"
     },
-    "onHit": [
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Charmed"
+        "type": "recurringDamage",
+        "conditionNames": [
+          "Charmed",
+          "Incapacitated"
+        ],
+        "endsIfDamaged": true,
+        "endsIfShaken": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "speedModifier",
+        "multiplier": 0,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "todo": "\"Who can see the pattern\": a Blinded creature isn't spared yet. A shake is Sleep's (an action within 5 ft, `combat:condition:wake`)."
   },
   "Major Image": {
     "resolution": "none",
+    "placesIllusion": true,
     "area": {
       "shape": "cube",
       "size": 20,
       "origin": "point"
-    }
+    },
+    "movesIllusion": {
+      "rangeFt": 120
+    },
+    "todo": "Silent Image's marker at 20 ft; its sounds, smells and heat are the narrator's (the image is labelled). From a 4th-level slot it should last until dispelled without concentration — not modelled (it still needs concentration). The image doesn't block sight."
   },
   "Phantom Steed": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "grantsCompanion": {
+      "name": "Phantom Steed",
+      "cr": 0.25,
+      "hp": 13,
+      "ac": 11,
+      "speed": 100,
+      "size": "Large",
+      "creatureType": "Beast",
+      "stats": {
+        "str": 16,
+        "dex": 13,
+        "con": 12,
+        "int": 2,
+        "wis": 11,
+        "cha": 7
+      },
+      "attacks": [
+        {
+          "name": "Hooves",
+          "bonus": 5,
+          "damage": "1d8+3",
+          "damageType": "Bludgeoning"
+        }
+      ],
+      "endsOnDamage": true
+    },
+    "todo": "A Riding Horse with Speed 100 (13 miles an hour of travel is the narrator's). Riding isn't modelled (no mounted combat — see Find Steed); its tack vanishing beyond 10 ft and the minute to dismount aren't either."
   }
 }

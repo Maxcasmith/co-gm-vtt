@@ -1,24 +1,12 @@
 {
   "Symbol": {
-    "resolution": "save",
-    "save": {
-      "ability": "con",
-      "halfOnSave": true
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Where is the glyph, what triggers it, who is spared, and which effect — Death, Discord, Fear, Pain, Sleep or Stunning?",
+    "dmRuling": {
+      "text": "{caster} spends a minute casting {spell}: {answer}. (DM: until dispelled or triggered; a DC {dc} Wisdom (Perception) check notices it. Triggered, it lights a 60-ft sphere dimly for 10 minutes and each creature there (or entering, or ending a turn) makes a save against DC {dc} — Death: Con, 10d10 Necrotic (half on a success); Discord: Wis, bickering a minute; Fear: Wis, Frightened a minute, dropping what it holds and fleeing; Pain: Con, Incapacitated a minute; Sleep: Wis, Unconscious 10 minutes; Stunning: Wis, Stunned a minute.)"
     },
-    "area": {
-      "shape": "cube",
-      "size": 60,
-      "origin": "point"
-    },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Necrotic"
-      },
-      {
-        "type": "condition",
-        "condition": "Frightened"
-      }
-    ]
+    "todo": "The DM's: the glyph isn't laid as a map trap (Glyph of Warding's trap system could carry it later)."
   }
 }

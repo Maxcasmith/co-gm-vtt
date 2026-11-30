@@ -54,7 +54,8 @@ export class DamageResistanceHook extends Hook<'beforeDamage'> {
     if (ctx.targetId !== this.ownerId) return false;
     if (this.nonmagicalOnly && !ctx.nonmagical) return false;
     if (this.spellName) return ctx.sourceName === this.spellName;
-    return !!ctx.damageType && !!this.damageType && ctx.damageType.toLowerCase() === this.damageType.toLowerCase();
+    // `All` (Warding Bond's "Resistance to all damage"): any damage that has a type.
+    return !!ctx.damageType && !!this.damageType && (this.damageType.toLowerCase() === 'all' || ctx.damageType.toLowerCase() === this.damageType.toLowerCase());
   }
 
   apply(ctx: DamageContext, engine: StateEngine): void {

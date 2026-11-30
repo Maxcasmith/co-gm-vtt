@@ -17,35 +17,427 @@
     ]
   },
   "Cloudkill": {
-    "resolution": "save",
+    "resolution": "none",
     "save": {
       "ability": "con",
       "halfOnSave": true
     },
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 20,
       "origin": "point"
     },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Poison"
+        "damageType": "Poison",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "5d8",
+          "tiers": [
+            {
+              "atLevel": 6,
+              "value": "6d8"
+            },
+            {
+              "atLevel": 7,
+              "value": "7d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "8d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "9d8"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "rollingHazard": {
+      "reachFt": 20,
+      "moveFt": 0,
+      "lightFt": 0,
+      "beam": true,
+      "driftFt": 10,
+      "obscures": true,
+      "rounds": 100
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(170,200,60,0.5)"
+    },
+    "todo": "The 20-ft sphere is a 9x9-cell square (as every rolling hazard's ground). It drifts away from her, a step on each axis she's off by, stopping at the map's edge. A strong wind dispersing it (Gust of Wind) isn't modelled."
   },
   "Conjure Elemental": {
-    "resolution": "save",
+    "resolution": "none",
     "save": {
       "ability": "dex",
       "halfOnSave": false
     },
+    "area": {
+      "shape": "sphere",
+      "size": 5,
+      "origin": "point"
+    },
     "onHit": [
       {
-        "type": "condition",
-        "condition": "Restrained"
+        "type": "damage",
+        "damageType": "Lightning",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "8d8",
+          "tiers": [
+            {
+              "atLevel": 6,
+              "value": "9d8"
+            },
+            {
+              "atLevel": 7,
+              "value": "10d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "11d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "12d8"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "hooks": [
+      {
+        "type": "recurringDamage",
+        "conditionName": "Restrained",
+        "damageType": "Lightning",
+        "recurringStage": "beforeTurn",
+        "saveToEnd": {
+          "ability": "dex"
+        },
+        "saveBeforeDamage": true,
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "4d8",
+          "tiers": [
+            {
+              "atLevel": 6,
+              "value": "5d8"
+            },
+            {
+              "atLevel": 7,
+              "value": "6d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "7d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "8d8"
+            }
+          ]
+        },
+        "duration": {
+          "until": "rounds",
+          "rounds": 100
+        }
+      }
+    ],
+    "rollingHazard": {
+      "reachFt": 5,
+      "moveFt": 0,
+      "lightFt": 0,
+      "beam": true,
+      "pack": true,
+      "turnTrigger": "start",
+      "noAppearSave": true,
+      "appliesHooks": true,
+      "holdsOne": true,
+      "rounds": 100
+    },
+    "modeSpells": {
+      "Air": {
+        "onHit": [
+          {
+            "type": "damage",
+            "damageType": "Lightning",
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "8d8",
+              "tiers": [
+                {
+                  "atLevel": 6,
+                  "value": "9d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "10d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "11d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "12d8"
+                }
+              ]
+            }
+          }
+        ],
+        "hooks": [
+          {
+            "type": "recurringDamage",
+            "conditionName": "Restrained",
+            "damageType": "Lightning",
+            "recurringStage": "beforeTurn",
+            "saveToEnd": {
+              "ability": "dex"
+            },
+            "saveBeforeDamage": true,
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "4d8",
+              "tiers": [
+                {
+                  "atLevel": 6,
+                  "value": "5d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "7d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "8d8"
+                }
+              ]
+            },
+            "duration": {
+              "until": "rounds",
+              "rounds": 100
+            }
+          }
+        ]
+      },
+      "Earth": {
+        "onHit": [
+          {
+            "type": "damage",
+            "damageType": "Thunder",
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "8d8",
+              "tiers": [
+                {
+                  "atLevel": 6,
+                  "value": "9d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "10d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "11d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "12d8"
+                }
+              ]
+            }
+          }
+        ],
+        "hooks": [
+          {
+            "type": "recurringDamage",
+            "conditionName": "Restrained",
+            "damageType": "Thunder",
+            "recurringStage": "beforeTurn",
+            "saveToEnd": {
+              "ability": "dex"
+            },
+            "saveBeforeDamage": true,
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "4d8",
+              "tiers": [
+                {
+                  "atLevel": 6,
+                  "value": "5d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "7d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "8d8"
+                }
+              ]
+            },
+            "duration": {
+              "until": "rounds",
+              "rounds": 100
+            }
+          }
+        ]
+      },
+      "Fire": {
+        "onHit": [
+          {
+            "type": "damage",
+            "damageType": "Fire",
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "8d8",
+              "tiers": [
+                {
+                  "atLevel": 6,
+                  "value": "9d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "10d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "11d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "12d8"
+                }
+              ]
+            }
+          }
+        ],
+        "hooks": [
+          {
+            "type": "recurringDamage",
+            "conditionName": "Restrained",
+            "damageType": "Fire",
+            "recurringStage": "beforeTurn",
+            "saveToEnd": {
+              "ability": "dex"
+            },
+            "saveBeforeDamage": true,
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "4d8",
+              "tiers": [
+                {
+                  "atLevel": 6,
+                  "value": "5d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "7d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "8d8"
+                }
+              ]
+            },
+            "duration": {
+              "until": "rounds",
+              "rounds": 100
+            }
+          }
+        ]
+      },
+      "Water": {
+        "onHit": [
+          {
+            "type": "damage",
+            "damageType": "Cold",
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "8d8",
+              "tiers": [
+                {
+                  "atLevel": 6,
+                  "value": "9d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "10d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "11d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "12d8"
+                }
+              ]
+            }
+          }
+        ],
+        "hooks": [
+          {
+            "type": "recurringDamage",
+            "conditionName": "Restrained",
+            "damageType": "Cold",
+            "recurringStage": "beforeTurn",
+            "saveToEnd": {
+              "ability": "dex"
+            },
+            "saveBeforeDamage": true,
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "4d8",
+              "tiers": [
+                {
+                  "atLevel": 6,
+                  "value": "5d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "7d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "8d8"
+                }
+              ]
+            },
+            "duration": {
+              "until": "rounds",
+              "rounds": 100
+            }
+          }
+        ]
+      }
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(160,200,255,0.3)"
+    },
+    "todo": "The Large spirit is one cell, and 'enters its space' is entering the 3x3 around it (as 'within 5 ft'). Only the caster's foes are made to save (RAW her choice of any creature she sees). It doesn't move (2024: no movement)."
   },
   "Conjure Volley": {
     "resolution": "save",
@@ -67,22 +459,57 @@
     "resolution": "none"
   },
   "Insect Plague": {
-    "resolution": "save",
+    "resolution": "none",
     "save": {
       "ability": "con",
       "halfOnSave": true
     },
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 20,
       "origin": "point"
     },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Piercing"
+        "damageType": "Piercing",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "4d10",
+          "tiers": [
+            {
+              "atLevel": 6,
+              "value": "5d10"
+            },
+            {
+              "atLevel": 7,
+              "value": "6d10"
+            },
+            {
+              "atLevel": 8,
+              "value": "7d10"
+            },
+            {
+              "atLevel": 9,
+              "value": "8d10"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "rollingHazard": {
+      "reachFt": 20,
+      "moveFt": 0,
+      "lightFt": 0,
+      "beam": true,
+      "difficult": true,
+      "rounds": 100
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(120,110,60,0.45)"
+    },
+    "todo": "The sphere is the 9x9 square every rolling hazard lays. Its Lightly Obscured isn't modelled (nothing in the engine reads light obscurement)."
   },
   "Steel Wind Strike": {
     "resolution": "attack",
@@ -98,12 +525,147 @@
     "resolution": "none"
   },
   "Summon Dragon": {
-    "resolution": "none"
+    "resolution": "none",
+    "grantsCompanion": {
+      "name": "Draconic Spirit",
+      "cr": 0,
+      "hp": 50,
+      "ac": 19,
+      "speed": 30,
+      "size": "Large",
+      "creatureType": "Dragon",
+      "stats": {
+        "str": 19,
+        "dex": 14,
+        "con": 17,
+        "int": 10,
+        "wis": 14,
+        "cha": 14
+      },
+      "attacks": [],
+      "damageResistances": [
+        "Acid",
+        "Cold",
+        "Fire",
+        "Lightning",
+        "Poison"
+      ]
+    },
+    "hooks": [
+      {
+        "type": "damageResistance",
+        "resistanceMode": "resistance",
+        "damageType": "Acid",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      }
+    ],
+    "modeSpells": {
+      "Acid": {
+        "hooks": [
+          {
+            "type": "damageResistance",
+            "resistanceMode": "resistance",
+            "damageType": "Acid",
+            "duration": {
+              "until": "gameTime",
+              "gameSecs": 3600
+            }
+          }
+        ]
+      },
+      "Cold": {
+        "hooks": [
+          {
+            "type": "damageResistance",
+            "resistanceMode": "resistance",
+            "damageType": "Cold",
+            "duration": {
+              "until": "gameTime",
+              "gameSecs": 3600
+            }
+          }
+        ]
+      },
+      "Fire": {
+        "hooks": [
+          {
+            "type": "damageResistance",
+            "resistanceMode": "resistance",
+            "damageType": "Fire",
+            "duration": {
+              "until": "gameTime",
+              "gameSecs": 3600
+            }
+          }
+        ]
+      },
+      "Lightning": {
+        "hooks": [
+          {
+            "type": "damageResistance",
+            "resistanceMode": "resistance",
+            "damageType": "Lightning",
+            "duration": {
+              "until": "gameTime",
+              "gameSecs": 3600
+            }
+          }
+        ]
+      },
+      "Poison": {
+        "hooks": [
+          {
+            "type": "damageResistance",
+            "resistanceMode": "resistance",
+            "damageType": "Poison",
+            "duration": {
+              "until": "gameTime",
+              "gameSecs": 3600
+            }
+          }
+        ]
+      }
+    },
+    "summonScales": {
+      "acBase": 14,
+      "hpBase": 0,
+      "hpPerLevel": 10,
+      "attack": {
+        "name": "Rend",
+        "dice": "1d6",
+        "flatBonus": 4,
+        "damageTypeByCreatureType": {
+          "Dragon": "Piercing"
+        }
+      },
+      "creatureTypeOptions": [
+        "Dragon"
+      ],
+      "replacesOwn": true,
+      "multiattackHalfLevel": true
+    },
+    "todo": "From memory of the 2024 Draconic Spirit (not re-checked against the SRD): AC 14 + level, 50 HP + 10 per level above 5, Rend 1d6 + 4 + level Piercing at her spell attack, Multiattack half the level, Resistance to Acid/Cold/Fire/Lightning/Poison (she shares her pick). Its Breath Weapon (30-ft cone, Dex save, 2d6 of a type it resists), Fly 60 / Swim 30, 10-ft reach, Charmed/Frightened/Poisoned immunity and Blindsight aren't modelled; it doesn't take its turn right after hers."
   },
   "Teleportation Circle": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Which permanent circle — whose sigil sequence you know — does it open to?",
+    "dmRuling": {
+      "text": "{caster} spends a minute casting {spell}, drawing a 5-ft circle of sigils linked to {answer}. (DM: a shimmering portal opens in it until the end of their next turn; any creature entering it appears within 5 ft of that circle, or the nearest unoccupied space. Only a circle on this plane whose sequence they know.)"
+    },
+    "todo": "The DM's: the party isn't moved to another map, and the sigil sequences she knows aren't tracked."
   },
   "Tree Stride": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "Which tree do you step into?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}, stepping into {answer}. (DM: once on each of their turns, 5 ft of movement takes them into a living tree at least their size and out of any tree of the same kind within 500 ft — they know where they all are — appearing within 5 ft of it for another 5 ft. They must end each turn outside a tree. While they concentrate, up to 1 minute.)"
+    },
+    "todo": "The DM's: maps have no trees to step between."
   }
 }

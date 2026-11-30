@@ -180,7 +180,7 @@ export class Participant {
   /** Fiend 14 Hurl Through Hell: `fight:round:whose turn` it was used — once per turn. */
   hurlTurn: string | undefined = undefined;
   /** Off the battlefield (Banishment, Blink, Hurl Through Hell — combat/runtime/vanish.ts): where it went, where it left from. */
-  vanished: { plane: string; at: { gx: number; gy: number }; by: string } | undefined = undefined;
+  vanished: { plane: string; at: { gx: number; gy: number }; by: string; refuge?: boolean } | undefined = undefined;
   fleetStep = false;
   fleetStepReady = false;
   /** Weapon Mastery's once-per-turn Cleave and Nick (shared/rules/weaponMastery.ts) — per-turn, like the rest. */

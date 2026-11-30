@@ -35,19 +35,72 @@ export const holySymbol = { id: 'holy-symbol', name: 'Holy Symbol', quantity: 1,
 export const pearl = { id: 'pearl', name: 'Pearl', quantity: 1, cost: 100, weight: 0 }; // Identify's costed (not consumed) material
 export const silver = { id: 'silver', name: 'Powdered Silver', quantity: 1, cost: 25, weight: 0 }; // Ceremony's costed, consumed material
 export const ink = { id: 'ink', name: 'Ink', quantity: 2, cost: 10, weight: 0 }; // Illusory Script's costed, consumed material
-export const incense = { id: 'incense', name: 'Incense', quantity: 3, cost: 10, weight: 0 }; // Find Familiar's costed, consumed material
+export const incense = { id: 'incense', name: 'Incense', quantity: 20, cost: 25, weight: 0 }; // Find Familiar's and Divination's costed, consumed material
 export const diamond = { id: 'diamond', name: 'Diamond', quantity: 1, cost: 50, weight: 0 }; // Chromatic Orb's costed material
-/** `first` (in order — tests read reaction offers off it), then every other cantrip and level-1 spell in the catalogue. */
-function withAllLevel1(first: string[]): string[] {
-  return [...first, ...ALL_SPELLS.filter(sp => sp.level <= 1 && !first.includes(sp.name)).map(sp => sp.name)];
+/** Level 2's costed materials (consumed ones stocked deep enough for every test that casts them). */
+export const level2Materials = [
+  { id: 'gold-dust', name: 'Gold Dust', quantity: 20, cost: 25, weight: 0 }, // Arcane Lock (consumed)
+  { id: 'platinum-rings', name: 'Platinum Rings', quantity: 1, cost: 50, weight: 0 }, // Warding Bond (the pair)
+  { id: 'divinatory-tokens', name: 'Divinatory Tokens', quantity: 1, cost: 25, weight: 0 }, // Augury
+  { id: 'ruby-dust', name: 'Ruby Dust', quantity: 20, cost: 50, weight: 0 }, // Continual Flame (consumed)
+  { id: 'jade-dust', name: 'Jade Dust', quantity: 20, cost: 25, weight: 0 }, // Magic Mouth (consumed), Programmed Illusion
+  // Level 3's.
+  { id: 'powdered-diamond', name: 'Powdered Diamond', quantity: 20, cost: 200, weight: 0 }, // Glyph of Warding (consumed)
+  { id: 'diamond-dust', name: 'Diamond Dust', quantity: 20, cost: 100, weight: 0 }, // Nondetection, Stoneskin (consumed)
+  { id: 'rare-chest', name: 'Rare Chest and Replica', quantity: 1, cost: 5000, weight: 0 }, // Leomund's Secret Chest
+  // Level 5's costed materials.
+  { id: 'holy-incense', name: 'Holy Incense', quantity: 20, cost: 1000, weight: 0 }, // Hallow (consumed)
+  { id: 'lore-incense', name: 'Incense and Ivory Strips', quantity: 20, cost: 250, weight: 0 }, // Legend Lore (consumed)
+  { id: 'jewel', name: 'Jewel', quantity: 20, cost: 1000, weight: 0 }, // Planar Binding (consumed)
+  { id: 'rare-oils', name: 'Rare Oils', quantity: 20, cost: 1000, weight: 0 }, // Reincarnate (consumed)
+  { id: 'scrying-focus', name: 'Scrying Focus', quantity: 1, cost: 1000, weight: 0 }, // Scrying
+  { id: 'dragon-object', name: 'Dragon-Engraved Object', quantity: 1, cost: 500, weight: 0 }, // Summon Dragon
+  { id: 'rare-inks', name: 'Rare Inks', quantity: 20, cost: 50, weight: 0 }, // Teleportation Circle (consumed)
+  { id: 'agate', name: 'Agate', quantity: 20, cost: 1000, weight: 0 }, // Awaken (consumed)
+  // Level 6's costed materials.
+  { id: 'black-pearl', name: 'Black Pearl Powder', quantity: 1, cost: 500, weight: 0 }, // Circle of Death
+  { id: 'statuette', name: 'Gem-Encrusted Statuette', quantity: 1, cost: 1500, weight: 0 }, // Contingency
+  { id: 'black-onyx', name: 'Black Onyx', quantity: 3, cost: 150, weight: 0 }, // Create Undead
+  { id: 'sapphire', name: 'Sapphire', quantity: 1, cost: 1000, weight: 0 }, // Instant Summons
+  { id: 'div-tools', name: 'Divination Tools', quantity: 1, cost: 100, weight: 0 }, // Find the Path
+  { id: 'fine-ruby', name: 'Fine Ruby Dust', quantity: 1, cost: 1000, weight: 0 }, // Forbiddance
+  { id: 'silver-rod', name: 'Silver Rod', quantity: 1, cost: 10, weight: 0 }, // Guards and Wards
+  { id: 'feast-bowl', name: 'Gem-Encrusted Bowl', quantity: 20, cost: 1000, weight: 0 }, // Heroes' Feast (consumed)
+  { id: 'soul-vessel', name: 'Soul Vessel', quantity: 1, cost: 500, weight: 0 }, // Magic Jar
+  { id: 'mushroom', name: 'Mushroom Powder', quantity: 20, cost: 25, weight: 0 }, // True Seeing (consumed)
+  // Level 7's costed materials.
+  { id: 'mini-sword', name: 'Miniature Sword', quantity: 1, cost: 250, weight: 0 }, // Mordenkainen's Sword
+  { id: 'pure-ruby', name: 'Pure Ruby Dust', quantity: 20, cost: 1500, weight: 0 }, // Forcecage (consumed)
+  { id: 'mini-door', name: 'Miniature Door', quantity: 1, cost: 15, weight: 0 }, // Magnificent Mansion
+  { id: 'forked-rod', name: 'Forked Metal Rod', quantity: 1, cost: 250, weight: 0 }, // Plane Shift
+  { id: 'self-statuette', name: 'Statuette of the Caster', quantity: 1, cost: 5, weight: 0 }, // Project Image
+  { id: 'flawless-diamond', name: 'Flawless Diamond', quantity: 20, cost: 1000, weight: 0 }, // Resurrection (consumed)
+  { id: 'gem-dust', name: 'Gem Dust', quantity: 20, cost: 5000, weight: 0 }, // Sequester (consumed)
+  { id: 'powdered-ruby', name: 'Powdered Ruby', quantity: 20, cost: 1500, weight: 0 }, // Simulacrum (consumed)
+  { id: 'fine-powdered-diamond', name: 'Fine Powdered Diamond', quantity: 20, cost: 1000, weight: 0 }, // Symbol (consumed)
+  // Level 8's costed materials.
+  { id: 'clone-kit', name: 'Clone Diamond and Vessel', quantity: 20, cost: 1000, weight: 0 }, // Clone (consumed)
+  { id: 'holy-reliquary', name: 'Holy Reliquary', quantity: 1, cost: 1000, weight: 0 }, // Holy Aura
+  // Level 9's costed materials.
+  { id: 'jacinth', name: 'Jacinth and Silver Bar', quantity: 20, cost: 1000, weight: 0 }, // Astral Projection (consumed)
+  { id: 'gate-diamond', name: 'Gate Diamond', quantity: 1, cost: 5000, weight: 0 }, // Gate
+  { id: 'target-statuette', name: 'Statuette of the Target', quantity: 1, cost: 5000, weight: 0 }, // Imprisonment
+  { id: 'jade-circlet', name: 'Jade Circlet', quantity: 1, cost: 1500, weight: 0 }, // Shapechange
+  { id: 'diamonds', name: 'Diamonds', quantity: 20, cost: 25000, weight: 0 }, // True Resurrection (consumed)
+  { id: 'powdered-silver-100', name: 'Powdered Silver', quantity: 20, cost: 100, weight: 0 }, // Magic Circle (consumed)
+  { id: 'jeweled-horn', name: 'Jeweled Horn or Glass Eye', quantity: 1, cost: 100, weight: 0 }, // Clairvoyance
+];
+/** `first` (in order — tests read reaction offers off it), then every other spell in the catalogue (levelled spells need slots the rig may not have). */
+function withAllSpells(first: string[]): string[] {
+  return [...first, ...ALL_SPELLS.filter(sp => !first.includes(sp.name)).map(sp => sp.name)];
 }
 export function character(name: string): Character {
   return {
     id: idOf(name), campaignId: SLUG, name, species: 'Human', background: 'Sage', class: 'Wizard', level: 5, proficiencyBonus: 3, spellbook: [], // a test rig that knows every spell: an explicit spellbook keeps normalizeLegacySpellbook from trimming `spells`
     stats, skillProficiencies: [], password: 'x', portraitPath: '', tokenPath: '', createdAt: new Date().toISOString(),
-    currentHp: 40, maxHp: 40, xp: 0, inventory: [focus, holySymbol, diamond, rope, holyWater, incense, ink, pearl, silver, sword], equipment: { mainHand: 'longsword' },
-    // The rig knows every cantrip and level-1 spell: a cast is refused for one that isn't in `spells` (combatSpellCast.ts).
-    spells: withAllLevel1(['Create Bonfire', 'Infestation', 'Sword Burst', 'Dancing Lights', 'Mage Hand', 'Friends', 'Mind Sliver', 'Vicious Mockery', 'Guidance', 'True Strike', 'Minor Illusion', 'Produce Flame', 'Charm Person', 'Primal Savagery', 'Gust', 'Thorn Whip', 'Shillelagh', 'Magic Stone', 'Mold Earth', 'Control Flames', 'Prestidigitation', 'Blade Ward', 'Resistance', 'Chill Touch', 'Poison Spray', 'Sapping Sting', 'Spare the Dying', 'Toll the Dead', 'Thunderclap', 'Shocking Grasp', 'Eldritch Blast', 'Acid Splash', 'Sacred Flame', 'Fire Bolt', 'Word of Radiance', 'Lightning Lure', 'Hellish Rebuke', 'Absorb Elements', 'Shield', 'Sleep', 'Animal Friendship', 'Bane', 'Bless', 'Command', 'Compelled Duel', 'Dissonant Whispers', 'Heroism', 'Hex', 'Silvery Barbs', "Tasha's Hideous Laughter", 'Ray of Frost', 'Frostbite', 'Booming Blade', 'Green-Flame Blade', 'Arms of Hadar', 'Ensnaring Strike', 'Entangle', 'Find Familiar', 'Fog Cloud', 'Goodberry', 'Grease', 'Hail of Thorns', 'Ice Knife', "Tenser's Floating Disk", 'Unseen Servant', 'Catapult', 'Create or Destroy Water', 'Divine Favor', 'Expeditious Retreat', 'Feather Fall', 'Jump', 'Longstrider', 'Magnify Gravity', 'Purify Food and Drink', 'Zephyr Strike', 'Color Spray', 'Disguise Self', 'Distort Value', 'Illusory Script', 'Silent Image', 'Cause Fear', 'False Life', 'Inflict Wounds', 'Ray of Sickness', 'Wrathful Smite', 'Beast Bond', 'Comprehend Languages', 'Detect Evil and Good', 'Detect Magic', 'Detect Poison and Disease', 'Gift of Alacrity', "Hunter's Mark", 'Identify', 'Speak with Animals', 'Alarm', 'Ceremony']),
+    currentHp: 40, maxHp: 40, xp: 0, inventory: [focus, holySymbol, diamond, rope, holyWater, incense, ink, pearl, silver, ...level2Materials, sword], equipment: { mainHand: 'longsword' },
+    // The rig knows every spell: a cast is refused for one that isn't in `spells` (combatSpellCast.ts).
+    spells: withAllSpells(['Create Bonfire', 'Infestation', 'Sword Burst', 'Dancing Lights', 'Mage Hand', 'Friends', 'Mind Sliver', 'Vicious Mockery', 'Guidance', 'True Strike', 'Minor Illusion', 'Produce Flame', 'Charm Person', 'Primal Savagery', 'Gust', 'Thorn Whip', 'Shillelagh', 'Magic Stone', 'Mold Earth', 'Control Flames', 'Prestidigitation', 'Blade Ward', 'Resistance', 'Chill Touch', 'Poison Spray', 'Sapping Sting', 'Spare the Dying', 'Toll the Dead', 'Thunderclap', 'Shocking Grasp', 'Eldritch Blast', 'Acid Splash', 'Sacred Flame', 'Fire Bolt', 'Word of Radiance', 'Lightning Lure', 'Hellish Rebuke', 'Absorb Elements', 'Shield', 'Sleep', 'Animal Friendship', 'Bane', 'Bless', 'Command', 'Compelled Duel', 'Dissonant Whispers', 'Heroism', 'Hex', 'Silvery Barbs', "Tasha's Hideous Laughter", 'Ray of Frost', 'Frostbite', 'Booming Blade', 'Green-Flame Blade', 'Arms of Hadar', 'Ensnaring Strike', 'Entangle', 'Find Familiar', 'Fog Cloud', 'Goodberry', 'Grease', 'Hail of Thorns', 'Ice Knife', "Tenser's Floating Disk", 'Unseen Servant', 'Catapult', 'Create or Destroy Water', 'Divine Favor', 'Expeditious Retreat', 'Feather Fall', 'Jump', 'Longstrider', 'Magnify Gravity', 'Purify Food and Drink', 'Zephyr Strike', 'Color Spray', 'Disguise Self', 'Distort Value', 'Illusory Script', 'Silent Image', 'Cause Fear', 'False Life', 'Inflict Wounds', 'Ray of Sickness', 'Wrathful Smite', 'Beast Bond', 'Comprehend Languages', 'Detect Evil and Good', 'Detect Magic', 'Detect Poison and Disease', 'Gift of Alacrity', "Hunter's Mark", 'Identify', 'Speak with Animals', 'Alarm', 'Ceremony']),
   } as unknown as Character;
 }
 

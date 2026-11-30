@@ -31,7 +31,7 @@ export const SEALED_DC = 20;
 
 /** The DC this obstacle starts from, if it's one: a locked door's lock, a sealed door's bar, a doorless seal trap's escape. */
 export function obstacleBase(e: DungeonEntity): number | undefined {
-  if (e.puzzleLock) return undefined;
+  if (e.puzzleLock || e.arcaneLock) return undefined; // an Arcane Lock can't be forced (no nonmagical means)
   if (e.type === 'door' && e.doorState === 'locked') return e.lockpickDC ?? 15;
   if (e.type === 'door' && e.doorState === 'sealed') return SEALED_DC;
   if (e.type === 'loot' && e.locked) return e.lockpickDC ?? 15;

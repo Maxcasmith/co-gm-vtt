@@ -144,7 +144,7 @@ export interface ReactionOfferOption {
    * 'combatProwess' (Epic Boon of Combat Prowess): your attack with sourceName at targetName missed (attackTotal vs currentAc) — hit instead. No Reaction spent.
    * 'quiveringPalm' (Open Hand 17): your Unarmed Strike hit targetName — spend sourceName (4 Focus Points) to set the vibrations. No Reaction spent.
    * 'selfRestoration' (Monk 10): your turn is ending — end spellName (a condition) on yourself; one tile per condition it can end, `locked` when you don't have it. No Reaction spent. */
-  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall" | "boost" | "heroicReroll" | "cuttingWords" | "deflect" | "openHand" | "hordeBreaker" | "slowFall" | "stunningStrike" | "uncannyDodge" | "cunningStrike" | "darkLuck" | "countercharm" | "brutalStrike" | "tacticalMaster" | "indomitable" | "selfRestoration" | "superiorPrey" | "disciplinedSurvivor" | "peerlessSkill" | "hurlThroughHell" | "huntersDefense" | "quiveringPalm" | "combatProwess" | "energyRedirection" | "fate" | "strokeOfLuck";
+  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall" | "boost" | "heroicReroll" | "cuttingWords" | "deflect" | "openHand" | "hordeBreaker" | "slowFall" | "stunningStrike" | "uncannyDodge" | "cunningStrike" | "darkLuck" | "countercharm" | "brutalStrike" | "tacticalMaster" | "indomitable" | "selfRestoration" | "superiorPrey" | "disciplinedSurvivor" | "peerlessSkill" | "hurlThroughHell" | "huntersDefense" | "quiveringPalm" | "combatProwess" | "energyRedirection" | "fate" | "strokeOfLuck" | "counter";
   /** Shown but not pickable (Self-Restoration's tile for a condition you don't have). */
   locked?: boolean;
   /** The roll the offer answers — shown as it fell, so a 20 never reads as a low total. 'boost' (Tactical Mind): the player's own failed check, attackerName the player, sourceName the skill. 'heroicReroll' (Heroic Inspiration, 2024): the player's own failed d20 test, same fields — reroll it, the new roll stands; no Reaction spent. */
@@ -690,6 +690,8 @@ export interface ClientToServerEvents {
     aimGx?: number;
     aimGy?: number;
     /** Cast as a Ritual (out of a fight only): no spell slot, the casting time plus 10 minutes. */
+    /** The plan an omen spell asks about (Augury). */
+    question?: string;
     ritual?: boolean;
     /** Read off this Spell Scroll in the caster's inventory instead of a slot (api combat/runtime/scrolls.ts). */
     scrollId?: string;
@@ -780,6 +782,8 @@ export interface ClientToServerEvents {
   "combat:study:keep": (payload: { replaceId: string | null }) => void;
   /** Moves the caster's own placed illusion (Silent Image) so it is centred on (gx, gy) — a Magic action, within the spell's movesIllusion range of the caster. */
   "combat:illusion:move": (payload: { illusionId: string; gx: number; gy: number }) => void;
+  /** Roll your own rolling hazard (Flaming Sphere) with a Bonus Action — api combat/runtime/rollingHazard.ts. */
+  "combat:hazard:move": (payload: { hazardId: string; gx: number; gy: number }) => void;
   /** Marks actorId's movement as not provoking Opportunity Attacks for the rest of this turn (Participant.disengaging, cleared on their next refillResources). */
   "combat:disengage": (payload: { actorId: string }) => void;
   "combat:movement:sync": (ft: number) => void;

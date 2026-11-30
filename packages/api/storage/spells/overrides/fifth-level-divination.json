@@ -1,38 +1,69 @@
 {
   "Commune": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "What are your (up to three) yes-or-no questions?",
+    "dmRuling": {
+      "noAnswerChance": 0.25,
+      "text": "{caster} casts {spell} and asks their deity: {answer} (DM: a true answer to each — yes, no, or \"unclear\" past the deity's knowledge; a short phrase where one word would mislead.)"
+    },
+    "todo": "The deity's answers are the DM's."
   },
   "Commune with Nature": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Which three facts do you seek — settlements, portals, a CR 10+ Celestial/Elemental/Fey/Fiend/Undead, the most common plant, mineral or Beast, bodies of water?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}, seeking {answer}. (DM: those three facts for the land within 3 miles outdoors, or 300 ft in natural caves; nothing where construction has replaced nature, as in castles and settlements.)"
+    },
+    "todo": "The DM's: whether she's outdoors, underground or in a settlement isn't read."
   },
   "Contact Other Plane": {
-    "resolution": "save",
-    "save": {
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "What are your (up to five) questions?",
+    "selfSave": {
       "ability": "int",
-      "halfOnSave": false
+      "dc": 15,
+      "dice": "6d6",
+      "damageType": "Psychic",
+      "condition": "Incapacitated"
     },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Psychic"
-      },
-      {
-        "type": "condition",
-        "condition": "Incapacitated"
-      }
-    ]
+    "dmRuling": {
+      "text": "{caster} casts {spell}, reaching an otherworldly mind, and asks: {answer} (DM: one word for each — yes, no, maybe, never, irrelevant, unclear — or a short phrase where a word would mislead.)"
+    },
+    "todo": "The DC 15 Int save is hers; a failure is 6d6 Psychic and Incapacitated until a Long Rest (a Greater Restoration ending it isn't wired)."
   },
   "Legend Lore": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Which famous person, place or object?",
+    "dmRuling": {
+      "text": "{caster} spends 10 minutes casting {spell} on {answer}. (DM: a brief summary of its significant lore, accurate but perhaps figurative; sharper the more they already knows. If it isn't truly famous, sad trombone notes sound and the spell fails.)"
+    },
+    "todo": "The lore is the DM's."
   },
   "Rary's Telepathic Bond": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "Who do you link (up to eight willing creatures within 30 ft)?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}, linking {answer}. (DM: for an hour they speak mind to mind at any distance on this plane, whether or not they share a language; a creature with no language isn't linked.)"
+    },
+    "todo": "Telepathic talk is the table's — nothing in the engine gates speech by language at range."
   },
   "Scrying": {
-    "resolution": "save",
-    "save": {
-      "ability": "wis",
-      "halfOnSave": false
-    }
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Which creature (and how well you know it, what of it you hold) or place you have seen?",
+    "dmRuling": {
+      "text": "{caster} spends 10 minutes casting {spell} on {answer}. (DM: a creature makes a DC {dc} Wisdom save, +5 heard of / +0 met / -5 knows well, and -2 a likeness / -4 a possession / -10 a body part; it only feels uneasy. A success: it's safe from this spell for 24 hours. A failure, or a place: an Invisible sensor they see and hears through, moving with a creature, for up to 10 minutes of concentration.)"
+    },
+    "todo": "The save and the sensor are the DM's (the target isn't on the map)."
   }
 }

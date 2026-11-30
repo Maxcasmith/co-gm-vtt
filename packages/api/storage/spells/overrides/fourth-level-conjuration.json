@@ -1,38 +1,271 @@
 {
   "Conjure Minor Elementals": {
     "resolution": "none",
-    "area": {
-      "shape": "emanation",
-      "size": 15,
-      "origin": "self"
-    }
+    "hooks": [
+      {
+        "type": "onHitBonusDamage",
+        "damageType": "Fire",
+        "targetWithinFt": 15,
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "2d8",
+          "tiers": [
+            {
+              "atLevel": 5,
+              "value": "3d8"
+            },
+            {
+              "atLevel": 6,
+              "value": "4d8"
+            },
+            {
+              "atLevel": 7,
+              "value": "5d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "6d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "7d8"
+            }
+          ]
+        },
+        "duration": {
+          "until": "rounds",
+          "rounds": 100
+        }
+      }
+    ],
+    "modeSpells": {
+      "Acid": {
+        "hooks": [
+          {
+            "type": "onHitBonusDamage",
+            "damageType": "Acid",
+            "targetWithinFt": 15,
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "2d8",
+              "tiers": [
+                {
+                  "atLevel": 5,
+                  "value": "3d8"
+                },
+                {
+                  "atLevel": 6,
+                  "value": "4d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "5d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "7d8"
+                }
+              ]
+            },
+            "duration": {
+              "until": "rounds",
+              "rounds": 100
+            }
+          }
+        ]
+      },
+      "Cold": {
+        "hooks": [
+          {
+            "type": "onHitBonusDamage",
+            "damageType": "Cold",
+            "targetWithinFt": 15,
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "2d8",
+              "tiers": [
+                {
+                  "atLevel": 5,
+                  "value": "3d8"
+                },
+                {
+                  "atLevel": 6,
+                  "value": "4d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "5d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "7d8"
+                }
+              ]
+            },
+            "duration": {
+              "until": "rounds",
+              "rounds": 100
+            }
+          }
+        ]
+      },
+      "Fire": {
+        "hooks": [
+          {
+            "type": "onHitBonusDamage",
+            "damageType": "Fire",
+            "targetWithinFt": 15,
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "2d8",
+              "tiers": [
+                {
+                  "atLevel": 5,
+                  "value": "3d8"
+                },
+                {
+                  "atLevel": 6,
+                  "value": "4d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "5d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "7d8"
+                }
+              ]
+            },
+            "duration": {
+              "until": "rounds",
+              "rounds": 100
+            }
+          }
+        ]
+      },
+      "Lightning": {
+        "hooks": [
+          {
+            "type": "onHitBonusDamage",
+            "damageType": "Lightning",
+            "targetWithinFt": 15,
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "2d8",
+              "tiers": [
+                {
+                  "atLevel": 5,
+                  "value": "3d8"
+                },
+                {
+                  "atLevel": 6,
+                  "value": "4d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "5d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "7d8"
+                }
+              ]
+            },
+            "duration": {
+              "until": "rounds",
+              "rounds": 100
+            }
+          }
+        ]
+      }
+    },
+    "todo": "The element is picked at the cast (RAW each attack). The Difficult Terrain for enemies in the Emanation isn't laid."
   },
   "Conjure Woodland Beings": {
-    "resolution": "save",
+    "resolution": "none",
     "save": {
       "ability": "wis",
       "halfOnSave": true
     },
-    "area": {
-      "shape": "emanation",
-      "size": 10,
-      "origin": "self"
-    },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Force"
+        "damageType": "Force",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "5d8",
+          "tiers": [
+            {
+              "atLevel": 5,
+              "value": "6d8"
+            },
+            {
+              "atLevel": 6,
+              "value": "7d8"
+            },
+            {
+              "atLevel": 7,
+              "value": "8d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "9d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "10d8"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "rollingHazard": {
+      "reachFt": 10,
+      "moveFt": 0,
+      "lightFt": 0,
+      "beam": true,
+      "emanation": true
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(120,200,120,0.25)"
+    },
+    "todo": "Spirit Guardians' emanation: every foe saves (RAW the caster may skip one). Disengage as a Bonus Action isn't offered (no HUD unlock for it yet)."
   },
   "Dimension Door": {
     "resolution": "none",
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Force"
-      }
-    ]
+    "area": {
+      "shape": "sphere",
+      "size": 5,
+      "origin": "point"
+    },
+    "rangeFtOverride": 500,
+    "targetsMin": 0,
+    "targetsMax": 1,
+    "teleportsCaster": {
+      "rangeFt": 500,
+      "unseen": true,
+      "bringsOne": true,
+      "blockedDamage": "4d6"
+    },
+    "todo": "Aimed at a cell on the map (\"200 feet straight down\" and other described spots off the map are the DM's). The companion must be within 5 ft and is assumed willing; it lands on the nearest open cell beside her."
   },
   "Doomtide": {
     "resolution": "save",
@@ -58,22 +291,151 @@
       "ability": "str",
       "halfOnSave": false
     },
+    "area": {
+      "shape": "cube",
+      "size": 20,
+      "origin": "point"
+    },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Bludgeoning"
-      },
-      {
-        "type": "condition",
-        "condition": "Restrained"
+        "damageType": "Bludgeoning",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "3d6",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "hooks": [
+      {
+        "type": "recurringDamage",
+        "conditionName": "Restrained",
+        "escapeSkillCheck": "Athletics",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      }
+    ],
+    "difficultTerrain": {
+      "multiplier": 2,
+      "durationRounds": 10
+    },
+    "hazardSave": {
+      "durationRounds": 10,
+      "appliesHooks": true,
+      "oncePerTurn": true
+    },
+    "hazardVisual": {
+      "style": "vines",
+      "color": "rgba(20,10,30,0.55)"
+    },
+    "todo": "The damage rides a failed save only (RAW too); a creature already Restrained by it doesn't save again on entering (Web's rule)."
   },
   "Find Greater Steed": {
     "resolution": "none"
   },
   "Giant Insect": {
-    "resolution": "none"
+    "resolution": "none",
+    "grantsCompanion": {
+      "name": "Giant Spider",
+      "cr": 0,
+      "hp": 30,
+      "ac": 15,
+      "speed": 40,
+      "size": "Large",
+      "creatureType": "Beast",
+      "stats": {
+        "str": 17,
+        "dex": 13,
+        "con": 15,
+        "int": 4,
+        "wis": 14,
+        "cha": 3
+      },
+      "attacks": []
+    },
+    "modeSpells": {
+      "Giant Centipede": {
+        "grantsCompanion": {
+          "name": "Giant Centipede",
+          "cr": 0,
+          "hp": 30,
+          "ac": 15,
+          "speed": 40,
+          "size": "Large",
+          "creatureType": "Beast",
+          "stats": {
+            "str": 17,
+            "dex": 13,
+            "con": 15,
+            "int": 4,
+            "wis": 14,
+            "cha": 3
+          },
+          "attacks": []
+        }
+      },
+      "Giant Spider": {
+        "grantsCompanion": {
+          "name": "Giant Spider",
+          "cr": 0,
+          "hp": 30,
+          "ac": 15,
+          "speed": 40,
+          "size": "Large",
+          "creatureType": "Beast",
+          "stats": {
+            "str": 17,
+            "dex": 13,
+            "con": 15,
+            "int": 4,
+            "wis": 14,
+            "cha": 3
+          },
+          "attacks": []
+        }
+      },
+      "Giant Wasp": {
+        "grantsCompanion": {
+          "name": "Giant Wasp",
+          "cr": 0,
+          "hp": 30,
+          "ac": 15,
+          "speed": 40,
+          "size": "Large",
+          "creatureType": "Beast",
+          "stats": {
+            "str": 17,
+            "dex": 13,
+            "con": 15,
+            "int": 4,
+            "wis": 14,
+            "cha": 3
+          },
+          "attacks": []
+        }
+      }
+    },
+    "summonScales": {
+      "acBase": 11,
+      "hpBase": -10,
+      "hpPerLevel": 10,
+      "attack": {
+        "name": "Poison Jab",
+        "dice": "1d6",
+        "flatBonus": 3,
+        "damageTypeByCreatureType": {
+          "Beast": "Piercing"
+        }
+      },
+      "creatureTypeOptions": [
+        "Beast"
+      ],
+      "replacesOwn": true
+    },
+    "todo": "From memory of the 2024 Giant Insect stat block (not re-checked): AC 11 + level, 30 HP + 10 per level above 4, Speed 40, a Poison Jab at the caster's spell attack for 1d6 + 3 + level Piercing. Its extra 1d4 Poison, Multiattack (half the level), the form's trait (centipede's poison, spider's web, wasp's flight) and sharing her Initiative aren't modelled."
   },
   "Grasping Vine": {
     "resolution": "attack",
@@ -90,7 +452,7 @@
     ]
   },
   "Guardian of Faith": {
-    "resolution": "save",
+    "resolution": "none",
     "save": {
       "ability": "dex",
       "halfOnSave": true
@@ -105,23 +467,49 @@
           "tiers": []
         }
       }
-    ]
+    ],
+    "rollingHazard": {
+      "reachFt": 10,
+      "moveFt": 0,
+      "lightFt": 0,
+      "beam": true,
+      "pack": true,
+      "turnTrigger": "start",
+      "noAppearSave": true,
+      "damageCap": 60,
+      "rounds": 4800
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(255,230,150,0.25)"
+    },
+    "todo": "One cell for the Large guardian; it doesn't block the space it hovers in. It lasts its fight (8 hours outlasts any)."
   },
   "Leomund's Secret Chest": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "dmRuling": {
+      "text": "{caster} casts {spell}: the chest (3 by 2 by 2 ft, up to 12 cubic feet of nonliving things) vanishes to the Ethereal Plane. (DM: a Magic action touching the replica brings it back within 5 ft, and another sends it away again; after 60 days there's a cumulative 5% chance each day the spell ends, leaving it on the Ethereal Plane; casting it again or destroying the replica ends it.)"
+    },
+    "todo": "The DM's: the chest isn't an object in the engine; its contents aren't tracked."
   },
   "Mordenkainen's Faithful Hound": {
-    "resolution": "save",
+    "resolution": "none",
     "save": {
       "ability": "dex",
       "halfOnSave": false
     },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Force"
-      }
-    ]
+    "rollingHazard": {
+      "reachFt": 5,
+      "moveFt": 30,
+      "lightFt": 0,
+      "bite": {
+        "ability": "dex",
+        "dice": "4d8"
+      },
+      "rounds": 4800
+    },
+    "todo": "Seen by everyone on the map (RAW only the caster); barking at creatures within 30 ft, its Truesight, the password and the 300-ft leash are the narrator's. It lasts its fight."
   },
   "Summon Aberration": {
     "resolution": "none"

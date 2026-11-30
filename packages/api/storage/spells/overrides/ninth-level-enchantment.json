@@ -1,21 +1,44 @@
 {
   "Power Word Heal": {
     "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 1,
     "onHit": [
       {
-        "type": "condition",
-        "condition": "Prone"
+        "type": "heal",
+        "noAbilityMod": true,
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "9999",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "cures": {
+      "conditions": [
+        "Charmed",
+        "Frightened",
+        "Paralyzed",
+        "Poisoned",
+        "Stunned"
+      ]
+    },
+    "todo": "Standing from Prone with its Reaction isn't offered."
   },
   "Power Word Kill": {
-    "resolution": "auto",
-    "onHit": [
-      {
-        "type": "damage",
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "powerWord": {
+      "maxHp": 100,
+      "hooks": [],
+      "kills": true,
+      "elseDamage": {
+        "dice": "12d12",
         "damageType": "Psychic"
       }
-    ]
+    },
+    "todo": "A hero it kills is dealt its HP + its maximum (dead, no death saves)."
   },
   "Psychic Scream": {
     "resolution": "save",

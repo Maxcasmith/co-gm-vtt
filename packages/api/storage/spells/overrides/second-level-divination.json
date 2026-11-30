@@ -1,6 +1,12 @@
 {
   "Augury": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "narrative": true,
+    "omen": true,
+    "todo": "Cast as a Ritual from chat (/ritual) has no plan to ask about and is refused; use the sheet. The 25 GP tokens are not enforced until the end-of-level-2 component pass.",
+    "asks": "What do you plan to do in the next 30 minutes?"
   },
   "Beast Sense": {
     "resolution": "none"
@@ -9,23 +15,58 @@
     "resolution": "none"
   },
   "Detect Thoughts": {
-    "resolution": "save",
-    "save": {
-      "ability": "wis",
-      "halfOnSave": false
-    }
+    "resolution": "none",
+    "explorationCastable": true,
+    "modeOptions": [
+      "Sense Thoughts",
+      "Read Thoughts",
+      "Probe Deeper"
+    ],
+    "thoughts": {
+      "rangeFt": 30
+    },
+    "sustainedActions": true,
+    "rangeFtOverride": 30,
+    "todo": "Not modelled: the probed target's Arcana check (an action) to end the spell, the 1 ft stone / 1 in metal / lead thickness rule (any wall or shut door blocks Sense Thoughts), and Read Thoughts on a creature sensed but not seen. Out of a fight the sheet casts it on the caster, so only Sense Thoughts works there (Read/Probe need a fight's creature click)."
   },
   "Find Traps": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "narrative": true,
+    "senses": {
+      "rangeFt": 120,
+      "traps": true
+    },
+    "todo": "A trap is a placed trap entity (the dungeon's or a party's Snare/Alarm); a glyph or other spell that works like one but isn't placed as a trap isn't seen."
   },
   "Fortune's Favor": {
     "resolution": "none"
   },
   "Locate Animals or Plants": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "narrative": true,
+    "asks": "Which kind of beast or plant?",
+    "locates": {
+      "kind": "creature",
+      "rangeFt": 26400,
+      "creatureTypes": [
+        "Beast",
+        "Plant"
+      ]
+    },
+    "todo": "Nonmagical plants are only found as Plant creatures (map props aren't searched for them); beyond the map the DM answers."
   },
   "Locate Object": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "narrative": true,
+    "asks": "Which object, or what kind?",
+    "locates": {
+      "kind": "object",
+      "rangeFt": 1000
+    },
+    "todo": "One reading at the cast (not updated while you concentrate); lead isn't modelled; items carried by creatures aren't searched; 'familiar to you' isn't checked."
   },
   "Mind Spike": {
     "resolution": "save",
@@ -36,22 +77,70 @@
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Psychic"
-      },
-      {
-        "type": "condition",
-        "condition": "Invisible"
+        "damageType": "Psychic",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "3d8",
+          "tiers": [
+            {
+              "atLevel": 3,
+              "value": "4d8"
+            },
+            {
+              "atLevel": 4,
+              "value": "5d8"
+            },
+            {
+              "atLevel": 5,
+              "value": "6d8"
+            },
+            {
+              "atLevel": 6,
+              "value": "7d8"
+            },
+            {
+              "atLevel": 7,
+              "value": "8d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "9d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "10d8"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "hooks": [
+      {
+        "type": "revealedTo",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      }
+    ],
+    "vfx": {
+      "shape": "strike"
+    },
+    "todo": "Knowing its location is modelled as seeing through Invisible and Hide; 'on the same plane' (a Banished or Blinking target) isn't checked."
   },
   "See Invisibility": {
     "resolution": "none",
-    "onHit": [
+    "explorationCastable": true,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Invisible"
+        "type": "seesInvisible",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
       }
-    ]
+    ],
+    "todo": "Rules only: the caster's client still doesn't draw Invisible tokens (it can't click them on the map). Seeing into the Ethereal Plane (Blink) isn't modelled."
   },
   "Warp Sense": {
     "resolution": "none"

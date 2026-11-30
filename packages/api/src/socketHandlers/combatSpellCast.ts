@@ -1,6 +1,7 @@
 import type { DamageContext, Weapon, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, Condition, SpellCombatMeta } from 'shared';
+import { spellTypeOf } from '@/combat/runtime/magicAura.ts';
 import { failsSaveOutright } from '../combat/conditions/restrictions.ts';
-import { hasFeature, ladderSpellNames, offSheetSpells, orbForSpell, orbDay, orbSpellAvailable, castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, featureSpellFor, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, wandCorePerk, castingBlocker, withWandDamageType, asCastBy } from 'shared';
+import { withChosenMode, hasFeature, ladderSpellNames, offSheetSpells, orbForSpell, orbDay, orbSpellAvailable, castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, featureSpellFor, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, wandCorePerk, castingBlocker, withWandDamageType, asCastBy } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -12,13 +13,13 @@ import { spellSaveDc } from '../combat/stateEngine/hooks/DcModifierHook.ts';
 import { blessedHealer, discipleOfLife, healOneInArea, healPoolShares } from '@/combat/runtime/healRiders.ts';
 import { huntersLore } from '@/combat/runtime/huntersPrey.ts';
 import { adv, dis, keptDie, reconcile, rollDice, fmtMod, rollApplicableDamage, rollApplicableHeal } from '../combat/dice.ts';
-import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer, endHostilityCharms } from '../combat/runtime/damage.ts';
+import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer, endHostilityCharms, healingMaxed } from '../combat/runtime/damage.ts';
 import { tryRitualCast } from '../combat/runtime/ritual.ts';
 import { trySpendSpellCast, spellCastBlocker } from '../combat/runtime/resources.ts';
 import { scrollCastFor } from '../combat/runtime/scrollCasts.ts';
 import { emitResources, emitSpellVfx } from '../combat/runtime/shared.ts';
 import { compelledWalk } from '../combat/runtime/forcedMove.ts';
-import { applyCondition, breakSanctuaryOn, revealHidden, effectiveSpeedFor } from '../combat/runtime/statusEffects.ts';
+import { applyCondition, breakSanctuaryOn, actedOffensively, effectiveSpeedFor } from '../combat/runtime/statusEffects.ts';
 import { startConcentrating, isConcentratingOn, breakConcentration } from '../combat/runtime/concentration.ts';
 import { revealToCaster } from '../combat/runtime/senses.ts';
 import { placeIllusion } from '../combat/runtime/illusions.ts';
@@ -39,7 +40,8 @@ import { stabilizeParticipant, stabilizeBlocker, revivifyBlocker, reviveCharacte
 import { legendaryResists } from '../combat/legendary.ts';
 import { postChat } from '../partyGroups.ts';
 import { grantSpellLasting } from '@/combat/runtime/potions.ts';
-import { sleep, cellsOfId, expiryOf, grantItem, grantWeapon, sanitizeFamiliar, companionFor, rememberFamiliar, grantCompanion, effectOriginCell, pendingBonusFor, dashFtFor, trySpendAction, dimensionalTravel, impactVisualFor, placeTrapSpell, placeFollowingObject, placeHazardCells, clearHazardCells, targetsInArea } from './combatHelpers.ts';
+import { castStepRefusal, resolveCastSteps, spendFeaturePool } from './spellCastSteps.ts';
+import { sleep, cellsOfId, expiryOf, grantItem, grantWeapon, sanitizeFamiliar, companionFor, companionsWanted, rememberFamiliar, grantCompanion, effectOriginCell, pendingBonusFor, dashFtFor, trySpendAction, dimensionalTravel, impactVisualFor, placeTrapSpell, placeFollowingObject, placeHazardCells, clearHazardCells, targetsInArea } from './combatHelpers.ts';
 import { empowerDice, metamagicSpell, spendMetamagic } from '../combat/runtime/metamagic.ts';
 import { runRoll } from '../combat/runtime/rollPipeline.ts';
 import { type SpellCastPayload, canonicalTargetIds } from './combatSpellAttack.ts';
@@ -48,20 +50,13 @@ import { grantWandCoreCastTempHp, markWandCoreTargets } from '@/combat/stateEngi
 
   // Save-based spell (single-target or AoE) — computes the DC once, then rolls each
   // affected target's save mechanically and applies damage/conditions behind the curtain.
-/** Spends one use of a feature spell's pool, or says why not. */
-async function spendFeaturePool(cid: string, char: Character, key: string, label: string, alt?: string): Promise<string | null> {
-  const resourceUses = trySpendResource(char, key) ?? (alt ? trySpendResource(char, alt) : undefined); // the fallback pool (Intimidating Presence: a Rage use)
-  if (!resourceUses) return `No uses of ${label} left`;
-  await updateCharacter(cid, char.id, c => ({ ...c, resourceUses }));
-  io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: char.id, resourceUses });
-  return null;
-}
-
 export async function resolvePlayerSpellCast(
   campaignId: string,
-  { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, chosenFamiliar, originGx, originGy, aimGx, aimGy, ritual, metamagic }: SpellCastPayload,
+  { casterId, casterName, spell: spellAsSent, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, chosenFamiliar, originGx, originGy, aimGx, aimGy, ritual, metamagic, question }: SpellCastPayload,
 ): Promise<void> {
+      let spell = withChosenMode(spellAsSent, chosenMode); // a spell of options (Alter Self) casts as the one picked
       const cid = campaignId;
+      if (spell.combat?.sustainedRecast && await isConcentratingOn(cid, casterId, spell.name)) spell = { ...spell, combat: { ...spell.combat, ...spell.combat.sustainedRecast } }; // re-heating (Heat Metal)
       // A caster at 0 HP casts nothing until someone heals them (creature casters have no character: never blocked here).
       const caster = await getCharacter(cid, casterId);
       // Unconscious, or can't cast at all (untrained armor, a dead wand in hand): refused before anything is spent.
@@ -168,17 +163,26 @@ export async function resolvePlayerSpellCast(
       if (spell.combat?.explorationCastable && !fightOf(cid, casterId)) {
         const char = await getCharacter(cid, casterId);
         if (!char) return;
+        const stepRefusal = await castStepRefusal(cid, casterId, casterName, spell, targetIds, false, originGx !== undefined && originGy !== undefined ? { gx: originGx, gy: originGy } : undefined, question, chosenMode);
+        if (stepRefusal) {
+          const sid = playerSocketIds.get(casterId);
+          if (sid) io.to(sid).emit('combat:attack:blocked', { reason: stepRefusal });
+          return;
+        }
         // A feature spell (Divine Sense) pays from its pool out here too.
-        const castRefusal = featureDef ? await spendFeaturePool(cid, char, featureDef.resourceKey, featureDef.poolLabel, featureDef.altResourceKey)
-          : ritual ? await tryRitualCast(cid, casterId, char, spell) : await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
+        const castRefusal = featureDef ? (featureDef.free ? null : await spendFeaturePool(cid, char, featureDef.resourceKey, featureDef.poolLabel, featureDef.altResourceKey))
+          : ritual ? await tryRitualCast(cid, casterId, char, spell)
+          : spell.combat.sustainedActions && await isConcentratingOn(cid, casterId, spell.name) ? null // held already: no slot again
+          : await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
         if (castRefusal) {
           const sid = playerSocketIds.get(casterId);
           if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });
           return;
         }
         await grantWandCoreCastTempHp(cid, char, spell.school);
+        if (await resolveCastSteps(cid, { casterId, casterName, spell, slotLevel, casterLevel: char.level ?? 1, targetIds, chosenMode, question, at: originGx !== undefined && originGy !== undefined ? { gx: originGx, gy: originGy } : undefined, dc: spellSaveDc(getStateEngine(cid), char, spell.name) })) return;
         if (spell.combat.placesTrap) {
-          await placeTrapSpell(cid, char, casterName, spell, originGx, originGy);
+          await placeTrapSpell(cid, char, casterName, spell, originGx, originGy, slotLevel);
           return;
         }
         // A Concentration spell cast out here ends the one before it, same as in a fight, and is held until the timer or a break.
@@ -194,9 +198,10 @@ export async function resolvePlayerSpellCast(
           io.to(campaignRoom(cid)).emit('combat:player:tempHp', { characterId: casterId, characterName: casterName, tempHp: updated?.tempHp ?? 0 });
         }
         if (spell.combat.grantsItem) await grantItem(cid, casterId, spell.combat.grantsItem, spell);
-        if (spell.combat.grantsWeapon) await grantWeapon(cid, casterId, spell.combat.grantsWeapon, spell.name);
+        if (spell.combat.grantsWeapon) await grantWeapon(cid, casterId, spell.combat.grantsWeapon, spell.name, slotLevel);
         if (spell.combat.grantsCompanion) {
-          await grantCompanion(cid, casterId, casterName, companionFor(char, spell, familiar, await expiryOf(cid, spell)));
+          // Animate Dead raises several
+          for (let n = companionsWanted(char, spell, slotLevel); n > 0; n--) await grantCompanion(cid, casterId, casterName, companionFor(char, spell, familiar, await expiryOf(cid, spell), { slotLevel, chosenMode }));
           await rememberFamiliar(cid, casterId, familiar);
         }
         if (spell.combat.followingObject) await placeFollowingObject(cid, casterId, casterName, spell.combat.followingObject, spell);
@@ -212,7 +217,7 @@ export async function resolvePlayerSpellCast(
           for (const ownerId of owners) {
             await registerSpellHooks(getStateEngine(cid), spell.combat.hooks, spell.name, {
               ownerId, casterId, casterLevel: char.level ?? 1, slotLevel,
-              currentRound: 1,
+              currentRound: 1, chosenMode, chosenAbility,
               dc: spellSaveDc(getStateEngine(cid), char, spell.name),
               currentWorldTimeSecs: await getWorldTimeSecs(cid),
             });
@@ -233,9 +238,10 @@ export async function resolvePlayerSpellCast(
 
       // Out of the spell's range: refused before anything is spent, whichever spell it is.
       const rangeReason = sightBlocker(encounter, cid, casterId, spell, targetIds) ?? spellRangeBlocker(encounter, cid, casterId, spell, char.level ?? 1, targetIds, originGx !== undefined && originGy !== undefined ? { gx: originGx, gy: originGy } : undefined);
-      if (rangeReason) {
+      const refusal = await castStepRefusal(cid, casterId, casterName, spell, targetIds, true, originGx !== undefined && originGy !== undefined ? { gx: originGx, gy: originGy } : undefined, question, chosenMode) ?? rangeReason;
+      if (refusal) {
         const sid = playerSocketIds.get(casterId);
-        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: rangeReason });
+        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: refusal });
         return;
       }
 
@@ -278,7 +284,7 @@ export async function resolvePlayerSpellCast(
       // "Target a Beast" / "One Humanoid": a creature of another type isn't a legal target. Refused before anything is spent.
       const typeReason = targetTypeBlocker(spell, targetIds.flatMap(id => {
         const p = encounter.findParticipant(id);
-        return p ? [{ name: p.name, type: (p.isPlayer ? 'Humanoid' : (p.creature?.creatureType ?? 'Humanoid')) as CreatureType, int: p.creature?.stats.int }] : [];
+        return p ? [{ name: p.name, type: spellTypeOf(cid, p), int: p.creature?.stats.int }] : [];
       }));
       if (typeReason) {
         const sid = playerSocketIds.get(casterId);
@@ -333,7 +339,7 @@ export async function resolvePlayerSpellCast(
       let featureUses: Record<string, number> | undefined;
       if (feature) {
         const rebuilt = feature.owns(char) ? feature.build(char, spell) : undefined;
-        featureUses = rebuilt ? trySpendResource(char, feature.resourceKey) ?? (feature.altResourceKey ? trySpendResource(char, feature.altResourceKey) : undefined) : undefined; // the fallback pool (Intimidating Presence's Rage use)
+        featureUses = !rebuilt ? undefined : feature.free ? { ...char.resourceUses } : trySpendResource(char, feature.resourceKey) ?? (feature.altResourceKey ? trySpendResource(char, feature.altResourceKey) : undefined); // the fallback pool (Intimidating Presence's Rage use)
         if (!rebuilt || !featureUses) {
           const sid = playerSocketIds.get(casterId);
           if (sid) io.to(sid).emit('combat:attack:blocked', { reason: rebuilt ? `No uses of ${feature.poolLabel} left` : `You don't have ${feature.name}` });
@@ -399,16 +405,20 @@ export async function resolvePlayerSpellCast(
       emitSpellVfx(cid, { casterId, casterName, spell, targetIds, chosenDamageType, originGx, originGy, aimGx, aimGy });
       // A concentration casting ends the old one here, before anything this cast lays down: breaking it after (startConcentrating)
       // takes this cast's own hooks and ground with it, since both share caster + spell name (a second Create Bonfire cleared both fires).
-      if (requiresConcentration(spell)) await breakConcentration(cid, casterId);
+      if (requiresConcentration(spell) && !(alreadySustaining && spell.combat?.sustainedActions)) await breakConcentration(cid, casterId);
       await breakSanctuaryOn(cid, casterId);
-      await revealHidden(cid, casterId); // attacking or casting ends a Hide
+      await actedOffensively(cid, casterId); // attacking or casting ends a Hide (and Invisibility)
 
       const combat = spell.combat;
+
+      // Cures, ended bonds, and the spells that resolve wholly in a level-2 system (Aid, Arcane Lock): spellCastSteps.ts.
+      if (await resolveCastSteps(cid, { casterId, casterName, spell, slotLevel, casterLevel: char.level ?? 1, targetIds, chosenMode, question, inFight: true, aim: aimGx !== undefined && aimGy !== undefined ? { gx: aimGx, gy: aimGy } : undefined, at: originGx !== undefined && originGy !== undefined ? { gx: originGx, gy: originGy } : undefined, dc: spellSaveDc(getStateEngine(cid), char, spell.name) })) return;
 
       // Lasting effects (Fly, Darkvision): laid on the creatures picked, as many as the slot buys, held by concentration if it has one.
       if (combat?.grantsLasting?.length) {
         const owners = targetIds.length ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : [casterId];
         await grantSpellLasting(cid, casterId, spell, owners);
+        for (const ownerId of combat.hooks?.length ? owners : []) await registerSpellHooks(getStateEngine(cid), combat.hooks!, spell.name, { ownerId, casterId, casterLevel: char.level ?? 1, slotLevel, currentRound: encounter.currentRound?.number ?? 1, currentWorldTimeSecs: await getWorldTimeSecs(cid) }); // and its hooks (Gaseous Form)
         if (requiresConcentration(spell)) await startConcentrating(cid, casterId, spell.name, owners, [], undefined, concentrationSecsAt(spell, slotLevel));
         void postChat(cid, { text: `${casterName} casts ${spell.name}.`, senderName: 'System', timestamp: Date.now() }, [casterId]);
         return;
@@ -437,7 +447,7 @@ export async function resolvePlayerSpellCast(
       // placesTrap spell. The trap sits inert until checkTrapAt (shared with dungeon-authored
       // traps) fires when something later steps on its cell.
       if (combat?.placesTrap) {
-        await placeTrapSpell(cid, char, casterName, spell, originGx, originGy);
+        await placeTrapSpell(cid, char, casterName, spell, originGx, originGy, slotLevel);
         return;
       }
 
@@ -491,7 +501,8 @@ export async function resolvePlayerSpellCast(
             chosenDamageType,
             heldWeaponId: char.equipment?.mainHand,
           });
-          if (combat.grantsWeapon) await grantWeapon(cid, casterId, combat.grantsWeapon, spell.name);
+          if (combat.grantsWeapon) await grantWeapon(cid, casterId, combat.grantsWeapon, spell.name, slotLevel);
+          if (combat.grantsCompanion) await grantCompanion(cid, casterId, casterName, companionFor(char, spell, familiar, await expiryOf(cid, spell), { slotLevel, chosenMode })); // a summon beside its hooks (Summon Dragon's shared Resistance)
           if (combat.dashOnCast) {
             const sid = playerSocketIds.get(casterId);
             if (sid) io.to(sid).emit('movement:granted', { ft: await dashFtFor(cid, char) });
@@ -502,9 +513,9 @@ export async function resolvePlayerSpellCast(
           // GM can narrate what it senses. Previously fell through to a silent no-op here.
           await revealToCaster(cid, casterId, casterName, spell, targetIds);
           if (combat?.grantsItem) await grantItem(cid, casterId, combat.grantsItem, spell);
-          if (combat?.grantsWeapon) await grantWeapon(cid, casterId, combat.grantsWeapon, spell.name);
+          if (combat?.grantsWeapon) await grantWeapon(cid, casterId, combat.grantsWeapon, spell.name, slotLevel);
           if (combat?.grantsCompanion) {
-            await grantCompanion(cid, casterId, casterName, companionFor(char, spell, familiar, await expiryOf(cid, spell)));
+            for (let n = companionsWanted(char, spell, slotLevel); n > 0; n--) await grantCompanion(cid, casterId, casterName, companionFor(char, spell, familiar, await expiryOf(cid, spell), { slotLevel, chosenMode })); // Animate Objects: several
             await rememberFamiliar(cid, casterId, familiar);
           }
           if (combat?.followingObject) await placeFollowingObject(cid, casterId, casterName, combat.followingObject, spell);
@@ -534,7 +545,7 @@ export async function resolvePlayerSpellCast(
       if (combat?.obscuresArea && originGx !== undefined && originGy !== undefined) {
         const base = combat.area ?? { shape: 'sphere' as const, size: 20, origin: 'point' as const };
         const grown = { ...base, size: base.size + (combat.areaGrowthPerSlotFt ?? 0) * Math.max(0, slotLevel - spell.level) };
-        placeHazardCells(cid, { gx: originGx, gy: originGy }, grown, { obscures: true, durationRounds: combat.obscuresArea.durationRounds }, encounter, { casterId, name: spell.name }, combat.hazardVisual);
+        placeHazardCells(cid, { gx: originGx, gy: originGy }, grown, { obscures: true, darkness: combat.obscuresArea.darkness, durationRounds: combat.obscuresArea.durationRounds }, encounter, { casterId, name: spell.name }, combat.hazardVisual);
         const msg = { text: `${casterName} casts ${spell.name}.`, senderName: 'System', timestamp: Date.now() };
         void postChat(cid, msg, [casterId]);
       }
@@ -565,7 +576,7 @@ export async function resolvePlayerSpellCast(
         // A spell that names its target count (Magic Missile's darts, Bless's three) gets no more than the slot buys.
         // A spell that only lays terrain (Fog Cloud) has nothing to do to the creatures inside it.
         const terrainOnly = !!combat?.obscuresArea && !combat.hooks?.length && !combat.onHit?.length;
-        const picked = terrainOnly ? [] : combat?.targetsMax !== undefined && !combat.area ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : targetIds;
+        const picked = terrainOnly ? [] : combat?.targetsMax !== undefined ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : targetIds;
         // Preserve Life: one pool split among the picks (Bloodied ones only, none past half).
         const poolShares = combat?.healPool !== undefined
           ? healPoolShares(combat.healPool, picked.flatMap(id => encounter.findParticipant(id) ?? []).filter(p => !p.isDead()))
@@ -582,14 +593,14 @@ export async function resolvePlayerSpellCast(
 
           if (combat?.hooks?.length) {
             // A mark is the caster's (Hex's extra damage), but a curse on the creature itself belongs to it (Hex's check Disadvantage).
-            const hookCtx = { casterId, casterLevel: char.level ?? 1, slotLevel, currentRound: encounter.currentRound?.number ?? 1, dc, currentWorldTimeSecs, casterAbilityMod: healAbilityMod, chosenDamageType, chosenSkill, chosenAbility };
+            const hookCtx = { casterId, casterLevel: char.level ?? 1, slotLevel, currentRound: encounter.currentRound?.number ?? 1, dc, currentWorldTimeSecs, casterAbilityMod: healAbilityMod, chosenDamageType, chosenSkill, chosenAbility, chosenMode };
             await registerSpellHooks(engine, combat.hooks.filter(h => !hookOwnerIsCaster || !h.onTarget), spell.name, {
               ...hookCtx, ownerId: hookOwnerIsCaster ? casterId : targetId, markedTargetId: hookOwnerIsCaster ? targetId : undefined,
             });
             const cursed = hookOwnerIsCaster ? combat.hooks.filter(h => h.onTarget) : [];
             if (cursed.length) {
               await registerSpellHooks(engine, cursed, spell.name, {
-                ...hookCtx, ownerId: targetId, targetCreatureType: participant.isPlayer ? 'Humanoid' : (participant.creature?.creatureType ?? 'Humanoid'),
+                ...hookCtx, ownerId: targetId, targetCreatureType: spellTypeOf(cid, participant),
               });
               cursedIds.push(targetId);
             }
@@ -599,7 +610,7 @@ export async function resolvePlayerSpellCast(
           // Instant auto-hit damage on the spot (Witch Bolt redirects, Magic Missile darts) — no
           // roll, applies immediately rather than waiting on a hook, so redirecting to a new
           // target each activation needs no persistent mark to track.
-          const targetType: CreatureType = participant.isPlayer ? 'Humanoid' : (participant.creature?.creatureType ?? 'Humanoid');
+          const targetType: CreatureType = spellTypeOf(cid, participant);
           const rolledDamage = rollApplicableDamage(combat?.onHit, targetType, char.level ?? 1, slotLevel, chosenDamageType, undefined, empowerDice(char, spell));
           if (rolledDamage) {
             const dmgCtx = await engine.trigger('beforeDamage', {
@@ -618,7 +629,7 @@ export async function resolvePlayerSpellCast(
           }
 
           // Life 17 Supreme Healing: a spell's healing dice at their highest.
-          const rolled = rollApplicableHeal(combat?.onHit, char.level ?? 1, slotLevel, healAbilityMod, hasFeature(char, 'Supreme Healing'));
+          const rolled = rollApplicableHeal(combat?.onHit, char.level ?? 1, slotLevel, healAbilityMod, hasFeature(char, 'Supreme Healing') || healingMaxed(cid, targetId)); // Beacon of Hope
           const share = poolShares?.get(targetId);
           const rolledHeal = rolled ? { total: rolled.total + discipleOfLife(char, slotLevel) } : share ? { total: share } : undefined;
           if (rolledHeal) {
@@ -658,14 +669,15 @@ export async function resolvePlayerSpellCast(
       // A feature spell casts with its own ability (Breath Weapon's Con, Divine Spark's Wis) — spellcastingAbilityFor reads FEATURE_SPELLS.
       const casterSpellAbility = spellcastingAbilityFor(char, spell.name);
       const casterAbilityMod = statMod(char.stats[casterSpellAbility]);
-      const dc = spellSaveDc(engine, char, spell.name, casterSpellAbility);
+      const dc = spell.combat?.fixedDc ?? spellSaveDc(engine, char, spell.name, casterSpellAbility); // a given breath keeps its caster's DC
 
       const saveAbility = combat?.save?.ability ?? casterSpellAbility;
       const halfOnSave = combat?.save?.halfOnSave ?? false;
       // A spell whose effect depends on the word chosen (Command) carries one hook set per word; the first word is the default.
       const command = combat?.commandEffects ? combat.commandEffects[chosenCommand ?? combat.commandOptions?.[0] ?? ''] ?? { hooks: [] } : undefined;
       const effectiveOnHit = combat?.onHit;
-      const effectiveHooks = command?.hooks ?? combat?.hooks;
+      const picked = combat?.hookOptions ? combat.hookOptions[chosenMode ?? ''] ?? Object.values(combat.hookOptions)[0] : undefined; // Calm Emotions' pick
+      const effectiveHooks = command?.hooks ?? picked ?? combat?.hooks;
 
       // Entangle / Grease / Create Bonfire: the ground the spell lays — Difficult Terrain, and/or ground that makes whoever enters it or
       // ends a turn in it save (burning, or falling Prone). One set of cells carries both, so a cell is never drawn or pruned twice.
@@ -674,14 +686,16 @@ export async function resolvePlayerSpellCast(
       const hz = combat?.hazardSave;
       const hzDmg = hz ? combat?.onHit?.find(e => e.type === 'damage') : undefined;
       const hzDice = hzDmg ? (resolveSpellDamageDice(hzDmg.scaling, char.level ?? 1, slotLevel) ?? hzDmg.scaling?.base) : undefined;
-      const saveEffect = hz && (hzDice || hz.condition)
-        ? { id: randomUUID(), ability: saveAbility, dc, dice: hzDice, damageType: hzDice ? hzDmg?.damageType ?? 'Fire' : undefined, condition: hz.condition, oncePerTurn: hz.oncePerTurn ?? true }
+      const saveEffect = hz && (hzDice || hz.condition || hz.appliesHooks || hz.pushFt)
+        ? { id: randomUUID(), ability: saveAbility, dc, dice: hzDice, damageType: hzDice ? hzDmg?.damageType ?? 'Fire' : undefined, condition: hz.condition, oncePerTurn: hz.oncePerTurn ?? true,
+          turnTrigger: hz.turnTrigger, pushFt: hz.pushFt, ...(hz.breaksConcentration ? { breaksConcentration: true } : {}), ...(hz.losesActions ? { losesActions: true } : {}), ...(hz.appliesHooks ? { hookSpell: { name: spell.name, slotLevel, casterLevel: char.level ?? 1 } } : {}) }
         : undefined;
       if (hazardOrigin && (combat?.difficultTerrain || saveEffect)) {
         placeHazardCells(cid, hazardOrigin, hazardArea, {
           multiplier: combat?.difficultTerrain?.multiplier, durationRounds: combat?.difficultTerrain?.durationRounds ?? hz?.durationRounds ?? 10, saveEffect,
-        }, encounter, { casterId, name: spell.name }, combat?.hazardVisual);
+        }, encounter, { casterId, name: spell.name }, combat?.hazardVisual, aimGx !== undefined && aimGy !== undefined ? { gx: aimGx, gy: aimGy } : undefined);
         if (hz?.ignites) await igniteObjectsIn(cid, encounter, { gx: Math.round(originGx!), gy: Math.round(originGy!) }, hazardArea.size);
+        if (hz?.douses) await extinguishArea(cid, encounter, { gx: Math.floor(originGx!), gy: Math.floor(originGy!) }, hazardArea.shape === 'cube' ? hazardArea.size : hazardArea.size * 2); // Sleet Storm
       }
 
       // "Flammable objects in the area that aren't worn or carried start burning" (Burning Hands): the template the caster aimed picks the props.
@@ -716,7 +730,7 @@ export async function resolvePlayerSpellCast(
       // A thrown object's targets are whoever stands in its path, in flight order — not what the client listed.
       const launch = combat?.launchesObject ? planLaunch(cid, encounter, targetIds, combat.launchesObject.rangeFt) : undefined;
       let launchStruck: { id: string; damageRoll: number | undefined } | undefined;
-      const savePicked = launch ? launch.creatureIds : combat?.targetsMax !== undefined && !combat.area ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : targetIds;
+      const savePicked = combat?.hazardSave?.noCastSave ? [] : launch ? launch.creatureIds : combat?.targetsMax !== undefined ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : targetIds;
       await endTethersOnCasterTargets(cid, casterId, savePicked.filter(id => hostileToCaster.has(id))); // a spell on an enemy ends a Compelled Duel on anyone else
       for (const targetId of savePicked) {
         if (hostileIds && !hostileIds.has(targetId)) continue;
@@ -745,12 +759,12 @@ export async function resolvePlayerSpellCast(
         // Same modifier set every other save reads (rollSave) — Bless/Bane/Mind Sliver included.
         const aura = await auraSaveLines(cid, targetId, saveAbility);
         let breakdown = (await runRoll(cid, { rollerId: targetId, rollerName: participant.name, kind: 'save', label: `${spell.name} save`, ability: saveAbility, dcs: [dc] },
-          () => rollSave(engine, targetId, saveStats, targetChar ?? participant.creature ?? {}, targetChar, saveAbility, [combat?.advantageIfFighting && hostileToCaster.has(targetId) && adv(`${casterName} is fighting it`), heightened === targetId && dis('Heightened Spell')], effectConditions(effectiveOnHit, effectiveHooks), [...coverEffect.modifiers, ...aura, ...spellbreakerLines(targetChar, true)]))).breakdown;
+          () => rollSave(engine, targetId, saveStats, targetChar ?? participant.creature ?? {}, targetChar, saveAbility, [combat?.advantageIfFighting && hostileToCaster.has(targetId) && adv(`${casterName} is fighting it`), heightened === targetId && dis('Heightened Spell'), !!combat?.saveDisadvantageIf?.creatureTypes.includes(spellTypeOf(cid, participant)) && dis(`${spellTypeOf(cid, participant)}: ${spell.name}`)], effectConditions(effectiveOnHit, effectiveHooks), [...coverEffect.modifiers, ...aura, ...spellbreakerLines(targetChar, true)]))).breakdown;
         const d20 = keptDie(breakdown);
         const saveBonus = breakdown.total - d20;
         // Friends: automatic success against a non-Humanoid, against someone you're fighting, or on a
         // repeat cast within the cooldown. The roll above still shows, but cannot fail.
-        const gateType: CreatureType = participant.isPlayer ? 'Humanoid' : (participant.creature?.creatureType ?? 'Humanoid');
+        const gateType: CreatureType = spellTypeOf(cid, participant);
         const autoSaveReason =
           combat?.affectsOnly && !combat.affectsOnly.includes(gateType) ? `${participant.name} isn't a ${combat.affectsOnly.join(' or ')}`
           : combat?.autoSavesIfHostile && hostileToCaster.has(targetId) ? `you're fighting ${participant.name}`
@@ -790,7 +804,7 @@ export async function resolvePlayerSpellCast(
         // A boss may turn a failed save that would lay a condition into a success (combat/legendary.ts).
         // Paralyzed, Petrified, Stunned, Unconscious: a Strength or Dexterity save fails outright.
         const outright = failsSaveOutright(participant.isPlayer ? targetChar?.conditions : participant.creature?.conditions, saveAbility);
-        const saved = careful.has(targetId) || (saveCtx.saved && !outright) || !!autoSaveReason || await legendaryResists(cid, participant.creature, effectConditions(effectiveOnHit, effectiveHooks).length > 0);
+        const saved = !(combat?.alliesWilling && !hostileToCaster.has(targetId)) && (careful.has(targetId) || (saveCtx.saved && !outright) || !!autoSaveReason || await legendaryResists(cid, participant.creature, effectConditions(effectiveOnHit, effectiveHooks).length > 0));
         console.log(`[spell-save] ${participant.name} vs ${spell.name} DC${saveCtx.dc}: d20=${roll}${fmtMod(saveCtx.saveBonus)}=${total} — ${saved ? 'SAVE' : 'FAIL'}`);
 
         // What was commanded, and whether it took.
@@ -802,7 +816,7 @@ export async function resolvePlayerSpellCast(
           void postChat(cid, cmdMsg, [casterId]);
         }
 
-        const targetType: CreatureType = participant.isPlayer ? 'Humanoid' : (participant.creature?.creatureType ?? 'Humanoid');
+        const targetType: CreatureType = spellTypeOf(cid, participant);
         const targetSize = participant.isPlayer && targetChar ? characterSize(targetChar) : (participant.creature?.size ?? 'Medium');
         const conditionEffects = (effectiveOnHit ?? []).filter(e => e.type === 'condition' && effectApplies(e, targetType, targetSize));
         const forcedMove = (effectiveOnHit ?? []).find(e => (e.type === 'push' || e.type === 'pull') && effectApplies(e, targetType, targetSize));
@@ -874,6 +888,7 @@ export async function resolvePlayerSpellCast(
 
         // Lingering effects attach to whoever failed — Tasha's Caustic Brew coating a creature
         // in acid that ticks at the start of each of its turns until the spell ends.
+        if (saved && !autoSaveReason && combat?.hooksOnSave?.length) await registerSpellHooks(engine, combat.hooksOnSave, `${spell.name} (saved)`, { ownerId: targetId, casterId, casterLevel: char.level ?? 1, slotLevel, currentRound: encounter.currentRound?.number ?? 1, dc, currentWorldTimeSecs });
         if (!saved && effectiveHooks?.length) {
           await registerSpellHooks(engine, effectiveHooks, spell.name, {
             ownerId: targetId,
@@ -882,7 +897,7 @@ export async function resolvePlayerSpellCast(
             slotLevel,
             currentRound: encounter.currentRound?.number ?? 1,
             targetCreatureType: targetType,
-            dc,
+            dc, chosenAbility, // Contagion's picked ability
             currentWorldTimeSecs,
           });
           hookedTargetIds.push(targetId);

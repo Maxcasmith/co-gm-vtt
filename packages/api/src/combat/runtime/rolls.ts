@@ -12,7 +12,7 @@ import type { IllusionTagHook } from '../stateEngine/hooks/IllusionTagHook.ts';
 import { legendaryResists } from '../legendary.ts';
 import { isRaging } from '@/combat/stateEngine/passiveClassHooks.ts';
 import { runRoll } from './rollPipeline.ts';
-import { auraSaveLines } from '@/combat/runtime/auras.ts';
+import { auraCheckLines, auraSaveLines } from '@/combat/runtime/auras.ts';
 import { findSpell } from '../../routes/spells.ts';
 
 const PHYSICAL_DAMAGE = ['bludgeoning', 'piercing', 'slashing'];
@@ -44,7 +44,8 @@ function abilityLine(stats: CharacterStats, ability: AbilityKey): RollModifier {
 export function saveModifiers(engine: StateEngine, ownerId: string, stats: CharacterStats, char: Character | undefined, ability: AbilityKey): RollModifier[] {
   const lines = [abilityLine(stats, ability)];
   if (char && proficientSaves(char).includes(ability)) lines.push({ label: 'Proficiency', value: char.proficiencyBonus ?? 2 });
-  const hooks = [...engine.getHooksOwnedBy(ownerId, 'rollModifier'), ...engine.getHooksOwnedBy(ownerId, 'rollModifierSaveOnly')] as RollModifierHook[];
+  const hooks = ([...engine.getHooksOwnedBy(ownerId, 'rollModifier'), ...engine.getHooksOwnedBy(ownerId, 'rollModifierSaveOnly')] as RollModifierHook[])
+    .filter(h => !h.saveAbility || h.saveAbility === ability); // Slow: Dex saves only
   return [...lines, ...(char ? itemBonusLines(char, 'saves') : []), ...exhaustionLine(char), ...rollAndConsumeRollMods(engine, hooks)];
 }
 
@@ -87,7 +88,7 @@ export function rollSave(engine: StateEngine, ownerId: string, stats: CharacterS
   const eldritchMind = ability === 'con' && againstConditions.includes('Concentrating') && char?.invocations?.includes('Eldritch Mind');
   // Barbarian 2 Danger Sense: Advantage on Dexterity saves unless Incapacitated (Stunned, Paralyzed, ... included).
   const dangerSense = ability === 'dex' && !!char && classLevel(char, 'Barbarian') >= 2 && !restrictionsOf(holder.conditions).noActions;
-  return indomitableMight(withModifiers(rollD20([...conditionModeSources(holder, 'save', ability), ...hookSaveModeSources(engine, ownerId, ability), ...extraSources, speciesTrait && { label: speciesTrait, sign: 1 }, eldritchMind && { label: 'Eldritch Mind', sign: 1 }, dangerSense && { label: 'Danger Sense', sign: 1 }], char), [...saveModifiers(engine, ownerId, stats, char, ability), ...extraModifiers]), stats, char, ability);
+  return indomitableMight(withModifiers(rollD20([...conditionModeSources(holder, 'save', ability), ...hookSaveModeSources(engine, ownerId, ability, againstConditions), ...extraSources, speciesTrait && { label: speciesTrait, sign: 1 }, eldritchMind && { label: 'Eldritch Mind', sign: 1 }, dangerSense && { label: 'Danger Sense', sign: 1 }], char), [...saveModifiers(engine, ownerId, stats, char, ability), ...extraModifiers]), stats, char, ability);
 }
 
 /** Barbarian 18 Indomitable Might: a Strength check or saving throw totalling less than the Strength score uses the score. */
@@ -112,16 +113,19 @@ function primalKnowledgeAbility(engine: StateEngine, ownerId: string, stats: Cha
 }
 
 /** Rolls a d20 ability/skill check for a known roller — the exploration roll:check and rollSkillCheck share it. */
-export function rollCheck(engine: StateEngine, ownerId: string, stats: CharacterStats, holder: { conditions?: ActiveCondition[] | undefined }, char: Character | undefined, ability: AbilityKey, skill?: string, extraSources: Parameters<typeof rollD20>[0] = []): RollBreakdown {
+/** `extraModifiers` — terms the caller knows and the roller's own state doesn't (an aura's: auraCheckLines). */
+export function rollCheck(engine: StateEngine, ownerId: string, stats: CharacterStats, holder: { conditions?: ActiveCondition[] | undefined }, char: Character | undefined, ability: AbilityKey, skill?: string, extraSources: Parameters<typeof rollD20>[0] = [], extraModifiers: RollModifier[] = []): RollBreakdown {
   ability = primalKnowledgeAbility(engine, ownerId, stats, char, ability, skill);
   // Champion 3 Remarkable Athlete: Advantage on Strength (Athletics) checks.
   const athlete = skill === 'Athletics' && !!char && hasFeature(char, 'Remarkable Athlete') && adv('Remarkable Athlete');
   // Armor (or a shield) with Stealth Disadvantage.
   const noisy = skill === 'Stealth' && char ? stealthDisadvantageFrom(char) : undefined;
-  const rolled = withModifiers(rollD20([...conditionModeSources(holder, 'check', ability), ...hookCheckModeSources(engine, ownerId, ability), ...extraSources, athlete, noisy && dis(noisy.name)], char), checkModifiers(engine, ownerId, stats, char, ability, skill));
+  const rolled = withModifiers(rollD20([...conditionModeSources(holder, 'check', ability), ...hookCheckModeSources(engine, ownerId, ability), ...extraSources, athlete, noisy && dis(noisy.name)], char), [...checkModifiers(engine, ownerId, stats, char, ability, skill), ...extraModifiers]);
   // Rogue 7 Reliable Talent: a d20 of 9 or lower on a check with a proficient skill counts as a 10.
   const d20 = keptDie(rolled);
-  return indomitableMight(d20 < 10 && !!char && !!skill && proficientIn(char, skill) && hasFeature(char, 'Reliable Talent') ? reconcile(rolled, 10, rolled.total - d20) : rolled, stats, char, ability);
+  // Glibness: a Charisma check's d20 counts as 15 at least.
+  const floor = Math.max(!!char && !!skill && proficientIn(char, skill) && hasFeature(char, 'Reliable Talent') ? 10 : 0, ability === 'cha' && engine.hasHookOwnedBy(ownerId, 'glibness') ? 15 : 0);
+  return indomitableMight(d20 < floor ? reconcile(rolled, floor, rolled.total - d20) : rolled, stats, char, ability);
 }
 
 /**
@@ -175,9 +179,10 @@ export async function rollSkillCheck(
   const stats = creature?.stats ?? char?.stats;
   if (!stats) return { succeeded: true, roll: 0, bonus: 0, total: 0, breakdown: undefined };
 
+  const aura = await auraCheckLines(cid, targetId, skill); // Pass without Trace's +10 Stealth
   // Through the roll stages (rollPipeline.ts) — where Tactical Mind and the like see it against its DC.
   const { breakdown } = await runRoll(cid, { rollerId: targetId, rollerName: participant?.name ?? char?.name ?? targetId, kind: 'check', label: skill, skill, ability, dcs: [dc] },
-    () => rollCheck(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, skill, extraSources));
+    () => rollCheck(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, skill, extraSources, aura));
   const roll = keptDie(breakdown);
   return { succeeded: breakdown.total >= dc, roll, bonus: breakdown.total - roll, total: breakdown.total, breakdown };
 }

@@ -539,6 +539,7 @@ useEffect(() => {
     socket.on('combat:study:moves', data => dispatch('vtt:combat:study:moves', data));
     socket.on('combat:study:full', data => dispatch('vtt:combat:study:full', data));
     const unsubMoveImage    = on('vtt:combat:illusion:move', payload => socket.emit('combat:illusion:move', payload));
+    const unsubMoveHazard   = on('vtt:combat:hazard:move', payload => socket.emit('combat:hazard:move', payload));
     const unsubRelease      = on('vtt:combat:grapple:release', payload => socket.emit('combat:grapple:release', payload));
     const unsubLevelUp      = on('vtt:character:levelUp', payload => socket.emit('character:levelUp', payload));
     socket.on('character:levelUp:result', result => dispatch('vtt:character:levelUp:result', result));
@@ -584,7 +585,7 @@ useEffect(() => {
       unsubStand();
       unsubStudy();
       unsubEnemySkill.forEach(u => u());
-      unsubMoveImage();
+      unsubMoveImage(); unsubMoveHazard();
       unsubRelease();
       unsubLevelUp();
       unsubRestChoices();

@@ -8,17 +8,45 @@
     }
   },
   "Beacon of Hope": {
-    "resolution": "none"
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 12,
+    "hooks": [
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "wis",
+        "advantage": true,
+        "savesOnly": true,
+        "alsoDeathSaves": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "maxHealing",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      }
+    ],
+    "todo": "\"Any number of creatures\" is capped at 12 targets. Healing at its most: spells' healing dice (Cure Wounds, Healing Word, Prayer of Healing's rest aside) and potions; a class feature's or a creature's own heal still rolls."
   },
   "Counterspell": {
-    "resolution": "save",
-    "save": {
-      "ability": "con",
-      "halfOnSave": false
-    }
+    "resolution": "none",
+    "counters": {
+      "rangeFt": 60
+    },
+    "todo": "Offered only against a creature's special action named for a spell (executeSpecialAction); a creature's plain attack named for a spell (Fire Bolt in its attacks) and a hero's own casts aren't counterable yet. Cast from the reaction offer only, never from the hotbar."
   },
   "Dispel Magic": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "dispels": true,
+    "todo": "A creature or a door/container (Arcane Lock). A magical effect on the ground (a zone, hazard cells, a placed illusion) can't be picked as the target yet. Out of a fight it aims at an object only (exploration targeting is the map's entities)."
   },
   "Glyph of Warding": {
     "resolution": "save",
@@ -26,38 +54,318 @@
       "ability": "dex",
       "halfOnSave": true
     },
-    "area": {
-      "shape": "cube",
-      "size": 20,
-      "origin": "point"
-    }
+    "placesTrap": true,
+    "explorationCastable": true,
+    "notInCombat": true,
+    "trapBlastFt": 20,
+    "modeSpells": {
+      "Acid": {
+        "onHit": [
+          {
+            "type": "damage",
+            "damageType": "Acid",
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "5d8",
+              "tiers": [
+                {
+                  "atLevel": 4,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 5,
+                  "value": "7d8"
+                },
+                {
+                  "atLevel": 6,
+                  "value": "8d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "9d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "10d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "11d8"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "Cold": {
+        "onHit": [
+          {
+            "type": "damage",
+            "damageType": "Cold",
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "5d8",
+              "tiers": [
+                {
+                  "atLevel": 4,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 5,
+                  "value": "7d8"
+                },
+                {
+                  "atLevel": 6,
+                  "value": "8d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "9d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "10d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "11d8"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "Fire": {
+        "onHit": [
+          {
+            "type": "damage",
+            "damageType": "Fire",
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "5d8",
+              "tiers": [
+                {
+                  "atLevel": 4,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 5,
+                  "value": "7d8"
+                },
+                {
+                  "atLevel": 6,
+                  "value": "8d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "9d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "10d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "11d8"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "Lightning": {
+        "onHit": [
+          {
+            "type": "damage",
+            "damageType": "Lightning",
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "5d8",
+              "tiers": [
+                {
+                  "atLevel": 4,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 5,
+                  "value": "7d8"
+                },
+                {
+                  "atLevel": 6,
+                  "value": "8d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "9d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "10d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "11d8"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "Thunder": {
+        "onHit": [
+          {
+            "type": "damage",
+            "damageType": "Thunder",
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "5d8",
+              "tiers": [
+                {
+                  "atLevel": 4,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 5,
+                  "value": "7d8"
+                },
+                {
+                  "atLevel": 6,
+                  "value": "8d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "9d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "10d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "11d8"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "todo": "Explosive rune only: a spell glyph (a stored spell) isn't modelled. The trigger is stepping on its cell; anyone not on the caster's side sets it off (custom triggers, creature-type filters and passwords aren't). The 10-ft move-breaks-it rule doesn't apply (glyphs sit on the map). Spotted like any hidden trap (its DC the spell save DC)."
   },
   "Intellect Fortress": {
     "resolution": "none"
   },
   "Magic Circle": {
-    "resolution": "save",
-    "save": {
-      "ability": "cha",
-      "halfOnSave": false
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "wardCircle": {
+      "radiusFt": 10,
+      "types": [
+        "Celestial",
+        "Elemental",
+        "Fey",
+        "Fiend",
+        "Undead"
+      ],
+      "prisonMode": "Keep them in"
     },
-    "area": {
-      "shape": "cylinder",
-      "size": 10,
-      "width": 20,
-      "origin": "point"
-    }
+    "modeSpells": {
+      "Keep them out": {},
+      "Keep them in": {}
+    },
+    "todo": "Wards all five types at once (RAW you choose one or more). The cylinder's 20-ft height and teleporting in (a Charisma save) aren't modelled; possession isn't either. Only the AI's willing walk is barred (a player-controlled creature of the type isn't)."
   },
   "Mass Healing Word": {
-    "resolution": "none"
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 6,
+    "onHit": [
+      {
+        "type": "heal",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "2d4",
+          "tiers": [
+            {
+              "atLevel": 4,
+              "value": "3d4"
+            },
+            {
+              "atLevel": 5,
+              "value": "4d4"
+            },
+            {
+              "atLevel": 6,
+              "value": "5d4"
+            },
+            {
+              "atLevel": 7,
+              "value": "6d4"
+            },
+            {
+              "atLevel": 8,
+              "value": "7d4"
+            },
+            {
+              "atLevel": 9,
+              "value": "8d4"
+            }
+          ]
+        }
+      }
+    ],
+    "todo": "\"That you can see\" is the fight's own targeting (range, line of sight)."
   },
   "Nondetection": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "willingOnly": true,
+    "hooks": [
+      {
+        "type": "nondetection",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      }
+    ],
+    "todo": "A creature only (a place or an object isn't a target). Scrying sensors don't exist in the engine; Divination spells that don't target (Detect Magic's sense, Locate Creature's search) aren't blocked by it yet."
   },
   "Protection from Energy": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "willingOnly": true,
+    "hooks": [
+      {
+        "type": "damageResistance",
+        "resistanceMode": "resistance",
+        "damageType": "Fire",
+        "damageTypeOptions": [
+          "Acid",
+          "Cold",
+          "Fire",
+          "Lightning",
+          "Thunder"
+        ],
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      }
+    ],
+    "todo": "Any creature's Resistance to the picked type, ended with the concentration."
   },
   "Remove Curse": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "endsCurses": true,
+    "todo": "A creature only: cursed magic items have no curse in the engine yet (nothing to break Attunement for). Cursed Blood (lycanthropy) is a hero's own trait here, not lifted."
   }
 }

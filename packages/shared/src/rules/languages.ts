@@ -112,7 +112,8 @@ export function scramble(text: string, language: string): string {
 }
 
 /** Every language a character knows: Common, what they picked, and what their classes grant. */
-export function characterLanguages(character: Pick<Character, "class" | "level" | "classes" | "languages">): string[] {
+export function characterLanguages(character: Pick<Character, "class" | "level" | "classes" | "languages"> & Partial<Pick<Character, "activePotions">>): string[] {
+  if (character.activePotions?.some(p => p.design.parts.some(part => part.kind === "tongues"))) return [...LANGUAGES]; // Tongues
   const granted = characterClasses(character).flatMap(c => CLASS_LANGUAGES[c.class] ?? []);
   return [...new Set(["Common", ...(character.languages ?? []), ...granted])];
 }

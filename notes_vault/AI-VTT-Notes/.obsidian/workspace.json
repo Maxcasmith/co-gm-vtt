@@ -111,12 +111,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Spell prompt.md",
+                "file": "Pre Closed Testing Release List.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "Spell prompt"
+              "title": "Pre Closed Testing Release List"
             }
           },
           {
@@ -317,7 +317,7 @@
       "bases:Create new base": false
     }
   },
-  "active": "d09a8059a96196b8",
+  "active": "92903f09236ba924",
   "lastOpenFiles": [
     "Spell prompt.md",
     "Ideas.md",

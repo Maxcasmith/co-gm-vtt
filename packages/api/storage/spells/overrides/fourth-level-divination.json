@@ -1,11 +1,37 @@
 {
   "Arcane Eye": {
-    "resolution": "none"
+    "resolution": "none",
+    "save": {
+      "ability": "dex",
+      "halfOnSave": false
+    },
+    "rollingHazard": {
+      "reachFt": 0,
+      "moveFt": 30,
+      "lightFt": 0,
+      "eye": true,
+      "rounds": 600
+    },
+    "todo": "A marker the caster moves (Bonus Action, 30 ft, walls stop it); what it sees — in every direction, Darkvision 30 ft — is the narrator's. Visible on the map to all (RAW Invisible)."
   },
   "Divination": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "What do you ask about a goal, event or activity in the next 7 days?",
+    "dmRuling": {
+      "text": "{caster} casts {spell} and asks: {answer} (DM: a god or its servants answer truly — a short phrase or a cryptic rhyme — not allowing for what might change it.)",
+      "noAnswerChance": 0.25
+    },
+    "todo": "The DM's answer; incense is the component pass's."
   },
   "Locate Creature": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "Which creature, or what kind?",
+    "locates": {
+      "kind": "creature",
+      "rangeFt": 1000
+    },
+    "todo": "One reading at the cast (not updated while she concentrates); \"familiar to you\", a changed form and lead aren't checked."
   }
 }

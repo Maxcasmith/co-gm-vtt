@@ -16,12 +16,12 @@ import { rollDice } from '@/combat/dice.ts';
  * Participant (`vanished`), held by a VanishHook of the spell/feature that did it — so ending that source (concentration
  * broken, the duration up, forceEnd) brings it back. `isVanished` is what the targeting paths ask.
  */
-export interface Vanished { plane: string; at: { gx: number; gy: number }; by: string }
+export interface Vanished { plane: string; at: { gx: number; gy: number }; by: string; /** Gone by choice into a refuge (Rope Trick): partyFled counts it as away. */ refuge?: boolean }
 
 export const isVanished = (cid: string, id: string): boolean => !!fightOf(cid, id)?.findParticipant(id)?.vanished;
 
 /** Takes `id` off the battlefield to `plane`, held by `source`. False if it isn't on the map (nothing to take off). */
-export async function vanish(cid: string, id: string, plane: string, source: string): Promise<boolean> {
+export async function vanish(cid: string, id: string, plane: string, source: string, refuge = false): Promise<boolean> {
   const fight = fightOf(cid, id);
   const p = fight?.findParticipant(id);
   const map = fight && fightDungeon(cid, fight);
@@ -29,7 +29,7 @@ export async function vanish(cid: string, id: string, plane: string, source: str
   const at = key ? map?.positions?.[key] : undefined;
   if (!fight || !p || !map?.positions || !key || !at || p.vanished) return false;
   delete map.positions[key];
-  p.vanished = { plane, at: { gx: at.gx, gy: at.gy }, by: source };
+  p.vanished = { plane, at: { gx: at.gx, gy: at.gy }, by: source, ...(refuge ? { refuge } : {}) };
   getStateEngine(cid).register(new VanishHook({ id: `vanish:${id}`, ownerId: id, source }));
   void saveDungeon(cid, map);
   broadcastDungeon(cid, map);

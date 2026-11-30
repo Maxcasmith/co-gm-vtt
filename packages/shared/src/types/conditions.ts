@@ -48,6 +48,8 @@ export interface ActiveCondition {
   name: Condition;
   /** Only meaningful when name === 'Concentrating'. */
   concentration?: ConcentrationLink | undefined;
+  /** It lasts until the creature finishes a Long Rest (Contact Other Plane's broken mind): api restHooks.ts. */
+  untilLongRest?: boolean | undefined;
   /** Only meaningful when name === 'Grappled': the grappler's participant id, and the DC to escape (their Grapple DC). */
   grappledBy?: string | undefined;
   escapeDc?: number | undefined;

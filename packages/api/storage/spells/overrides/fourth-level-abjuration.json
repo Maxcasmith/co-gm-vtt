@@ -1,11 +1,24 @@
 {
   "Aura of Life": {
     "resolution": "none",
-    "area": {
-      "shape": "emanation",
-      "size": 30,
-      "origin": "self"
-    }
+    "aura": {
+      "radiusFt": 30,
+      "affects": "allies",
+      "includesHolder": true,
+      "effect": {
+        "kind": "resistance",
+        "types": [
+          "Necrotic"
+        ]
+      },
+      "alsoEffects": [
+        {
+          "kind": "dyingHeal",
+          "amount": 1
+        }
+      ]
+    },
+    "todo": "\"Hit Point maximums can't be reduced\" isn't enforced (no max-reducing effect checks it yet)."
   },
   "Aura of Purity": {
     "resolution": "none",
@@ -53,16 +66,54 @@
     ]
   },
   "Death Ward": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "hooks": [
+      {
+        "type": "deathWard",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      }
+    ],
+    "todo": "An effect that kills without damage isn't negated (the engine has none yet)."
   },
   "Freedom of Movement": {
     "resolution": "none",
-    "onHit": [
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "willingOnly": true,
+    "grantsLasting": [
       {
-        "type": "condition",
-        "condition": "Grappled"
+        "kind": "movement",
+        "mode": "swim"
       }
-    ]
+    ],
+    "hooks": [
+      {
+        "type": "conditionImmunity",
+        "immuneConditions": [
+          "Paralyzed",
+          "Restrained"
+        ],
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      },
+      {
+        "type": "unhindered",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      }
+    ],
+    "todo": "Immune to Paralyzed/Restrained from any source (RAW: from magic). Difficult Terrain still costs it on the client's movement (the server's spikes/zones ignore movement cost anyway); spending 5 ft to slip a grapple or manacles isn't modelled."
   },
   "Gate Seal": {
     "resolution": "none",
@@ -73,13 +124,54 @@
     }
   },
   "Mordenkainen's Private Sanctum": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "area": {
+      "shape": "cube",
+      "size": 30,
+      "origin": "point"
+    },
+    "sanctum": {
+      "sideFt": 30
+    },
+    "todo": "A fixed 30-ft cube (RAW 5 to 100 ft, and the caster picks which wards): every ward is on. Sound, vision and planar travel are the DM's; Divination targeting and teleporting across the edge are enforced. The year-long permanence isn't."
   },
   "Otiluke's Resilient Sphere": {
     "resolution": "save",
     "save": {
       "ability": "dex",
       "halfOnSave": false
-    }
+    },
+    "alliesWilling": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "hooks": [
+      {
+        "type": "damageResistance",
+        "resistanceMode": "immunity",
+        "damageType": "All",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "noAttacks",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "speedModifier",
+        "multiplier": 0.5,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      }
+    ],
+    "todo": "Immune to all damage, inside-sourced too (RAW: only from outside). It can't attack or cast (RAW: its effects can't leave the sphere). Large-or-smaller and objects, being picked up, and Disintegrate aren't modelled."
   }
 }

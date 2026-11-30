@@ -3,6 +3,7 @@ import { spellNeedsSight } from 'shared';
 import { fightOf, getStateEngine } from '../../state.ts';
 import type { Encounter } from '../../domain/encounter.ts';
 import { GrantAdvantageHook } from '../stateEngine/hooks/GrantAdvantageHook.ts';
+import { SightHook } from '@/combat/stateEngine/hooks/SightHook.ts';
 import { withinFt } from './proximity.ts';
 import { adv, dis } from '../dice.ts';
 
@@ -41,6 +42,9 @@ export function canSeeSubject(cid: string, viewerId: string, subjectId: string):
   if (has(cid, viewerId, 'Blinded')) return false;
   if (!isInvisible(cid, subjectId)) return true;
   const engine = getStateEngine(cid);
+  // See Invisibility on the viewer; Mind Spike on the subject, from this viewer.
+  if (engine.hasHookOwnedBy(viewerId, 'seesInvisible')) return true;
+  if (engine.getHooksOwnedBy(subjectId, 'revealedTo').some(h => h instanceof SightHook && h.casterId === viewerId)) return true;
   if (engine.getHooksOwnedBy(subjectId, 'grantAdvantage').some(h => h instanceof GrantAdvantageHook && h.outlines && h.activeNow(engine))) return true;
   const viewer = fightOf(cid, viewerId)?.findParticipant(viewerId);
   const senses = viewer?.creature?.senses ?? viewer?.senses ?? [];

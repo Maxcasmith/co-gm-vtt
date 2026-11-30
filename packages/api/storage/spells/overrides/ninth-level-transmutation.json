@@ -7,16 +7,39 @@
     }
   },
   "Shapechange": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "What creature do you become?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}, taking the shape of {answer}. (DM: while concentrating (up to an hour), a creature of CR at most the caster's level they have seen — its statistics, with the caster's Int, Wis and Cha, its HP as temp HP; a Magic action changes form again.)"
+    }
   },
   "Time Stop": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "What do you do in the stopped time?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}: {answer}. (DM: 1d4 + 1 turns in a row for the caster alone; it ends the moment one of those actions or effects touches another creature or what it holds, or the caster moves more than 1,000 ft.)"
+    }
   },
   "True Polymorph": {
     "resolution": "save",
     "save": {
       "ability": "wis",
       "halfOnSave": false
-    }
+    },
+    "alliesWilling": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "hooks": [
+      {
+        "type": "polymorph",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      }
+    ],
+    "todo": "Polymorph's Beast forms only (no creature-to-object or object-to-creature, no other creature types); held by concentration (permanent after a full hour isn't modelled)."
   }
 }

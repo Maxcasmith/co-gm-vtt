@@ -43,6 +43,8 @@ import { enforceActionLocks, restrictionsFor, effectiveSpeedFor, revealHidden, c
 import { leaveWerewolf, werewolfHpCheck } from './werewolf.ts';
 import { runFeralTurn } from './feralTurn.ts';
 import { endTethersAtTurnEnd } from './tether.ts';
+import { endBondsApart } from '@/combat/runtime/bond.ts';
+import { endSummonsOfDead } from '@/combat/runtime/summons.ts';
 import { breakConcentration, isConcentratingOn } from './concentration.ts';
 import { applyDamageToCreature, bumpScore } from './damage.ts';
 import { initiativeFeatures } from './resources.ts';
@@ -56,7 +58,7 @@ import { tickBurningObjects } from './objects.ts';
 import { autoStandUp } from './prone.ts';
 import { autoEscape } from './escape.ts';
 import { resetCommands, summonOf } from './summons.ts';
-import { triggerHazardsAtTurnEnd } from './hazards.ts';
+import { triggerHazardsAtTurnEnd, triggerHazardsAtTurnStart } from './hazards.ts';
 import { clearBattlefield } from '../battlefield.ts';
 import { delay, emitResources } from './shared.ts';
 import { getPartyGroups, postChat } from '../../partyGroups.ts';
@@ -100,6 +102,7 @@ async function runTurnStart(cid: string, encounter: Encounter): Promise<void> {
     isPlayer: actor.isPlayer,
     round: encounter.currentRound?.number ?? 1,
   });
+  await triggerHazardsAtTurnStart(cid, actor); // starting a turn in webs (Web) is a save
   await recomputeLightSources(cid, fightDungeon(cid, encounter));
 }
 
@@ -137,9 +140,11 @@ export function turnPayload(cid: string, actor: Participant) {
   // (players/creatures store it differently): bonuses sum first, then the multiplier applies to
   // that total, so a halved-and-lengthened stride still halves the boosted number. Multiple
   // stacked modifiers of the same kind combine the same way (multiply / sum).
-  const speedHooks = getStateEngine(cid).getHooksOwnedBy(actor.id, 'speedModifier') as SpeedModifierHook[];
+  const speedHooks = (getStateEngine(cid).getHooksOwnedBy(actor.id, 'speedModifier') as SpeedModifierHook[])
+    .filter(m => !getStateEngine(cid).hasHookOwnedBy(actor.id, 'unhindered') || (m.multiplier >= 1 && m.bonusFt >= 0)); // Freedom of Movement
   const speedMultiplier = speedHooks.reduce((mult, h) => mult * h.multiplier, 1);
   const speedBonusFt = speedHooks.reduce((sum, h) => sum + h.bonusFt, 0);
+  const speedCapFt = Math.min(...speedHooks.map(h => h.capFt ?? Infinity));
   // Extra HUD actions unlocked this turn (Expeditious Retreat's Dash-as-Bonus-Action, Jump) —
   // CombatDock's ACTION_UNLOCKS table turns each string into a button. Generic on purpose: a
   // future feat adds an `action` string and a table entry, nothing here changes.
@@ -149,6 +154,7 @@ export function turnPayload(cid: string, actor: Participant) {
     actorName: actor.name,
     ...(speedMultiplier !== 1 ? { speedMultiplier } : {}),
     ...(speedBonusFt !== 0 ? { speedBonusFt } : {}),
+    ...(Number.isFinite(speedCapFt) ? { speedCapFt } : {}),
     ...(buffs.length ? { buffs } : {}),
   };
 }
@@ -357,6 +363,7 @@ export async function endCombat(cid: string, encounter: Encounter): Promise<void
 function makePermadead(cid: string, charId: string, name: string): void {
   void updateCharacter(cid, charId, c => ({ ...c, currentHp: 0, deathState: 'permadead' }));
   io.to(campaignRoom(cid)).emit('combat:player:dead', { characterId: charId, characterName: name, permanent: true });
+  void endSummonsOfDead(cid, charId);
 }
 
 /** At a round's turn: every standing player is out of every standing enemy's room and line of sight — the party got
@@ -368,6 +375,7 @@ export function partyFled(cid: string, encounter: Encounter): boolean {
   if (!dungeon?.cells || !standing.length || !foes.length) return false;
   const roomOf = (id: string) => { const c = cellOfId(cid, id); return c && roomAt(dungeon, c.gx, c.gy)?.id; };
   return standing.every(p => {
+    if (p.vanished?.refuge) return true; // hidden away by choice (Rope Trick) — banished isn't away
     const room = roomOf(p.id);
     return foes.every(e => (!room || room !== roomOf(e.id)) && !canSee(cid, e.id, p.id));
   });
@@ -490,6 +498,7 @@ export function advanceTurn(cid: string, encounter: Encounter) {
         if (encounter.ended) return;
         // A tether (Compelled Duel) ends if its caster finishes the turn too far from the creature.
         await endTethersAtTurnEnd(cid, outgoing.id);
+        await endBondsApart(cid); // and a bond (Warding Bond) if the pair ended up too far apart
         await dropArmedBonus(cid, outgoing);
         // Ending a turn on damaging ground (Create Bonfire) means a save against it.
         await triggerHazardsAtTurnEnd(cid, outgoing);

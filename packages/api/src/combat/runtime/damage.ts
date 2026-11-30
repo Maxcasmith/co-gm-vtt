@@ -1,4 +1,5 @@
 import type { Condition, DungeonRoom, RollModifier } from 'shared';
+import { canSee } from '@/combat/runtime/proximity.ts';
 import { RELENTLESS_RAGE_USES, classLevel, hasFeature, resourceMax, trySpendResource } from 'shared';
 import { emitCombatRoll, rollSavingThrow } from '@/combat/runtime/rolls.ts';
 import { isRaging } from '@/combat/stateEngine/passiveClassHooks.ts';
@@ -81,8 +82,14 @@ function checkDamageEndings(cid: string, targetId: string, sourceId: string | un
     if (!(hook instanceof RecurringDamageHook)) continue;
     const byCaster = !!sourceId && hook.casterId === sourceId;
     const byAlly = !!sourceId && !byCaster && sameSide(hook.casterId, sourceId);
-    if (hook.endsIfDamaged || (hook.endsIfCasterDamages && byCaster) || (hook.endsIfAllyDamages && byAlly)) void endSpellEarly(cid, hook);
+    if (hook.endsIfDamaged && hook.endsOnlyThis) void hook.forceEnd(getStateEngine(cid)); // Eyebite: that sleeper wakes, the spell goes on
+    else if (hook.endsIfDamaged || (hook.endsIfCasterDamages && byCaster) || (hook.endsIfAllyDamages && byAlly)) void endSpellEarly(cid, hook);
     else if (hook.resavesOnDamage) void hook.resaveOnDamage(engine).then(ended => ended ? endSpellEarly(cid, hook) : undefined);
+  }
+  // Calm Emotions: an ally of the creature that it sees take damage ends its indifference.
+  for (const ally of fightOf(cid, targetId)?.turnOrder ?? []) {
+    if (ally.id === targetId || !sameSide(ally.id, targetId) || !canSee(cid, ally.id, targetId)) continue;
+    for (const hook of engine.getHooksOwnedBy(ally.id, 'recurringDamage')) if (hook instanceof RecurringDamageHook && hook.endsIfAllySeenDamaged) void endSpellEarly(cid, hook);
   }
 }
 
@@ -256,6 +263,11 @@ export async function applyDamageToPlayer(
   }
 }
 
+/** Whether `ownerId` regains the most Hit Points its healing dice could give (Beacon of Hope's `maxHealing` hook). */
+export function healingMaxed(cid: string, ownerId: string): boolean {
+  return getStateEngine(cid).hasHookOwnedBy(ownerId, 'maxHealing');
+}
+
 /** Whether `ownerId` can't regain Hit Points right now (Chill Touch). Every way of healing asks this before it heals. */
 export function healingBlocked(cid: string, ownerId: string): boolean {
   return getStateEngine(cid).hasHookOwnedBy(ownerId, 'healingBlock');
@@ -378,6 +390,10 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
   const broke = part && !creature.isDead() ? creature.damagePart(part, damage) : undefined;
   if (broke) await breakPart(cid, creature, broke);
   if (damage > 0 && creature.setbacks.length && !creature.isDead()) await checkSetbacks(cid, creature);
+  if (damage > 0 && encounter.findParticipant(targetId)?.teamId === PLAYERS_TEAM_ID) { // a summon that any damage ends (Phantom Steed)
+    const { loadPartyAllies } = await import('@/storage.ts');
+    if ((await loadPartyAllies(cid)).some(a => a.id === targetId && a.endsOnDamage)) await (await import('@/combat/runtime/summons.ts')).endSummon(cid, targetId, `${creature.name} fades — it was struck.`);
+  }
   // Its side tests morale after the hit (combat/parley.ts) — never the party's own allies.
   const side = encounter.findParticipant(targetId)?.teamId;
   const sideId = side && side !== PLAYERS_TEAM_ID ? side : undefined;

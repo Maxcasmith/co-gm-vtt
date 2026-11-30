@@ -1,7 +1,7 @@
 import { gap3dFt, gapFt, type CreatureSize, type EnemyAction } from 'shared';
 import type { Creature } from '../../domain/creature.ts';
 import type { Participant } from '../../domain/encounter.ts';
-import { charmerIds } from '../runtime/statusEffects.ts';
+import { charmerIds, pacifiedBy } from '../runtime/statusEffects.ts';
 import { hiddenFrom } from '../runtime/invisibility.ts';
 import type { PlanActionRef, TacticalContext, TacticalPlan } from './types.ts';
 
@@ -107,8 +107,10 @@ export function maxHpOf(p: Participant): number {
 export function livingOpposing(ctx: TacticalContext): Participant[] {
   // A charmed creature can't target whoever charmed it (2024 PHB Charmed).
   const charmers = charmerIds(ctx.cid, ctx.actor.id);
+  // ...an indifferent one (Calm Emotions) doesn't count its pacifier's side as foes...
+  const calmedBy = pacifiedBy(ctx.cid, ctx.actor.id).map(id => ctx.allParticipants.find(p => p.id === id)?.teamId);
   // ...and can't pick one it can't see: an Invisible creature is not a target until something outlines or senses it.
-  return ctx.allParticipants.filter(p => p.teamId !== ctx.actor.teamId && !p.isDown() && !charmers.includes(p.id) && !hiddenFrom(ctx.cid, ctx.actor.id, p.id));
+  return ctx.allParticipants.filter(p => p.teamId !== ctx.actor.teamId && !p.isDown() && !charmers.includes(p.id) && !calmedBy.includes(p.teamId) && !hiddenFrom(ctx.cid, ctx.actor.id, p.id));
 }
 
 /** The actor is a legal heal/buff target for its own kit, so it's included in its own team's list. */

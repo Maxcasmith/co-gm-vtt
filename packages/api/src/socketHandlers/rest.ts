@@ -201,10 +201,10 @@ export async function resolveRest(campaignId: string, allVotes: Map<string, Rest
 
     io.to(campaignRoom(campaignId)).emit('rest:result', {
       characterId: charId, characterName: char.name, resting: true, restType: choice.restType,
-      hpGained: outcome.hpGained, currentHp: outcome.currentHp, maxHp: outcome.maxHp,
+      ...(outcome.hpGained !== undefined ? { hpGained: outcome.hpGained } : {}), currentHp: outcome.currentHp, maxHp: outcome.maxHp,
       spellSlotsUsed: outcome.spellSlotsUsed, pactSlotsUsed: outcome.pactSlotsUsed,
       resourceUses: outcome.resourceUses,
-      worldEvents,
+      ...(worldEvents !== undefined ? { worldEvents } : {}),
       ...(choice.restType === 'long' ? { hungry: !fed, exhaustion: outcome.exhaustion ?? char.exhaustion ?? 0 } : {}),
     });
   }
@@ -213,20 +213,27 @@ export async function resolveRest(campaignId: string, allVotes: Map<string, Rest
   // and on a Short Rest they spend Hit Dice as offlineHitDiceToSpend picks.
   if (!restingEntries.length) return;
   const restType = longRestHappened ? 'long' : 'short';
-  for (let char of party.filter(c => !votes.has(c.id))) {
-    for (const hook of BEFORE_REST) char = await hook({ campaignId, char, restType });
-    const outcome = restType === 'long' ? applyLongRest(char, fed) : applyShortRest(char, offlineHitDiceToSpend(char));
-    await updateCharacter(campaignId, char.id, fresh => ({ ...fresh, ...outcome }));
-    if (!char.deathState) await exhaustionDeath(campaignId, { ...char, ...outcome });
-    for (const hook of AFTER_REST) await hook({ campaignId, char, restType, party, outcome });
-    io.to(campaignRoom(campaignId)).emit('rest:result', {
-      characterId: char.id, characterName: char.name, resting: true, restType,
-      ...(outcome.hpGained !== undefined ? { hpGained: outcome.hpGained } : {}), currentHp: outcome.currentHp, maxHp: outcome.maxHp,
-      spellSlotsUsed: outcome.spellSlotsUsed, pactSlotsUsed: outcome.pactSlotsUsed,
-      resourceUses: outcome.resourceUses,
-      ...(restType === 'long' ? { hungry: !fed, exhaustion: outcome.exhaustion ?? char.exhaustion ?? 0 } : {}),
-    });
-  }
+  for (const char of party.filter(c => !votes.has(c.id))) await restWithoutChoices(campaignId, char, restType, fed, party);
+}
+
+/**
+ * One character's rest with nothing picked — an offline party member's, or a spell's Short Rest (Prayer of Healing,
+ * runtime/spellRest.ts): the rest hooks around it, Hit Dice spent as offlineHitDiceToSpend picks, the sheet saved and
+ * the table told.
+ */
+export async function restWithoutChoices(campaignId: string, char: Character, restType: 'short' | 'long', fed: boolean, party: Character[]): Promise<void> {
+  for (const hook of BEFORE_REST) char = await hook({ campaignId, char, restType });
+  const outcome = restType === 'long' ? applyLongRest(char, fed) : applyShortRest(char, offlineHitDiceToSpend(char));
+  await updateCharacter(campaignId, char.id, fresh => ({ ...fresh, ...outcome }));
+  if (!char.deathState) await exhaustionDeath(campaignId, { ...char, ...outcome });
+  for (const hook of AFTER_REST) await hook({ campaignId, char, restType, party, outcome });
+  io.to(campaignRoom(campaignId)).emit('rest:result', {
+    characterId: char.id, characterName: char.name, resting: true, restType,
+    ...(outcome.hpGained !== undefined ? { hpGained: outcome.hpGained } : {}), currentHp: outcome.currentHp, maxHp: outcome.maxHp,
+    spellSlotsUsed: outcome.spellSlotsUsed, pactSlotsUsed: outcome.pactSlotsUsed,
+    resourceUses: outcome.resourceUses,
+    ...(restType === 'long' ? { hungry: !fed, exhaustion: outcome.exhaustion ?? char.exhaustion ?? 0 } : {}),
+  });
 }
 
 /**

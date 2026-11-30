@@ -1,7 +1,11 @@
 {
   "Bigby's Hand": {
-    "resolution": "attack",
-    "attackType": "melee",
+    "resolution": "none",
+    "area": {
+      "shape": "sphere",
+      "size": 5,
+      "origin": "point"
+    },
     "onHit": [
       {
         "type": "damage",
@@ -12,12 +16,75 @@
           "tiers": [
             {
               "atLevel": 6,
-              "value": "2d8"
+              "value": "7d8"
+            },
+            {
+              "atLevel": 7,
+              "value": "9d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "11d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "13d8"
             }
           ]
         }
       }
-    ]
+    ],
+    "rollingHazard": {
+      "reachFt": 5,
+      "moveFt": 60,
+      "lightFt": 0,
+      "strikes": true,
+      "hand": "fist",
+      "rounds": 10
+    },
+    "modeSpells": {
+      "Clenched Fist": {
+        "rollingHazard": {
+          "reachFt": 5,
+          "moveFt": 60,
+          "lightFt": 0,
+          "strikes": true,
+          "hand": "fist",
+          "rounds": 10
+        }
+      },
+      "Forceful Hand": {
+        "rollingHazard": {
+          "reachFt": 5,
+          "moveFt": 60,
+          "lightFt": 0,
+          "strikes": true,
+          "hand": "push",
+          "rounds": 10
+        }
+      },
+      "Grasping Hand": {
+        "rollingHazard": {
+          "reachFt": 5,
+          "moveFt": 60,
+          "lightFt": 0,
+          "strikes": true,
+          "hand": "grasp",
+          "rounds": 10
+        }
+      },
+      "Interposing Hand": {
+        "rollingHazard": {
+          "reachFt": 5,
+          "moveFt": 60,
+          "lightFt": 0,
+          "strikes": true,
+          "hand": "interpose",
+          "rounds": 10
+        }
+      }
+    },
+    "todo": "The effect is picked at the casting and kept (RAW each Bonus Action picks again). The hand is no object with AC 20 and HP (it can't be attacked); Grasping Hand's crush (4d6 + modifier) and Interposing Hand's Half Cover and Difficult Terrain aren't modelled; Forceful Hand ignores the Huge-or-smaller limit; it acts on the nearest foe within 5 ft."
   },
   "Cone of Cold": {
     "resolution": "save",
@@ -33,9 +100,32 @@
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Cold"
+        "damageType": "Cold",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "8d8",
+          "tiers": [
+            {
+              "atLevel": 6,
+              "value": "9d8"
+            },
+            {
+              "atLevel": 7,
+              "value": "10d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "11d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "12d8"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "todo": "A creature it kills becoming a frozen statue is the narrator's."
   },
   "Dawn": {
     "resolution": "save",
@@ -78,12 +168,66 @@
       "ability": "dex",
       "halfOnSave": true
     },
+    "area": {
+      "shape": "sphere",
+      "size": 10,
+      "origin": "point"
+    },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Fire"
+        "damageType": "Fire",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "5d6",
+          "tiers": [
+            {
+              "atLevel": 6,
+              "value": "6d6"
+            },
+            {
+              "atLevel": 7,
+              "value": "7d6"
+            },
+            {
+              "atLevel": 8,
+              "value": "8d6"
+            },
+            {
+              "atLevel": 9,
+              "value": "9d6"
+            }
+          ]
+        }
+      },
+      {
+        "type": "damage",
+        "damageType": "Radiant",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "5d6",
+          "tiers": [
+            {
+              "atLevel": 6,
+              "value": "6d6"
+            },
+            {
+              "atLevel": 7,
+              "value": "7d6"
+            },
+            {
+              "atLevel": 8,
+              "value": "8d6"
+            },
+            {
+              "atLevel": 9,
+              "value": "9d6"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "todo": "The two types are summed as one roll of the first (Fire), as Ice Storm — a creature resisting only Radiant resists none of it. The 40-ft height isn't checked."
   },
   "Holy Weapon": {
     "resolution": "save",
@@ -142,7 +286,13 @@
     ]
   },
   "Wall of Force": {
-    "resolution": "none"
+    "resolution": "none",
+    "raisesWall": {
+      "lengthFt": 100,
+      "force": true
+    },
+    "explorationCastable": true,
+    "todo": "A straight 100-ft line from the point toward the aim (no dome, globe or bent panels). Laid as wall cells, so it blocks sight too (RAW it's Invisible — spells needing only sight would reach through). A creature in its path keeps its space (a gap) instead of being pushed aside. Out of a fight it's the narrator's."
   },
   "Wall of Light": {
     "resolution": "save",
@@ -176,11 +326,12 @@
     ]
   },
   "Wall of Stone": {
-    "resolution": "save",
-    "save": {
-      "ability": "dex",
-      "halfOnSave": false
-    }
+    "resolution": "none",
+    "raisesWall": {
+      "lengthFt": 100
+    },
+    "explorationCastable": true,
+    "todo": "A straight 100-ft line from the point toward the aim (no shaped panels, bridges or ramps). A creature in its path keeps its space (a gap); the enclosed creature's Dex save isn't offered. Panels have no AC/HP (it can't be breached) and it doesn't turn permanent after the full 10 minutes. Out of a fight it's the narrator's."
   },
   "Wrath of Nature": {
     "resolution": "save",

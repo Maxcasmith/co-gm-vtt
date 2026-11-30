@@ -52,19 +52,35 @@
       "halfOnSave": true
     },
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 60,
       "origin": "point"
     },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Radiant"
-      },
-      {
-        "type": "condition",
-        "condition": "Blinded"
+        "damageType": "Radiant",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "12d6",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "hooks": [
+      {
+        "type": "recurringDamage",
+        "conditionName": "Blinded",
+        "saveToEnd": {
+          "ability": "con"
+        },
+        "recurringStage": "afterTurn",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      }
+    ],
+    "todo": "Dispelling spell Darkness in it isn't wired (Daylight's could)."
   }
 }

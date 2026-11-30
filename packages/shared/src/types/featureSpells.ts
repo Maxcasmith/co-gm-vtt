@@ -21,6 +21,8 @@ export interface FeatureSpell {
   owns(character: Character): boolean;
   /** The spell for this character; `sent` is the client's copy, read only for its pick (Breath Weapon's shape). */
   build(character: Character, sent?: Spell): Spell | undefined;
+  /** Costs no pool use: it can be used as often as its source allows (Dragon's Breath's exhale, while the spell lasts). */
+  free?: boolean;
 }
 
 const base = (name: string, source: string, range: string, text: string): Omit<Spell, "combat"> => ({
@@ -61,6 +63,24 @@ export const FEATURE_SPELLS: Record<string, FeatureSpell> = {
           save: { ability: "dex", halfOnSave: true },
           area: shape === "cone" ? { shape: "cone", size: 15, origin: "self" } : { shape: "line", size: 30, width: 5, origin: "self" },
           onHit: [{ type: "damage", damageType, scaling: { mode: "cantrip", base: "1d10", tiers: [{ atLevel: 5, value: "2d10" }, { atLevel: 11, value: "3d10" }, { atLevel: 17, value: "4d10" }] } }],
+        },
+      };
+    },
+  },
+  // 2024 PHB Dragon's Breath, from the creature it was cast on: a Magic action, as often as it likes while the spell lasts. A
+  // 15-foot Cone, Dex save at the caster's DC, the grant's dice of the type the caster picked, half on a success.
+  "Dragon's Breath (exhale)": {
+    name: "Dragon's Breath (exhale)", poolLabel: "Dragon's Breath", resourceKey: "dragonsBreath", ability: "con", free: true,
+    owns: c => !!c.breathGrant,
+    build: c => {
+      const g = c.breathGrant;
+      if (!g) return undefined;
+      return {
+        ...base("Dragon's Breath (exhale)", "Dragon's Breath", "Self", `Exhale ${g.damageType.toLowerCase()} in a 15-foot cone: ${g.dice}, Dexterity save (DC ${g.dc}) for half.`),
+        combat: {
+          resolution: "save", save: { ability: "dex", halfOnSave: true }, fixedDc: g.dc,
+          area: { shape: "cone", size: 15, origin: "self" },
+          onHit: [{ type: "damage", damageType: g.damageType, scaling: { mode: "spell-slot", base: g.dice, tiers: [] } }],
         },
       };
     },

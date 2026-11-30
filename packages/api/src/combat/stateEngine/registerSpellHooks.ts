@@ -1,4 +1,15 @@
 import type { HookSpec, CreatureType, AbilityKey } from 'shared';
+import type { DamageContext } from 'shared';
+import { withinFt } from '@/combat/runtime/proximity.ts';
+import { MagicAuraHook } from '@/combat/runtime/magicAura.ts';
+import { MirrorImageHook } from '@/combat/stateEngine/hooks/MirrorImageHook.ts';
+import { ForcedDodgeHook } from '@/combat/stateEngine/hooks/ForcedDodgeHook.ts';
+import { ExtraActionHook } from '@/combat/stateEngine/hooks/ExtraActionHook.ts';
+import { DeathWardHook } from '@/combat/stateEngine/hooks/DeathWardHook.ts';
+import { ConfusionHook } from '@/combat/stateEngine/hooks/ConfusionHook.ts';
+import { levitate } from '@/combat/runtime/levitate.ts';
+import { OutgoingDamagePenaltyHook } from '@/combat/stateEngine/hooks/OutgoingDamagePenaltyHook.ts';
+import { CREATURE_TYPES } from 'shared';
 import { effectApplies, resolveSpellDamageDice, wandCorePerk } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { getCharacter } from '@/storage.ts';
@@ -31,10 +42,15 @@ import { DcModifierHook } from './hooks/DcModifierHook.ts';
 import { ForcedTurnHook } from './hooks/ForcedTurnHook.ts';
 import { TetherHook } from './hooks/TetherHook.ts';
 import { AbilityCheckModeHook } from './hooks/AbilityCheckModeHook.ts';
+import { SaveAdvantageVsHook } from '@/combat/stateEngine/hooks/SaveAdvantageVsHook.ts';
+import { ShareDamageHook } from '@/combat/stateEngine/hooks/ShareDamageHook.ts';
+import { SightHook } from '@/combat/stateEngine/hooks/SightHook.ts';
 import { SacredWeaponHook } from '@/combat/stateEngine/hooks/SacredWeaponHook.ts';
 import { applyCondition, clearCondition } from '../runtime/statusEffects.ts';
 import { recomputeLightSources } from '../runtime/environment.ts';
 import { BlinkHook, vanish } from '@/combat/runtime/vanish.ts';
+import { polymorph } from '@/combat/runtime/polymorph.ts';
+import { moveToPending } from '@/combat/runtime/walls.ts';
 import { dungeonOf, fightOf } from '../../state.ts';
 
 /** The pick that means "keep the weapon's own damage type" in a spell's damageTypeOptions (Shillelagh). */
@@ -65,6 +81,8 @@ export interface SpellHookContext {
   chosenDamageType?: string | undefined;
   /** rollModifier's scopedToChosenSkill only — the caster's cast-time pick (Guidance's chosen skill), see SpellCombatMeta.skillOptions. */
   chosenSkill?: string | undefined;
+  /** The cast's mode pick (`chosenMode`) — a magicAura hook's masked creature type. */
+  chosenMode?: string | undefined;
 }
 
 /** Instantiates the class a HookSpec names. Returns null for specs missing the data their type needs. `acBonus` is the
@@ -84,8 +102,9 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
       // of those has nothing for this hook to do. Cause Fear/Ray of Sickness/Wrathful Smite's
       // Frightened/Poisoned use it purely for the conditionName + duration/saveToEnd side, no
       // scaling at all; Heroism uses it purely for the tempHpScaling side.
-      if (!spec.scaling && !spec.tempHpScaling && !spec.conditionName && !spec.conditionNames?.length) return null;
+      if (!spec.scaling && !spec.tempHpScaling && !spec.conditionName && !spec.conditionNames?.length && !spec.pacifies && !spec.saveToEnd && !spec.regainsHp) return null; // or a heal tick (Regenerate)
       return new RecurringDamageHook({
+        pacifies: spec.pacifies, endsIfAllySeenDamaged: spec.endsIfAllySeenDamaged, endsIfOwnerActs: spec.endsIfOwnerActs, endsOnlyThis: spec.endsOnlyThis, tallyTo: spec.tallyTo, regainsHp: spec.regainsHp, saveEndsSpell: spec.saveEndsSpell,
         ...base,
         casterId: ctx.casterId,
         casterLevel: ctx.casterLevel,
@@ -97,6 +116,9 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
         conditionName: spec.conditionName,
         conditionNames: spec.conditionNames,
         saveToEnd: spec.saveToEnd,
+        saveOnlyUnseen: spec.saveOnlyUnseen,
+        resaveOnlyOnDamage: spec.resaveOnlyOnDamage,
+        saveBeforeDamage: spec.saveBeforeDamage,
         dc: ctx.dc,
         stage: spec.recurringStage,
         escapeSkillCheck: spec.escapeSkillCheck,
@@ -125,6 +147,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
         consumeOnUse: spec.consumeOnUse,
         weaponOnly: spec.weaponAttacksOnly,
         requiresAttackAbility: spec.requiresAttackAbility,
+        ...(spec.targetWithinFt !== undefined ? { requires: (e: StateEngine, d: DamageContext) => !!d.fromAttackRoll && withinFt(e.campaignId, ctx.ownerId, d.targetId, spec.targetWithinFt!) } : {}), // Conjure Minor Elementals
       });
     case 'grantAdvantage':
       // self:true (Zephyr Strike) registers under a different kind so the attacker-side query in
@@ -142,7 +165,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
           ? (spec.disadvantage ? (spec.weaponAttacksOnly ? 'grantDisadvantageSelfWeapon' : 'grantDisadvantageSelf') : spec.selfSpellAttacksOnly ? 'grantAdvantageSelfSpellOnly' : spec.weaponAttacksOnly ? 'grantAdvantageSelfWeapon' : 'grantAdvantageSelf')
           : base.kind,
         consumeOnUse: spec.consumeOnUse, self: spec.self, speedBonusOnUseFt: spec.speedBonusOnUseFt, weaponOnly: spec.weaponAttacksOnly,
-        exceptTargetId: spec.exceptCaster ? ctx.casterId : undefined, onlyTargetId: spec.markedTargetOnly ? ctx.markedTargetId : undefined, anyD20Test: spec.anyD20Test,
+        exceptTargetId: spec.exceptCaster ? ctx.casterId : undefined, onlyTargetId: spec.onlyCaster ? ctx.casterId : spec.markedTargetOnly ? ctx.markedTargetId : undefined, anyD20Test: spec.anyD20Test,
         nearCasterFt: spec.nearCasterFt, casterId: ctx.casterId, outlines: spec.outlines,
       });
     case 'damageResistance': {
@@ -157,15 +180,41 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
       return new AcOverrideHook({ ...base, baseValue: spec.baseValue + acBonus, requiresUnarmored: spec.requiresUnarmored });
     case 'retaliateDamage':
       if (!spec.scaling) return null;
-      return new RetaliationDamageHook({ ...base, scaling: spec.scaling, damageType: spec.damageType, casterLevel: ctx.casterLevel, slotLevel: ctx.slotLevel });
+      return new RetaliationDamageHook({ ...base, scaling: spec.scaling, damageType: spec.damageType, casterLevel: ctx.casterLevel, slotLevel: ctx.slotLevel, ignoresTempHp: spec.ignoresTempHp });
     case 'attackerDisadvantage':
-      if (!spec.creatureTypes?.length) return null;
-      return new AttackerDisadvantageHook({ ...base, creatureTypes: spec.creatureTypes });
+      if (!spec.creatureTypes?.length && !spec.allAttackers) return null;
+      return new AttackerDisadvantageHook({ ...base, creatureTypes: spec.creatureTypes ?? [], exceptSenses: spec.exceptSenses });
     case 'blink':
       return new BlinkHook(base);
     case 'vanish':
       return null; // registerSpellHooks vanishes the creature itself (combat/runtime/vanish.ts)
+    case 'levitate':
+      return null; // registerSpellHooks lifts the creature itself (combat/runtime/levitate.ts)
+    case 'polymorph':
+      return null; // registerSpellHooks shapes the creature itself (combat/runtime/polymorph.ts)
+    case 'movedTo':
+      return null; // registerSpellHooks moves the creature itself (combat/runtime/walls.ts)
+    case 'divineWord':
+      return null; // registerSpellHooks speaks it itself (combat/runtime/evocation7.ts)
+    case 'leavesFight':
+      return null; // registerSpellHooks takes the creature out of the fight itself (Imprisonment)
+    case 'confusion':
+      return new ConfusionHook(base);
+    case 'deathWard':
+      return new DeathWardHook(base);
+    case 'extraAction':
+      return new ExtraActionHook(base);
+    case 'noAttacks': // bookkeeping: the attack and cast gates ask for it (Gaseous Form)
+    case 'noSpells': // bookkeeping: the cast gate asks for it (Befuddlement)
+    case 'glibness': // bookkeeping: a Charisma check's d20 counts as 15 at least (rollCheck)
+    case 'unhindered': // bookkeeping: speed reductions are ignored (Freedom of Movement)
+      return new CastMarkerHook({ ...base, casterId: ctx.casterId });
+    case 'forcedDodge':
+      return spec.dodgeSave && ctx.dc !== undefined ? new ForcedDodgeHook({ ...base, ability: spec.dodgeSave, dc: ctx.dc }) : null;
     case 'castMarker':
+      return new CastMarkerHook({ ...base, casterId: ctx.casterId });
+    case 'maxHealing': // bookkeeping only, like a cast marker: healingMaxed (damage.ts) asks for it
+    case 'nondetection': // bookkeeping only: castStepRefusal refuses a Divination spell at its owner
       return new CastMarkerHook({ ...base, casterId: ctx.casterId });
     case 'healingBlock':
       return new HealingBlockHook(base);
@@ -173,8 +222,8 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
       if (ctx.dc === undefined) return null;
       return new SanctuaryWardHook({ ...base, dc: ctx.dc });
     case 'speedModifier':
-      if (spec.multiplier === undefined && spec.bonusFt === undefined) return null;
-      return new SpeedModifierHook({ ...base, multiplier: spec.multiplier, bonusFt: spec.bonusFt });
+      if (spec.multiplier === undefined && spec.bonusFt === undefined && spec.capFt === undefined) return null;
+      return new SpeedModifierHook({ ...base, multiplier: spec.multiplier, bonusFt: spec.bonusFt, capFt: spec.capFt });
     case 'linkedActionEconomy':
       return new LinkedActionEconomyHook({ ...base, everyTurn: spec.everyTurn });
     case 'reactionLock':
@@ -198,12 +247,27 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
       // filtered by skill; rollSavingThrow only), never mistaken for a Bless/Bane-style
       // every-attack-and-save modifier.
       const kind = spec.appliesToAttacker ? 'rollModifierVsAttacker'
-        : spec.scopedToChosenSkill ? 'rollModifierCheck'
+        : spec.scopedToChosenSkill || spec.skill ? 'rollModifierCheck'
         : spec.savesOnly ? 'rollModifierSaveOnly'
         : spec.forInitiative ? 'rollModifierInitiative'
         : base.kind;
-      return new RollModifierHook({ ...base, kind, dieSize: spec.dieSize ?? 0, sign: spec.sign, skill: spec.scopedToChosenSkill ? ctx.chosenSkill : undefined, consumeOnUse: spec.consumeOnUse, flat: spec.flatBonus, exceptAttackerId: spec.notByCaster ? ctx.casterId : undefined });
+      return new RollModifierHook({ ...base, kind, dieSize: spec.dieSize ?? 0, sign: spec.sign, skill: spec.skill ?? (spec.scopedToChosenSkill ? ctx.chosenSkill : undefined), consumeOnUse: spec.consumeOnUse, flat: spec.flatBonus, exceptAttackerId: spec.notByCaster ? ctx.casterId : undefined, saveAbility: spec.saveAbility });
     }
+    case 'outgoingDamagePenalty':
+      return new OutgoingDamagePenaltyHook({ ...base, dieSize: spec.penaltyDie ?? 8, weaponHitsOnly: spec.weaponHitsOnly });
+    case 'mirrorImage':
+      return new MirrorImageHook({ ...base, duplicates: spec.duplicates ?? 3 });
+    case 'magicAura':
+      if (!ctx.chosenMode || !(CREATURE_TYPES as readonly string[]).includes(ctx.chosenMode)) return null;
+      return new MagicAuraHook({ ...base, maskType: ctx.chosenMode as CreatureType });
+    case 'seesInvisible':
+    case 'revealedTo':
+      return new SightHook({ ...base, casterId: ctx.casterId });
+    case 'shareDamage':
+      return new ShareDamageHook({ ...base, casterId: ctx.casterId, rangeFt: spec.bondRangeFt ?? 60 });
+    case 'saveAdvantageVs':
+      if (!spec.saveAdvantageVs?.length) return null;
+      return new SaveAdvantageVsHook({ ...base, conditions: spec.saveAdvantageVs });
     case 'conditionImmunity':
       if (!spec.immuneConditions?.length) return null;
       return new ConditionImmunityHook({ ...base, immuneConditions: spec.immuneConditions });
@@ -228,7 +292,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
     {
       const ability = spec.checkAbility ?? ctx.chosenAbility;
       if (!ability) return null;
-      return new AbilityCheckModeHook({ ...base, ability, sign: spec.advantage ? 1 : -1, alsoSaves: spec.alsoSaves });
+      return new AbilityCheckModeHook({ ...base, ability, sign: spec.advantage ? 1 : -1, alsoSaves: spec.alsoSaves, savesOnly: spec.savesOnly, deathSaves: spec.alsoDeathSaves });
     }
     case 'weaponAttackOverride':
       return new WeaponAttackOverrideHook({
@@ -250,6 +314,9 @@ function expiryFor(spec: HookSpec, hookId: string, source: string, ctx: SpellHoo
   const names = own && spec.escalatesTo ? [...own, ...spec.escalatesTo] : own;
   const clearCondition: ConditionClear | undefined = names ? { ownerId: ctx.ownerId, name: names } : undefined;
   if (spec.duration.until === 'endOfCombat') return null;
+  if (spec.duration.until === 'endOfOwnerTurn') {
+    return new EndOfOwnerTurnExpiryHook({ ownerId: ctx.ownerId, anchorId: ctx.ownerId, source, targetHookIds: [hookId], skipCurrentTurn: false, clearCondition });
+  }
   if (spec.duration.until === 'startOfOwnerTurn') {
     return new ExpiryHook({ ownerId: ctx.ownerId, source, targetHookIds: [hookId], clearCondition });
   }
@@ -302,11 +369,28 @@ export async function registerSpellHooks(engine: StateEngine, specs: HookSpec[],
     // immunity), reusing the identical shape and effectApplies rather than a new exclude-list.
     if (spec.appliesIf && !effectApplies({ appliesIf: spec.appliesIf }, ctx.targetCreatureType ?? 'Humanoid')) continue;
     // Off the battlefield until the source ends (Banishment) — combat/runtime/vanish.ts holds it with a VanishHook.
-    if (spec.type === 'vanish') { await vanish(engine.campaignId, ctx.ownerId, spec.plane ?? 'a demiplane', source); continue; }
-    const hook = hookFromSpec(spec, source, ctx, acBonus);
+    // Into a Beast until the spell ends (Polymorph) — combat/runtime/polymorph.ts holds it with a PolymorphHook.
+    // Moved where the caster points (Telekinesis) — combat/runtime/walls.ts.
+    // Divine Word on a creature that failed its save — combat/runtime/evocation7.ts.
+    // Out of the fight for good, alive (Imprisonment) — as a creature that fled, so it counts toward victory.
+    if (spec.type === 'leavesFight') {
+      const fight = fightOf(engine.campaignId, ctx.ownerId);
+      const p = fight?.findParticipant(ctx.ownerId);
+      if (fight && p) (await import('@/combat/parley.ts')).applyParley(engine.campaignId, fight, { id: p.teamId, name: p.name }, 'flee', [p]);
+      continue;
+    }
+    if (spec.type === 'divineWord') { await (await import('@/combat/runtime/evocation7.ts')).divineWord(engine.campaignId, ctx.ownerId, ctx.casterId, source); continue; }
+    if (spec.type === 'movedTo') { await moveToPending(engine.campaignId, ctx.ownerId, ctx.casterId, findSpell(source)?.combat?.movesTarget?.ft ?? 30); continue; }
+    if (spec.type === 'polymorph') { await polymorph(engine, ctx.ownerId, ctx.casterId, source); continue; }
+    if (spec.type === 'vanish') { await vanish(engine.campaignId, ctx.ownerId, spec.plane ?? 'a demiplane', source, spec.refuge); continue; }
+    // Lifted into the air until the spell ends (Levitate) — combat/runtime/levitate.ts.
+    if (spec.type === 'levitate') { await levitate(engine, { id: `levitate:${source}:${ctx.ownerId}`, ownerId: ctx.ownerId, source, kind: 'levitate' }, spec.heightFt ?? 20, !!spec.fallsWhenEnds); continue; }
+    // A hook of the caster's, aimed at the creature the spell landed on (Bestow Curse's extra Necrotic, as Hex's).
+    const hc = spec.onCaster ? { ...ctx, ownerId: ctx.casterId, markedTargetId: ctx.ownerId } : ctx;
+    const hook = hookFromSpec(spec, source, hc, acBonus);
     if (!hook) continue;
     engine.register(hook);
-    const expiry = expiryFor(spec, hook.id, source, ctx, engine);
+    const expiry = expiryFor(spec, hook.id, source, hc, engine);
     if (expiry) engine.register(expiry);
     // recurringDamage hooks that represent named condition(s) (Searing Smite's Burning, Tasha's
     // Hideous Laughter's Prone+Incapacitated) apply them the moment they land — RecurringDamageHook

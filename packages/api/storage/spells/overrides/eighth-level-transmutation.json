@@ -1,25 +1,57 @@
 {
   "Animal Shapes": {
-    "resolution": "none"
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 20,
+    "willingOnly": true,
+    "hooks": [
+      {
+        "type": "polymorph",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 86400
+        }
+      }
+    ],
+    "todo": "Polymorph's ally shape: the toughest Wild Shape form its level allows (forms top out at CR 1; RAW up to CR 4), picked for each; it lasts until its temp HP is gone (the 24 hours isn't tracked); re-shaping with a Magic action isn't offered."
   },
   "Control Weather": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "How do you change the weather (precipitation, temperature, wind — one stage each)?",
+    "dmRuling": {
+      "text": "{caster} spends 10 minutes casting {spell}: {answer}. (DM: outdoors only, within 5 miles; each change moves one stage on its table and takes 1d4 × 10 minutes to set in. While the caster concentrates (up to 8 hours); it fades back to normal after.)"
+    },
+    "todo": "The DM's: the weather isn't an engine state."
   },
   "Earthquake": {
     "resolution": "save",
     "save": {
       "ability": "dex",
-      "halfOnSave": true
+      "halfOnSave": false
+    },
+    "area": {
+      "shape": "sphere",
+      "size": 100,
+      "origin": "point"
     },
     "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Bludgeoning"
-      },
       {
         "type": "condition",
         "condition": "Prone"
       }
-    ]
+    ],
+    "hazardSave": {
+      "durationRounds": 10,
+      "condition": "Prone",
+      "breaksConcentration": true,
+      "oncePerTurn": true
+    },
+    "difficultTerrain": {
+      "multiplier": 2,
+      "durationRounds": 10
+    },
+    "todo": "The repeat save comes at the end of each creature's own turn there (RAW at the end of each of hers); a failure at the casting doesn't break concentration (the later ones do). Fissures and damaged structures are the narrator's."
   }
 }

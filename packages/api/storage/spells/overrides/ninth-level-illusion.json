@@ -6,19 +6,43 @@
       "halfOnSave": true
     },
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 30,
       "origin": "point"
     },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Psychic"
-      },
-      {
-        "type": "condition",
-        "condition": "Frightened"
+        "damageType": "Psychic",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "10d10",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "hooks": [
+      {
+        "type": "recurringDamage",
+        "conditionName": "Frightened",
+        "damageType": "Psychic",
+        "recurringStage": "afterTurn",
+        "saveToEnd": {
+          "ability": "wis"
+        },
+        "saveBeforeDamage": true,
+        "saveEndsSpell": true,
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "5d10",
+          "tiers": []
+        },
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      }
+    ],
+    "todo": "Everyone in the sphere saves (RAW those she picks)."
   }
 }

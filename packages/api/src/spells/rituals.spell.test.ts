@@ -83,7 +83,7 @@ describe('Rituals (/ritual in chat)', () => {
   });
 
   check('/ritual Ceremony: a rite the table narrates takes an hour and ten minutes, burns its silver, costs no slot', async () => {
-    const silverLeft = async () => (await getCharacter(SLUG, idOf('Aria')))!.inventory?.find(i => i.name === 'Powdered Silver')?.quantity ?? 0;
+    const silverLeft = async () => (await getCharacter(SLUG, idOf('Aria')))!.inventory?.find(i => i.id === 'silver')?.quantity ?? 0; // the 25 GP one (Magic Circle's 100 GP stack is another)
     const before = await silverLeft();
     const t0 = await getWorldTimeSecs(SLUG);
     told.length = 0;

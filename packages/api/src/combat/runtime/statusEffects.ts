@@ -1,5 +1,6 @@
 import type { Condition as ConditionName, ActiveCondition, Character } from 'shared';
 import { DAMAGE_TYPES, hasFeature } from 'shared';
+import { circleBlocksCondition } from '@/combat/runtime/magicCircle.ts';
 import { getCharacter, updateCharacter, saveEncounter } from '../../storage.ts';
 import { logDebug } from '../../logger.ts';
 import { io, campaignRoom, fightOf, getStateEngine } from '../../state.ts';
@@ -103,6 +104,7 @@ export async function applyCondition(cid: string, targetId: string, name: Condit
   const immune = (getStateEngine(cid).getHooksOwnedBy(targetId, 'conditionImmunity') as ConditionImmunityHook[])
     .some(h => h.immuneConditions.includes(name));
   if (immune || await mindlessRage(cid, targetId, name)) return;
+  if (circleBlocksCondition(cid, targetId, name, sourceId)) return; // Magic Circle: not from a warded creature
   // ponytail: entering an aura doesn't end a condition it's immune to that's already on.
   if (await auraImmuneTo(cid, targetId, name)) return; // an aura's condition immunity (AURA_DEFS: Aura of Devotion, Aura of Courage)
   // Land 10 Nature's Ward: Immunity to Poisoned.
@@ -150,6 +152,11 @@ export function charmerIds(cid: string, actorId: string): string[] {
   return conditionSourcesOf(cid, actorId, 'Charmed');
 }
 
+/** The casters whose side `actorId` has been made indifferent to (Calm Emotions: a `pacifies` hold) — AI target choice skips that side. */
+export function pacifiedBy(cid: string, actorId: string): string[] {
+  return getStateEngine(cid).getHooksOwnedBy(actorId, 'recurringDamage').filter((h): h is RecurringDamageHook => h instanceof RecurringDamageHook && h.pacifies).map(h => h.casterId);
+}
+
 /** Whether an order the target is carrying out (Command) is what's ending its turn right now. */
 function turnOrdered(cid: string, targetId: string): boolean {
   const round = fightOf(cid, targetId)?.currentRound?.number;
@@ -166,7 +173,10 @@ export async function restrictionsFor(cid: string, targetId: string): Promise<Tu
 export async function effectiveSpeedFor(cid: string, targetId: string, baseFt: number): Promise<number> {
   if (turnOrdered(cid, targetId)) return 0;
   const conditions = (await conditionsHolder(cid, targetId))?.conditions;
-  const mods = getStateEngine(cid).getHooksOwnedBy(targetId, 'speedModifier') as SpeedModifierHook[];
+  const engine = getStateEngine(cid);
+  const all = engine.getHooksOwnedBy(targetId, 'speedModifier') as SpeedModifierHook[];
+  // Freedom of Movement: nothing magical slows it (a cap it took on itself — Gaseous Form — still holds).
+  const mods = engine.hasHookOwnedBy(targetId, 'unhindered') ? all.filter(m => m.multiplier >= 1 && m.bonusFt >= 0) : all;
   return effectiveSpeedFt(baseFt, conditions, mods);
 }
 
@@ -252,6 +262,13 @@ export async function revealHidden(cid: string, actorId: string): Promise<void> 
   if (!hiding.delete(`${cid}:${actorId}`)) return;
   revealedIn.set(`${cid}:${actorId}`, turnOf(cid, actorId));
   await clearCondition(cid, actorId, 'Invisible');
+}
+
+/** actorId attacked or cast a spell: a Hide ends, and so does a spell's Invisible that ends when its owner acts (Invisibility). */
+export async function actedOffensively(cid: string, actorId: string): Promise<void> {
+  await revealHidden(cid, actorId);
+  const { endSpellEarly } = await import('@/combat/runtime/spellEnd.ts'); // lazy: spellEnd → concentration → here
+  for (const h of getStateEngine(cid).getHooksOwnedBy(actorId, 'recurringDamage')) if (h instanceof RecurringDamageHook && h.endsIfOwnerActs) await (h.endsOnlyThis ? h.forceEnd(getStateEngine(cid)) : endSpellEarly(cid, h));
 }
 
 /** actorId's Hide was ended this turn (the attack that's landing). */

@@ -1,4 +1,5 @@
 import type { DamageContext, StoredFamiliar, Spell, SpellAttackResult, RollBreakdown, RollModifier, AttackContext, AbilityKey } from 'shared';
+import { maskedType } from '@/combat/runtime/magicAura.ts';
 import { feetApart } from '@/combat/runtime/proximity.ts';
 import { critsFromClose } from '@/combat/conditions/restrictions.ts';
 import { hasFeature, overwhelmingStrike, focusAttackLines, COVER_BONUS, castingBlocker, withWandDamageType, asCastBy, featureSpellFor, trySpendResource, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
@@ -11,16 +12,17 @@ import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts'
 import { attackRollMods } from '../combat/stateEngine/hooks/RollModifierHook.ts';
 import { spellSaveDc } from '../combat/stateEngine/hooks/DcModifierHook.ts';
 import { rollD20, keptDie, withModifiers, reconcile, sumModifiers, rollDice, rollApplicableDamage, rollChainableDamage, resolveHit, maxDiceValue, exhaustionLine } from '../combat/dice.ts';
-import { applyDamageToCreature, bladeWardPenalty, endHostilityCharms } from '../combat/runtime/damage.ts';
+import { applyDamageToCreature, bladeWardPenalty, endHostilityCharms, applyHealingToPlayer } from '../combat/runtime/damage.ts';
 import { findPart, partStruck } from '../combat/bodyParts.ts';
 import { finaleTells } from '../combat/finishHim.ts';
 import { trySpendSpellCast } from '../combat/runtime/resources.ts';
 import { scrollCastFor } from '../combat/runtime/scrollCasts.ts';
 import { emitSpellVfx } from '../combat/runtime/shared.ts';
-import { breakSanctuaryOn, revealHidden } from '../combat/runtime/statusEffects.ts';
+import { breakSanctuaryOn, actedOffensively } from '../combat/runtime/statusEffects.ts';
 import { startConcentrating, concentrationLinkOf, breakConcentration } from '../combat/runtime/concentration.ts';
 import { spellRangeBlocker } from '../combat/runtime/range.ts';
 import { sightBlocker } from '../combat/runtime/invisibility.ts';
+import { hutBlocksSpell } from '@/combat/runtime/magicCircle.ts';
 import { resolveSpellAttackOnObject } from '../combat/runtime/objects.ts';
 import { coverFrom } from '../combat/runtime/cover.ts';
 import { takenCells } from '../combat/runtime/movement.ts';
@@ -40,6 +42,8 @@ export interface SpellCastPayload {
   originGx?: number; originGy?: number; aimGx?: number; aimGy?: number;
   /** Cast as a Ritual (chat: /ritual): out of a fight only, no slot, 10 extra minutes. */
   ritual?: boolean;
+  /** The plan an omen spell asks about (Augury: runtime/augury.ts). */
+  question?: string;
   /** Read off this Spell Scroll in the caster's inventory (combat/runtime/scrolls.ts) — the socket handler's, not resolvePlayerSpellCast's. */
   scrollId?: string;
   /** A magic item's power or spell (combat/runtime/magicItems.ts) — the socket handler's too. */
@@ -131,13 +135,13 @@ export async function resolvePlayerSpellAttack(
           return;
         }
       }
-      const rangeReason = free ? undefined : sightBlocker(encounter, cid, casterId, spell, targetIds) ?? spellRangeBlocker(encounter, cid, casterId, spell, char.level ?? 1, targetIds);
+      const rangeReason = free ? undefined : sightBlocker(encounter, cid, casterId, spell, targetIds) ?? spellRangeBlocker(encounter, cid, casterId, spell, char.level ?? 1, targetIds) ?? hutBlocksSpell(cid, casterId, spell, targetIds); // a Tiny Hut or a Globe between
       if (rangeReason) {
         const sid = playerSocketIds.get(casterId);
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: rangeReason });
         return;
       }
-      const castCost = free ? 'bonusAction' : (spell.combat?.actionCostOverride ?? actionCostFromCastingTime(spell.castingTime));
+      const castCost = free ? (spell.combat?.sustainedRecast?.actionCostOverride ?? 'bonusAction') : (spell.combat?.actionCostOverride ?? actionCostFromCastingTime(spell.castingTime)); // Vampiric Touch's next touch is a Magic action
       if (castCost && castCost !== 'reaction' && !trySpendAction(cid, casterId, castCost)) return;
       if (castCost === 'action') dimensionalTravel(cid, char); // the Magic action
 
@@ -243,7 +247,7 @@ export async function resolvePlayerSpellAttack(
         let atkCtx: AttackContext;
         let total: number;
         let hit: boolean;
-        if (free) {
+        if (free && beam) { // a held beam's damage needs no roll (Witch Bolt); a free re-touch still attacks (Vampiric Touch)
           atkCtx = {
             attackerId: casterId, attackerName: casterName,
             targetId, targetName: creature.name, targetIsPlayer: false,
@@ -260,7 +264,7 @@ export async function resolvePlayerSpellAttack(
           roll = keptDie(breakdown);
           const caster = fightOf(cid, casterId)?.findParticipant(casterId);
           if (caster) caster.attackRolledThisTurn = true;
-          await revealHidden(cid, casterId); // as for a weapon swing: Advantage on this roll, then the Hide ends
+          await actedOffensively(cid, casterId); // as for a weapon swing: Advantage on this roll, then the Hide ends
           atkCtx = await engine.trigger('afterAttackRoll', await engine.trigger('beforeAttackRoll', {
             attackerId: casterId, attackerName: casterName,
             targetId, targetName: creature.name,
@@ -276,13 +280,13 @@ export async function resolvePlayerSpellAttack(
           await attackRollStages(cid, atkCtx); // the generic roll stages, after the attack's own
 
           total = atkCtx.total = atkCtx.d20 + atkCtx.attackBonus;
-          hit = atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac);
+          hit = atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac) && !atkCtx.negatedBy; // Mirror Image
           // Seeking Spell: a miss rerolls the d20 once, and the new roll stands.
           if (!hit && spell.combat?.metamagic?.includes('Seeking Spell') && !seekingUsed) {
             seekingUsed = true;
             atkCtx.d20 = Math.floor(Math.random() * 20) + 1;
             total = atkCtx.total = atkCtx.d20 + atkCtx.attackBonus;
-            hit = atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac);
+            hit = atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac) && !atkCtx.negatedBy; // Mirror Image
           }
           breakdown = reconcile(breakdown, atkCtx.d20, atkCtx.attackBonus);
         }
@@ -295,7 +299,7 @@ export async function resolvePlayerSpellAttack(
         ? { total: rollDice(beam.damage), formula: beam.damage, damageType: beam.damageType }
         : chainable && primaryEffect
           ? rollChainableDamage(primaryEffect, char.level ?? 1, slotLevel, { deriveTypeFromRoll: spell.name === 'Chaos Bolt', chosenDamageType })
-          : rollApplicableDamage(spell.combat?.onHit, creature.creatureType, char.level ?? 1, slotLevel, chosenDamageType, abilityMod, empowerDice(char, spell));
+          : rollApplicableDamage(spell.combat?.onHit, maskedType(cid, targetId, creature.creatureType), char.level ?? 1, slotLevel, chosenDamageType, abilityMod, empowerDice(char, spell));
         let rolledDamage = rollSpellDamage();
         if (chainable) emitSpellVfx(cid, { casterId, casterName, spell, targetIds: [targetId], chosenDamageType: rolledDamage?.damageType ?? chosenDamageType, fromId: leapFrom.get(targetId) });
         let critRolls: number[] | undefined;
@@ -335,6 +339,8 @@ export async function resolvePlayerSpellAttack(
             bonus = { spellName: hookNames, damageType: dmgCtx.bonusSources[0]?.damageType, total: hookTotal };
           }
           const headshot = await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, isCrit, damageType: rolledDamage.damageType, part: struck?.name, via: 'spell' });
+          const drinker = spell.combat?.drainsHalf && damage > 0 ? encounter.findParticipant(casterId) : undefined; // Vampiric Touch
+          if (drinker) applyHealingToPlayer(cid, drinker, casterId, Math.floor(damage / 2), spell.name, casterId);
           if (headshot) {
             damage += headshot;
             bonus = bonus
@@ -347,11 +353,11 @@ export async function resolvePlayerSpellAttack(
             const next = pickChainTarget(cid, targetId, chainVisited);
             if (next) { chainVisited.add(next); leapFrom.set(next, targetId); chainJumps++; queue.push(next); }
           }
-        } else if (!hit && rolledDamage && spell.level === 0 && hasFeature(char, 'Potent Cantrip')) {
-          // Evoker 3 Potent Cantrip: a missed cantrip still deals half its damage — a miss, so nothing that rides a hit.
+        } else if (!hit && rolledDamage && ((spell.level === 0 && hasFeature(char, 'Potent Cantrip')) || spell.combat?.halfOnMiss)) {
+          // Evoker 3 Potent Cantrip, or a spell that says so (Melf's Acid Arrow): a miss still deals half its damage — a miss, so nothing that rides a hit.
           const dmgCtx = await engine.trigger('beforeDamage', {
             sourceId: casterId, targetId, targetName: creature.name, amount: Math.floor(rolledDamage.total / 2),
-            damageType: rolledDamage.damageType, sourceName: `${spell.name} (Potent Cantrip)`, missed: true,
+            damageType: rolledDamage.damageType, sourceName: spell.combat?.halfOnMiss ? spell.name : `${spell.name} (Potent Cantrip)`, missed: true,
           });
           damage = Math.max(0, dmgCtx.amount);
           resistances = dmgCtx.resistances;
@@ -368,7 +374,7 @@ export async function resolvePlayerSpellAttack(
 
           // Thorn Whip's pull — same forced-movement pathway Tavern Brawler's shove uses above,
           // generalized to any onHit push/pull effect on an attack-resolution spell.
-          const forcedMove = (spell.combat?.onHit ?? []).find(e => (e.type === 'push' || e.type === 'pull') && effectApplies(e, creature.creatureType ?? 'Humanoid', creature.size ?? 'Medium'));
+          const forcedMove = (spell.combat?.onHit ?? []).find(e => (e.type === 'push' || e.type === 'pull') && effectApplies(e, maskedType(cid, targetId, creature.creatureType), creature.size ?? 'Medium'));
           if (forcedMove?.distance) {
             const positions2 = positionsOf(cid, casterName);
             const casterPos2 = positions2[casterName] ?? positions2[casterId];

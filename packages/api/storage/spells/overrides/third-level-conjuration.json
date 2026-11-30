@@ -5,25 +5,111 @@
       "ability": "dex",
       "halfOnSave": true
     },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Lightning"
-      }
-    ]
-  },
-  "Conjure Animals": {
-    "resolution": "save",
-    "save": {
-      "ability": "str",
-      "halfOnSave": false
+    "area": {
+      "shape": "sphere",
+      "size": 5,
+      "origin": "point"
     },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Slashing"
+        "damageType": "Lightning",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "3d10",
+          "tiers": [
+            {
+              "atLevel": 4,
+              "value": "4d10"
+            },
+            {
+              "atLevel": 5,
+              "value": "5d10"
+            },
+            {
+              "atLevel": 6,
+              "value": "6d10"
+            },
+            {
+              "atLevel": 7,
+              "value": "7d10"
+            },
+            {
+              "atLevel": 8,
+              "value": "8d10"
+            },
+            {
+              "atLevel": 9,
+              "value": "9d10"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "sustainedRecast": {
+      "sustainedActions": true
+    },
+    "todo": "The cloud (60-ft radius, overhead) isn't placed: any point in range takes a bolt. A later bolt's dice are the slot level it's sent with, not re-checked against the first casting. The +1d10 for controlling a natural storm outdoors isn't applied."
+  },
+  "Conjure Animals": {
+    "resolution": "none",
+    "save": {
+      "ability": "dex",
+      "halfOnSave": false
+    },
+    "area": {
+      "shape": "sphere",
+      "size": 10,
+      "origin": "point"
+    },
+    "onHit": [
+      {
+        "type": "damage",
+        "damageType": "Slashing",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "3d10",
+          "tiers": [
+            {
+              "atLevel": 4,
+              "value": "4d10"
+            },
+            {
+              "atLevel": 5,
+              "value": "5d10"
+            },
+            {
+              "atLevel": 6,
+              "value": "6d10"
+            },
+            {
+              "atLevel": 7,
+              "value": "7d10"
+            },
+            {
+              "atLevel": 8,
+              "value": "8d10"
+            },
+            {
+              "atLevel": 9,
+              "value": "9d10"
+            }
+          ]
+        }
+      }
+    ],
+    "rollingHazard": {
+      "reachFt": 10,
+      "moveFt": 30,
+      "lightFt": 0,
+      "beam": true,
+      "pack": true
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(160,200,140,0.35)"
+    },
+    "todo": "The pack is one cell with a 10-ft square reach (it is Large and the reach is measured from it). Every foe in reach saves (RAW the caster may choose not to). Advantage on the caster's Strength saves within 5 ft of it isn't applied. Its free move is once a round on the caster's turn, not tied to the caster's own movement."
   },
   "Conjure Barrage": {
     "resolution": "save",
@@ -57,7 +143,19 @@
     ]
   },
   "Create Food and Water": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "grantsItem": {
+      "name": "Conjured Food",
+      "quantity": 15,
+      "weight": 3,
+      "description": "Bland but nourishing food, conjured — a day's eating for one. Spoils 24 hours after it was made.",
+      "effect": "A day's food.",
+      "actionCost": "action",
+      "foodPoints": 20,
+      "lastsSecs": 86400
+    },
+    "todo": "The 30 gallons of water aren't an item (the engine has no thirst). It appears in the caster's pack, not on the ground within 30 ft; the look of the food isn't asked."
   },
   "Hunger of Hadar": {
     "resolution": "save",
@@ -87,30 +185,165 @@
       "ability": "dex",
       "halfOnSave": false
     },
-    "onHit": [
-      {
-        "type": "condition",
-        "condition": "Prone"
-      }
-    ]
+    "area": {
+      "shape": "sphere",
+      "size": 20,
+      "origin": "point"
+    },
+    "obscuresArea": {
+      "durationRounds": 10
+    },
+    "difficultTerrain": {
+      "multiplier": 2,
+      "durationRounds": 10
+    },
+    "hazardSave": {
+      "durationRounds": 10,
+      "condition": "Prone",
+      "oncePerTurn": true,
+      "turnTrigger": "start",
+      "breaksConcentration": true,
+      "noCastSave": true,
+      "douses": true
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(200,220,240,0.5)"
+    },
+    "todo": "A 20 ft radius on the ground (the 40-ft height isn't: a flyer above 0 ft passes over its save). Douses flames as it falls, not ones lit inside it later."
   },
   "Spirit Guardians": {
-    "resolution": "save",
+    "resolution": "none",
     "save": {
       "ability": "wis",
       "halfOnSave": true
     },
-    "area": {
-      "shape": "emanation",
-      "size": 15,
-      "origin": "self"
-    },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Radiant"
+        "damageType": "Radiant",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "3d8",
+          "tiers": [
+            {
+              "atLevel": 4,
+              "value": "4d8"
+            },
+            {
+              "atLevel": 5,
+              "value": "5d8"
+            },
+            {
+              "atLevel": 6,
+              "value": "6d8"
+            },
+            {
+              "atLevel": 7,
+              "value": "7d8"
+            },
+            {
+              "atLevel": 8,
+              "value": "8d8"
+            },
+            {
+              "atLevel": 9,
+              "value": "9d8"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "modeSpells": {
+      "Radiant (good or neutral)": {
+        "onHit": [
+          {
+            "type": "damage",
+            "damageType": "Radiant",
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "3d8",
+              "tiers": [
+                {
+                  "atLevel": 4,
+                  "value": "4d8"
+                },
+                {
+                  "atLevel": 5,
+                  "value": "5d8"
+                },
+                {
+                  "atLevel": 6,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "7d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "8d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "9d8"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "Necrotic (evil)": {
+        "onHit": [
+          {
+            "type": "damage",
+            "damageType": "Necrotic",
+            "scaling": {
+              "mode": "spell-slot",
+              "base": "3d8",
+              "tiers": [
+                {
+                  "atLevel": 4,
+                  "value": "4d8"
+                },
+                {
+                  "atLevel": 5,
+                  "value": "5d8"
+                },
+                {
+                  "atLevel": 6,
+                  "value": "6d8"
+                },
+                {
+                  "atLevel": 7,
+                  "value": "7d8"
+                },
+                {
+                  "atLevel": 8,
+                  "value": "8d8"
+                },
+                {
+                  "atLevel": 9,
+                  "value": "9d8"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "rollingHazard": {
+      "reachFt": 15,
+      "moveFt": 0,
+      "lightFt": 0,
+      "beam": true,
+      "emanation": true
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(255,240,180,0.25)"
+    },
+    "todo": "The caster's whole side is unaffected (RAW they designate who). Foes' Speed isn't halved in it (Difficult Terrain would slow allies too). The damage type is the caster's pick, not read off an alignment."
   },
   "Stinking Cloud": {
     "resolution": "save",
@@ -119,16 +352,35 @@
       "halfOnSave": false
     },
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 20,
       "origin": "point"
     },
-    "onHit": [
+    "obscuresArea": {
+      "durationRounds": 10
+    },
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Poisoned"
+        "type": "recurringDamage",
+        "conditionName": "Poisoned",
+        "duration": {
+          "until": "endOfOwnerTurn"
+        }
       }
-    ]
+    ],
+    "hazardSave": {
+      "durationRounds": 10,
+      "appliesHooks": true,
+      "oncePerTurn": true,
+      "turnTrigger": "start",
+      "noCastSave": true,
+      "losesActions": true
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(200,210,90,0.5)"
+    },
+    "todo": "A strong wind dispersing it (Gust of Wind) isn't modelled. A player who loses the turn's Action is told by the resources bar going to 0, nothing more."
   },
   "Summon Fey": {
     "resolution": "none"

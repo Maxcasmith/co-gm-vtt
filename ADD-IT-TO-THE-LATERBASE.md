@@ -3911,3 +3911,56 @@ show repeated reset emails to one address, the admin login sees failed attempts 
 
 **Progress log:**
 - 2026-11-27: built with the forgot-password flow and the account-password admin login.
+
+### Level-2 spell loop: what's simplified for now (2026-11-29)
+
+- **Aid on a creature ally** (`runtime/hpBoost.ts`): the +5 maximum goes straight onto the creature's `hp` and isn't
+  tracked, so it isn't replaced by a recast and lasts only as long as that fight's copy of the creature. Accepted
+  because party allies rarely outlive the fight with the spell still mattering. Revisit if a companion that persists
+  between fights (Find Steed, a familiar) should keep Aid for its full 8 hours.
+- **Aiming a spell out of a fight needs a map** (client `explorationAim`, 2026-11-29): Aid, Longstrider, Arcane Lock
+  and the like now start map targeting outside combat (they used to self-cast, so Aid only ever reached its caster). With
+  no dungeon on screen (a town scene) there is nothing to click, the same as Snare already had. Revisit with a
+  party-member picker in the cast modal if casting buffs off the map turns out to be common.
+- **Exploration casts at party members don't check range server-side**: the fight branch refuses out-of-range targets
+  (`spellRangeBlocker`), the exploration branch trusts the client's `allyAt` reach. Revisit if a client bypass matters.
+- **Find Steed is a summoned ally, not yet a mount** (2026-11-29): the Otherworldly Steed joins with its scaled stat
+  block and Slam, but there is no mounted-combat system (rider moving with the mount, controlled mount's actions), no
+  Fly 60 ft from a 4th-level slot, no Fell Glare / Fey Step / Healing Touch bonus actions, no Life Bond, and it takes its
+  own turn instead of sharing the caster's Initiative. Accepted to keep the overnight spell loop moving; revisit when a
+  player rides one (Paladins get it always prepared at 5) — mounted combat is the big piece, the bonus actions are small.
+- **See Invisibility is rules-only on the client** (2026-11-29): the server treats the caster as seeing Invisible
+  creatures (no Disadvantage, targeting allowed), but every client hides Invisible tokens for everyone but their owner,
+  so the caster can't click one on the map. Revisit with a per-viewer `combat:invisible` (the caster's socket told "visible")
+  when a player actually casts it in a fight.
+- **Rope Trick holds its creatures until the fight ends** (2026-11-29, `vanish` with `refuge`): a hero inside skips
+  every turn and can't climb out or see out mid-fight; with every standing hero inside, `partyFled` ends the fight.
+  Out of a fight it is only a DM ruling (no rest-danger system for it to gate). Revisit with a "climb down" feature
+  spell for those inside if players use it as a mid-fight bunker rather than an escape.
+- **Spider Climb's Climb Speed changes nothing on the map** (2026-11-29): it is on the sheet (`grantsLasting` climb)
+  for the narrator and player, but the grid has no walls or ceilings to stand on. Revisit with wall/ceiling elevation if
+  climbing above a fight becomes something players try.
+- **Spike Growth isn't hidden and doesn't charge forced movement** (2026-11-29, `runtime/spikes.ts`): every client
+  draws it (no Wisdom (Perception) check to notice it), the AI walks into it without weighing the damage, and a push
+  through it costs nothing. Revisit if Druids/Rangers lean on it: AI path cost for `perStep` cells is the cheap half.
+- **Level-3 spells, simplified for now** (2026-11-29, see `SPELL-LOOP.md` level 3 grid): Major Image from a 4th-level slot
+  still needs concentration (no "until dispelled" path for a spell that normally concentrates); Dispel Magic can't target
+  ground effects (zones, hazard cells, illusions); Counterspell only answers a creature's special action named for a
+  spell; Tiny Hut stops attacks only by being opaque. Revisit each when a player hits it.
+- **No domination control yet** (2026-11-29): Dominate Beast (and the later Dominate Person/Monster) leaves the target
+  Charmed but on its own side — no switching teams, no taking the caster's commands. Revisit with a team switch held by
+  the spell's hook (restore on its end) when a player leans on domination.
+
+- **Levels 4-9, simplified for now** (2026-11-30, see `SPELL-LOOP.md` levels 4-9 grids — each spell's Assumptions cell): the
+  big-area and world-scale spells (Control Water, Tsunami, Storm of Vengeance, Teleport, Plane Shift, Wish, Gate, Mirage
+  Arcane, Forbiddance, Guards and Wards, Symbol…) are DM rulings with their numbers filled in, not engine effects — the map
+  is one room. Several stat blocks are from memory, not re-checked against the SRD (Draconic Spirit, Animated Object,
+  Ghoul). Walls are straight lines of wall cells (no domes, globes or bent panels; they block sight even when RAW
+  Invisible). Holy Aura and Foresight-style buffs are laid at the casting on those picked, not a moving aura. Polymorph's
+  forms stop at CR 1 (the Wild Shape list). Revisit each when a player hits it; the stat blocks first if a summon feels
+  wrong at the table.
+- **Boss setbacks and the boss budget don't know the level 2-9 spell systems yet** (2026-11-30): per the root CLAUDE.md
+  rule, new capabilities (rolling hazards with drift/heal/hold, walls, power words, polymorph, antimagic, max-HP drain,
+  revival) should be offered to `setbackCommands.ts` / `bossKit.ts` `SETBACK_CAN`, and heroes' new damage counted in
+  `measureHero`. Deferred to keep the overnight loop on spells; revisit before the next boss calibration run
+  (`experiments/boss-build/calibrate.ts`) — the budget is the one that skews fights.

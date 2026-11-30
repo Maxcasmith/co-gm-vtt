@@ -50,6 +50,7 @@ export function describePart(p: ItemPart, d?: Pick<ItemDesign, "dc">): string {
     case "movement": return `A ${p.mode} Speed equal to your Speed.`;
     case "darkvision": return `Darkvision out to ${p.ft} ft.`;
     case "waterBreathing": return "Can breathe underwater.";
+    case "tongues": return "Understands every spoken language, and is understood by anyone who knows one.";
     case "abilityScore": return `${ABILITY[p.ability]} becomes ${p.score}, unless it's already higher.`;
   }
 }

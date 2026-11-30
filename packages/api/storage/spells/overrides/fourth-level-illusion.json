@@ -1,20 +1,29 @@
 {
   "Greater Invisibility": {
     "resolution": "none",
-    "onHit": [
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Invisible"
+        "type": "recurringDamage",
+        "conditionName": "Invisible",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "todo": "Invisibility's hook without its end-on-attack. No assumptions."
   },
   "Hallucinatory Terrain": {
     "resolution": "none",
-    "area": {
-      "shape": "cube",
-      "size": 150,
-      "origin": "point"
-    }
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "What should the terrain look like?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}: for 24 hours, up to a 150-ft cube of natural terrain looks, sounds and smells like {answer}. (DM: its feel is unchanged, so those who touch it likely notice; a Study and an Intelligence (Investigation) check against DC {dc} sees through it for that creature.)"
+    },
+    "todo": "The DM's: the map's terrain isn't redrawn and nothing reads the illusion."
   },
   "Phantasmal Killer": {
     "resolution": "save",
@@ -22,11 +31,139 @@
       "ability": "wis",
       "halfOnSave": true
     },
+    "targetsMin": 1,
+    "targetsMax": 1,
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Psychic"
+        "damageType": "Psychic",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "4d10",
+          "tiers": [
+            {
+              "atLevel": 5,
+              "value": "5d10"
+            },
+            {
+              "atLevel": 6,
+              "value": "6d10"
+            },
+            {
+              "atLevel": 7,
+              "value": "7d10"
+            },
+            {
+              "atLevel": 8,
+              "value": "8d10"
+            },
+            {
+              "atLevel": 9,
+              "value": "9d10"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "hooks": [
+      {
+        "type": "recurringDamage",
+        "damageType": "Psychic",
+        "recurringStage": "afterTurn",
+        "saveToEnd": {
+          "ability": "wis"
+        },
+        "saveBeforeDamage": true,
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "4d10",
+          "tiers": [
+            {
+              "atLevel": 5,
+              "value": "5d10"
+            },
+            {
+              "atLevel": 6,
+              "value": "6d10"
+            },
+            {
+              "atLevel": 7,
+              "value": "7d10"
+            },
+            {
+              "atLevel": 8,
+              "value": "8d10"
+            },
+            {
+              "atLevel": 9,
+              "value": "9d10"
+            }
+          ]
+        },
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        },
+        "saveEndsSpell": true
+      },
+      {
+        "type": "grantAdvantage",
+        "self": true,
+        "disadvantage": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "str",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "dex",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "con",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "int",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "wis",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "cha",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      }
+    ],
+    "todo": "A made save at the casting halves the damage and lays nothing, but her concentration still starts (it ends with nothing held)."
   }
 }

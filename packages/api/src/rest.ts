@@ -23,6 +23,9 @@ export interface RestOutcome {
   inventory?: InventoryItem[];
   /** Going hungry to a sixth Exhaustion level kills. */
   deathState?: 'dead';
+  /** A Long Rest lifts every "not until a Long Rest" spell lock (Prayer of Healing). */
+  spellRestLocks?: string[];
+  spellCastsSinceLongRest?: Record<string, number>;
 }
 
 /** `fed`: the party's food pot met its target (rules/food.ts) — the caller takes the food out of packs. */
@@ -45,12 +48,12 @@ export function applyLongRest(char: Character, fed: boolean): RestOutcome {
     const level = Math.min(EXHAUSTION_MAX, (char.exhaustion ?? 0) + 1);
     return {
       currentHp: level >= EXHAUSTION_MAX ? 0 : maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, hitDiceUsedBySize, resourceUses, inventory,
-      exhaustion: level, ...(level >= EXHAUSTION_MAX ? { deathState: 'dead' as const } : {}),
+      exhaustion: level, spellRestLocks: [], spellCastsSinceLongRest: {}, ...(level >= EXHAUSTION_MAX ? { deathState: 'dead' as const } : {}),
     };
   }
   // 2024 PHB: finishing a Long Rest removes 1 Exhaustion level.
   const exhaustion = char.exhaustion ? { exhaustion: char.exhaustion - 1 } : {};
-  return { currentHp: maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, hitDiceUsedBySize, resourceUses, inventory, ...exhaustion };
+  return { currentHp: maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, hitDiceUsedBySize, resourceUses, inventory, spellRestLocks: [], spellCastsSinceLongRest: {}, ...exhaustion };
 }
 
 function countDice(dice: number[]): Record<string, number> {

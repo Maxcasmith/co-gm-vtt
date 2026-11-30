@@ -1,8 +1,11 @@
 import { getCharacter, listCharacters, updateCharacter } from '../../storage.ts';
+import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
+import { endSummonsOfDead } from '@/combat/runtime/summons.ts';
 import { Participant } from '../../domain/encounter.ts';
 import { io, campaignRoom, fightOf, playerSocketIds, getStateEngine, dungeonOf } from '../../state.ts';
 import { hasFeature } from 'shared';
 import { rollD20, keptDie, withModifiers, exhaustionLine, adv } from '../dice.ts';
+import { deathSaveModeSources } from '@/combat/stateEngine/attackModeSources.ts';
 import { advanceTurn, endCombatDefeated } from './lifecycle.ts';
 import { delay } from './shared.ts';
 import { postChat } from '../../partyGroups.ts';
@@ -30,7 +33,7 @@ export async function runDeathSave(cid: string, actor: Participant): Promise<voi
   // Champion 18 Survivor — Defy Death: Advantage on Death Saving Throws, and an 18 or 19 counts as rolling a 20.
   const defyDeath = !!char && hasFeature(char, 'Survivor');
   const { breakdown } = await runRoll(cid, { rollerId: actor.id, rollerName: actor.name, kind: 'save', label: 'Death save', dcs: [10] },
-    () => withModifiers(rollD20(defyDeath ? [adv('Defy Death')] : [], char), [...exhaustionLine(char), ...aura]));
+    () => withModifiers(rollD20([...(defyDeath ? [adv('Defy Death')] : []), ...deathSaveModeSources(getStateEngine(cid), actor.id)], char), [...exhaustionLine(char), ...aura]));
   const roll = keptDie(breakdown);
   const isNat20 = roll >= (defyDeath ? 18 : 20);
   const isNat1 = roll === 1;
@@ -147,11 +150,13 @@ export async function markPlayerDead(cid: string, participant: Participant, char
   participant.deathSaves = { ...participant.deathSaves, failures: 3, stable: false };
   // A killing blow on the downed (not whoever dropped them) is the one the Memorial names.
   const killedBy = combatantName(cid, charId, sourceId);
+  const diedAtSecs = await getWorldTimeSecs(cid); // Revivify's minute runs from here
   await updateCharacter(cid, charId, c => ({
     ...c, currentHp: 0, deathState: permanent ? 'permadead' : 'dead',
-    ...(killedBy && { death: { ...c.death, killedBy } }),
+    death: { ...c.death, ...(killedBy ? { killedBy } : {}), diedAtSecs },
   }));
   io.to(campaignRoom(cid)).emit('combat:player:dead', { characterId: charId, characterName: participant.name, ...(permanent ? { permanent } : {}) });
+  await endSummonsOfDead(cid, charId);
   const deadMsg = { text: `${participant.name} has perished.`, senderName: 'Combat', timestamp: Date.now() };
   void postChat(cid, deadMsg, [participant.id]);
   const map = dungeonOf(cid, participant.name);
@@ -171,25 +176,16 @@ export async function revivifyBlocker(cid: string, casterId: string, targetId: s
   const [caster, target] = await Promise.all([getCharacter(cid, casterId), getCharacter(cid, targetId)]);
   if (!caster || !target) return 'No such character.';
   if (target.deathState !== 'dead') return `${target.name} ${target.deathState ? 'is beyond saving.' : 'is not dead.'}`;
+  const died = target.death?.diedAtSecs;
+  if (died !== undefined && await getWorldTimeSecs(cid) - died > 60) return `${target.name} died more than a minute ago — Revivify can't reach them.`;
   if (!caster.inventory?.some(isRevivifyDiamond)) return 'Revivify needs a Diamond (300 GP), consumed by the spell.';
   return null;
 }
 
-/** Revivify: burns the caster's Diamond and brings a dead (not permadead) character back at 1 HP. Call revivifyBlocker first. */
-export async function reviveCharacter(cid: string, casterId: string, targetId: string): Promise<void> {
+/** Revivify: brings a dead (not permadead) character back at 1 HP. Call revivifyBlocker first; its Diamond is the spell's
+ * consumed material, burnt by the cast's component gate (trySpendSpellCast). */
+export async function reviveCharacter(cid: string, casterId: string, targetId: string, spellName = 'Revivify'): Promise<void> {
   const caster = await getCharacter(cid, casterId);
-  const diamond = caster?.inventory?.find(isRevivifyDiamond);
-  if (!diamond) return;
-  const quantity = diamond.quantity - 1;
-  await updateCharacter(cid, casterId, c => ({
-    ...c,
-    inventory: quantity > 0
-      ? (c.inventory ?? []).map(i => i.id === diamond.id ? { ...i, quantity } : i)
-      : (c.inventory ?? []).filter(i => i.id !== diamond.id),
-  }));
-  const casterSid = playerSocketIds.get(casterId);
-  if (casterSid) io.to(casterSid).emit('character:inventory:remove', { itemId: diamond.id, quantity: Math.max(0, quantity) });
-
   const deathSaves = { successes: 0, failures: 0, stable: false };
   const target = await updateCharacter(cid, targetId, ({ deathState: _dead, ...c }) => ({ ...c, currentHp: 1, deathSaves }));
   const participant = fightOf(cid, targetId)?.findParticipant(targetId);
@@ -197,19 +193,21 @@ export async function reviveCharacter(cid: string, casterId: string, targetId: s
 
   const name = target?.name ?? participant?.name ?? targetId;
   const maxHp = participant?.maxHp ?? target?.maxHp ?? 1;
-  io.to(campaignRoom(cid)).emit('combat:player:heal', { characterId: targetId, characterName: name, healAmount: 1, currentHp: 1, maxHp, sourceName: 'Revivify' });
+  io.to(campaignRoom(cid)).emit('combat:player:heal', { characterId: targetId, characterName: name, healAmount: 1, currentHp: 1, maxHp, sourceName: spellName });
   io.to(campaignRoom(cid)).emit('party:revived', { characterName: name });
   const sid = playerSocketIds.get(targetId);
   if (sid) io.to(sid).emit('character:reward:update', { characterId: targetId });
-  void postChat(cid, { text: `${caster?.name ?? 'Someone'} casts Revivify — ${name} gasps back to life!`, senderName: 'Combat', timestamp: Date.now() }, [targetId]);
+  void postChat(cid, { text: `${caster?.name ?? 'Someone'} casts ${spellName} — ${name} gasps back to life!`, senderName: 'Combat', timestamp: Date.now() }, [targetId]);
 }
 
 /** Dies outright, outside a fight — a deadly puzzle answered wrong (dungeon/puzzle.ts, the Director's lethal DAMAGE).
  * No death saves: the 2024 rules' instant death. Runs the same wipe check a trap death does (damage.ts). */
 export async function killOutsideFight(cid: string, charId: string, killedBy: string): Promise<void> {
-  const updated = await updateCharacter(cid, charId, c => ({ ...c, currentHp: 0, deathState: 'dead', death: { ...c.death, killedBy } }));
+  const diedAtSecs = await getWorldTimeSecs(cid);
+  const updated = await updateCharacter(cid, charId, c => ({ ...c, currentHp: 0, deathState: 'dead', death: { ...c.death, killedBy, diedAtSecs } }));
   if (!updated) return;
   io.to(campaignRoom(cid)).emit('combat:player:dead', { characterId: charId, characterName: updated.name });
+  await endSummonsOfDead(cid, charId);
   void postChat(cid, { text: `${updated.name} has perished.`, senderName: 'System', timestamp: Date.now() }, [charId]);
   const map = dungeonOf(cid, updated.name);
   if (map) await recordFact(cid, map, { kind: 'player_dead', name: updated.name });

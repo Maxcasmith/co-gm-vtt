@@ -1,11 +1,47 @@
 {
   "Clairvoyance": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Where — a place you know, or an obvious one (behind a door, around a corner)?",
+    "modeSpells": {
+      "Seeing": {
+        "dmRuling": {
+          "text": "{caster} casts {spell}: an Invisible sensor appears at {answer}, and {caster} sees there as if standing in its space while they concentrate (up to 10 minutes; a Bonus Action switches between seeing and hearing). (DM: describe what the sensor sees; a creature that sees Invisible things sees a fist-sized glowing orb.)"
+        }
+      },
+      "Hearing": {
+        "dmRuling": {
+          "text": "{caster} casts {spell}: an Invisible sensor appears at {answer}, and {caster} hears there as if standing in its space while they concentrate (up to 10 minutes; a Bonus Action switches between seeing and hearing). (DM: describe what the sensor hears; a creature that sees Invisible things sees a fist-sized glowing orb.)"
+        }
+      }
+    },
+    "dmRuling": {
+      "text": "{caster} casts {spell}: an Invisible sensor appears at {answer}, and {caster} sees there as if standing in its space while they concentrate (up to 10 minutes; a Bonus Action switches between seeing and hearing). (DM: describe what the sensor sees; a creature that sees Invisible things sees a fist-sized glowing orb.)"
+    },
+    "todo": "Narrated by the DM: the sensor isn't placed on the map, and the 1-mile range and \"familiar place\" aren't checked."
   },
   "Sending": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "Who, and what do you say (25 words or fewer)?",
+    "asksMaxWords": 25,
+    "dmRuling": {
+      "text": "{caster} casts {spell}: \"{answer}\" — it reaches the creature named, at any distance, which knows {caster} if it has met them and may answer at once in 25 words or fewer. (DM: play the reply; a creature on another plane has a 5% chance of never getting it, and {caster} knows if it failed.)"
+    },
+    "todo": "Who it reaches and the reply are the DM's; the 5% other-plane failure isn't rolled by the engine; the 8-hour block isn't tracked."
   },
   "Tongues": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "willingOnly": true,
+    "grantsLasting": [
+      {
+        "kind": "tongues"
+      }
+    ],
+    "todo": "Spoken languages only (the engine has no written text or sign)."
   }
 }

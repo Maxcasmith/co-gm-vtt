@@ -48,12 +48,13 @@ export function restrictionsOf(conditions: ActiveCondition[] | undefined): TurnR
  * to that total (same order turnPayload hands the client), then the Speed 0 conditions override.
  */
 export function effectiveSpeedFt(
-  baseFt: number, conditions: ActiveCondition[] | undefined, mods: { multiplier: number; bonusFt: number }[],
+  baseFt: number, conditions: ActiveCondition[] | undefined, mods: { multiplier: number; bonusFt: number; capFt?: number | undefined }[],
 ): number {
   if (restrictionsOf(conditions).speedZero) return 0;
   const bonus = mods.reduce((sum, m) => sum + m.bonusFt, 0);
   const mult = mods.reduce((prod, m) => prod * m.multiplier, 1);
-  return Math.max(0, Math.floor((baseFt + bonus) * mult));
+  const cap = Math.min(...mods.map(m => m.capFt ?? Infinity)); // Gaseous Form
+  return Math.max(0, Math.min(cap, Math.floor((baseFt + bonus) * mult)));
 }
 
 /** 2024 PHB: Paralyzed, Petrified, Stunned and Unconscious fail Strength and Dexterity saves outright. */

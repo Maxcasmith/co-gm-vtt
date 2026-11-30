@@ -4,10 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { getCharacter, getHouseRules, listCharacters, updateCharacter } from '../storage.ts';
 import { io, campaignRoom, playerSocketIds, fightOf, dungeonOf, getStateEngine, positionsOf } from '../state.ts';
 import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
-import { rollDice, calcMaxHp } from '../combat/dice.ts';
+import { rollDice, calcMaxHp, maxDiceValue } from '../combat/dice.ts';
 import { getWorldTimeSecs, recomputeLightSources } from '../combat/runtime/environment.ts';
 import { postChat } from '@/partyGroups.ts';
-import { healingBlocked } from '../combat/runtime/damage.ts';
+import { healingBlocked, healingMaxed } from '../combat/runtime/damage.ts';
 import { resolveLockpickAttempt, resolveTrapDisarmAttempt } from '../dungeon/runtime.ts';
 import { noteItemGone } from '../dungeon/facts.ts';
 import type { JoinContext } from './context.ts';
@@ -95,7 +95,7 @@ export async function resolvePlayerItemUse(
   if (healDice) {
     const maxHp = calcMaxHp(target);
     // Chill Touch: a blocked drinker swallows the potion and gains nothing.
-    const healAmount = healingBlocked(campaignId, target.id) ? 0 : rollDice(healDice);
+    const healAmount = healingBlocked(campaignId, target.id) ? 0 : healingMaxed(campaignId, target.id) ? maxDiceValue(healDice) : rollDice(healDice);
     const currentHp = Math.min(maxHp, (target.currentHp ?? maxHp) + healAmount);
     await updateCharacter(campaignId, target.id, c => ({ ...c, currentHp, maxHp }));
     const participant = fightOf(campaignId, target.id)?.findParticipant(target.id);

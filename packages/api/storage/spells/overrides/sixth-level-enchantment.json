@@ -27,12 +27,28 @@
       "ability": "wis",
       "halfOnSave": false
     },
-    "onHit": [
+    "explorationCastable": true,
+    "understands": true,
+    "asks": "Your suggestion (25 words or fewer)",
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Charmed"
+        "type": "recurringDamage",
+        "conditionName": "Charmed",
+        "endsIfCasterDamages": true,
+        "endsIfAllyDamages": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 86400
+        }
       }
-    ]
+    ],
+    "dmRuling": {
+      "text": "{caster} casts {spell} on up to twelve creatures within 60 ft that can hear and understand them — a DC {dc} Wisdom save. On a failure each is Charmed for up to 24 hours (10 days from a 7th-level slot, 30 from an 8th, 366 from a 9th) (or until {caster} or an ally damages it) and pursues this as well as it can: \"{answer}\". (DM: rule the save, and end it early once the suggestion is done.)",
+      "inFight": "{caster}'s suggestion: \"{answer}\". (DM: a creature that failed and is Charmed pursues it as well as it can, while it lasts.)"
+    },
+    "todo": "Suggestion's on up to twelve, 24 hours. In a fight the Charmed rules hold (it can't target her) but what it does about the suggestion is the DM's. Not checked: that the suggestion sounds achievable and harmless; ending when the task is done. The longer upcast durations are in the DM text only.",
+    "targetsMin": 1,
+    "targetsMax": 12
   },
   "Otto's Irresistible Dance": {
     "resolution": "save",
@@ -40,11 +56,66 @@
       "ability": "wis",
       "halfOnSave": false
     },
-    "onHit": [
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Charmed"
+        "type": "recurringDamage",
+        "conditionName": "Charmed",
+        "saveToEnd": {
+          "ability": "wis"
+        },
+        "recurringStage": "afterTurn",
+        "saveEndsSpell": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "speedModifier",
+        "capFt": 0,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "abilityCheckMode",
+        "checkAbility": "dex",
+        "savesOnly": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "grantAdvantage",
+        "self": true,
+        "disadvantage": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "grantAdvantage",
+        "outlines": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "hooksOnSave": [
+      {
+        "type": "speedModifier",
+        "capFt": 0,
+        "duration": {
+          "until": "endOfOwnerNextTurn"
+        }
+      }
+    ],
+    "todo": "Its re-save comes at the end of each of its turns (RAW it spends an action to collect itself and try). Attackers' Advantage is Faerie Fire's `outlines` (it also loses an Invisible's benefit)."
   }
 }

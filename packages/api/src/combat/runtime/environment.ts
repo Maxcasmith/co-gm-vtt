@@ -40,6 +40,7 @@ export const DARKVISION_THRESHOLD = 0.5;
  * creatures, fire), or one someone carries (`positions` keyed as lightSources is)? Distance only, no
  * walls, like the other range checks. */
 export function litAt(dungeon: Dungeon, positions: Record<string, { gx: number; gy: number }>, gx: number, gy: number): boolean {
+  if (dungeon.hazardCells?.some(h => h.darkness && h.gx === gx && h.gy === gy)) return false; // magical darkness: no light reaches in
   return emitters(dungeon, positions).some(l => Math.max(Math.abs(l.gx - gx), Math.abs(l.gy - gy)) * 5 <= l.rangeFt)
     || Object.entries(dungeon.lightSources ?? {}).some(([key, rangeFt]) => {
       const pos = positions[key];
@@ -76,6 +77,9 @@ export function sweepGameTimeExpiries(cid: string, currentSecs: number): void {
   for (const d of dungeonsIn(cid)) {
     const left = d.entities.filter(e => e.expiresAtSecs === undefined || e.expiresAtSecs > currentSecs);
     if (left.length === d.entities.length) continue;
+    // A spell's passage closes again (Passwall).
+    for (const e of d.entities) if (!left.includes(e) && e.openedPassage) for (const c of e.openedPassage.cells) if (d.cells[c.gy]) d.cells[c.gy]![c.gx] = 0;
+    for (const e of d.entities) if (!left.includes(e) && e.raisedWall) for (const c of e.raisedWall.cells) if (d.cells[c.gy]) d.cells[c.gy]![c.gx] = 1; // and a timed wall comes down (Prismatic Wall)
     d.entities = left;
     void saveDungeon(cid, d);
     broadcastDungeon(cid, d);

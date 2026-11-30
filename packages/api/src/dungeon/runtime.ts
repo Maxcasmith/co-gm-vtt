@@ -472,6 +472,8 @@ async function useUpKey(cid: string, dungeon: Dungeon, key: NonNullable<Awaited<
 
 /** A locked container reached for: whoever carries its key opens it (the key stays in the lock). False: still locked. */
 export async function openWithCarriedKey(cid: string, dungeon: Dungeon, lock: DungeonEntity, characterName: string): Promise<boolean> {
+  // Arcane Lock: the caster and whoever they designated reach in (it stays locked); a key does nothing for anyone else.
+  if (lock.arcaneLock) return lock.arcaneLock.allowed.includes(characterName) || (lock.arcaneLock.suppressedUntilSecs ?? 0) > await getWorldTimeSecs(cid);
   const key = await carriedKey(cid, dungeon, lock, characterName);
   if (!key) return false;
   await useUpKey(cid, dungeon, key, lock);
@@ -496,7 +498,12 @@ export async function toggleDoor(cid: string, doorId: string, characterName: str
 
   if (door.puzzleLock && door.doorState !== 'open' && !door.requiresKeyId) return 'It won\'t budge — whatever holds it answers to the puzzle here, not to force.';
   if (door.doorState === 'sealed') return 'It won\'t budge — something holds it shut from the other side. It would take real force.';
-  if (door.doorState === 'locked') {
+  if (door.arcaneLock && door.doorState === 'locked') {
+    // Arcane Lock: no key turns it; the caster and whoever they designated open it, and anyone while Knock suppresses it (dungeon/arcaneLock.ts).
+    const suppressed = (door.arcaneLock.suppressedUntilSecs ?? 0) > await getWorldTimeSecs(cid);
+    if (!suppressed && !door.arcaneLock.allowed.includes(characterName)) return "It's held shut by magic — no key or pick will turn it.";
+    door.doorState = 'open';
+  } else if (door.doorState === 'locked') {
     // Only whoever carries its key — anyone else picks the lock (a Lockpick).
     const key = await carriedKey(cid, dungeon, door, characterName);
     if (!key) return 'It\'s locked, and you don\'t carry its key. A lockpick might do it.';
@@ -504,7 +511,7 @@ export async function toggleDoor(cid: string, doorId: string, characterName: str
     console.log(`[dungeon] ${characterName} unlocks and opens a door with ${key.item.name}`);
     await useUpKey(cid, dungeon, key, door);
   } else {
-    door.doorState = door.doorState === 'open' ? 'closed' : 'open';
+    door.doorState = door.doorState === 'open' ? (door.arcaneLock ? 'locked' : 'closed') : 'open'; // shut, an Arcane Lock holds again
     console.log(`[dungeon] ${characterName} ${door.doorState === 'open' ? 'opens' : 'closes'} a door`);
   }
   void recordFact(cid, dungeon, { kind: 'door_state', doorId: door.id, state: door.doorState });
@@ -656,6 +663,10 @@ export async function resolveLockpickAttempt(cid: string, characterId: string, c
     // A sealed door has no lock to work — it's forced (dungeon/obstacle.ts), and the line says so.
     const sealed = dungeon.entities.find(e => e.type === 'door' && e.doorState === 'sealed' && feetToEntity(pos, e) <= 5);
     await appendChatLogAndBroadcast(cid, characterName, sealed ? `${characterName} finds no lock to pick — ${sealed.name === 'Door' ? 'the door' : sealed.name} is held from the other side.` : `${characterName} has nothing locked within reach.`);
+    return;
+  }
+  if (door.arcaneLock) {
+    await appendChatLogAndBroadcast(cid, characterName, `${characterName} works the lock, but it won't turn — magic holds it shut.`);
     return;
   }
   const dc = door.lockpickDC ?? 15;

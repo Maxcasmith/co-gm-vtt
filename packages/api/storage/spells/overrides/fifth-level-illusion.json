@@ -1,43 +1,64 @@
 {
   "Creation": {
     "resolution": "none",
-    "area": {
-      "shape": "cube",
-      "size": 5,
-      "origin": "point"
-    }
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "What object do you make (no bigger than a 5-ft cube; a form and material you have seen)?",
+    "dmRuling": {
+      "text": "{caster} spends a minute casting {spell}, pulling shadow-stuff into {answer}. (DM: it lasts by its material — vegetable matter 24 hours, stone or crystal 12 hours, precious metals 1 hour, gems 10 minutes, adamantine or mithral 1 minute; the shortest of its materials. A 5-ft cube at most, +5 ft per slot above 5th. Used as another spell's Material component, that spell fails.)"
+    },
+    "todo": "The DM's: no item is put into the inventory."
   },
   "Dream": {
-    "resolution": "save",
-    "save": {
-      "ability": "wis",
-      "halfOnSave": false
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Whose dreams, and what message (terrifying or not)?",
+    "dmRuling": {
+      "text": "{caster} spends a minute casting {spell}: {answer}. (DM: the messenger — the caster or a willing creature touched — is Incapacitated with Speed 0 in a trance for up to 8 hours, and meets the target in its dreams once it sleeps. If terrifying: a message of ten words at most, then a DC {dc} Wisdom save; a failure denies the target its rest's benefit and deals 3d6 Psychic when it wakes.)"
     },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Psychic"
-      },
-      {
-        "type": "condition",
-        "condition": "Incapacitated"
-      }
-    ]
+    "todo": "The DM's: the target is off the map; the messenger's trance isn't applied."
   },
   "Mislead": {
     "resolution": "none",
-    "onHit": [
+    "placesDouble": {
+      "rangeFt": 60
+    },
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Invisible"
+        "type": "recurringDamage",
+        "conditionName": "Invisible",
+        "endsIfOwnerActs": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        },
+        "endsOnlyThis": true
       }
-    ]
+    ],
+    "todo": "The double is a movable illusion marker on her cell (Silent Image's: a Magic action moves it 60 ft — RAW twice her Speed); seeing and hearing through it is the narrator's. As Invisibility, 'deals damage' without an attack roll or a cast isn't caught."
   },
   "Seeming": {
     "resolution": "save",
     "save": {
       "ability": "cha",
       "halfOnSave": false
-    }
+    },
+    "alliesWilling": true,
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 8,
+    "asks": "What do they look like?",
+    "hooks": [
+      {
+        "type": "illusionTag",
+        "illusionTagName": "Disguised",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      }
+    ],
+    "todo": "Disguise Self's tag on each (no token or portrait changes); Study + Investigation against her DC sees through it. Up to eight (RAW: any she can see). An ally takes it willingly; the look asked for is the narrator's."
   }
 }

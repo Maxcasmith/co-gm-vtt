@@ -1,6 +1,107 @@
 {
   "Animate Dead": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "grantsCompanion": {
+      "name": "Zombie",
+      "cr": 0.25,
+      "hp": 15,
+      "ac": 8,
+      "speed": 20,
+      "size": "Medium",
+      "creatureType": "Undead",
+      "stats": {
+        "str": 13,
+        "dex": 6,
+        "con": 16,
+        "int": 3,
+        "wis": 6,
+        "cha": 5
+      },
+      "attacks": [
+        {
+          "name": "Slam",
+          "bonus": 3,
+          "damage": "1d8+1",
+          "damageType": "Bludgeoning"
+        }
+      ],
+      "damageImmunities": [
+        "Poison"
+      ]
+    },
+    "modeSpells": {
+      "Zombie (a corpse)": {
+        "grantsCompanion": {
+          "name": "Zombie",
+          "cr": 0.25,
+          "hp": 15,
+          "ac": 8,
+          "speed": 20,
+          "size": "Medium",
+          "creatureType": "Undead",
+          "stats": {
+            "str": 13,
+            "dex": 6,
+            "con": 16,
+            "int": 3,
+            "wis": 6,
+            "cha": 5
+          },
+          "attacks": [
+            {
+              "name": "Slam",
+              "bonus": 3,
+              "damage": "1d8+1",
+              "damageType": "Bludgeoning"
+            }
+          ],
+          "damageImmunities": [
+            "Poison"
+          ]
+        }
+      },
+      "Skeleton (a pile of bones)": {
+        "grantsCompanion": {
+          "name": "Skeleton",
+          "cr": 0.25,
+          "hp": 13,
+          "ac": 14,
+          "speed": 30,
+          "size": "Medium",
+          "creatureType": "Undead",
+          "stats": {
+            "str": 10,
+            "dex": 16,
+            "con": 15,
+            "int": 6,
+            "wis": 8,
+            "cha": 5
+          },
+          "attacks": [
+            {
+              "name": "Shortsword",
+              "bonus": 5,
+              "damage": "1d6+3",
+              "damageType": "Piercing"
+            }
+          ],
+          "damageVulnerabilities": [
+            "Bludgeoning"
+          ],
+          "damageImmunities": [
+            "Poison"
+          ]
+        }
+      }
+    },
+    "companionCount": {
+      "base": 1,
+      "perSlotAbove": 2
+    },
+    "lastsSecs": 86400,
+    "todo": "No corpse or bones are checked (the engine keeps no bodies on the map; the remains are the fiction's). The raised fight on her side by themselves (Bonus Action commands aren't modelled) and leave when control lapses at 24 hours — recasting to reassert control isn't modelled. Zombie's Undead Fortitude isn't applied."
   },
   "Bestow Curse": {
     "resolution": "save",
@@ -8,12 +109,122 @@
       "ability": "wis",
       "halfOnSave": false
     },
-    "onHit": [
+    "curse": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "hookOptions": {
+      "Strength": [
+        {
+          "type": "abilityCheckMode",
+          "checkAbility": "str",
+          "alsoSaves": true,
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ],
+      "Dexterity": [
+        {
+          "type": "abilityCheckMode",
+          "checkAbility": "dex",
+          "alsoSaves": true,
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ],
+      "Constitution": [
+        {
+          "type": "abilityCheckMode",
+          "checkAbility": "con",
+          "alsoSaves": true,
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ],
+      "Intelligence": [
+        {
+          "type": "abilityCheckMode",
+          "checkAbility": "int",
+          "alsoSaves": true,
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ],
+      "Wisdom": [
+        {
+          "type": "abilityCheckMode",
+          "checkAbility": "wis",
+          "alsoSaves": true,
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ],
+      "Charisma": [
+        {
+          "type": "abilityCheckMode",
+          "checkAbility": "cha",
+          "alsoSaves": true,
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ],
+      "Disadvantage against you": [
+        {
+          "type": "grantAdvantage",
+          "self": true,
+          "disadvantage": true,
+          "onlyCaster": true,
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ],
+      "Forced to Dodge": [
+        {
+          "type": "forcedDodge",
+          "dodgeSave": "wis",
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ],
+      "Extra Necrotic damage": [
+        {
+          "type": "onHitBonusDamage",
+          "onCaster": true,
+          "damageType": "Necrotic",
+          "scaling": {
+            "mode": "spell-slot",
+            "base": "1d8",
+            "tiers": []
+          },
+          "duration": {
+            "until": "rounds",
+            "rounds": 10
+          }
+        }
+      ]
+    },
+    "concentrationSecsBySlot": [
       {
-        "type": "damage",
-        "damageType": "Necrotic"
+        "atLevel": 4,
+        "secs": 600
       }
-    ]
+    ],
+    "todo": "The extra 1d8 Necrotic rides her weapon and spell hits (Hex's hook). From a 5th-level slot it should need no Concentration and last 8 or 24 hours (or until dispelled from 9th) — not modelled: it always concentrates (4th: 10 minutes)."
   },
   "Feign Death": {
     "resolution": "none",
@@ -38,7 +249,13 @@
     "revivesTarget": true
   },
   "Speak with Dead": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "asks": "Whose corpse, and what do you ask it?",
+    "dmRuling": {
+      "text": "{caster} casts {spell}: the corpse stirs and answers — {answer} (DM: up to five questions in the next 10 minutes, answered from what it knew alive, briefly and in its own tongue; it needn't tell the truth to an enemy. It fails on an Undead's corpse, one without a mouth, or one spoken with in the last 10 days.)"
+    },
+    "todo": "Narrated by the DM: the corpse isn't a map target (bodies aren't kept), and the 10-day repeat rule isn't tracked."
   },
   "Spirit Shroud": {
     "resolution": "none"
@@ -49,11 +266,48 @@
   "Vampiric Touch": {
     "resolution": "attack",
     "attackType": "melee",
+    "rangeFtOverride": 5,
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Necrotic"
+        "damageType": "Necrotic",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "3d6",
+          "tiers": [
+            {
+              "atLevel": 4,
+              "value": "4d6"
+            },
+            {
+              "atLevel": 5,
+              "value": "5d6"
+            },
+            {
+              "atLevel": 6,
+              "value": "6d6"
+            },
+            {
+              "atLevel": 7,
+              "value": "7d6"
+            },
+            {
+              "atLevel": 8,
+              "value": "8d6"
+            },
+            {
+              "atLevel": 9,
+              "value": "9d6"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "drainsHalf": true,
+    "sustainedRecast": {
+      "actionCostOverride": "action",
+      "sustainedActions": true
+    },
+    "todo": "A later touch's dice use the slot it's sent with (not re-checked against the first casting)."
   }
 }

@@ -1,4 +1,5 @@
 import { closedDoorCells, gap3dFt, hasLineOfSight, heightGapFt } from 'shared';
+import { hutHides } from '@/combat/runtime/magicCircle.ts';
 import { fightOf, fightDungeon, positionsOf } from '../../state.ts';
 import { sizeOf, tokenKey } from '../ai/planEvaluator.ts';
 
@@ -15,6 +16,7 @@ export function canSee(cid: string, fromId: string, toId: string): boolean {
   const here = cellOfId(cid, fromId);
   const there = cellOfId(cid, toId);
   if (!here || !there || !dungeon?.cells) return true;
+  if (hutHides(cid, fromId, toId)) return false; // Leomund's Tiny Hut: opaque from outside
   return hasLineOfSight(dungeon.cells, here.gx, here.gy, there.gx, there.gy, closedDoorCells(dungeon));
 }
 

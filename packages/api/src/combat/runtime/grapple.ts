@@ -69,7 +69,7 @@ async function contestUnarmed(cid: string, char: Character, target: Participant,
 }
 
 /** Marks `targetId` Grappled by `grapplerId`, with the DC to escape. */
-async function grapple(cid: string, targetId: string, grapplerId: string, dc: number): Promise<void> {
+export async function grapple(cid: string, targetId: string, grapplerId: string, dc: number): Promise<void> {
   await applyCondition(cid, targetId, 'Grappled', grapplerId);
   const holder = await conditionsHolder(cid, targetId);
   if (!holder) return;
@@ -128,7 +128,7 @@ export async function releaseGrapple(cid: string, targetId: string): Promise<voi
 export async function endBrokenGrapples(cid: string, encounter: Encounter): Promise<void> {
   for (const held of encounter.turnOrder) {
     const grapplerId = grapplerOf(held.creature?.conditions);
-    if (!grapplerId) continue;
+    if (!grapplerId || grapplerId.startsWith('hand:')) continue; // a spell's hand holds it until the spell ends (runtime/hand.ts)
     const grappler = encounter.findParticipant(grapplerId);
     const holder = grappler ? await conditionsHolder(cid, grapplerId) : undefined;
     const positions = positionsOf(cid, held.id);

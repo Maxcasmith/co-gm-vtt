@@ -1,8 +1,29 @@
 {
   "Find the Path": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Which place you know do you seek?",
+    "dmRuling": {
+      "text": "{caster} spends a minute casting {spell} toward {answer}. (DM: while the caster concentrates (up to a day) and is on its plane, they know how far it is and which way, and the most direct path at every fork. It fails for a place on another plane, a moving one, or one not specific.)"
+    },
+    "todo": "The DM's: the route isn't drawn."
   },
   "True Seeing": {
-    "resolution": "none"
+    "resolution": "none",
+    "explorationCastable": true,
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "willingOnly": true,
+    "hooks": [
+      {
+        "type": "seesInvisible",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 3600
+        }
+      }
+    ],
+    "todo": "Truesight 120 ft is See Invisibility's `seesInvisible` (the Invisible seen); seeing through magical Darkness and illusions, true forms and into the Ethereal aren't modelled."
   }
 }

@@ -2,6 +2,7 @@ import { ABILITY_NAMES, damageTypeChoice } from "shared";
 import { DamageTypeTiles, PickTile } from "./DamageTypeTiles.tsx";
 import type { Character, Spell } from "shared";
 import { Button } from "../components/Button/Button.tsx";
+import { Input } from "../components/Input/Input.tsx";
 import { commandOptionsFor, skillOptionsFor, abilityOptionsFor, modeOptionsFor, ordinalLevel, upcastOptionsFor } from "./spellCasting.ts";
 import type { SpellChoices } from "./spellCasting.ts";
 
@@ -53,19 +54,22 @@ export function SpellOptions({
         <DamageTypeTiles choice={damageChoice} value={choices.damageType} onChange={(damageType) => onChange({ ...choices, damageType })} />
       )}
       {showEntries && commands && <EntryTiles label="Command" options={commands} value={choices.command} onPick={(command) => onChange({ ...choices, command })} />}
-      {showEntries && modes && <EntryTiles label="Mode" options={modes} value={choices.mode} onPick={(mode) => onChange({ ...choices, mode })} />}
+      {showEntries && modes && <EntryTiles label={spell.combat?.cures ? "Condition to end" : spell.combat?.summonScales || spell.combat?.maskTypePick ? "Creature type" : spell.combat?.grantsBreath ? "Damage type" : "Mode"} options={modes} value={choices.mode} onPick={(mode) => onChange({ ...choices, mode })} />}
       {showEntries && abilities && (
         <EntryTiles label="Ability" options={abilities} value={choices.ability} labelOf={(a) => ABILITY_NAMES[a]}
           onPick={(ability) => onChange({ ...choices, ability })} />
       )}
       {showEntries && skills && <EntryTiles label="Skill" options={skills} value={choices.skill} onPick={(skill) => onChange({ ...choices, skill })} />}
+      {showEntries && spell.combat?.asks && (
+        <Input label={spell.combat.asks} value={choices.question ?? ""} onChange={(e) => onChange({ ...choices, question: e.target.value })} />
+      )}
     </>
   );
 }
 
 /** The spell asks for an entry at cast time (Guidance's skill, Command's word, a mode, an ability). */
 export function hasEntryPick(spell: Spell): boolean {
-  return !!(commandOptionsFor(spell) || skillOptionsFor(spell) || abilityOptionsFor(spell) || modeOptionsFor(spell));
+  return !!(spell.combat?.asks || commandOptionsFor(spell) || skillOptionsFor(spell) || abilityOptionsFor(spell) || modeOptionsFor(spell));
 }
 
 /** One entry pick as a grid of tiles, like the damage-type pick: the chosen one outlined. */

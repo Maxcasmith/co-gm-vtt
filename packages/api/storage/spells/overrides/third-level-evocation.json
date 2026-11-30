@@ -54,11 +54,16 @@
   },
   "Daylight": {
     "resolution": "none",
+    "explorationCastable": true,
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 60,
       "origin": "point"
-    }
+    },
+    "sunlight": {
+      "radiusFt": 60
+    },
+    "todo": "Cast on a point only (on an object, carried with it and coverable, isn't modelled). It's light, not sunlight for creatures harmed by the sun."
   },
   "Fireball": {
     "resolution": "save",
@@ -67,16 +72,51 @@
       "halfOnSave": true
     },
     "area": {
-      "shape": "cube",
+      "shape": "sphere",
       "size": 20,
       "origin": "point"
     },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Fire"
+        "damageType": "Fire",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "8d6",
+          "tiers": [
+            {
+              "atLevel": 4,
+              "value": "9d6"
+            },
+            {
+              "atLevel": 5,
+              "value": "10d6"
+            },
+            {
+              "atLevel": 6,
+              "value": "11d6"
+            },
+            {
+              "atLevel": 7,
+              "value": "12d6"
+            },
+            {
+              "atLevel": 8,
+              "value": "13d6"
+            },
+            {
+              "atLevel": 9,
+              "value": "14d6"
+            }
+          ]
+        }
       }
-    ]
+    ],
+    "ignitesFlammable": true,
+    "vfx": {
+      "shape": "explosion",
+      "element": "fire"
+    }
   },
   "Laeral's Silver Lance": {
     "resolution": "save",
@@ -97,11 +137,12 @@
   },
   "Leomund's Tiny Hut": {
     "resolution": "none",
-    "area": {
-      "shape": "emanation",
-      "size": 10,
-      "origin": "self"
-    }
+    "explorationCastable": true,
+    "notInCombat": true,
+    "hut": {
+      "radiusFt": 10
+    },
+    "todo": "Weapon attacks from outside aren't stopped by the dome itself, only by not seeing in (canSee); objects passing through and the fail-if-too-small rule aren't modelled; the interior light choice is the DM's. The rest it shelters has no danger system to guard against yet."
   },
   "Lightning Bolt": {
     "resolution": "save",
@@ -109,10 +150,46 @@
       "ability": "dex",
       "halfOnSave": true
     },
+    "area": {
+      "shape": "line",
+      "size": 100,
+      "width": 5,
+      "origin": "self"
+    },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Lightning"
+        "damageType": "Lightning",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "8d6",
+          "tiers": [
+            {
+              "atLevel": 4,
+              "value": "9d6"
+            },
+            {
+              "atLevel": 5,
+              "value": "10d6"
+            },
+            {
+              "atLevel": 6,
+              "value": "11d6"
+            },
+            {
+              "atLevel": 7,
+              "value": "12d6"
+            },
+            {
+              "atLevel": 8,
+              "value": "13d6"
+            },
+            {
+              "atLevel": 9,
+              "value": "14d6"
+            }
+          ]
+        }
       }
     ]
   },
@@ -165,11 +242,30 @@
       "ability": "str",
       "halfOnSave": true
     },
+    "area": {
+      "shape": "line",
+      "size": 50,
+      "width": 5,
+      "origin": "point"
+    },
     "onHit": [
       {
         "type": "damage",
-        "damageType": "Bludgeoning"
+        "damageType": "Bludgeoning",
+        "scaling": {
+          "mode": "spell-slot",
+          "base": "4d8",
+          "tiers": []
+        }
       }
-    ]
+    ],
+    "windWall": {
+      "durationRounds": 10
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(200,230,255,0.3)"
+    },
+    "todo": "A straight wall from the aimed point (not any continuous path); the 15-ft height isn't (a flyer above it is still behind it). Every ranged weapon attack across it misses, a creature's included (giants' boulders and siege shots aren't told apart). Small flyers and gaseous creatures passing through aren't stopped. It doesn't scale with the slot (no higher-level text)."
   }
 }

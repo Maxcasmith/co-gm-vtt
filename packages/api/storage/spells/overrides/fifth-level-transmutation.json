@@ -1,15 +1,58 @@
 {
   "Animate Objects": {
-    "resolution": "none"
+    "resolution": "none",
+    "grantsCompanion": {
+      "name": "Animated Object",
+      "cr": 0,
+      "hp": 10,
+      "ac": 15,
+      "speed": 30,
+      "size": "Medium",
+      "creatureType": "Construct",
+      "stats": {
+        "str": 16,
+        "dex": 10,
+        "con": 10,
+        "int": 3,
+        "wis": 10,
+        "cha": 1
+      },
+      "attacks": []
+    },
+    "companionCount": {
+      "base": 1,
+      "perSlotAbove": 0,
+      "byAbilityMod": true
+    },
+    "summonScales": {
+      "acBase": 15,
+      "hpBase": 10,
+      "hpPerLevel": 0,
+      "flat": true,
+      "attack": {
+        "name": "Slam",
+        "dice": "1d4",
+        "flatBonus": 3,
+        "diePerSlotAbove": true,
+        "damageTypeByCreatureType": {
+          "Construct": "Force"
+        }
+      },
+      "creatureTypeOptions": [
+        "Construct"
+      ]
+    },
+    "todo": "From memory of the 2024 Animated Object (not re-checked): AC 15, 10 HP, Slam at her spell attack for 1d4 + 3 (Force), +1d4 per slot. Every object is Medium (no Large/Huge counting double or triple); objects aren't picked off the map — they appear by her; 0 HP returning them to object form isn't modelled; they don't take their turn right after hers."
   },
   "Awaken": {
     "resolution": "none",
-    "onHit": [
-      {
-        "type": "condition",
-        "condition": "Charmed"
-      }
-    ]
+    "explorationCastable": true,
+    "notInCombat": true,
+    "asks": "Which Beast or Plant (Int 3 or less), or natural plant, do you awaken?",
+    "dmRuling": {
+      "text": "{caster} spends 8 hours casting {spell} on {answer}. (DM: it gains Int 10 and one language the caster knows; a natural plant becomes a Plant creature that can move its limbs and has human-like senses — pick its stats (an Awakened Shrub or Tree). It is Charmed for 30 days or until the caster or an ally harms it, then chooses its own attitude.)"
+    },
+    "todo": "The DM's: no companion is made. The 1,000 GP agate is the component pass's."
   },
   "Control Winds": {
     "resolution": "save",
@@ -27,7 +70,11 @@
     "resolution": "none"
   },
   "Passwall": {
-    "resolution": "none"
+    "resolution": "none",
+    "opensPassage": {
+      "depthFt": 20
+    },
+    "todo": "In a fight: a 5-ft-wide passage of up to 20 ft from the pointed wall cell, straight on away from her, open for an hour (sweepGameTimeExpiries closes it). Creatures still inside aren't ejected when it closes. Out of a fight it's the narrator's. Walls count as wood/plaster/stone."
   },
   "Skill Empowerment": {
     "resolution": "none"
@@ -59,12 +106,28 @@
       "ability": "str",
       "halfOnSave": false
     },
-    "onHit": [
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "movesTarget": {
+      "ft": 30
+    },
+    "sustainedActions": true,
+    "hooks": [
       {
-        "type": "condition",
-        "condition": "Restrained"
+        "type": "movedTo",
+        "duration": {
+          "until": "endOfCasterNextTurn"
+        }
+      },
+      {
+        "type": "recurringDamage",
+        "conditionName": "Restrained",
+        "duration": {
+          "until": "endOfCasterNextTurn"
+        }
       }
-    ]
+    ],
+    "todo": "Creatures only: moving objects (a door, a held item) is the narrator's. Moved on the ground to the pointed cell (lifting into the air isn't). A later turn's Magic action casts it again at no slot (sustainedActions)."
   },
   "Temporal Shunt": {
     "resolution": "save",

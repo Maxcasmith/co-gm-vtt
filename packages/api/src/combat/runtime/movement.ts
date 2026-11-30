@@ -1,7 +1,8 @@
 import { sacredDamageType, sacredWeaponLine } from '@/combat/stateEngine/hooks/SacredWeaponHook.ts';
+import { syncMoverZones } from '@/combat/runtime/zones.ts';
 import type { AbilityKey, Character, ActiveCondition, CreatureSize, DamageContext, RollModifier } from 'shared';
 import { attackRollStages } from './rollPipeline.ts';
-import { COVER_BONUS, SIZE_CELLS, isMagicWeapon, critThreshold, attackDamageType, covers, footprint, gap3dFt, gapFt, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, empoweredStrikeType, featurePick } from 'shared';
+import { COVER_BONUS, SIZE_CELLS, isMagicWeapon, weaponPlus, critThreshold, attackDamageType, covers, footprint, gap3dFt, gapFt, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, empoweredStrikeType, featurePick } from 'shared';
 import { SILVERED_WEAPONS } from '../stateEngine/hooks/WerewolfHooks.ts';
 import { getCharacter, listCharacters, getHouseRules, saveDungeon } from '../../storage.ts';
 import { broadcastDungeon } from '../../dungeon/index.ts';
@@ -17,6 +18,9 @@ import { attackRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
 import { advanceTurn } from './lifecycle.ts';
 import { delay, emitResources } from './shared.ts';
 import { triggerHazards, isLineObscured } from './hazards.ts';
+import { spikesAlong } from '@/combat/runtime/spikes.ts';
+import { followCaster } from '@/combat/runtime/rollingHazard.ts';
+import { carryShell, circleBarsStep, leaveHut } from '@/combat/runtime/magicCircle.ts';
 import { coverFrom } from './cover.ts';
 import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
 import { conditionsHolder, effectiveSpeedFor } from './statusEffects.ts';
@@ -116,7 +120,7 @@ export async function walkParticipant(
     if (cells) {
       next = path?.[step];
       if (!next || isOccupied(fight, pos, next.gx, next.gy, key, size)) break;
-      if (!opts.forced && (tetherBlocks(cid, actor.id, next) || fearBlocks(cid, actor.id, next))) break;
+      if (!opts.forced && (tetherBlocks(cid, actor.id, next) || fearBlocks(cid, actor.id, next) || circleBarsStep(cid, actor.id, { gx, gy }, next))) break;
       const door = openableDoors.find(d => d.doorState === 'closed' && inDoor(d, next!.gx, next!.gy));
       if (door && dungeon) {
         door.doorState = 'open';
@@ -204,6 +208,8 @@ function cellDistFt(ax: number, ay: number, bx: number, by: number): number {
  */
 export async function checkMovementTriggers(
   cid: string, moverId: string, fromGx: number, fromGy: number, toGx: number, toGy: number,
+  /** The cells walked, start excluded (a player's drag); one step to the destination when omitted (an AI walk). */
+  route?: { gx: number; gy: number }[],
 ): Promise<void> {
   const mover = fightOf(cid, moverId)?.findParticipant(moverId);
   if (!mover) return;
@@ -216,6 +222,11 @@ export async function checkMovementTriggers(
   });
   // Damaging ground (Create Bonfire): the first time you move into it on a turn you save or burn.
   await triggerHazards(cid, mover, { gx: toGx, gy: toGy }, 'enter');
+  await spikesAlong(cid, mover, route ?? [{ gx: toGx, gy: toGy }]); // Spike Growth: every 5 ft on the spikes
+  await followCaster(cid, moverId); // Spirit Guardians moves with its caster
+  await leaveHut(cid, moverId); // a Tiny Hut ends when its caster steps out
+  await carryShell(cid, moverId); // Antilife Shell moves with its caster
+  await syncMoverZones(cid, moverId); // Silence: in or out of a zone
 
   if (fightOf(cid, moverId)) await checkOpportunityAttacks(cid, mover, fromGx, fromGy, toGx, toGy);
 }
@@ -355,10 +366,11 @@ export async function resolveOpportunityAttack(cid: string, reactor: Participant
       { label: statName, value: statBonus },
       ...(isProficient ? [{ label: 'Proficiency', value: charProf }] : []),
       ...(weapon?.attackBonus ? [{ label: `${weapon.name} (Legend)`, value: weapon.attackBonus }] : []),
+      ...(weapon?.spellBonus ? [{ label: weapon.spellBonus.source, value: weapon.spellBonus.bonus }] : []),
       ...sacredWeaponLine(getStateEngine(cid), char, weapon?.id),
       ...exhaustionLine(char),
     ];
-    magicBonus = weapon?.attackBonus || 0;
+    magicBonus = weapon ? weaponPlus(weapon) : 0;
     weaponFlags = { nonmagical: !weapon || !isMagicWeapon(weapon), silvered: !!weapon?.silvered };
     weaponId = weapon?.id;
     weaponName = effectiveWeapon.name;
@@ -426,7 +438,7 @@ export async function resolveOpportunityAttack(cid: string, reactor: Participant
   await attackRollStages(cid, atkCtx); // the generic roll stages, after the attack's own
   atkCtx.total = atkCtx.d20 + atkCtx.attackBonus;
   const critOn = critThreshold(reactorChar); // Improved Critical rides an Opportunity Attack too
-  atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac, critOn);
+  atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac, critOn) && !atkCtx.negatedBy; // Mirror Image
   breakdown = reconcile(breakdown, atkCtx.d20, atkCtx.attackBonus);
   // Paralyzed, Unconscious: a hit from within 5 ft is a Critical Hit.
   const isCrit = atkCtx.d20 >= critOn || (atkCtx.hit && critsFromClose((targetChar ?? target.creature)?.conditions, reactorTargetDistanceFt));
@@ -484,7 +496,8 @@ export async function resolveOpportunityAttack(cid: string, reactor: Participant
  * exactly the shape Feather Fall registers (same mechanism Shield already uses against Magic
  * Missile, reused rather than building a fall-specific negation path).
  */
-export async function applyElevationChange(cid: string, targetId: string, elevationFt: number): Promise<void> {
+/** `gently`: a controlled rise or descent that isn't flying (Levitate) — never a fall, no Opportunity Attack. */
+export async function applyElevationChange(cid: string, targetId: string, elevationFt: number, opts: { gently?: boolean } = {}): Promise<void> {
   const participant = fightOf(cid, targetId)?.findParticipant(targetId);
   if (!participant) return;
 
@@ -495,7 +508,7 @@ export async function applyElevationChange(cid: string, targetId: string, elevat
   const flying = !!holder?.conditions?.some(c => c.name === 'Flying');
   // Flying up or down is moving: leaving an enemy's reach that way provokes (a fall doesn't — it isn't a move).
   const at = positionsOf(cid, tokenKey(participant))[tokenKey(participant)];
-  if (flying && at && clamped !== was) await checkOpportunityAttacks(cid, participant, at.gx, at.gy, at.gx, at.gy, was, clamped);
+  if (flying && !opts.gently && at && clamped !== was) await checkOpportunityAttacks(cid, participant, at.gx, at.gy, at.gx, at.gy, was, clamped);
   participant.elevationFt = clamped;
   toFightOf(cid, targetId).emit('combat:elevation:update', { targetId, elevationFt: clamped });
   // Coming down onto the ground is entering what's there: a hazard's save, a trap (they passed over both while aloft).
@@ -505,8 +518,8 @@ export async function applyElevationChange(cid: string, targetId: string, elevat
   }
   if (fellFt < 10) return;
 
-  // Flying is a controlled descent, not a fall — no damage regardless of how far it drops.
-  if (flying) return;
+  // Flying is a controlled descent, not a fall — no damage regardless of how far it drops; nor is floating down (Levitate).
+  if (flying || opts.gently) return;
 
   // Feather Fall: a Reaction cast as the fall begins. Slow Fall takes its reduction off the roll (before Resistance, which
   // applies after every other modifier — 2024 PHB).

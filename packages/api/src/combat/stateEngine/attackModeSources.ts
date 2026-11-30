@@ -1,11 +1,17 @@
 import type { RollModeSource } from 'shared';
+import { AttackerDisadvantageHook } from '@/combat/stateEngine/hooks/AttackerDisadvantageHook.ts';
+import { spellTypeOf } from '@/combat/runtime/magicAura.ts';
+import { feetApart } from '@/combat/runtime/proximity.ts';
+import { fightOf } from '@/state.ts';
 import type { StateEngine } from './StateEngine.ts';
 import { adv, dis } from '../dice.ts';
 import { frightenedModeSources } from '../runtime/fear.ts';
 import { invisibleModeSources } from '../runtime/invisibility.ts';
 import { GrantAdvantageHook } from './hooks/GrantAdvantageHook.ts';
+import { circleModeSources } from '@/combat/runtime/magicCircle.ts';
 import { Hook } from '@/combat/stateEngine/Hook.ts';
 import { AbilityCheckModeHook } from './hooks/AbilityCheckModeHook.ts';
+import { SaveAdvantageVsHook } from '@/combat/stateEngine/hooks/SaveAdvantageVsHook.ts';
 
 /**
  * Advantage/Disadvantage that spell hooks put on an attack roll, named for the log — the hook half
@@ -29,7 +35,13 @@ export function hookAttackModeSources(
   const selfAdvantage = first(attackerId, 'grantAdvantageSelf')
     ?? (attackKind === 'spell' ? first(attackerId, 'grantAdvantageSelfSpellOnly') : first(attackerId, 'grantAdvantageSelfWeapon'));
   const selfDisadvantage = first(attackerId, 'grantDisadvantageSelf') ?? (attackKind === 'weapon' ? first(attackerId, 'grantDisadvantageSelfWeapon') : undefined);
+  // Disadvantage the target imposes on its attackers (Protection from Evil and Good by type, Blur on all but those who truly see it).
+  const attacker = fightOf(engine.campaignId, attackerId)?.findParticipant(attackerId);
+  const warded = attacker && engine.getHooksOwnedBy(targetId, 'attackerDisadvantage').find((h): h is AttackerDisadvantageHook =>
+    h instanceof AttackerDisadvantageHook && h.appliesTo(spellTypeOf(engine.campaignId, attacker), attacker.creature?.senses ?? attacker.senses ?? [], feetApart(engine.campaignId, attackerId, targetId)));
   return [
+    ...(warded ? [dis(warded.source)] : []),
+    ...circleModeSources(engine.campaignId, attackerId, targetId), // Magic Circle
     ...frightenedModeSources(engine.campaignId, attackerId),
     ...invisibleModeSources(engine.campaignId, attackerId, targetId),
     ...(targetGrant ? [adv(targetGrant)] : []),
@@ -46,8 +58,16 @@ function spendAnyD20Advantage(engine: StateEngine, ownerId: string): RollModeSou
 }
 
 /** Hook Advantage/Disadvantage on a saving throw with `ability`: a mode that covers that ability's saves too (Rage), the owner's next-d20-test grants, and a next-save Disadvantage (Staggering Blow). */
-export function hookSaveModeSources(engine: StateEngine, ownerId: string, ability: string): RollModeSource[] {
-  return [...abilityModes(engine, ownerId, ability, true), ...spendAnyD20Advantage(engine, ownerId), ...spendNextSaveDisadvantage(engine, ownerId)];
+export function hookSaveModeSources(engine: StateEngine, ownerId: string, ability: string, againstConditions: readonly string[] = []): RollModeSource[] {
+  return [...abilityModes(engine, ownerId, ability, true), ...saveVsModes(engine, ownerId, againstConditions), ...spendAnyD20Advantage(engine, ownerId), ...spendNextSaveDisadvantage(engine, ownerId)];
+}
+
+/** Advantage on a save to avoid or end one of a hook's conditions (Protection from Poison's Poisoned). */
+function saveVsModes(engine: StateEngine, ownerId: string, againstConditions: readonly string[]): RollModeSource[] {
+  if (!againstConditions.length) return [];
+  return engine.getHooksOwnedBy(ownerId, 'saveAdvantageVs')
+    .filter((h): h is SaveAdvantageVsHook => h instanceof SaveAdvantageVsHook && h.conditions.some(c => againstConditions.includes(c)))
+    .map(h => adv(h.source));
 }
 
 /** Disadvantage on the owner's next saving throw, used up by it (Barbarian 13 Staggering Blow). Pure bookkeeping, read here. */
@@ -65,7 +85,14 @@ function spendNextSaveDisadvantage(engine: StateEngine, ownerId: string): RollMo
 
 function abilityModes(engine: StateEngine, ownerId: string, ability: string, save: boolean): RollModeSource[] {
   return engine.getHooksOwnedBy(ownerId, 'abilityCheckMode')
-    .filter((h): h is AbilityCheckModeHook => h instanceof AbilityCheckModeHook && h.ability === ability && (!save || h.alsoSaves) && h.activeNow(engine))
+    .filter((h): h is AbilityCheckModeHook => h instanceof AbilityCheckModeHook && h.ability === ability && (save ? h.alsoSaves || h.savesOnly : !h.savesOnly) && h.activeNow(engine))
+    .map(h => (h.sign > 0 ? adv(h.source) : dis(h.source)));
+}
+
+/** Hook Advantage/Disadvantage on a Death Saving Throw (Beacon of Hope). */
+export function deathSaveModeSources(engine: StateEngine, ownerId: string): RollModeSource[] {
+  return engine.getHooksOwnedBy(ownerId, 'abilityCheckMode')
+    .filter((h): h is AbilityCheckModeHook => h instanceof AbilityCheckModeHook && h.deathSaves && h.activeNow(engine))
     .map(h => (h.sign > 0 ? adv(h.source) : dis(h.source)));
 }
 
