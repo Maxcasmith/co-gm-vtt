@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { StoryboardQueuePayload } from 'shared';
+import type { GamePlaylist, StoryboardQueuePayload } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { hasVoice, holdNarrationFor, narrate, stopNarration } from './narration.ts';
 import FilmPlayer from './FilmPlayer.tsx';
@@ -7,6 +7,8 @@ import { fadeOutAndStop } from './audioFade.ts';
 
 interface Props {
   queue: StoryboardQueuePayload;
+  /** Its jukebox's Storyboard songs play under any board without a track of its own. */
+  campaignId: string;
   onDone: () => void;
   // Off for the shared session-opening cinematic (GamePage, driven by the server's 'storyboard:queue'
   // event — every connected player gets the same queue at the same time). Skipping there wouldn't
@@ -45,7 +47,7 @@ type Phase = 'visible' | 'black';
 // fading to black and back between every slide (and at the very start/end). Auto-advances with no
 // per-slide manual control, per the "toggle it off in settings, otherwise it auto-advances"
 // decision — the Skip button is the one exception, for leaving the whole sequence early.
-export default function StoryboardOverlay({ queue, onDone, skippable = true }: Props) {
+export default function StoryboardOverlay({ queue, campaignId, onDone, skippable = true }: Props) {
   const [charIndex, setCharIndex] = useState(0);
   const [slideIndex, setSlideIndex] = useState(0);
   const [phase, setPhase] = useState<Phase>('black');
@@ -73,16 +75,29 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
     return () => { stopNarration('storyboardVoice'); holdNarrationFor(null); };
   }, []);
 
-  // The board's music, when it has one: from its first frame to the next board (or the end).
+  // One song from the game's Storyboard category, for every board that has no track of its own.
+  const [defaultMusic, setDefaultMusic] = useState<string | undefined>();
   useEffect(() => {
-    if (!entry?.music || done) return;
-    const audio = new Audio(`${API}${entry.music}`);
+    fetch(`${API}/api/campaigns/${campaignId}/jukebox`)
+      .then(r => (r.ok ? r.json() : null))
+      .then((d: GamePlaylist | null) => {
+        const songs = d?.playlist.storyboard ?? [];
+        setDefaultMusic(songs[Math.floor(Math.random() * songs.length)]?.url);
+      })
+      .catch(() => {});
+  }, [campaignId]);
+  const music = entry?.music ?? defaultMusic;
+
+  // The board's music: from its first frame to the next board (or the end).
+  useEffect(() => {
+    if (!music || done) return;
+    const audio = new Audio(`${API}${music}`);
     audio.volume = MUSIC_VOLUME;
     audio.loop = true;
     void audio.play().catch(() => {});
     // Fades out as the board ends (or the whole sequence is skipped) instead of cutting off.
     return () => fadeOutAndStop(audio, 2500);
-  }, [charIndex, done]);
+  }, [charIndex, done, music]);
 
   // Moves on from the board that just finished: the next board (after its title card), or the end, held on black.
   function nextBoard() {

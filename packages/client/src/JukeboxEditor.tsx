@@ -51,7 +51,8 @@ export default function JukeboxEditor({ base, headers = {}, game = false }: Prop
   return (
     <div className="jukebox-editor">
       {error && <p className="modal-error">{error}</p>}
-      {MUSIC_CATEGORIES.map(cat => {
+      {/* A game sets its storyboard track in its own Storyboard card (GameJukeboxPage); the category is the admin's default. */}
+      {MUSIC_CATEGORIES.filter(cat => !game || cat !== 'storyboard').map(cat => {
         const songs = data.playlist[cat] ?? [];
         const own = game && data.overridden.includes(cat);
         return (
