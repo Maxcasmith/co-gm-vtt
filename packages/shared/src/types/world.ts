@@ -160,6 +160,7 @@ export interface HouseRules {
   vfx: "basic" | "cinematic";
   /** Throws 3D dice over the map for every player / party-member roll. Independent of `vfx`. */
   dice3d: boolean;
+  combatSfx: boolean;
   /** Celsius or Fahrenheit, wherever a temperature is shown (the calendar). */
   temperatureUnit: TempUnit;
   /** Folder name of the calendar's artwork (packages/addons/calendar-themes/<theme>, served at /api/calendar-themes). Absent = placeholder gradient. */
@@ -188,6 +189,7 @@ export const DEFAULT_HOUSE_RULES: HouseRules = {
   attributeMethods: { diceRoll: true, pointBuy: true, standardArray: true },
   vfx: "cinematic",
   dice3d: true,
+  combatSfx: true,
   temperatureUnit: "C",
   pollTimeoutSecs: 120,
   foodPerHead: 20,

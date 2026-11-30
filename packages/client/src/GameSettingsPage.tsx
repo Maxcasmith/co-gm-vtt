@@ -284,6 +284,25 @@ export default function GameSettingsPage({ campaignId }: Props) {
               </Button>
             </div>
           </section>
+          <section className="settings-section">
+            <h3 className="settings-section-title">Audio</h3>
+            <div className="settings-toggle-row">
+              <div className="settings-toggle-text">
+                <span className="settings-toggle-label" id="combat-sfx-label">Combat Sound Effects</span>
+                <span className="settings-toggle-desc" id="combat-sfx-description">Play sounds for attacks, spells, and combat outcomes for everyone in this campaign.</span>
+              </div>
+              <Button
+                variant="ghost"
+                className={`settings-toggle ${rules.combatSfx ? 'settings-toggle--on' : ''}`}
+                aria-labelledby="combat-sfx-label"
+                aria-describedby="combat-sfx-description"
+                aria-pressed={rules.combatSfx}
+                onClick={() => setRules(rules => ({ ...rules, combatSfx: !rules.combatSfx }))}
+              >
+                <span className="settings-toggle-thumb" />
+              </Button>
+            </div>
+          </section>
           {narrator && (
             <section className="settings-section">
               <h3 className="settings-section-title">Narrator</h3>

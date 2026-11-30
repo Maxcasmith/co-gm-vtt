@@ -99,7 +99,6 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [introDone, setIntroDone] = useState(false);
   const [curtainUp, setCurtainUp] = useState(false);
   const [combatActive, setCombatActive] = useState(false);
-  const combatSfx = useCombatSfx(combatActive);
   const [encounter, setEncounter] = useState<EnemyStatBlock[] | null>(null);
   const [tokenPositions, setTokenPositions] = useState<Record<string, { gx: number; gy: number; teleport?: boolean }>>({});
   const [movementRemaining, setMovementRemaining] = useState(0);
@@ -272,6 +271,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   // Reaction-sidebar display prefs — set on GameSettingsPage, fetched once here since they never
   // change mid-session (a settings change means leaving this page and coming back).
   const [houseRules, setHouseRules] = useState<HouseRules>(DEFAULT_HOUSE_RULES);
+  const playCombatCue = useCombatSfx(combatActive, houseRules.combatSfx);
   const [tone, setTone] = useState<GenreTone | undefined>();
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const socketRef = useRef<ReturnType<typeof io> | null>(null);
@@ -619,11 +619,6 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       onSelect: () => dispatch('vtt:jukebox:toggle', {}),
     },
     {
-      label: `Turn combat sound effects ${combatSfx.enabled ? 'off' : 'on'}`,
-      description: 'Play cues for attacks, spells, and combat outcomes',
-      onSelect: combatSfx.toggle,
-    },
-    {
       label: 'Quest Log',
       description: 'Active quests and story progress',
       onSelect: () => setQuestLogOpen(true),
@@ -774,7 +769,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         sessionActive={sessionActive}
         vfx={houseRules.vfx}
         dice3d={houseRules.dice3d}
-        playCombatCue={combatSfx.playCombatCue}
+        playCombatCue={playCombatCue}
       />
       {currentRoomName && <div className="room-name-banner">{currentRoomName}</div>}
       <CombatLogWidget open={combatLogWidgetOpen} showText={combatLogText} />

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { vfxElementOf, type VfxElement } from 'shared';
 import { on } from '../../events.ts';
 
@@ -9,7 +9,6 @@ type Cue = VfxElement | 'slashing' | 'piercing' | 'bludgeoning' | 'critical' | '
 export type CombatSfxPlayer = (cue: Cue, startTime?: number) => void;
 
 const clips = import.meta.glob<string>('./clips/*.wav', { eager: true, query: '?url', import: 'default' });
-const PREF_KEY = 'vtt-combat-sfx';
 const MAX_VOICES = 4;
 const REPEAT_WINDOW_MS = 120;
 
@@ -19,19 +18,10 @@ export function damageCue(type?: string): Cue {
   return vfxElementOf(damage) ?? 'bludgeoning';
 }
 
-export function useCombatSfx(combatActive: boolean) {
-  const [enabled, setEnabled] = useState(() => {
-    try { return localStorage.getItem(PREF_KEY) === 'on'; } catch { return false; }
-  });
+export function useCombatSfx(combatActive: boolean, enabled: boolean) {
   const active = useRef(combatActive);
   active.current = combatActive;
   const playCombatCue = useRef<CombatSfxPlayer>(() => {});
-
-  function toggle() {
-    const next = !enabled;
-    setEnabled(next);
-    try { localStorage.setItem(PREF_KEY, next ? 'on' : 'off'); } catch { /* storage blocked */ }
-  }
 
   useEffect(() => {
     if (!enabled) return;
@@ -105,5 +95,5 @@ export function useCombatSfx(combatActive: boolean) {
     };
   }, [enabled]);
 
-  return { enabled, toggle, playCombatCue };
+  return playCombatCue;
 }

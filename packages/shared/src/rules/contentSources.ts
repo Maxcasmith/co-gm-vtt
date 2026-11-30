@@ -21,14 +21,15 @@ export const CONTENT_SOURCES = [
   { id: "sato", label: "Sigil and the Outlands" },
   { id: "ggr", label: "Guildmasters' Guide to Ravnica" },
   { id: "efa", label: "Eberron: Forge of the Artificer" },
+  { id: "ai", label: "Acquisitions Incorporated" },
 ] as const satisfies readonly { id: string; label: string; alwaysOn?: true }[];
 
 export type SourceId = (typeof CONTENT_SOURCES)[number]["id"];
 
-/** The spell catalogue's Source column (Spells.csv) → our source id. "AI" spells are our own material. */
+/** The spell catalogue's Source column (Spells.csv) → our source id. */
 export const SPELL_CSV_SOURCES: Record<string, SourceId> = {
   "PHB'24": "phb24", XGE: "xge", TCE: "tce", FRHoF: "frhof", EGW: "egw", FTD: "ftd", SCC: "scc", BMT: "bmt",
-  AAG: "aag", IDRotF: "idrotf", SatO: "sato", GGR: "ggr", EFA: "efa", AI: "homebrew",
+  AAG: "aag", IDRotF: "idrotf", SatO: "sato", GGR: "ggr", EFA: "efa", AI: "ai",
 };
 
 /** A spell's source: the SRD's 339 first (they're in the PHB too), then the catalogue's book. Unknown books are ours. */

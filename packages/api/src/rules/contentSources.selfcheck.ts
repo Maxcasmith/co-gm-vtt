@@ -26,7 +26,7 @@ assert.ok(playable(enabledSourceSet(['phb24'])).fightingStyles.some(f => f.name 
 assert.ok(playable(enabledSourceSet(['homebrew'])).homebrewBackgrounds.length > 0);
 assert.ok(subclassesFor('Fighter', srd).length > 0, 'SRD subclasses stay');
 
-// Spells: the 339 SRD first, then the book; "AI" is ours.
+// Spells: the 339 SRD first, then the book.
 assert.strictEqual(ALL_SPELLS.filter(s => spellSourceId(s) === 'srd').length, 339);
 assert.strictEqual(spellSourceId(findSpell('Fireball')!), 'srd');
 assert.strictEqual(spellSourceId(findSpell('Toll the Dead')!), 'phb24', 'the 2024 PHB reprinted it — beyond the SRD');
@@ -34,7 +34,11 @@ assert.strictEqual(spellSourceId(findSpell('Absorb Elements')!), 'xge');
 assert.strictEqual(spellSourceId(findSpell('Booming Blade')!), 'tce');
 assert.ok(!spellEnabled(findSpell('Absorb Elements')!, srd) && spellEnabled(findSpell('Absorb Elements')!, enabledSourceSet(['xge'])));
 const ai = ALL_SPELLS.filter(s => s.source === 'AI');
-assert.ok(ai.length > 0 && ai.every(s => spellSourceId(s) === 'homebrew'), 'AI spells are our Homebrew');
+assert.strictEqual(ai.length, 6);
+assert.deepStrictEqual(ALL_SPELLS.filter(s => spellSourceId(s) === 'ai'), ai);
+const acquisitionsEnabled = enabledSourceSet(['ai']);
+const homebrewEnabled = enabledSourceSet(['homebrew']);
+assert.ok(ai.every(s => spellEnabled(s, acquisitionsEnabled) && !spellEnabled(s, homebrewEnabled)));
 
 // Level-up spell picks follow the sources: a Wizard 1→2 isn't offered XGE spells with only the SRD on.
 const wiz = {
