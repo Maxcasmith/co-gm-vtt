@@ -1,6 +1,8 @@
 We should do a mobile version of this so people can play on their phones. no need to ensure shortcuts work, let's just ensure full combat works, character sheet and other game overlays etc.
 
-session 0,expectations for the campaign to help flavor and adjust the experience
+session 0, expectations for the campaign to help flavor and adjust the experience
+
+optional RE4 style inventory
 
 ----
 ### to check

@@ -206,7 +206,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
 
   if (playingStoryboard && scenarioStoryboard) {
     const queue: StoryboardQueuePayload = {
-      entries: [{ characterId: 'scenario', characterName: '', slides: scenarioStoryboard.slides, ...(storyboardMusic ? { music: storyboardMusic } : {}) }],
+      entries: [{ characterId: 'scenario', characterName: '', slides: scenarioStoryboard.slides, ...(scenarioStoryboard.film ? { film: scenarioStoryboard.film } : {}), ...(storyboardMusic ? { music: storyboardMusic } : {}) }],
     };
     return <StoryboardOverlay queue={queue} campaignId={campaignId} onDone={() => setPlayingStoryboard(false)} />;
   }

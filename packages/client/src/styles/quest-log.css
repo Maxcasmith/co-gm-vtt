@@ -402,7 +402,9 @@
   cursor: text;
 }
 
-.tag-chips:focus-within { border-color: var(--gold); }
+/* The ring sits on the chip box, not the bare input inside it (contrast.css would draw it there). */
+.tag-chips:has(.tag-input:focus-visible) { border-color: var(--gold); outline: 2px solid var(--gold); outline-offset: 3px; }
+.tag-chips .tag-input:focus-visible { outline: none; }
 
 .tag-chip {
   display: flex;

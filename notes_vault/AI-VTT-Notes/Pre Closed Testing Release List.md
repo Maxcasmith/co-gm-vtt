@@ -1,4 +1,5 @@
 ### TODO
+We need an area to use skills out of combat
 Populate all needed icons including spell icons
 Ensure sync up in exploration and dungeons
 Ensure dungeons get pre-genned where possible

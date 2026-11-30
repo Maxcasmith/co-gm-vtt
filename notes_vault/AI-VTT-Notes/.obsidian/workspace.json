@@ -111,12 +111,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Pre Closed Testing Release List.md",
+                "file": "Ideas.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "Pre Closed Testing Release List"
+              "title": "Ideas"
             }
           },
           {
@@ -319,8 +319,8 @@
   },
   "active": "92903f09236ba924",
   "lastOpenFiles": [
-    "Post Closed Testing Release New feature list.md",
     "Pre Closed Testing Release List.md",
+    "Post Closed Testing Release New feature list.md",
     "Homebrew/Backgrounds/Witch Hunter.md",
     "Spell prompt.md",
     "Ideas.md",
