@@ -7,6 +7,10 @@ The VDM has two roles — Planning VDM (generation + post-session hydration) and
 
 Story-system vocabulary (questline, quest plan, stage, thread, beat, milestone, loose end…): `docs/GLOSSARY.md`.
 
+Credit estimates shown to players ("about N messages or M campaigns" per pack): `docs/CREDIT-MATH.md`. Whenever cost
+changes — model routing, a prompt growing or shrinking, a new model call, prices, the markup — redo the math and update
+it there and in `shared/src/types/credits.ts`. Player text stays "approximate averages" and never names the markup.
+
 Model choice, prices and benchmark scores per provider: `docs/MODEL-CHOICE.md`. Check its "Last researched" date
 before researching models again — under a month old, use it.
 

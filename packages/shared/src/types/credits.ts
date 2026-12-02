@@ -16,6 +16,21 @@ export const CREDIT_MARKUP = 1.45;
 /** Millicredits a call costing `usd` (list price) is charged: rounded up, so a priced call is never free. */
 export const usdToMillicredits = (usd: number): number => Math.ceil(usd * CREDIT_MARKUP * 100 * MILLI_PER_CREDIT);
 
+/**
+ * Roughly what play costs, for the estimates shown beside credit packs — averages from the usage log at the routed
+ * models' list prices (docs/CREDIT-MATH.md has the method and the numbers; redo them when routing, prompts or prices
+ * change). Shown to players as approximate; the markup is applied here and never named to them.
+ */
+const AVG_USD_PER_MESSAGE = 0.013;
+const AVG_USD_PER_CAMPAIGN = 2.5;
+/** Credits one message to the AI game master uses, on average (whole, at least 1). */
+export const CREDITS_PER_MESSAGE = Math.max(1, Math.round(AVG_USD_PER_MESSAGE * CREDIT_MARKUP * 100));
+/** Credits one new campaign's generation (world, story, quests) uses, on average, to the nearest 50. */
+export const CREDITS_PER_CAMPAIGN = Math.round((AVG_USD_PER_CAMPAIGN * CREDIT_MARKUP * 100) / 50) * 50;
+/** About how much play `credits` buys: messages, or new campaigns. */
+export const creditEstimate = (credits: number): { messages: number; campaigns: number } =>
+  ({ messages: Math.floor(credits / CREDITS_PER_MESSAGE), campaigns: Math.floor(credits / CREDITS_PER_CAMPAIGN) });
+
 /** Whole credits for display, rounded down (a balance of 0.4 credits shows as 0). */
 export const wholeCredits = (milli: number): number => Math.floor(milli / MILLI_PER_CREDIT);
 

@@ -16,15 +16,15 @@ describe("buying credit packs", () => {
   it("needs terms + the withdrawal waiver, never a renewal box", () => {
     expect(requiredConsents(pack)).toEqual(["acceptedTerms", "waivedWithdrawal"]);
   });
-  it("the waiver speaks of credits, not a download", () => {
+  it("the waiver speaks of the AI balance, not a download", () => {
     const text = consentText(pack).waivedWithdrawal;
     expect(text).toContain("added to my account");
-    expect(text).toContain("Unused credits can still be refunded");
+    expect(text).toContain("Unused balance can still be refunded");
   });
-  it("says credits never expire and are one-time, with the unused-credit refund", () => {
+  it("says the balance never expires and is one-time, with the unused-balance refund", () => {
     const lines = purchaseDisclosure(pack).join(" ");
     expect(lines).toContain("one-time payment");
-    expect(lines).toContain("never expire");
+    expect(lines).toContain("never expires");
     expect(lines).toContain("haven't used");
   });
 });

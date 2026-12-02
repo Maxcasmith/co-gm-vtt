@@ -22,8 +22,8 @@ export const PRODUCTS: ProductPlan[] = [
     tagline: 'Free to play · pay only for the AI you use',
     features: [
       'Play in any browser for free',
-      'Buy AI credits when you need them, from $5',
-      'Credits never expire',
+      'Top up your AI balance when you need it, from $5',
+      'Your balance never expires',
       'Campaigns and characters saved to the cloud',
     ],
     cta: 'Play Free',
@@ -36,7 +36,7 @@ export const PRODUCTS: ProductPlan[] = [
     tagline: 'Subscription · play anywhere',
     features: [
       'Play instantly in any browser, nothing to install',
-      'AI credits included every month',
+      'AI balance included every month',
       'Campaigns and characters saved to the cloud',
       'Invite your party with a single link',
       'New features and AI models roll out automatically',

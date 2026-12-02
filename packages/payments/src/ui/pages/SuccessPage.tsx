@@ -37,7 +37,7 @@ export function SuccessPage() {
       )}
       {product === "desktop" && <p>Your license key is on your account page.</p>}
       {isCreditPack(product ?? "")
-        ? <p>Your credits are added to your account as soon as the payment is confirmed, usually within seconds. See your balance on the <a href={`${WEB_URL}/profile/billing`}>Billing</a> page.</p>
+        ? <p>Your AI balance is topped up as soon as the payment is confirmed, usually within seconds. See your balance on the <a href={`${WEB_URL}/profile/billing`}>Billing</a> page.</p>
         : <p className="pay--muted">{ready ? "Your purchase is active." : "Activating your purchase…"}</p>}
       <a className="btn btn--fill btn--primary btn--md" href={`${WEB_URL}/profile`}>Go to my account</a>
     </section>

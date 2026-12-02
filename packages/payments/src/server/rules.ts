@@ -130,8 +130,8 @@ export function consentText(product: Pick<ProductForSale, "name" | "priceCents" 
       `I understand ${product.name} costs ${price} (tax included)${later}, is charged automatically every ` +
       `${product.billingInterval} until I cancel, and that I can cancel online at any time from the Billing page.`,
     waivedWithdrawal: product.code && isCreditPack(product.code)
-      ? `I want ${product.name} added to my account immediately. I understand that once I start using them I lose ` +
-        `my 14-day right of withdrawal under EU/UK law for the credits used. Unused credits can still be refunded ` +
+      ? `I want ${product.name} added to my account immediately. I understand that once I start using it I lose ` +
+        `my 14-day right of withdrawal under EU/UK law for the balance used. Unused balance can still be refunded ` +
         `for ${REFUND_WINDOW_DAYS} days, and at any time for a fault.`
       : `I want access to ${product.name} immediately. I understand that once it is delivered I lose my ` +
       `14-day right of withdrawal under EU/UK law. Refund requests are still reviewed for ` +
@@ -162,8 +162,8 @@ export function purchaseDisclosure(product: Pick<ProductForSale, "name" | "price
   if (product.billingInterval && terms.scheduled) lines.push(scheduledPriceText(product, terms.scheduled));
   if (product.code && isCreditPack(product.code)) {
     lines.push(
-      "Credits pay for the AI in your games: each action the AI game master takes uses some, at the AI's cost plus a markup. Credits never expire.",
-      `You can ask for a refund of the credits you haven't used within ${REFUND_WINDOW_DAYS} days of paying, or at any time if the product is faulty. Every request is reviewed by a person.`,
+      "Your AI balance pays for the AI in your games: each action the AI game master takes uses some of it. It never expires.",
+      `You can ask for a refund of the balance you haven't used within ${REFUND_WINDOW_DAYS} days of paying, or at any time if the product is faulty. Every request is reviewed by a person.`,
     );
     return lines;
   }
@@ -244,7 +244,7 @@ export function checkRefundRequest(input: RefundRequestInput): RuleResult {
   if (refundableCents(payment.amountCents, input.alreadyRefundedCents) === 0) {
     return fail("already_refunded", "This payment has already been refunded.");
   }
-  if (input.refundableCredits === 0) return fail("credits_used", "The credits from this purchase have all been used.");
+  if (input.refundableCredits === 0) return fail("credits_used", "The balance from this purchase has all been used.");
 
   const windowClosed = isAfter(input.now, refundWindowEnds(payment.createdAt));
   if (windowClosed && input.reason !== FAULT_REASON) {

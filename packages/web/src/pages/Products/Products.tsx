@@ -66,7 +66,7 @@ export function Products() {
       <div className="products--intro parchment-container">
         <h1 className="products--intro--title">Three ways to play</h1>
         <p className="products--intro--subtitle">
-          Play in the browser for free and pay only for the AI you use, take the cloud subscription with credits every month,
+          Play in the browser for free and pay only for the AI you use, take the cloud subscription with AI balance every month,
           or own the desktop app outright with a single license.
         </p>
       </div>

@@ -49,15 +49,15 @@ export function OutOfCreditsModal({ owner }: { owner: boolean }) {
     <div className="modal-overlay" onClick={close}>
       <dialog className="modal" open onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          <h2 className="modal-title">Out of credits</h2>
+          <h2 className="modal-title">Out of AI balance</h2>
           <p className="modal-hint">
-            Your AI credits have run out, so that wasn't sent. Buy more credits, then send it again — nothing you sent is lost.
+            Your AI balance has run out, so that wasn't sent. Top it up, then send it again — nothing you sent is lost.
           </p>
         </div>
         <div className="modal-actions">
           {packs.map(p => (
             <Button key={p.code} variant="outline" onClick={() => window.open(`${PAYMENTS_URL}/purchase?product=${p.code}`, '_blank', 'noopener')}>
-              {p.name} · {formatPrice(p.priceCents, p.currency)}
+              Add {formatPrice(p.priceCents, p.currency)}
             </Button>
           ))}
         </div>

@@ -331,7 +331,7 @@ export async function refundInFull(
           credits: payment.productCredits ?? 0, alreadyRefundedCredits: await db.refundedCreditsFor(conn, payment.id),
         }, (await db.lockCredits(conn, payment.userId)).purchasedMilli / MILLI_PER_CREDIT)
       : null;
-    if (pack && pack.cents === 0) throw new HttpError(409, "credits_used", "The credits from this purchase have all been used.");
+    if (pack && pack.cents === 0) throw new HttpError(409, "credits_used", "The balance from this purchase has all been used.");
     const amount = pack ? pack.cents : payment.amountCents - refundedCents;
     if (amount > 0) {
       const { refundId } = await deps.gateway.refund({

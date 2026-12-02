@@ -64,9 +64,12 @@ describe('Billing', () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, assign });
     renderBilling();
-    expect(await screen.findByText('1,250')).toBeInTheDocument();
-    expect(screen.getByText(/300 left of this month's subscription allowance/)).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole('button', { name: 'Buy 1,000 credits · $10.00' }));
+    expect(await screen.findByText('$12.50')).toBeInTheDocument();
+    expect(screen.getByText(/\$3\.00 left of this month's subscription allowance/)).toBeInTheDocument();
+    expect(screen.getByText(/costs about \$0\.02/)).toBeInTheDocument();
+    expect(screen.queryByText(/credits/)).toBeNull();
+    expect(screen.getByText(/approximate averages, not exact/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: '$10.00 · about 500 messages or 2 new campaigns' }));
     expect(assign).toHaveBeenCalledWith(`${PAYMENTS_URL}/purchase?product=credits_10`);
     vi.unstubAllGlobals();
   });

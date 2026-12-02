@@ -155,7 +155,7 @@ try {
     await call().catch(() => res.status(500).json({ error: 'model failed' }));
   });
   assert.strictEqual(status, 402);
-  assert.deepStrictEqual(body, { error: 'Out of credits', code: 'OUT_OF_CREDITS' });
+  assert.deepStrictEqual(body, { error: 'Out of AI balance', code: 'OUT_OF_CREDITS' });
 
   console.log('credits selfcheck: all passed');
 } finally {

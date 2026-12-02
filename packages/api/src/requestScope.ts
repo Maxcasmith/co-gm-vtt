@@ -24,7 +24,7 @@ export function scopeSocketHandlers(ctx: JoinContext): void {
  * the signed-in account pays. */
 const CREATING = new Set(['concepts', 'generate', 'from-module', 'from-adventure']);
 
-const OUT = { error: 'Out of credits', code: OUT_OF_CREDITS };
+const OUT = { error: 'Out of AI balance', code: OUT_OF_CREDITS };
 
 /** Express middleware for routes under /api/campaigns/:id. */
 export async function scopeCampaignRequest(req: Request, res: Response, next: NextFunction): Promise<void> {
