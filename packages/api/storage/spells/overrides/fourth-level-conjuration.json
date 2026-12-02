@@ -433,9 +433,10 @@
       "creatureTypeOptions": [
         "Beast"
       ],
-      "replacesOwn": true
+      "replacesOwn": true,
+      "multiattackHalfLevel": true
     },
-    "todo": "From memory of the 2024 Giant Insect stat block (not re-checked): AC 11 + level, 30 HP + 10 per level above 4, Speed 40, a Poison Jab at the caster's spell attack for 1d6 + 3 + level Piercing. Its extra 1d4 Poison, Multiattack (half the level), the form's trait (centipede's poison, spider's web, wasp's flight) and sharing her Initiative aren't modelled."
+    "todo": "2024 Giant Insect (checked 2026-12-02): AC 11 + level, 30 HP + 10 per level above 4, Speed 40, Multiattack half the level, a Poison Jab at the caster's spell attack for 1d6 + 3 + level Piercing. Its extra 1d4 Poison, 10-ft reach, the form's trait (centipede's poison, spider's web, wasp's flight) and sharing her Initiative aren't modelled."
   },
   "Grasping Vine": {
     "resolution": "attack",

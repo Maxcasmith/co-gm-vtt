@@ -25,13 +25,14 @@ import type { Hook } from './stateEngine/Hook.ts';
  * A boss setback's commands (Max, 2026-10-22): the Planning VDM composes what happens — when (now, on its hits, on
  * hits it takes, its turns, the heroes' turns) and what (more attacks, armour, resistances, speed, Advantage, healing,
  * temp HP, extra damage, damage back, a save with damage or a condition, creatures arriving, a legendary action point,
- * its room's light, tint and air) — and this runs it on the engine's own hooks. Every number is the CR's (crSpace), never the model's, so the difficulty pass has one place to tune.
+ * its room's light, tint and air, an antimagic field round it) — and this runs it on the engine's own hooks. Every number is the CR's (crSpace), never the model's, so the difficulty pass has one place to tune.
  *
  * Keep it growing with combat: when a new hook, condition or effect lands (level 2+ spells will bring more), add it here
  * (readCommands + applySetback), to the commands prompt (dungeon/bossKit.ts setbackCommandsPrompt, SETBACK_CAN), and
  * re-run experiments/boss-gen/setback-pool.ts.
  */
 
+import { antimagicAround } from '@/combat/runtime/magicCircle.ts';
 const ABILITIES: AbilityKey[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 /** The ability a bare condition is resisted with, when a model gives the condition but no save. */
 const SAVE_FOR: Record<SetbackCondition, AbilityKey> = { prone: 'str', restrained: 'str', blinded: 'con', poisoned: 'con', frightened: 'wis', slowed: 'dex', wet: 'dex' };
@@ -70,6 +71,7 @@ export function readCommands(raw: unknown): SetbackCommand[] {
     if (e.advantage) effect.advantage = true;
     if (e.silvered || e.silver) effect.silvered = true;
     if (e.legendary || e.legendary_action || e.legendary_actions) effect.legendary = true;
+    if (e.antimagic || e.anti_magic || e.antimagic_field) effect.antimagic = true;
     if (e.heal !== undefined && e.heal !== false) effect.heal = true;
     if ((e.tmp_hp ?? e.tmpHp) !== undefined) effect.tmpHp = true;
     const bonus = damageType(e.bonus_damage ?? e.bonusDamage);
@@ -205,7 +207,9 @@ export async function applySetback(cid: string, boss: Creature, actor: Participa
           for (const h of hooks) engine.register(h);
           // A room change ends after its rounds or when the boss dies, whichever comes first. ponytail: always on death —
           // an "on_death" flag per change (stays vs dies) was built and 20b never wrote it (0/55, 2026-10-22).
-          const change = e.light || e.tint || e.air ? changeRoom(cid, boss, e) : undefined;
+          const roomChange = e.light || e.tint || e.air ? changeRoom(cid, boss, e) : undefined;
+          const field = e.antimagic ? antimagicAround(cid, boss.id, source) : undefined; // magic fails round it (magicCircle.ts)
+          const change = roomChange || field ? () => { roomChange?.(); field?.(); } : undefined;
           let undone = false;
           const restore = change && (() => { if (!undone) { undone = true; change(); } });
           if (restore) engine.register(new SetbackOnDeathHook({ ownerId: boss.id, source, kind: 'setbackTrigger', onDeath: restore }));

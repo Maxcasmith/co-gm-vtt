@@ -158,6 +158,8 @@ or access needs to end to the minute.
 - 2026-11-12: built with pause / resume.
 - 2026-11-12: the same hourly run now also applies booked price changes (`applyDuePriceChanges`), so a new price can
   start up to an hour after its date. Same trigger applies.
+- 2026-12-02: the same check now also clears the subscription's monthly AI credit allowance, so a lapsed pause can
+  spend its allowance for up to an hour past `paid_until`.
 
 ---
 
@@ -176,6 +178,8 @@ is added.
 
 **Progress log:**
 - 2026-11-12: built with scheduled price changes.
+- 2026-12-02: pay-as-you-go credits now wait on email too: credits can't expire until owners can be warned first
+  (see "Pay-as-you-go AI credits" below).
 
 ---
 
@@ -3954,8 +3958,7 @@ show repeated reset emails to one address, the admin login sees failed attempts 
 - **Levels 4-9, simplified for now** (2026-11-30, see `SPELL-LOOP.md` levels 4-9 grids — each spell's Assumptions cell): the
   big-area and world-scale spells (Control Water, Tsunami, Storm of Vengeance, Teleport, Plane Shift, Wish, Gate, Mirage
   Arcane, Forbiddance, Guards and Wards, Symbol…) are DM rulings with their numbers filled in, not engine effects — the map
-  is one room. Several stat blocks are from memory, not re-checked against the SRD (Draconic Spirit, Animated Object,
-  Ghoul). Walls are straight lines of wall cells (no domes, globes or bent panels; they block sight even when RAW
+  is one room. (The summon stat blocks were checked against the 2024 text on 2026-12-02: Ghoul and Giant Insect fixed.) Walls are straight lines of wall cells (no domes, globes or bent panels; they block sight even when RAW
   Invisible). Holy Aura and Foresight-style buffs are laid at the casting on those picked, not a moving aura. Polymorph's
   forms stop at CR 1 (the Wild Shape list). Revisit each when a player hits it; the stat blocks first if a summon feels
   wrong at the table.
@@ -3964,3 +3967,41 @@ show repeated reset emails to one address, the admin login sees failed attempts 
   revival) should be offered to `setbackCommands.ts` / `bossKit.ts` `SETBACK_CAN`, and heroes' new damage counted in
   `measureHero`. Deferred to keep the overnight loop on spells; revisit before the next boss calibration run
   (`experiments/boss-build/calibrate.ts`) — the budget is the one that skews fights.
+  - 2026-12-02 progress: `measureHero` now counts a caster's five best levelled damage spells over a fight (`slotSpells`;
+    one target, a spell's own damage only — an area's other creatures, a hazard's later ticks and a summon's swings
+    still aren't). Calibration checklist 1,745/1,800 (was 1,736). Setbacks gained `antimagic` (a field round the boss).
+    Not yet offered to setbacks: walls, drifting/holding hazards, power words, polymorph, max-HP drain.
+    Setback pool on 20b (10 bosses, 2026-12-02): concepts 10/10 and commands 15/16 first try, no fallbacks; none picked
+    `antimagic` yet (offered, not pushed).
+
+---
+
+### Pay-as-you-go AI credits: what's simplified for now (2026-12-02)
+
+**What we accepted** (packages/api `credits.ts`, `requestScope.ts`; packages/payments `purchases.ts`, `refunds.ts`):
+- **Credits never expire.** OpenAI and Anthropic expire bought credits after 12 months, but with an email warning first,
+  and some places (Canada, Taiwan) don't allow expiry at all. There's no email sender yet.
+- **One ledger row per model call** (`credit_ledger`, kind `usage`). A session is hundreds of calls (25k usage lines over
+  Nov 28–30 locally), so the table grows fast.
+- **Calls with no game aren't charged.** Admin tools, the compendium, and any background job started outside a socket
+  event or `/api/campaigns/:id` call run free and ungated. A job a request starts inherits its game (and its gate, checked
+  again every 5 minutes).
+- **A call whose provider reports no token counts is charged nothing** (logged as `credits:after`).
+- **Pack refunds treat the whole bought balance as "unused"** (`creditPackRefund`, rules.ts): not tracked per pack, so
+  someone with two packs who spent the first can refund the second in full.
+- **New accounts start at 0 credits** (Max, 2026-12-02: no starter credits for now), so the free tier can't play until
+  they buy a pack.
+- **The markup is a code constant** (`CREDIT_MARKUP = 1.45`, shared `credits.ts`) sized so a $5 pack at 27% VAT plus
+  the card fee breaks even; it isn't per region.
+- **Model prices are a seeded table** (`model_prices`): no staff page, and re-running `pnpm seed` resets them.
+
+**Why deferred:** the first version charges correctly and refuses safely. Each item above needs real usage data (or an
+email provider) to be worth building.
+
+**Trigger to revisit:** an email provider is added (expiry with warnings); `credit_ledger` passes ~10M rows or slows
+the balance/billing pages (then roll usage rows up per day/campaign); untagged calls show up as real spend in
+`pnpm --filter api usage`; a refund dispute over which pack was used; provider prices change (update `model_prices`).
+
+**Progress log:**
+- 2026-12-02: built: packs ($5/$10/$25), the Cloud subscription's 1,500-credit monthly allowance, per-request gate,
+  in-game out-of-credits modal and menu counter, Billing card.

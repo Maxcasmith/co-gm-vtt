@@ -31,12 +31,17 @@ import { app, httpServer } from './state.ts';
 import { registerSocketHandlers } from './socketHandlers/index.ts';
 import { installCrashLog, logError } from './logger.ts';
 import { LLM_STUB } from './providers/stub.ts';
+import { setBilling } from './usage.ts';
+import { billing } from './credits.ts';
+import { scopeCampaignRequest } from './requestScope.ts';
 import { resumeWorldGen } from './worldGen.ts';
 import { resumeContinents } from './continentGen.ts';
 import { resumeWaterNames } from './waterNames.ts';
 import { resumeCrawlGen } from './dungeon/crawlGen.ts';
 
 app.use('/api/config', configRouter);
+// Before the campaign routers: every call about one game is tagged with it (credits, usage log).
+app.use('/api/campaigns/:id', scopeCampaignRequest);
 app.use('/api/campaigns', campaignsRouter);
 app.use('/api/campaigns', mapsRouter);
 app.use('/api/admin', adminRouter);
@@ -69,6 +74,8 @@ app.use('/api', authRouter);
 app.use('/api', userRouter);
 
 installCrashLog();
+// SaaS charges every game's model calls to its owner's credits (credits.ts). Desktop never does.
+if (process.env.DEPLOY_TARGET === 'saas') setBilling(billing);
 registerSocketHandlers();
 
 const PORT = 3001;

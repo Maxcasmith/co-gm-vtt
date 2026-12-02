@@ -4,6 +4,9 @@
 //   handleGatewayEvent() processor webhook (paid / renewed / ended / refunded) → log + access
 //   recordRefund()       the one place a refund is written down and access is removed
 //
+// Credit packs grant no access: a paid pack adds its credits to the buyer's balance, and a refund takes
+// back the credits it refunds. A Cloud purchase or renewal sets the month's credit allowance.
+//
 // Golden rule: access is granted ONLY after the processor confirms payment (a verified webhook),
 // never because the browser says so. The browser's "success" page just shows a message.
 import type mysql from "mysql2/promise";
@@ -13,10 +16,10 @@ import type { GatewayEvent, PaymentGateway } from "./gateway.ts";
 import type { Identity } from "./identity.ts";
 import { HttpError, assertRule } from "./httpError.ts";
 import {
-  checkCanPurchase, checkConsents, checkDiscountUsable, consentText, requiredConsents, TERMS_VERSION,
+  checkCanPurchase, checkConsents, checkDiscountUsable, consentText, creditPackRefund, requiredConsents, TERMS_VERSION,
   type Discount, type ProductForSale, type PurchaseTerms,
 } from "./rules.ts";
-import { addMonths } from "shared";
+import { addMonths, isCreditPack, MILLI_PER_CREDIT } from "shared";
 
 export interface Deps {
   pool: mysql.Pool;
@@ -147,11 +150,17 @@ async function handlePurchase(deps: Deps, event: Extract<GatewayEvent, { kind: "
     // don't grant anything twice, and give the money back automatically after commit.
     if (alreadyOwned || !user) return { outcome: "refund_duplicate" as const, paymentId: log.id };
 
+    if (isCreditPack(product.code)) {
+      await db.lockCredits(conn, event.userId);
+      await db.changeCredits(conn, { userId: event.userId, kind: "purchase", purchasedMilli: (product.credits ?? 0) * MILLI_PER_CREDIT, paymentLogId: log.id });
+      return { outcome: "processed" as const };
+    }
     await db.grantProduct(conn, event.userId, product.id);
     if (product.code === "desktop") await db.createLicenseIfMissing(conn, user.name, user.email);
     if (event.subscriptionId) {
       // First month is paid from now. (Renewals then move paid_until on from the processor's invoice.)
       await db.insertSubscription(conn, { userId: event.userId, productId: product.id, stripeSubscriptionId: event.subscriptionId, paidUntil: addMonths(deps.now(), 1) });
+      await db.setAllowance(conn, event.userId, product.credits ?? 0, log.id);
     }
     return { outcome: "processed" as const };
   });
@@ -184,7 +193,11 @@ async function handleRenewal(deps: Deps, event: Extract<GatewayEvent, { kind: "r
     // Paid for another month: extend it, and give access back if a lapsed pause was just resumed.
     const sub = await db.getSubscriptionByStripeId(conn, event.subscriptionId, { lock: true });
     if (sub) await db.updateSubscription(conn, sub.id, { paidUntil: new Date(event.paidUntil) });
-    if (purchase.userId) await db.grantProduct(conn, purchase.userId, purchase.productId);
+    if (purchase.userId) {
+      await db.grantProduct(conn, purchase.userId, purchase.productId);
+      // A new month's allowance: last month's leftover doesn't roll over.
+      await db.setAllowance(conn, purchase.userId, purchase.productCredits ?? 0, log.id);
+    }
     return "processed";
   });
 }
@@ -199,7 +212,10 @@ async function handleSubscriptionEnded(deps: Deps, event: Extract<GatewayEvent, 
     const sub = await db.getSubscriptionByStripeId(conn, event.subscriptionId, { lock: true });
     if (!sub) return "unmatched";
     await db.updateSubscription(conn, sub.id, { status: "ended" });
-    if (sub.userId) await db.revokeProduct(conn, sub.userId, sub.productId);
+    if (sub.userId) {
+      await db.revokeProduct(conn, sub.userId, sub.productId);
+      await db.setAllowance(conn, sub.userId, 0);
+    }
     return "processed";
   });
 }
@@ -238,7 +254,8 @@ async function handleRefunded(deps: Deps, event: Extract<GatewayEvent, { kind: "
  */
 export async function recordRefund(
   conn: mysql.PoolConnection,
-  args: { payment: db.PaymentLog; refundId: string; amountCents: number; keepAccess: boolean },
+  /** credits: a pack refund's credits to take back; worked out from the amount when not given (a dashboard refund). */
+  args: { payment: db.PaymentLog; refundId: string; amountCents: number; keepAccess: boolean; credits?: number },
 ): Promise<boolean> {
   const { payment } = args;
   const log = await db.insertPaymentLog(conn, {
@@ -256,9 +273,19 @@ export async function recordRefund(
   });
   if (log.status === "duplicate") return false;
 
+  if (isCreditPack(payment.productCode)) {
+    if (!payment.userId) return true;
+    const pack = payment.productCredits ?? 0;
+    const left = pack - (await db.refundedCreditsFor(conn, payment.id));
+    const credits = Math.min(left, args.credits ?? Math.floor((args.amountCents * pack) / payment.amountCents));
+    await db.lockCredits(conn, payment.userId);
+    await db.changeCredits(conn, { userId: payment.userId, kind: "refund", purchasedMilli: -credits * MILLI_PER_CREDIT, paymentLogId: payment.id });
+    return true;
+  }
   if (!args.keepAccess && payment.userId) {
     await db.revokeProduct(conn, payment.userId, payment.productId);
     if (payment.productCode === "desktop") await db.revokeLicenses(conn, payment.email);
+    if (payment.stripeSubscriptionId) await db.setAllowance(conn, payment.userId, 0);
   }
   return true;
 }
@@ -278,7 +305,7 @@ export async function afterRefund(deps: Deps, payment: db.PaymentLog): Promise<v
 }
 
 /**
- * Refund whatever is left of a payment, in full.
+ * Refund whatever is left of a payment, in full; for a credit pack, whatever is left of its unused credits.
  *
  * The processor call happens while the payment row is locked, so two refunds of the same payment
  * can't both go out. If our DB write fails after the processor already paid out, nothing is lost:
@@ -295,12 +322,22 @@ export async function refundInFull(
     const payment = await db.getPayment(conn, paymentId, { lock: true });
     if (!payment?.stripePaymentRef) throw new HttpError(404, "not_found", "Payment not found");
     await beforeRefund?.(conn, payment);
-    const amount = payment.amountCents - (await db.refundedCentsFor(conn, payment.id));
+    const refundedCents = await db.refundedCentsFor(conn, payment.id);
+    // A credit pack gives back only its unused credits, worked out under the credit row lock so a game
+    // spending at the same moment can't spend credits being refunded.
+    const pack = isCreditPack(payment.productCode) && payment.userId
+      ? creditPackRefund({
+          paidCents: payment.amountCents, alreadyRefundedCents: refundedCents,
+          credits: payment.productCredits ?? 0, alreadyRefundedCredits: await db.refundedCreditsFor(conn, payment.id),
+        }, (await db.lockCredits(conn, payment.userId)).purchasedMilli / MILLI_PER_CREDIT)
+      : null;
+    if (pack && pack.cents === 0) throw new HttpError(409, "credits_used", "The credits from this purchase have all been used.");
+    const amount = pack ? pack.cents : payment.amountCents - refundedCents;
     if (amount > 0) {
       const { refundId } = await deps.gateway.refund({
         paymentRef: payment.stripePaymentRef, amountCents: amount, idempotencyKey: opts.idempotencyKey, keepAccess: opts.keepAccess,
       });
-      await recordRefund(conn, { payment, refundId, amountCents: amount, keepAccess: opts.keepAccess });
+      await recordRefund(conn, { payment, refundId, amountCents: amount, keepAccess: opts.keepAccess, ...(pack ? { credits: pack.credits } : {}) });
     }
     return payment;
   });

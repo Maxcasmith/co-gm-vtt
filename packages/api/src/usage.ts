@@ -36,10 +36,40 @@ export interface UsageLine extends Usage {
   kind?: string;
 }
 
-interface Tags { feature?: string; campaign?: string; kind?: string }
+/** One request's credit check (credits.ts): its first model call checks the balance; once refused, every later call
+ * in the request is too, and `onBlocked` tells whoever asked. Mutable and shared by every call the request makes
+ * (and by timers it starts, which is why a check goes stale — see credits.ts GATE_MS). */
+export interface CreditGate { checkedAt?: number; blocked: boolean; onBlocked?: () => void }
+
+/** payer: the account charged when there's no game yet to charge the owner of (credits.ts) — never logged. */
+interface Tags { feature?: string; campaign?: string; kind?: string; gate?: CreditGate; payer?: string }
+
+/** The game's owner has no credits left (credits.ts). Thrown before the model is called, so nothing was spent. */
+export class OutOfCreditsError extends Error {
+  constructor() { super('Out of credits'); }
+}
+
+/** A model with no row in model_prices. On SaaS it isn't run (the chain moves on to its next model): it would be free. */
+export class UnpricedModelError extends Error {
+  constructor(key: string) { super(`No price for ${key} in model_prices`); }
+}
+
+/** Charging for calls (credits.ts, SaaS only): `before` may refuse a call by throwing; `after` charges a finished one. */
+export interface BillingHooks {
+  before(call: { provider: string; model: string; campaign?: string | undefined; payer?: string | undefined; gate?: CreditGate | undefined }): Promise<void>;
+  after(line: UsageLine, payer: string | undefined): Promise<void>;
+}
 
 const tags = new AsyncLocalStorage<Tags>();
 const call = new AsyncLocalStorage<{ usage?: Usage }>();
+let billing: BillingHooks | null = null;
+
+/** Turns charging on (index.ts, SaaS). */
+export function setBilling(hooks: BillingHooks | null): void {
+  billing = hooks;
+}
+
+export const billingOn = (): boolean => billing !== null;
 
 // USAGE_LOG_DIR: self-checks only, so their fake calls stay out of the real log.
 const LOGS_DIR = process.env.USAGE_LOG_DIR ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../storage/logs');
@@ -70,8 +100,11 @@ export function openaiUsage(raw: unknown): Usage | null {
 }
 
 /** Runs one model call and logs a line for it, whether it succeeds or throws. `chars` measures what
- * came back. Never lets logging break the call. */
+ * came back. Never lets logging break the call. With billing on, a call can be refused before it runs
+ * (nothing logged: nothing was called) and a finished one is charged. */
 export async function metered<T>(provider: string, model: string, method: UsageLine['method'], run: () => Promise<T>, chars: (result: T | undefined) => number): Promise<T> {
+  const store = tags.getStore();
+  if (billing) await billing.before({ provider, model, campaign: store?.campaign, payer: store?.payer, gate: store?.gate });
   const started = Date.now();
   const slot: { usage?: Usage } = {};
   let result: T | undefined;
@@ -82,12 +115,15 @@ export async function metered<T>(provider: string, model: string, method: UsageL
     return result;
   } finally {
     try {
+      const { gate: _gate, payer, ...lineTags } = tags.getStore() ?? {};
       const line: UsageLine = {
         at: new Date().toISOString(), provider, model, method, ok, chars: chars(result), ms: Date.now() - started,
-        ...tags.getStore(), ...slot.usage,
+        ...lineTags, ...slot.usage,
       };
       mkdirSync(LOGS_DIR, { recursive: true });
       appendFileSync(usageFile(line.at.slice(0, 10)), `${JSON.stringify(line)}\n`, 'utf-8');
+      // Charged after the reply: the request isn't held up, and the next one sees the new balance.
+      if (billing) billing.after(line, payer).catch(err => console.error('usage: charging a call failed:', err));
     } catch { /* usage logging is best-effort */ }
   }
 }

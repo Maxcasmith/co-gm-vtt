@@ -37,6 +37,7 @@ function offer(p: ProductForSale, terms: PurchaseTerms) {
     priceCents: p.priceCents,
     currency: p.currency,
     billingInterval: p.billingInterval,
+    credits: p.credits,
     scheduledChange: terms.scheduled
       ? { priceCents: terms.scheduled.priceCents, effectiveAt: terms.scheduled.effectiveAt.toISOString() }
       : null,
@@ -157,10 +158,11 @@ export function createApp(deps: Deps & { identify: Identify; allowedOrigins: str
   /** Billing page: my payments, what's refundable, refund request status, manage-subscription. */
   app.get("/api/billing", signedIn, async (_req, res) => {
     const me = user(res);
-    const [payments, requests, subscription] = await Promise.all([
+    const [payments, requests, subscription, credits] = await Promise.all([
       db.listPaymentsForUser(deps.pool, me.id),
       db.listRefundRequestsForUser(deps.pool, me.id),
       subscriptionView(me.id),
+      db.getCreditBalance(deps.pool, me.id),
     ]);
     const refundedBy = new Map<string, number>();
     for (const p of payments) {
@@ -170,6 +172,7 @@ export function createApp(deps: Deps & { identify: Identify; allowedOrigins: str
       // The processor's card-update page applies to any subscription that hasn't ended.
       canManageSubscription: subscription !== null && subscription.status !== "ended",
       subscription,
+      credits,
       payments: payments.map(p => {
         const request = requests.find(r => r.paymentLogId === p.id) ?? null;
         const refundable = p.event === "refund" ? 0 : refundableCents(p.amountCents, refundedBy.get(p.id) ?? 0);

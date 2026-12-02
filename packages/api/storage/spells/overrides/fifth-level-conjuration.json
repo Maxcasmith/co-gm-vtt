@@ -647,7 +647,7 @@
       "replacesOwn": true,
       "multiattackHalfLevel": true
     },
-    "todo": "From memory of the 2024 Draconic Spirit (not re-checked against the SRD): AC 14 + level, 50 HP + 10 per level above 5, Rend 1d6 + 4 + level Piercing at her spell attack, Multiattack half the level, Resistance to Acid/Cold/Fire/Lightning/Poison (she shares her pick). Its Breath Weapon (30-ft cone, Dex save, 2d6 of a type it resists), Fly 60 / Swim 30, 10-ft reach, Charmed/Frightened/Poisoned immunity and Blindsight aren't modelled; it doesn't take its turn right after hers."
+    "todo": "2024 Draconic Spirit (checked 2026-12-02): AC 14 + level, 50 HP + 10 per level above 5, Rend 1d6 + 4 + level Piercing at her spell attack, Multiattack half the level, Resistance to Acid/Cold/Fire/Lightning/Poison (she shares her pick). Its Breath Weapon (30-ft cone, Dex save, 2d6 of a type it resists), Fly 60 / Swim 30, 10-ft reach, Charmed/Frightened/Poisoned immunity and Blindsight aren't modelled; it doesn't take its turn right after hers."
   },
   "Teleportation Circle": {
     "resolution": "none",

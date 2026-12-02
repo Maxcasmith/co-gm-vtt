@@ -13,7 +13,7 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 export const isLoopback = (address: string | undefined): boolean => !!address && LOOPBACK.has(address);
 
 /** The signed-in account behind a request: its id, null with no login, 'expired' when the access token no longer verifies. */
-async function signedInUser(req: Request): Promise<string | null | 'expired'> {
+export async function signedInUser(req: Request): Promise<string | null | 'expired'> {
   const token = accessTokenFrom(req);
   if (!token) return null;
   try {

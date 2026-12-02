@@ -42,7 +42,7 @@
         "Construct"
       ]
     },
-    "todo": "From memory of the 2024 Animated Object (not re-checked): AC 15, 10 HP, Slam at her spell attack for 1d4 + 3 (Force), +1d4 per slot. Every object is Medium (no Large/Huge counting double or triple); objects aren't picked off the map — they appear by her; 0 HP returning them to object form isn't modelled; they don't take their turn right after hers."
+    "todo": "2024 Animated Object (checked 2026-12-02): AC 15, 10 HP, Slam at her spell attack for 1d4 + 3 (Force), +1d4 per slot. Every object is Medium (no Large/Huge counting double or triple); objects aren't picked off the map — they appear by her; 0 HP returning them to object form isn't modelled; they don't take their turn right after hers."
   },
   "Awaken": {
     "resolution": "none",

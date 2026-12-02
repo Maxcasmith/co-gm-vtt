@@ -217,6 +217,9 @@ export interface CombatRollEvent {
 export interface CursorPos { x: number; y: number; mapId: string }
 
 export interface ServerToClientEvents {
+  /** SaaS: the game owner's AI credits ran out, so the `event` this socket just sent wasn't processed (api credits.ts).
+   * Sent only to the sender; the client shows the owner a top-up, everyone else a plain notice, and can send it again. */
+  "credits:exhausted": (payload: { event: string }) => void;
   "players:update": (players: Player[]) => void;
   "roll:result": (result: RollResult) => void;
   "chat:message": (payload: ChatPayload) => void;
@@ -703,6 +706,8 @@ export interface ClientToServerEvents {
   "character:languages:set": (payload: { characterId: string; languages: string[] }) => void;
   /** Warlock Magical Cunning: the 1-minute rite, out of a fight. */
   "character:magicalCunning": (payload: { characterId: string }) => void;
+  /** A feature used out of a fight from the sheet's Skills tab (AbilityDef.outOfCombat). targetId: the party member's character id. */
+  "character:ability:use": (payload: { characterId: string; abilityKey: string; targetId?: string; chosenItem?: string; chosenAmount?: number; cureCondition?: Condition }) => void;
   "combat:ability:use": (payload: {
     casterId: string;
     casterName: string;

@@ -166,6 +166,14 @@ describe('Level 5', () => {
     assert.ok(monk.dpr >= 2 * 7.5 + 7.5, String(monk.dpr));
   });
 
+  check('measureHero counts a caster’s slots: a Wizard 5 who knows Fireball deals more a round than one who only has cantrips', async () => {
+    await as('Wizard', 5, { spells: ['Fire Bolt'] });
+    const cantrips = measureHero((await getCharacter(SLUG, ARIA))!);
+    await as('Wizard', 5, { spells: ['Fire Bolt', 'Fireball'] });
+    const fireball = measureHero((await getCharacter(SLUG, ARIA))!);
+    assert.ok(fireball.dpr > cantrips.dpr + 2, `${fireball.dpr} vs ${cantrips.dpr}`);
+  });
+
   // ── Barbarian: Fast Movement ──
   check('Fast Movement: a Barbarian 5 is +10 ft out of Heavy armor (in Medium too); none in Chain Mail; none at 4', async () => {
     const barb = (level: number, extra: Partial<Character> = {}) => ({ class: 'Barbarian', level, classes: [{ class: 'Barbarian', level }], speed: 30, inventory: [], equipment: {}, ...extra }) as unknown as Character;

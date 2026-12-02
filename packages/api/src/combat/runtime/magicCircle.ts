@@ -235,3 +235,19 @@ export async function raiseAntimagic(cid: string, casterId: string, casterName: 
   void postChat(cid, { text: `${casterName} casts ${spell.name}: magic dies within 10 ft of them.`, senderName: 'System', timestamp: Date.now() }, [casterId]);
 }
 
+/** A boss's antimagic field (a setback's `antimagic`): 10 ft round `ownerId`, moving with it; returns how to take it down. */
+export function antimagicAround(cid: string, ownerId: string, name: string): (() => void) | undefined {
+  const dungeon = dungeonOf(cid, ownerId);
+  const at = cellOfId(cid, ownerId);
+  if (!dungeon || !at) return undefined;
+  const entity = { id: randomUUID(), type: 'object', name, x: at.gx, y: at.gy, discovered: true, ward: { types: [], radiusFt: 10, casterId: ownerId, antimagic: true } } as DungeonEntity;
+  dungeon.entities = [...dungeon.entities, entity];
+  void saveDungeon(cid, dungeon);
+  broadcastDungeon(cid, dungeon);
+  return () => {
+    dungeon.entities = dungeon.entities.filter(e => e !== entity);
+    void saveDungeon(cid, dungeon);
+    broadcastDungeon(cid, dungeon);
+  };
+}
+

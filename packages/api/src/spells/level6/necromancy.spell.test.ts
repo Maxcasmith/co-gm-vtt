@@ -67,7 +67,7 @@ describe('Level 6 necromancy', () => {
     await castAt('Create Undead', [ARIA], 6);
     const ghouls = (await loadPartyAllies(SLUG)).filter(a => a.summonedBy === 'Create Undead');
     assert.strictEqual(ghouls.length, 3);
-    assert.deepStrictEqual([ghouls[0]!.creatureType, ghouls[0]!.ownerId], ['Undead', ARIA]);
+    assert.deepStrictEqual([ghouls[0]!.creatureType, ghouls[0]!.ownerId, ghouls[0]!.ac, ghouls[0]!.multiattack], ['Undead', ARIA, 12, 2], 'the SRD Ghoul: AC 12, two Bites');
     await savePartyAllies(SLUG, []);
   });
 

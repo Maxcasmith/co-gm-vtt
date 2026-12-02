@@ -16,17 +16,19 @@ export function redirectToClientCreate(tags: string[]) {
  * Central "Create Campaign" routing decision, used both from the Home page button and
  * after a signup that was triggered by it:
  * - no logged-in user (or lookup fails)        -> caller's own "go to signup" path
- * - logged in, has the cloud product           -> straight into the client's create flow
  * - logged in, desktop only                    -> caller shows the copy/paste instructions modal
+ * - logged in otherwise                        -> straight into the client's create flow (Cloud is free to play;
+ *                                                 the AI is paid for with credits or the subscription's allowance)
  */
+/** Owns Desktop and not the Cloud subscription: their games run on their own machine. */
+export const isDesktopOnly = (products: string[]): boolean => products.includes('desktop') && !products.includes('cloud');
+
 export async function resolveCampaignRoute(): Promise<'cloud' | 'desktop' | 'signup'> {
   if (!isSignedIn()) return 'signup';
 
   try {
     const me = readUserSession() ?? await api.auth.me();
-    if (me.products.includes('cloud')) return 'cloud';
-    if (me.products.includes('desktop')) return 'desktop';
-    return 'signup';
+    return isDesktopOnly(me.products) ? 'desktop' : 'cloud';
   } catch {
     return 'signup';
   }

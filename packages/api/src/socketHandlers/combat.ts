@@ -38,6 +38,8 @@ import { postChat, readChatContext } from '../partyGroups.ts';
 import { judgeCharacterTurn } from '@/wandJudge.ts';
 import { dashFtFor, trySpendAction, trySpendAttack, resolveShake } from './combatHelpers.ts';
 import { resolvePlayerAbilityUse } from './combatAbility.ts';
+import { resolveAbilityOutOfCombat } from './featureOutOfCombat.ts';
+import { logError } from '../logger.ts';
 import { resolveCleave, previewPlayerAttack, resolvePlayerAttack } from './combatAttack.ts';
 import { resolvePlayerSpellAttack } from './combatSpellAttack.ts';
 import { resolvePlayerSpellCast } from './combatSpellCast.ts';
@@ -526,6 +528,14 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       const why = await applyWildShape(campaignId, characterId, form);
       if (why) refuse(why);
     })();
+  });
+
+  // A feature out of a fight, from the sheet's Skills tab (featureOutOfCombat.ts). In a fight it is combat:ability:use.
+  socket.on('character:ability:use', ({ characterId, abilityKey, targetId, chosenItem, chosenAmount, cureCondition }) => {
+    if (characterId !== charId || !inSession(ctx)) return;
+    void resolveAbilityOutOfCombat(campaignId, { casterId: characterId, abilityKey, targetId, chosenItem, chosenAmount, cureCondition })
+      .then(reason => { if (reason) socket.emit('combat:attack:blocked', { reason }); })
+      .catch(err => logError('character:ability:use', err));
   });
 
   // A character made before languages existed picks its two Standard languages once, on the sheet.

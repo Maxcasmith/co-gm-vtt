@@ -5,6 +5,7 @@
 import type { AppConfig, CustomImageProvider, ImageFeature, ImageTier } from 'shared';
 import { logError } from '@/logger.ts';
 import { OPENAI_IMAGE_BASE, requestImage, type ImageCall } from './openai.ts';
+import { OutOfCreditsError } from '../usage.ts';
 import { paramsBody } from './custom.ts';
 
 export interface ImageRequest {
@@ -50,6 +51,7 @@ export function imageChain(nodes: ImageNode[], request: (c: ImageCall) => Promis
       try {
         return await request({ ...node.call, prompt: req.prompt, size: req.size, background: req.background, reference: node.reference ? req.reference : undefined });
       } catch (err) {
+        if (err instanceof OutOfCreditsError) throw err; // every node would be refused
         lastErr = err;
         logError(`providers/imageChain:${node.label}`, err);
       }

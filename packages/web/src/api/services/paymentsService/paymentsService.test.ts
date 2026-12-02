@@ -8,7 +8,7 @@ describe('PaymentsService', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('sends the login cookie to the payments service', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(json(200, { canManageSubscription: false, subscription: null, payments: [] }));
+    const fetchMock = vi.fn().mockResolvedValue(json(200, { canManageSubscription: false, credits: { allowance: 0, purchased: 0, total: 0 }, subscription: null, payments: [] }));
     vi.stubGlobal('fetch', fetchMock);
     await new PaymentsService({ refreshToken: vi.fn() } as unknown as AuthService).billing();
     expect(fetchMock.mock.calls[0]![0]).toMatch(/\/api\/billing$/);
@@ -18,7 +18,7 @@ describe('PaymentsService', () => {
   it('an expired login is refreshed once, then the request is retried', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(json(401, { code: 'TOKEN_EXPIRED', error: 'Session expired' }))
-      .mockResolvedValueOnce(json(200, { canManageSubscription: false, subscription: null, payments: [] }));
+      .mockResolvedValueOnce(json(200, { canManageSubscription: false, credits: { allowance: 0, purchased: 0, total: 0 }, subscription: null, payments: [] }));
     vi.stubGlobal('fetch', fetchMock);
     const refreshToken = vi.fn().mockResolvedValue({ expires_in: 900 });
     const result = await new PaymentsService({ refreshToken } as unknown as AuthService).billing();

@@ -207,7 +207,8 @@ describe('Level 18', () => {
     assert.strictEqual((await sheet()).spellSlotsUsed?.[4], 2, 'no slot');
     assert.ok(!await isConcentratingOn(SLUG, ARIA, 'Summon Dragon'), 'no Concentration');
     f.teardown();
-    await as('Sorcerer', 17, { subclass: DRACONIC, spells: ['Summon Dragon'] });
+    // Draconic 17 pays the Material too: the 500 GP dragon-engraved object (level-5 component gate).
+    await as('Sorcerer', 17, { subclass: DRACONIC, spells: ['Summon Dragon'], inventory: [sword, { id: 'dragon-object', name: 'Dragon-Engraved Object', quantity: 1, cost: 500, weight: 0 }] as never });
     me = await sheet();
     assert.notStrictEqual(freeCastKeyForSpell(me, 'Summon Dragon'), 'dragonCompanion');
     assert.ok(!freeOfMaterial(me, 'Summon Dragon') && requiresConcentration(asCastBy(me, dragon)), 'Draconic 17');

@@ -414,6 +414,8 @@ export interface SetbackEffectSpec {
   light?: SetbackLight;
   tint?: string;
   air?: { kind: RoomAirKind; color?: string };
+  /** No spell can be cast within 10 ft of it, into or out of that space (an Antimagic Field round it). */
+  antimagic?: true;
 }
 export interface SetbackCommand {
   when: SetbackWhen;

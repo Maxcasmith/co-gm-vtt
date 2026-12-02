@@ -7,7 +7,7 @@ import { qwenComplete, qwenStream, qwenValidateKey, qwenChat } from './qwen.ts';
 import { customComplete, customStream, customValidateKey, customChat, paramsBody } from './custom.ts';
 import { logError } from '../logger.ts';
 import { LLM_STUB, stubAdapter } from './stub.ts';
-import { metered, withUsageTags } from '../usage.ts';
+import { metered, OutOfCreditsError, UnpricedModelError, withUsageTags } from '../usage.ts';
 import { ProviderHttpError, queued } from './queue.ts';
 
 export type { ChatMessage } from './claude.ts';
@@ -120,6 +120,8 @@ export async function retry<T>(fn: () => Promise<T>, context: string): Promise<T
     try {
       return await fn();
     } catch (err) {
+      // Refused before it ran (credits.ts): asking again can't change the answer.
+      if (err instanceof OutOfCreditsError || err instanceof UnpricedModelError) throw err;
       lastErr = err;
       logError(`${context}:attempt${attempt}`, err);
       // A 429 the model's queue already waited out, or a spent quota: no quick retry clears it — next model.
@@ -155,6 +157,9 @@ export function buildChainAdapter(chain: ModelTier[], config: Pick<AppConfig, 'a
       try {
         return await retry(() => call(adapter), `providers/index:chain:${label}:${tier.provider}/${tier.model}`);
       } catch (err) {
+        // Out of credits stops the whole chain (every model would be refused); an unpriced one just skips to the next.
+        if (err instanceof OutOfCreditsError) throw err;
+        if (err instanceof UnpricedModelError) logError(`providers/index:chain:${label}`, err);
         lastErr = err;
       }
     }

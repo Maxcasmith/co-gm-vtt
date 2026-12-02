@@ -1,7 +1,7 @@
 import type { DamageContext, Weapon, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, Condition, SpellCombatMeta } from 'shared';
 import { spellTypeOf } from '@/combat/runtime/magicAura.ts';
 import { failsSaveOutright } from '../combat/conditions/restrictions.ts';
-import { withChosenMode, hasFeature, ladderSpellNames, offSheetSpells, orbForSpell, orbDay, orbSpellAvailable, castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, featureSpellFor, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, wandCorePerk, castingBlocker, withWandDamageType, asCastBy } from 'shared';
+import { withChosenMode, hasFeature, ladderSpellNames, offSheetSpells, orbForSpell, orbDay, orbSpellAvailable, castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, featureSpellFor, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, wandCorePerk, castingBlocker, withWandDamageType, asCastBy } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -41,6 +41,7 @@ import { legendaryResists } from '../combat/legendary.ts';
 import { postChat } from '../partyGroups.ts';
 import { grantSpellLasting } from '@/combat/runtime/potions.ts';
 import { castStepRefusal, resolveCastSteps, spendFeaturePool } from './spellCastSteps.ts';
+import { layOutOfFight } from './castOutOfFight.ts';
 import { sleep, cellsOfId, expiryOf, grantItem, grantWeapon, sanitizeFamiliar, companionFor, companionsWanted, rememberFamiliar, grantCompanion, effectOriginCell, pendingBonusFor, dashFtFor, trySpendAction, dimensionalTravel, impactVisualFor, placeTrapSpell, placeFollowingObject, placeHazardCells, clearHazardCells, targetsInArea } from './combatHelpers.ts';
 import { empowerDice, metamagicSpell, spendMetamagic } from '../combat/runtime/metamagic.ts';
 import { runRoll } from '../combat/runtime/rollPipeline.ts';
@@ -185,47 +186,7 @@ export async function resolvePlayerSpellCast(
           await placeTrapSpell(cid, char, casterName, spell, originGx, originGy, slotLevel);
           return;
         }
-        // A Concentration spell cast out here ends the one before it, same as in a fight, and is held until the timer or a break.
-        if (requiresConcentration(spell)) await breakConcentration(cid, casterId);
-        await revealToCaster(cid, casterId, casterName, spell, targetIds);
-        let heldOn = [casterId];
-        // Temporary Hit Points laid on yourself out of a fight (False Life): they are on the sheet when the fight starts.
-        const tempHpEffect = spell.combat.onHit?.find(e => e.type === 'tempHp');
-        const tempHpDice = tempHpEffect && (resolveSpellDamageDice(tempHpEffect.scaling, char.level ?? 1, slotLevel) ?? tempHpEffect.scaling?.base);
-        if (tempHpDice) {
-          const amount = rollDice(tempHpDice) + wandCorePerk(char, spell.school, 'castTempHp');
-          const updated = await updateCharacter(cid, casterId, c => ({ ...c, tempHp: setTempHp(c.tempHp, amount) }));
-          io.to(campaignRoom(cid)).emit('combat:player:tempHp', { characterId: casterId, characterName: casterName, tempHp: updated?.tempHp ?? 0 });
-        }
-        if (spell.combat.grantsItem) await grantItem(cid, casterId, spell.combat.grantsItem, spell);
-        if (spell.combat.grantsWeapon) await grantWeapon(cid, casterId, spell.combat.grantsWeapon, spell.name, slotLevel);
-        if (spell.combat.grantsCompanion) {
-          // Animate Dead raises several
-          for (let n = companionsWanted(char, spell, slotLevel); n > 0; n--) await grantCompanion(cid, casterId, casterName, companionFor(char, spell, familiar, await expiryOf(cid, spell), { slotLevel, chosenMode }));
-          await rememberFamiliar(cid, casterId, familiar);
-        }
-        if (spell.combat.followingObject) await placeFollowingObject(cid, casterId, casterName, spell.combat.followingObject, spell);
-        // A Self spell (Disguise Self) buffs the caster; one with a range (Longstrider's touch) buffs the creatures
-        // picked, as many as the slot buys.
-        const owners = spellRangeFeet(spell) > 0 && targetIds.length ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : [casterId];
-        if (spell.combat.grantsLasting?.length) {
-          heldOn = owners;
-          await grantSpellLasting(cid, casterId, spell, owners);
-        }
-        if (spell.combat.hooks?.length) {
-          heldOn = owners;
-          for (const ownerId of owners) {
-            await registerSpellHooks(getStateEngine(cid), spell.combat.hooks, spell.name, {
-              ownerId, casterId, casterLevel: char.level ?? 1, slotLevel,
-              currentRound: 1, chosenMode, chosenAbility,
-              dc: spellSaveDc(getStateEngine(cid), char, spell.name),
-              currentWorldTimeSecs: await getWorldTimeSecs(cid),
-            });
-          }
-        }
-        const msg = { text: `${casterName} casts ${spell.name}.`, senderName: 'System', timestamp: Date.now() };
-        void postChat(cid, msg, [casterId]);
-        if (requiresConcentration(spell)) await startConcentrating(cid, casterId, spell.name, heldOn, [], undefined, concentrationSecsAt(spell, slotLevel));
+        await layOutOfFight(cid, { casterId, casterName, spell, char, slotLevel, targetIds, chosenMode, chosenAbility, familiar });
         return;
       }
 

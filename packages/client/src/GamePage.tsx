@@ -61,6 +61,8 @@ import { initNarration, narrate, setGameNarrator, voiceFor } from './narration.t
 import { loadRuntimeTilesets } from './dungeonThemes.ts';
 import './app.css';
 import { useGameSocket } from './useGameSocket.ts';
+import { OutOfCreditsModal } from './credits/OutOfCreditsModal.tsx';
+import { useCreditBalance } from './credits/useCreditBalance.ts';
 import { useGameShortcuts } from './useGameShortcuts.ts';
 import JukeboxOverlay from './JukeboxOverlay.tsx';
 
@@ -290,6 +292,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   // Ref so navigation interceptors always see the latest values without re-registering
   const shouldConfirmRef = useRef(false);
   const sessionOwner = useSessionOwner(character.campaignId);
+  // The owner's AI credits (SaaS), shown in the menu header each time it opens.
+  const credits = useCreditBalance(sessionOwner, paletteOpen);
   const { platform } = useAppMeta();
   // Only the owner can end the session, so only they're asked to on leaving.
   shouldConfirmRef.current = sessionOwner && sessionActive && connected.length <= 1;
@@ -407,6 +411,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   }), []);
   useEffect(() => on('vtt:character:wildShape', payload => { socketRef.current?.emit('character:wildShape', payload); }), []);
   useEffect(() => on('vtt:character:magicalCunning', payload => { socketRef.current?.emit('character:magicalCunning', payload); }), []);
+  useEffect(() => on('vtt:character:ability:use', payload => { socketRef.current?.emit('character:ability:use', payload); }), []);
   useEffect(() => on('vtt:character:languages:set', payload => { socketRef.current?.emit('character:languages:set', payload); }), []);
   useEffect(() => on('vtt:combat:spell:attack', ({ casterId, casterName, targetIds, spell, slotLevel, chosenDamageType, targetPart, metamagic, scrollId, itemCast }) => {
     socketRef.current?.emit('combat:spell:attack', { casterId, casterName, targetIds, spell, slotLevel, chosenDamageType, ...(targetPart ? { targetPart } : {}), ...(metamagic ? { metamagic } : {}), ...(scrollId ? { scrollId } : {}), ...(itemCast ? { itemCast } : {}) });
@@ -818,7 +823,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       {firstSession && !curtainUp && <IntroCurtain sessionActive={sessionActive} sessionOwner={sessionOwner} lifting={introDone && !storyboardQueue} onLifted={() => setCurtainUp(true)} worldMap={hasWorldMap} />}
       {storyboardQueue && <StoryboardOverlay queue={storyboardQueue} campaignId={character.campaignId} onDone={() => { setStoryboardQueue(null); setIntroDone(true); }} skippable={false} />}
       <PartyMemberOverlay characterId={viewingMemberId} campaignId={character.campaignId} onClose={() => setViewingMemberId(null)} />
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} header={<span className="palette-clock">{calendar ? `${formatCalendarDate(calendar, shownTime)}  •  ${formatClockTime(shownTime)}` : formatWorldTime(shownTime, '  •  ')}</span>} />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} header={<span className="palette-clock">{calendar ? `${formatCalendarDate(calendar, shownTime)}  •  ${formatClockTime(shownTime)}` : formatWorldTime(shownTime, '  •  ')}{credits && `  •  ${credits.total.toLocaleString()} credits`}</span>} />
+      <OutOfCreditsModal owner={sessionOwner} />
       <CharacterSheetOverlay
         character={liveCharacter}
         acEffects={acEffects}

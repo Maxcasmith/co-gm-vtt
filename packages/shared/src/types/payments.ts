@@ -1,4 +1,6 @@
 import z from "zod";
+import { CreditBalance } from "./credits.ts";
+import { ProductCode } from "./product.ts";
 
 // Response shapes of the payments service (packages/payments/src/server/app.ts), shared by the web
 // site (which shows Billing and the staff pages) and the payments pages.
@@ -42,6 +44,7 @@ export const SubscriptionResponse = z.object({ subscription: BillingSubscription
 
 export const BillingResponse = z.object({
   canManageSubscription: z.boolean(),
+  credits: CreditBalance,
   subscription: BillingSubscription.nullable(),
   payments: z.array(BillingPayment),
 });
@@ -92,7 +95,7 @@ export const PRICE_RISE_NOTICE_DAYS = 30;
 // GET /api/admin/products, POST /api/admin/products/:code/price-changes, POST /api/admin/price-changes/:id/cancel
 // (products.manage). Prices are never changed on the spot: a change is booked for a date.
 export const AdminProduct = z.object({
-  code: z.enum(["cloud", "desktop"]),
+  code: ProductCode,
   name: z.string(),
   priceCents: z.number().nullable(),
   currency: z.string(),

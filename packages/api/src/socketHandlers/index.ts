@@ -28,6 +28,7 @@ import { registerBoardHandlers } from './missives.ts';
 import { registerCraftingHandlers } from './crafting.ts';
 import { registerTownMoveHandlers } from './townMove.ts';
 import type { JoinContext } from './context.ts';
+import { scopeSocketHandlers } from '../requestScope.ts';
 
 /** What a game socket must present in its handshake (`io(url, { auth })`) — issued by POST /party/auth or creation. */
 interface HandshakeAuth { campaignId?: unknown; characterId?: unknown; token?: unknown }
@@ -49,6 +50,8 @@ export function registerSocketHandlers(): void {
 
   io.on('connection', (socket) => {
     const ctx: JoinContext = { socket, ...socket.data };
+    // First: every handler below then runs tagged with this game, for credits and the usage log.
+    scopeSocketHandlers(ctx);
     registerJoin(ctx);
     registerRollHandlers(ctx);
     registerChatHandlers(ctx);

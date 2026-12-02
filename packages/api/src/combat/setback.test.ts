@@ -10,7 +10,7 @@ import { applyDamageToCreature } from '@/combat/runtime/damage.ts';
 import { setbackCount, setbackThresholds } from '@/combat/setback.ts';
 import { explainSetback, readCommands } from '@/combat/setbackCommands.ts';
 import { dealDamage } from '@/combat/ai/executor.ts';
-import { SLUG, beginTurn, bootFixture, check, dungeon, fight, idOf, prop, shutdownFixture, withDice } from '@/spells/fixture.ts';
+import { SLUG, attackAt, beginTurn, blocked, bootFixture, check, dungeon, fight, idOf, prop, shutdownFixture, withDice } from '@/spells/fixture.ts';
 
 const turn = (name: string, commands: Setback['commands']): Setback => ({ name, line: `${name}!`, idea: name, commands });
 const mist = turn('Choking Air', [{ when: 'party_turn', effect: { save: { ability: 'con', damageType: 'Poison' } } }]);
@@ -149,6 +149,22 @@ describe('Setbacks', () => {
     await getStateEngine(SLUG).trigger('onKill', { participantId: 'z1', participantName: 'z1', isPlayer: false });
     assert.deepStrictEqual([hall.environmentVfx, hall.light], [undefined, undefined], 'both died with it');
     dungeon.rooms = [];
+    f.teardown();
+  });
+
+  check('magic fails around it: no spell is cast at it from beside it while the field lasts; it goes after its rounds', async () => {
+    const f = bossFight({ cr: 5, setbacks: [turn('Null Ward', [{ when: 'now', effect: { antimagic: true }, rounds: 2 }])] });
+    await applyDamageToCreature(SLUG, 'z1', 50);
+    const hp = f.boss.currentHp;
+    f.aria.refillResources(); blocked.length = 0;
+    await withDice(0.9, () => attackAt('Fire Bolt', ['z1'], 0));
+    assert.strictEqual(f.boss.currentHp, hp, 'the bolt fizzles');
+    assert.match(blocked.at(-1) ?? '', /Null Ward/);
+    assert.deepStrictEqual(readCommands([{ when: 'now', effect: { anti_magic: true } }]), [{ when: 'now', effect: { antimagic: true } }], 'the model\'s word read');
+    await getStateEngine(SLUG).trigger('beforeRound', { round: (f.enc.currentRound?.number ?? 1) + 2 });
+    f.aria.refillResources();
+    await withDice(0.9, () => attackAt('Fire Bolt', ['z1'], 0));
+    assert.ok(f.boss.currentHp < hp, 'gone: it lands');
     f.teardown();
   });
 

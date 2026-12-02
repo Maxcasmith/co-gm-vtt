@@ -18,6 +18,15 @@ export function Products() {
   // Logged in: go straight to buying. Otherwise log in (or sign up from there) first, then come back
   // to the purchase page. The product is pre-picked in case they sign up instead.
   function choosePlan(id: (typeof PRODUCTS)[number]['id']) {
+    // Pay as you go has nothing to buy: an account is all it takes.
+    if (id === 'payg') {
+      if (isSignedIn()) navigate('/profile');
+      else {
+        writeJourneySelection({ productId: id });
+        navigate('/signup');
+      }
+      return;
+    }
     if (isSignedIn()) {
       window.location.assign(purchaseUrl(id));
       return;
@@ -36,7 +45,7 @@ export function Products() {
             <span className="skeleton products--skeleton--subtitle" />
           </div>
           <div className="products--grid parchment-container">
-            {[0, 1].map(i => (
+            {[0, 1, 2].map(i => (
               <section className="products--card" key={i}>
                 <span className="skeleton products--skeleton--icon" />
                 <span className="skeleton products--skeleton--card-title" />
@@ -55,9 +64,10 @@ export function Products() {
       }
     >
       <div className="products--intro parchment-container">
-        <h1 className="products--intro--title">Two ways to play</h1>
+        <h1 className="products--intro--title">Three ways to play</h1>
         <p className="products--intro--subtitle">
-          Run your table from the browser with the cloud subscription, or own the desktop app outright with a single license.
+          Play in the browser for free and pay only for the AI you use, take the cloud subscription with credits every month,
+          or own the desktop app outright with a single license.
         </p>
       </div>
 

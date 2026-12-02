@@ -1,4 +1,4 @@
-import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation, BoardView, ShopView, ShopProposal, HaggleSkill, ShopPick, RestFoodPot, TradeOffer, TradeView, EnemySkill, StudyOption } from 'shared';
+import type { ClientToServerEvents, AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation, BoardView, ShopView, ShopProposal, HaggleSkill, ShopPick, RestFoodPot, TradeOffer, TradeView, EnemySkill, StudyOption } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -273,6 +273,8 @@ export interface VTTEventMap {
   'vtt:chat:typing':            { typing: boolean };
   /** The Adventure Log's Continue — bridged to the chat:continue socket event. */
   'vtt:chat:continue':          Record<string, never>;
+  /** The game owner's AI credits ran out and what this player just sent wasn't processed (OutOfCreditsModal). */
+  'vtt:credits:exhausted':      { resend: () => void };
   /** Local pointer on the battle, world or town map — bridged to the cursor:move socket event. */
   'vtt:cursor:send':            { cursor: CursorPos | null };
   /** Another player's pointer, relayed from cursor:move. */
@@ -346,6 +348,7 @@ export interface VTTEventMap {
   'vtt:combat:ability:use':     CombatAbilityUsePayload;
   'vtt:character:wildShape':     { characterId: string; form: string | null };
   'vtt:character:magicalCunning': { characterId: string };
+  'vtt:character:ability:use':    Parameters<ClientToServerEvents['character:ability:use']>[0];
   'vtt:character:languages:set':  { characterId: string; languages: string[] };
   'vtt:combat:spell:attack':        CombatSpellAttackPayload;
   'vtt:combat:spell:attack:result': CombatSpellAttackResultPayload;

@@ -10,7 +10,7 @@ const API = `http://${window.location.hostname}:3001`;
 export const credentialsFor = (platform: Platform): RequestCredentials => platform === 'web' ? 'include' : 'same-origin';
 
 /** A request that carries the login, refreshing it once when the 15-minute access token has lapsed. */
-async function withLogin(url: string, init: RequestInit, platform: Platform): Promise<Response> {
+export async function withLogin(url: string, init: RequestInit, platform: Platform): Promise<Response> {
   const send = () => fetch(url, { ...init, credentials: credentialsFor(platform) });
   const res = await send();
   if (res.status !== 401 || platform !== 'web') return res;

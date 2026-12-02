@@ -44,7 +44,7 @@
       "name": "Ghoul",
       "cr": 1,
       "hp": 22,
-      "ac": 13,
+      "ac": 12,
       "speed": 30,
       "size": "Medium",
       "creatureType": "Undead",
@@ -60,16 +60,17 @@
         {
           "name": "Bite",
           "bonus": 4,
-          "damage": "2d6+2",
+          "damage": "1d6+2",
           "damageType": "Piercing"
         }
-      ]
+      ],
+      "multiattack": 2
     },
     "companionCount": {
       "base": 3,
       "perSlotAbove": 1
     },
-    "todo": "Ghoul stats from memory of the Monster Manual (not re-checked); its paralysing claws aren't. Night-only and the corpses needed aren't checked; reasserting control after 24 hours isn't tracked."
+    "todo": "Ghoul from the SRD 5.2.1 stat block (AC 12, 22 HP, two Bites at +4 for 1d6 + 2 Piercing); the Bite's extra 1d6 Necrotic and the paralysing Claw aren't modelled. Night-only and the corpses needed aren't checked; reasserting control after 24 hours isn't tracked."
   },
   "Eyebite": {
     "resolution": "save",

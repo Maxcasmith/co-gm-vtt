@@ -2705,3 +2705,21 @@ is shared `types/werewolf.ts` plus api `runtime/werewolf.ts`, `runtime/feralTurn
 - A forced turn is played by the engine. It attacks the closest creature it can see, an ally included. A claw on a hero
   goes through `resolveOpportunityAttack` (the one swing that can land on a player), so Vex doesn't apply to it.
 - The token art stays the hero's own; only a wolf badge marks the form. Like Rage's flame, the badge isn't replayed on reload.
+
+### Features out of a fight: the sheet's Skills tab — decided 2026-12-01
+A class or species feature flagged `outOfCombat` in `ABILITY_DEFS` (shared `types/abilities.ts`) is used from the sheet's
+Skills tab (client `characterSheet/SkillsTab.tsx`). The tab sends `character:ability:use`, and the server resolves it in
+api `socketHandlers/featureOutOfCombat.ts`. In a fight the combat dock's `combat:ability:use` (`combatAbility.ts`) does it.
+Both share the pool swaps, the crafted item, the Divine Intervention pick and the hooks. Tests:
+`api/src/combat/classes/featureOutOfCombat.test.ts`. **Intentional, not bugs:**
+- Flagged: heals (Second Wind, Lay on Hands, Healing Hands, Wholeness of Body, Recover Vitality), Temporary Hit Points
+  (Tireless, Adrenaline Rush), pool swaps (Font of Magic, Font of Inspiration, Wild Resurgence, the Holy Nimbus slot, Nature
+  Magician), Tinker's Magic, Divine Intervention and Bardic Inspiration. Wild Shape keeps its own `character:wildShape`,
+  and the tab shows it too.
+- Not flagged: everything that only means something in a fight (Action Surge, Rage, Cunning Action, Flurry, ...), and the
+  werewolf form, which is combat only and would never drop outside one.
+- No action economy and no DM narration: a System line only (Max). Adrenaline Rush's Dash and Tactical Shift's movement
+  don't apply out here.
+- A heal is refused at full HP or on a dead hero (three failed death saves), before anything is spent.
+- An ally feature picks from the party list (`/party`), not from the map. Bardic Inspiration's die waits on the target's
+  next d20 Test (its `gameTime` hour), in or out of a fight.

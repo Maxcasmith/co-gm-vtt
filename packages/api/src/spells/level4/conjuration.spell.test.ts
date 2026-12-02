@@ -152,7 +152,7 @@ describe('Level 4 conjuration', () => {
     const f = fight({ z1: { gx: 12, gy: 8 } }); startRound(f);
     await castAt('Giant Insect', [ARIA], 5, { chosenMode: 'Giant Wasp' });
     const [bug] = await insects();
-    assert.deepStrictEqual([bug!.name, bug!.ac, bug!.hp, bug!.attacks[0]!.damage], ['Giant Wasp', 16, 40, '1d6+8']);
+    assert.deepStrictEqual([bug!.name, bug!.ac, bug!.hp, bug!.attacks[0]!.damage, bug!.multiattack], ['Giant Wasp', 16, 40, '1d6+8', 2], 'two Jabs from a 5th-level slot');
     await breakConcentration(SLUG, ARIA); await setLevel(7);
     f.teardown();
   });

@@ -1,5 +1,6 @@
 import { Router, type Router as RouterType } from "express";
 import { Container } from "@/presentation/containers";
+import { creditBalance } from "@/credits.ts";
 import {
   jwtMiddleware,
   type AuthenticatedRequest,
@@ -26,6 +27,15 @@ router.get("/users/me", jwtMiddleware, async (req: AuthenticatedRequest, res) =>
   ]);
 
   res.json({ ...user.present(), products, permissions });
+});
+
+/** The signed-in account's AI credits (credits.ts): the game owner's counter in the in-game command palette. */
+router.get("/credits", jwtMiddleware, async (req: AuthenticatedRequest, res) => {
+  if (!req.user) {
+    res.status(401).json({ error: "User not authenticated" });
+    return;
+  }
+  res.json(await creditBalance(req.user.sub));
 });
 
 export default router;

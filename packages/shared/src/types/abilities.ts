@@ -107,6 +107,9 @@ export interface AbilityDef {
   spellListChoice?: { class: string; maxLevel: number; pool: string; /** One more spell a feature adds to the list (Greater Divine Intervention: Wish). */ extra?: { feature: string; spell: string } };
   /** With `resourceKey` empty, `feature` lets it be paid with `amount` of `resource` instead (Sorcery Incarnate: Innate Sorcery for 2 Sorcery Points). */
   paidWhenEmpty?: { feature: string; resource: string; amount: number };
+  /** Usable out of a fight too, from the sheet's Skills tab (api socketHandlers/featureOutOfCombat.ts): its heal, Temporary Hit
+   * Points, pool swap, crafted item, pick or hooks. Movement, actions and conditions it gives are a fight's and don't apply. */
+  outOfCombat?: true;
 }
 
 /**
@@ -193,7 +196,7 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   // 2024 PHB Fighter: Bonus Action, regain 1d10 + Fighter level HP. See RESOURCE_DEFS.secondWind
   // (character.ts) for the uses-per-rest pool.
   secondWind: {
-    key: "secondWind",
+    key: "secondWind", outOfCombat: true,
     label: "Second Wind",
     class: "Fighter",
     actionCost: "bonusAction",
@@ -368,27 +371,27 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   // is a Bonus Action, the slot vanishing at the next Long Rest (it's stored as a negative spellSlotsUsed, which the Long
   // Rest's reset clears). ponytail: a Pact Magic slot can't be converted — only Sorcerer/Warlock multiclasses could.
   fontSlotToPoints: {
-    key: "fontSlotToPoints", label: "Font of Magic: Slot to Points", class: "Sorcerer", minLevel: 2,
+    key: "fontSlotToPoints", outOfCombat: true, label: "Font of Magic: Slot to Points", class: "Sorcerer", minLevel: 2,
     actionCost: "free", target: "self", onUse: [], fontOfMagic: "toPoints",
   },
   fontPointsToSlot: {
-    key: "fontPointsToSlot", label: "Font of Magic: Points to Slot", class: "Sorcerer", minLevel: 2,
+    key: "fontPointsToSlot", outOfCombat: true, label: "Font of Magic: Points to Slot", class: "Sorcerer", minLevel: 2,
     actionCost: "bonusAction", target: "self", onUse: [], fontOfMagic: "toSlot",
   },
   // 2024 PHB Bard 5 Font of Inspiration: expend a spell slot (no action) to regain one Bardic Inspiration use.
   fontOfInspiration: {
-    key: "fontOfInspiration", label: "Font of Inspiration", feature: "Font of Inspiration",
+    key: "fontOfInspiration", outOfCombat: true, label: "Font of Inspiration", feature: "Font of Inspiration",
     actionCost: "free", target: "self", onUse: [], slotForUse: { resource: "bardicInspiration" },
   },
   // 2024 PHB Druid 5 Wild Resurgence: with no Wild Shape uses left, a spell slot (no action) buys one back; once a Long
   // Rest, a Wild Shape use buys back a level 1 slot. ponytail: "once on each of your turns" isn't tracked — with the
   // pool empty-only gate, a second the same turn needs a use spent in between (one Bonus Action a turn: rare).
   wildResurgence: {
-    key: "wildResurgence", label: "Wild Resurgence: Slot to Wild Shape", feature: "Wild Resurgence",
+    key: "wildResurgence", outOfCombat: true, label: "Wild Resurgence: Slot to Wild Shape", feature: "Wild Resurgence",
     actionCost: "free", target: "self", onUse: [], slotForUse: { resource: "wildShape", whenEmpty: true },
   },
   wildResurgenceSlot: {
-    key: "wildResurgenceSlot", label: "Wild Resurgence: Wild Shape to Slot", feature: "Wild Resurgence",
+    key: "wildResurgenceSlot", outOfCombat: true, label: "Wild Resurgence: Wild Shape to Slot", feature: "Wild Resurgence",
     actionCost: "free", target: "self", onUse: [], resourceKey: "wildResurgence", useForSlot: "wildShape",
   },
   // 2024 PHB Sorcerer: Bonus Action, 1 minute (~10 rounds) of +1 spell save DC and Advantage on
@@ -411,7 +414,7 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   // 2024 PHB Bard: Bonus Action, grants an ally a d6 usable on their next failed d20 Test within
   // the hour (consumeOnUse — spent the instant rollAndConsumeRollMods rolls it into a d20 Test).
   bardicInspiration: {
-    key: "bardicInspiration",
+    key: "bardicInspiration", outOfCombat: true,
     label: "Bardic Inspiration",
     class: "Bard",
     actionCost: "bonusAction",
@@ -428,7 +431,7 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   // these get a mechanical effect (Caltrops don't hazard, Rope doesn't climb); upgrade if a
   // player actually wants Tinker's Magic to do more than furnish flavor gear.
   tinkersMagic: {
-    key: "tinkersMagic",
+    key: "tinkersMagic", outOfCombat: true,
     label: "Tinker's Magic",
     class: "Artificer",
     actionCost: "action",
@@ -449,7 +452,7 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   // 2024 PHB Open Hand 6: Bonus Action, the Martial Arts die + Wisdom modifier (at least 1) Hit Points back. Uses are the
   // Wisdom modifier per Long Rest (RESOURCE_DEFS.wholenessOfBody). The tiers are martialArtsDie's, by Monk level.
   wholenessOfBody: {
-    key: "wholenessOfBody",
+    key: "wholenessOfBody", outOfCombat: true,
     label: "Wholeness of Body",
     class: "Monk",
     feature: "Wholeness of Body",
@@ -531,13 +534,13 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
     hooks: [{ type: "castMarker", duration: { until: "rounds", rounds: 100 } }],
   },
   holyNimbusSlot: {
-    key: "holyNimbusSlot", label: "Holy Nimbus: Level 5 Slot", class: "Paladin", feature: "Holy Nimbus",
+    key: "holyNimbusSlot", outOfCombat: true, label: "Holy Nimbus: Level 5 Slot", class: "Paladin", feature: "Holy Nimbus",
     actionCost: "free", target: "self", onUse: [], slotForUse: { resource: "holyNimbus", whenEmpty: true, minLevel: 5 },
   },
   // 2024 PHB Druid 20 Archdruid — Nature Magician: no action, once per Long Rest — Wild Shape uses into one spell slot of twice
   // as many levels (api socketHandlers/combatAbility.ts natureMagician).
   natureMagician: {
-    key: "natureMagician",
+    key: "natureMagician", outOfCombat: true,
     label: "Nature Magician",
     class: "Druid",
     feature: "Archdruid",
@@ -598,7 +601,7 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   // 2024 PHB Ranger 10 Tireless: Magic action, Temporary Hit Points 1d8 + Wisdom modifier (at least 1); Wisdom-modifier
   // uses per Long Rest (RESOURCE_DEFS.tireless). The Short Rest's Exhaustion −1 is rest.ts.
   tireless: {
-    key: "tireless",
+    key: "tireless", outOfCombat: true,
     label: "Tireless",
     class: "Ranger",
     feature: "Tireless",
@@ -611,7 +614,7 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   // 2024 PHB Cleric 10 Divine Intervention: any Cleric spell of level 5 or lower, cast without a slot or Material components,
   // once per Long Rest. Picked here (no action); cast from the hotbar as the spell it is (Character.divineIntervention).
   divineIntervention: {
-    key: "divineIntervention",
+    key: "divineIntervention", outOfCombat: true,
     label: "Divine Intervention",
     class: "Cleric",
     minLevel: 10,
@@ -622,7 +625,7 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
     spellListChoice: { class: "Cleric", maxLevel: 5, pool: "divineIntervention", extra: { feature: "Greater Divine Intervention", spell: "Wish" } },
   },
   layOnHands: {
-    key: "layOnHands",
+    key: "layOnHands", outOfCombat: true,
     label: "Lay on Hands",
     class: "Paladin",
     actionCost: "bonusAction",
@@ -635,7 +638,7 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   },
   // 2024 PHB Epic Boon of Recovery — Recover Vitality: a Bonus Action, spend dice from a pool of ten d10s and heal their roll.
   recoverVitality: {
-    key: "recoverVitality",
+    key: "recoverVitality", outOfCombat: true,
     label: "Recover Vitality",
     feature: "Boon of Recovery",
     actionCost: "bonusAction",
@@ -648,7 +651,7 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   // 2024 PHB Aasimar: Magic action, touch a creature, it regains HP equal to Proficiency Bonus d4s.
   // PB tracks character level (2 → 6 at 5/9/13/17), so the cantrip-level tiers encode it directly.
   healingHands: {
-    key: "healingHands",
+    key: "healingHands", outOfCombat: true,
     label: "Healing Hands",
     species: "Aasimar",
     actionCost: "action",
@@ -660,7 +663,7 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   // 2024 PHB Orc: Dash as a Bonus Action plus Temporary HP equal to Proficiency Bonus — the
   // "0dN+flat" tiers are the same flat-value idiom Rage uses, stepping with PB by level.
   adrenalineRush: {
-    key: "adrenalineRush",
+    key: "adrenalineRush", outOfCombat: true,
     label: "Adrenaline Rush",
     species: "Orc",
     actionCost: "bonusAction",

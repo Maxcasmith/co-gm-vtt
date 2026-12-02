@@ -341,13 +341,7 @@ CSV names may carry the author: none. Aria at level 17 for a 9th-level slot (rea
 
 ## Resume notes (for the auto-continue)
 
-- Next session (the loop's spells are all done, 2026-11-30 — every level 2-9 row and component pass):
-  1. **Run the full regression** `npx vitest run src/spells/ src/combat/ --no-file-parallelism` (from packages/api, ~45 min) — it was cut short by the shutdown; the last full run (before levels 5-9) was 989/990 green. Fix any failures.
-  2. **Re-run the level-2 illusion file** (Magic Mouth) — the fixture's Jade Dust went 10 → 25 GP.
-  3. **Boss setbacks + boss budget** (root CLAUDE.md rule, deferred — Laterbase): offer the new capabilities (rolling hazards with drift/heal/hold, walls, power words, polymorph, antimagic, max-HP drain, revival) to `combat/setbackCommands.ts` / `dungeon/bossKit.ts` `SETBACK_CAN`, count the new hero damage in `dungeon/bossBudget.ts` `measureHero`, re-run `experiments/boss-gen/setback-pool.ts`, `experiments/boss-build/calibrate.ts` and `src/dungeon/encounterBudget.selfcheck.ts` on the local model.
-  4. **Re-check the stat blocks written from memory** against SRD 5.2.1: Draconic Spirit (Summon Dragon), Animated Object (Animate Objects), Ghoul (Create Undead), Giant Insect.
-  5. **Open items** (Laterbase, "Levels 4-9, simplified for now" and "No domination control yet"): domination control; cantrip component gate; walls only as straight lines; world-scale spells as DM rulings.
-  6. **Combat cast handler**: `combatSpellCast.ts` is at 994 lines — extract a block before adding anything there.
+- Follow-ups done 2026-12-02: the test runner gets a dummy `TOKEN_ENCRYPTION_KEY` (vitest.config.ts — the credits work pulled the auth container into the test imports); stat blocks checked against the 2024 text (Draconic Spirit and Animated Object matched; Ghoul fixed to AC 12 with two Bites; Giant Insect given its Multiattack); `combatSpellCast.ts` 994 → 955 lines (the out-of-fight effect-laying moved to `socketHandlers/castOutOfFight.ts`); the boss budget counts a caster's slots (`bossBudget.ts` `slotSpells`: five best levelled damage spells over a fight) and setbacks can raise an antimagic field round the boss (`antimagic`, magicCircle.ts `antimagicAround`). Still open (Laterbase): domination control, cantrip components, the other spell systems for setbacks (walls, rolling hazards, power words), world-scale spells as DM rulings.
 - Summons resolve when the cast's targets are just the caster (tests: `castAt(spell, [ARIA], ...)`).
 - A Self spell's hooks go on its targets: tests send the caster as the target (`castAt(spell, [ARIA], ...)`), as the client does. Tests: `src/spells/level4/<school>.spell.test.ts` (Aria at level 7 for 4th-level slots: one slot — `resetSlots()` between casts).
 - `combatSpellCast.ts` is at 993 lines: extract a block (e.g. the exploration branch) before adding anything there.

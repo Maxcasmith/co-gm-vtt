@@ -9,6 +9,9 @@ CREATE TABLE IF NOT EXISTS products (
   price_cents INT UNSIGNED NULL,
   currency CHAR(3) NOT NULL DEFAULT 'usd',
   billing_interval ENUM('month') NULL COMMENT 'NULL = one-time purchase',
+  -- Credit packs: the credits one purchase adds. Cloud: the monthly credit allowance its subscription gives
+  -- (reset on every renewal, never rolled over). NULL for Desktop. 1 credit = $0.01 retail.
+  credits INT UNSIGNED NULL,
   active BOOLEAN NOT NULL DEFAULT TRUE COMMENT 'FALSE = no longer for sale (existing owners keep it)',
   createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -16,4 +19,7 @@ CREATE TABLE IF NOT EXISTS products (
 
 INSERT INTO products (id, code, name) VALUES
   ('c0000000-0000-4000-8000-000000000001', 'cloud', 'Web & Cloud'),
-  ('c0000000-0000-4000-8000-000000000002', 'desktop', 'Desktop');
+  ('c0000000-0000-4000-8000-000000000002', 'desktop', 'Desktop'),
+  ('c0000000-0000-4000-8000-000000000003', 'credits_5', '500 credits'),
+  ('c0000000-0000-4000-8000-000000000004', 'credits_10', '1,000 credits'),
+  ('c0000000-0000-4000-8000-000000000005', 'credits_25', '2,500 credits');

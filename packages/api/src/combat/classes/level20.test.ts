@@ -276,9 +276,8 @@ describe('Level 20', () => {
     assert.strictEqual((await sheet()).divineIntervention, 'Wish');
     assert.strictEqual(freeCastKeyForSpell(await sheet(), 'Wish'), 'divineIntervention');
     f.aria.refillResources();
-    // Wish's override is still a stub (the level-9 spell pass): aimed at oneself it reads as a smite armed for the next hit,
-    // so it's aimed at z1 here — only how it's paid matters to this feature.
-    await withDice(0.5, () => castAt('Wish', ['z1'], 9));
+    // Wish is a DM ruling that asks what's wished (level-9 pass) — only how it's paid matters to this feature.
+    await withDice(0.5, () => castAt('Wish', ['z1'], 9, { question: 'duplicate Heal on the paladin' }));
     let me = await sheet();
     assert.strictEqual(me.resourceUses?.[GREATER_DI_LOCKOUT], 6, '2d4 (3 each)');
     assert.strictEqual(resourceCurrent(me, 'divineIntervention'), 0);

@@ -38,7 +38,10 @@ export async function changeSubscription(deps: Deps, user: Identity, action: unk
           // A pause whose paid month is already over: nothing left to run down — end it now.
           await deps.gateway.cancelSubscriptionNow(live.stripeSubscriptionId);
           await db.updateSubscription(conn, live.id, { status: "ended" });
-          if (live.userId) await db.revokeProduct(conn, live.userId, live.productId);
+          if (live.userId) {
+            await db.revokeProduct(conn, live.userId, live.productId);
+            await db.setAllowance(conn, live.userId, 0);
+          }
         } else {
           await deps.gateway.cancelSubscriptionAtPeriodEnd(live.stripeSubscriptionId);
           await db.updateSubscription(conn, live.id, { status: "cancelling", pausedAt: null });
@@ -62,7 +65,10 @@ export async function expireLapsedSubscriptions(deps: Pick<Deps, "pool" | "now">
   const lapsed = await db.listLapsedSubscriptions(deps.pool, deps.now());
   for (const sub of lapsed) {
     await db.withTransaction(deps.pool, async (conn) => {
-      if (sub.userId) await db.revokeProduct(conn, sub.userId, sub.productId);
+      if (sub.userId) {
+        await db.revokeProduct(conn, sub.userId, sub.productId);
+        await db.setAllowance(conn, sub.userId, 0); // the month's allowance goes with the access
+      }
       if (sub.status === "cancelling") await db.updateSubscription(conn, sub.id, { status: "ended" });
     });
   }

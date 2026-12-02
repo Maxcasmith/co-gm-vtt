@@ -10,8 +10,8 @@ import {
   type Discount, type ProductForSale, type RefundRequestInput,
 } from "./rules.ts";
 
-const cloud: ProductForSale = { id: "p1", code: "cloud", name: "Web & Cloud", priceCents: 1995, currency: "usd", billingInterval: "month", active: true };
-const desktop: ProductForSale = { id: "p2", code: "desktop", name: "Desktop", priceCents: 6995, currency: "usd", billingInterval: null, active: true };
+const cloud: ProductForSale = { id: "p1", code: "cloud", name: "Web & Cloud", priceCents: 1995, currency: "usd", billingInterval: "month", active: true, credits: 1500 };
+const desktop: ProductForSale = { id: "p2", code: "desktop", name: "Desktop", priceCents: 6995, currency: "usd", billingInterval: null, active: true, credits: null };
 
 const code = (r: { ok: boolean; code?: string }) => (r.ok ? "ok" : r.code);
 

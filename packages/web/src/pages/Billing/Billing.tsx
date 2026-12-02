@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { formatDate, formatPrice, type BillingPayment, type BillingSubscription } from 'shared';
+import { formatDate, formatPrice, type BillingPayment, type BillingSubscription, type CreditBalance } from 'shared';
 import { Tome } from '../../components/Tome/Tome';
 import { Button } from '../../components/Button/Button';
 import { PAYMENTS_URL } from '../../data/products';
 import api from '../../api/client';
 import { SubscriptionCard } from './SubscriptionCard';
+import { CreditsCard } from './CreditsCard';
 import { REFUND_SEAL } from '../Staff/refundSeal';
 import '../Staff/Staff.css';
 
@@ -12,6 +13,7 @@ const EVENT_LABELS: Record<BillingPayment['event'], string> = { purchase: 'Purch
 
 interface BillingData {
   canManageSubscription: boolean;
+  credits: CreditBalance;
   subscription: BillingSubscription | null;
   payments: BillingPayment[];
 }
@@ -41,6 +43,7 @@ export function Billing() {
       {error && <p className="staff--error" role="alert">{error}</p>}
       {!billing && !error && <p className="staff--muted">Loading…</p>}
 
+      {billing && <CreditsCard credits={billing.credits} />}
       {billing?.subscription && (
         <SubscriptionCard
           subscription={billing.subscription}

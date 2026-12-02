@@ -4,7 +4,8 @@ import * as db from "./db.ts";
 import type { Identity } from "./identity.ts";
 import { HttpError, assertRule } from "./httpError.ts";
 import { refundInFull, type Deps } from "./purchases.ts";
-import { checkDecision, checkRefundRequest, type RefundReason } from "./rules.ts";
+import { checkDecision, checkRefundRequest, creditPackRefund, type RefundReason } from "./rules.ts";
+import { isCreditPack } from "shared";
 
 export async function requestRefund(
   deps: Deps,
@@ -20,14 +21,23 @@ export async function requestRefund(
     const payment = await db.getPayment(conn, paymentLogId, { lock: true });
     if (!payment) throw new HttpError(404, "not_found", "We couldn't find that payment on your account.");
 
+    const alreadyRefundedCents = await db.refundedCentsFor(conn, payment.id);
+    // A credit pack can only be refunded while some of its credits are unused (checked again on approval).
+    const pack = isCreditPack(payment.productCode) && payment.userId === user.id
+      ? creditPackRefund({
+          paidCents: payment.amountCents, alreadyRefundedCents,
+          credits: payment.productCredits ?? 0, alreadyRefundedCredits: await db.refundedCreditsFor(conn, payment.id),
+        }, (await db.getCreditBalance(conn, user.id)).purchased)
+      : null;
     assertRule(checkRefundRequest({
       payment,
       requesterId: user.id,
       reason: body.reason,
       details: body.details,
       now: deps.now(),
-      alreadyRefundedCents: await db.refundedCentsFor(conn, payment.id),
+      alreadyRefundedCents,
       hasOpenRequest: await db.hasOpenRefundRequest(conn, payment.id),
+      ...(pack ? { refundableCredits: pack.credits } : {}),
     }));
 
     const id = await db.insertRefundRequest(conn, {

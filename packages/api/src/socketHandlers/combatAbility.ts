@@ -1,4 +1,4 @@
-import type { AbilityDef, Character, Condition, EffectSpec, Dungeon } from 'shared';
+import type { AbilityDef, Character, Condition, EffectSpec, Dungeon, HookSpec } from 'shared';
 import { abilityChoices, bardicDie, hasFeature, classLevel, slotForUseBlocker, isWeapon, speedFt, abilityUsesLeft, fontOfMagicLevel, SLOT_CREATION_COST, spendSpellSlot, resourceMax, resolveSpellDamageDice, ABILITY_DEFS, RESOURCE_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, ownsAbility, statMod, paysWhenEmpty, spellListAllows, martialArtsDie, monkLevel, curableConditions, belowHalfHp } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { randomUUID } from 'crypto';
@@ -99,13 +99,7 @@ export async function resolvePlayerAbilityUse(
   if (abilityKey === 'quiveringPalm') { await quiveringPalmEnd(cid, char, casterParticipant); return; }
   if (ability.fleetStep) { casterParticipant.fleetStepReady = false; emitResources(cid, casterParticipant); }
 
-  // Divine Intervention: the pick goes on the sheet; the hotbar casts it, paid from the pool (freeCastKeyForSpell).
-  if (ability.spellListChoice) {
-    await updateCharacter(cid, casterId, c => ({ ...c, divineIntervention: chosenItem }));
-    io.to(campaignRoom(cid)).emit('character:reward:update', { characterId: casterId });
-    void postChat(cid, { text: `${char.name} calls on Divine Intervention: ${chosenItem}, without a slot.`, senderName: 'System', timestamp: Date.now() }, [casterId]);
-    return;
-  }
+  if (ability.spellListChoice) { await pickDivineIntervention(cid, char, chosenItem!); return; } // the gate checked the pick
 
   // Lay on Hands spends a chosen amount out of an HP pool rather than one fixed "use" —
   // trySpendResourceAmount is the variable-amount counterpart to trySpendResource. The cure
@@ -207,9 +201,7 @@ export async function resolvePlayerAbilityUse(
   // (Mage Armor, Bless) already registers through; reactivating replaces rather than stacks.
   if (ability.hooks?.length) {
     const needsWorldTime = ability.hooks.some(h => h.duration.until === 'gameTime');
-    // Bardic Inspiration's die grows with Bard level (d8 at 5, d10 at 10, d12 at 15).
-    const hooks = abilityKey === 'bardicInspiration' ? ability.hooks.map(h => (h.type === 'rollModifier' ? { ...h, dieSize: bardicDie(classLevel(char, 'Bard')) } : h)) : ability.hooks;
-    await registerSpellHooks(getStateEngine(cid), hooks, ability.label, {
+    await registerSpellHooks(getStateEngine(cid), abilityHooks(char, ability), ability.label, {
       // A class ability scales by its class's level (Rage Damage +4 at Barbarian 16, not character level 16).
       ownerId: effectId, casterId, casterLevel: healLevel, slotLevel: 0,
       currentRound: encounter.currentRound?.number ?? 1, heldWeaponId: ability.imbuesHeldWeapon ? heldMelee?.id : undefined,
@@ -238,25 +230,41 @@ export async function resolvePlayerAbilityUse(
 
   // Tinker's Magic — a "pick a name from the list" ability grants that item to inventory
   // instead of running onUse/hooks (which are empty for it). See AbilityDef.itemChoices.
-  let craftedItem: string | undefined;
-  if (ability.itemChoices?.length && chosenItem && ability.itemChoices.includes(chosenItem)) {
-    const item = {
-      id: randomUUID(), type: 'consumable' as const, name: chosenItem,
-      description: `Crafted with ${ability.label}. Vanishes at your next Long Rest.`,
-      quantity: 1, effect: '', actionCost: 'action' as const, expiresOnLongRest: true,
-    };
-    await updateCharacter(cid, casterId, c => ({ ...c, inventory: [...(c.inventory ?? []), item] }));
-    const sid = playerSocketIds.get(casterId);
-    if (sid) io.to(sid).emit('character:inventory:add', [item]);
-    craftedItem = chosenItem;
-  }
+  const craftedItem = await craftChosenItem(cid, casterId, ability, chosenItem);
 
   const msg = { text: `${casterParticipant.name} uses ${ability.label}${craftedItem ? ` to craft a ${craftedItem}` : ability.amountChoice ? (isCure ? ` on ${effectParticipant.name}, curing Poisoned` : ` on ${effectParticipant.name}, restoring ${spentAmount} HP`) : ability.target === 'ally' ? ` on ${effectParticipant.name}` : ''}.`, senderName: 'System', timestamp: Date.now() };
   void postChat(cid, msg, [casterId]);
 }
 
+/** The hooks a use registers — Bardic Inspiration's die grows with Bard level (d8 at 5, d10 at 10, d12 at 15). */
+export function abilityHooks(char: Character, ability: AbilityDef): HookSpec[] {
+  const hooks = ability.hooks ?? [];
+  return ability.key === 'bardicInspiration' ? hooks.map(h => (h.type === 'rollModifier' ? { ...h, dieSize: bardicDie(classLevel(char, 'Bard')) } : h)) : hooks;
+}
+
+/** Divine Intervention: the pick goes on the sheet; the hotbar casts it, paid from the pool (freeCastKeyForSpell). */
+export async function pickDivineIntervention(cid: string, char: Character, chosen: string): Promise<void> {
+  await updateCharacter(cid, char.id, c => ({ ...c, divineIntervention: chosen }));
+  io.to(campaignRoom(cid)).emit('character:reward:update', { characterId: char.id });
+  void postChat(cid, { text: `${char.name} calls on Divine Intervention: ${chosen}, without a slot.`, senderName: 'System', timestamp: Date.now() }, [char.id]);
+}
+
+/** Tinker's Magic: the item picked from `itemChoices` into the inventory, gone at the next Long Rest. Its name, or undefined when nothing fit. */
+export async function craftChosenItem(cid: string, casterId: string, ability: AbilityDef, chosen: string | undefined): Promise<string | undefined> {
+  if (!ability.itemChoices?.length || !chosen || !ability.itemChoices.includes(chosen)) return undefined;
+  const item = {
+    id: randomUUID(), type: 'consumable' as const, name: chosen,
+    description: `Crafted with ${ability.label}. Vanishes at your next Long Rest.`,
+    quantity: 1, effect: '', actionCost: 'action' as const, expiresOnLongRest: true,
+  };
+  await updateCharacter(cid, casterId, c => ({ ...c, inventory: [...(c.inventory ?? []), item] }));
+  const sid = playerSocketIds.get(casterId);
+  if (sid) io.to(sid).emit('character:inventory:add', [item]);
+  return chosen;
+}
+
 /** A spell slot of `level` for one use of `resource` back (Font of Inspiration, Wild Resurgence) — checked feasible before. Re-read: the pool spend above may have just written. */
-async function slotForUse(cid: string, charId: string, resource: string, level: number): Promise<void> {
+export async function slotForUse(cid: string, charId: string, resource: string, level: number): Promise<void> {
   const char = (await getCharacter(cid, charId))!;
   const slots = spendSpellSlot(char, level);
   if (!slots) return;
@@ -267,7 +275,7 @@ async function slotForUse(cid: string, charId: string, resource: string, level: 
 }
 
 /** One use of `resource` spent for an expended level 1 slot back (Wild Resurgence) — checked feasible before. */
-async function useForSlot(cid: string, charId: string, resource: string): Promise<void> {
+export async function useForSlot(cid: string, charId: string, resource: string): Promise<void> {
   const char = (await getCharacter(cid, charId))!;
   const resourceUses = trySpendResource(char, resource);
   if (!resourceUses) return;
@@ -280,7 +288,7 @@ async function useForSlot(cid: string, charId: string, resource: string): Promis
 }
 
 /** Font of Magic: a slot of `level` into that many Sorcery Points (up to the pool's max), or points into a slot of `level` (a negative spellSlotsUsed — gone at the Long Rest's reset). The pick was checked feasible before anything was spent. */
-async function fontOfMagic(cid: string, char: Character, dir: 'toPoints' | 'toSlot', level: number): Promise<void> {
+export async function fontOfMagic(cid: string, char: Character, dir: 'toPoints' | 'toSlot', level: number): Promise<void> {
   const points = resourceCurrent(char, 'sorceryPoints');
   let slots: { spellSlotsUsed: number[]; pactSlotsUsed: number } | undefined;
   let resourceUses: Record<string, number>;
@@ -303,7 +311,7 @@ async function fontOfMagic(cid: string, char: Character, dir: 'toPoints' | 'toSl
 
 /** Archdruid's Nature Magician: half the slot's level in Wild Shape uses spent, and one slot of that level more. Its own use is
  * spent by the caller (resourceKey), so the sheet is read fresh here. */
-async function natureMagician(cid: string, charId: string, level: number): Promise<void> {
+export async function natureMagician(cid: string, charId: string, level: number): Promise<void> {
   const char = await getCharacter(cid, charId);
   const uses = level / 2;
   if (!char || resourceCurrent(char, 'wildShape') < uses) return;
@@ -317,7 +325,7 @@ async function natureMagician(cid: string, charId: string, level: number): Promi
 }
 
 /** `chosen` names a spell the list allows (Divine Intervention's pick). */
-function spellListPick(choice: NonNullable<AbilityDef['spellListChoice']>, chosen: string | undefined, char: Character): boolean {
+export function spellListPick(choice: NonNullable<AbilityDef['spellListChoice']>, chosen: string | undefined, char: Character): boolean {
   const spell = chosen ? findSpell(chosen) : undefined;
   return !!spell && spellListAllows(choice, spell, char);
 }

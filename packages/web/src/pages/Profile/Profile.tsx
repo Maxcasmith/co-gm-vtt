@@ -4,9 +4,9 @@ import { LedgerRow, Tome } from '../../components/Tome/Tome';
 import { DesktopCampaignModal } from '../../components/DesktopCampaignModal/DesktopCampaignModal';
 import { LicenseModal } from '../../components/LicenseModal/LicenseModal';
 import { Button } from '../../components/Button/Button';
-import { CLIENT_URL, redirectToClientCreate } from '../../createCampaignHandoff';
+import { CLIENT_URL, isDesktopOnly, redirectToClientCreate } from '../../createCampaignHandoff';
 import { PRODUCTS } from '../../data/products';
-import { consumePendingCampaignTags, writePendingCampaignTags } from '../Signup/journeySession';
+import { consumePendingCampaignTags } from '../Signup/journeySession';
 import { readUserSession } from '../../api/userSession';
 import api from '../../api/client';
 
@@ -29,14 +29,13 @@ export function Profile() {
   const [me, setMe] = useState(readUserSession());
   const products = me?.products ?? null;
 
-  // "Create Campaign" clicked before signing up: once they've paid (payments sends them back
-  // here), continue into the campaign flow for whichever product they now own.
+  // "Create Campaign" clicked before signing up: once signed up (or back from paying), continue into
+  // the campaign flow — on Desktop for a Desktop-only owner, otherwise in the browser (free to play).
   function continuePendingCampaign(owned: string[]) {
     const tags = consumePendingCampaignTags();
     if (!tags.length) return;
-    if (owned.includes('cloud')) redirectToClientCreate(tags);
-    else if (owned.includes('desktop')) setDesktopModalTags(tags);
-    else writePendingCampaignTags(tags); // not paid yet — keep them for later
+    if (isDesktopOnly(owned)) setDesktopModalTags(tags);
+    else redirectToClientCreate(tags);
   }
 
   // Always re-fetch here (the cached copy may predate a purchase made on the payments site).

@@ -9,6 +9,7 @@ import { loadRuntimeTilesets } from './dungeonThemes.ts';
 import { genId } from './genId.ts';
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 import { API, signOutToLobby } from './GamePage.tsx';
+import { watchCredits } from './credits/watchCredits.ts';
 
 export function useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setFirstSession, setIntroDone, setStoryboardQueue, setDmThinking, setDmTurns, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setQuestlines, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }: {
   login: Login;
@@ -87,6 +88,7 @@ useEffect(() => {
     // stale (a newer login replaced it) or the character is gone.
     const socket = io(API, { auth: { campaignId: login.campaignId, characterId: login.characterId, token: login.token } });
     socketRef.current = socket;
+    watchCredits(socket);
     socket.on('connect_error', err => { if (err.message === 'unauthorized') signOutToLobby(character.campaignId); });
     fetch(`${API}/api/campaigns/${character.campaignId}/party/${character.id}`)
       .then(r => r.json())

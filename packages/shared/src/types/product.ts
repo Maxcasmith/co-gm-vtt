@@ -1,14 +1,23 @@
 import z from "zod";
 
+// Every product code (rows in the `products` table). The credits_* packs are bought any number of times and
+// add their `credits` to the buyer's balance (credits.ts) instead of granting access.
+export const PRODUCT_CODES = ["cloud", "desktop", "credits_5", "credits_10", "credits_25"] as const;
+export const ProductCode = z.enum(PRODUCT_CODES);
+export type ProductCode = z.infer<typeof ProductCode>;
+export const isCreditPack = (code: string): boolean => code.startsWith("credits_");
+
 // Shape returned by GET /api/products (see routes/products.ts in packages/api).
 // priceCents is tax-inclusive, in the smallest currency unit (1995 = $19.95).
 // billingInterval null = one-time purchase.
+// credits: what a credit pack adds, or Cloud's monthly allowance; null for Desktop.
 export const Product = z.object({
-  code: z.enum(["cloud", "desktop"]),
+  code: ProductCode,
   name: z.string(),
   priceCents: z.number().int().positive(),
   currency: z.string().length(3),
   billingInterval: z.enum(["month"]).nullable(),
+  credits: z.number().int().nullable(),
 });
 export type Product = z.infer<typeof Product>;
 

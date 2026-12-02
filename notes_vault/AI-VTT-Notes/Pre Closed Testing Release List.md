@@ -1,5 +1,5 @@
 ### TODO
-We need an area to use skills out of combat
+
 Populate all needed icons including spell icons
 Ensure sync up in exploration and dungeons
 Ensure dungeons get pre-genned where possible
@@ -11,6 +11,7 @@ Check Laterbase
 ---
 ### In dev
 
+We need an area in character sheet to use skills out of combat, Maybe a "Skills" section
 Make "Start Session" and "End Session" only triggerable by account owner (Hide for others)
 Ensure levelled spells are in (At least until level 3-4)
 Ensure Witch Hunter and Lycanthrope origin feats work (Lycanthrope curse)

@@ -5,6 +5,7 @@
 //
 // Card details never touch our servers: customers type them into Stripe's hosted Checkout page.
 import Stripe from "stripe";
+import { ProductCode } from "shared";
 import type { CheckoutRequest, CouponArgs, GatewayEvent, NewSubscriptionPrice, PaymentGateway, RefundArgs } from "./gateway.ts";
 
 export class StripeGateway implements PaymentGateway {
@@ -205,8 +206,8 @@ export function translateEvent(event: Stripe.Event): GatewayEvent {
       const session = event.data.object;
       if (session.payment_status !== "paid") return { kind: "ignored", eventId: event.id, type: `${event.type}:unpaid` };
       const userId = session.metadata?.userId ?? session.client_reference_id;
-      const productCode = session.metadata?.productCode;
-      if (!userId || (productCode !== "cloud" && productCode !== "desktop")) {
+      const productCode = ProductCode.safeParse(session.metadata?.productCode).data;
+      if (!userId || !productCode) {
         throw new Error(`Checkout session ${session.id} is missing our userId/productCode metadata`);
       }
       const subscriptionId = idOf(session.subscription);

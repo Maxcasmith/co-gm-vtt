@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Campaign, Character, PlanningEvent, ScenarioStoryboard, StoryboardMusic, StoryboardQueuePayload, WorldGenFailure } from 'shared';
+import type { AppConfig, Campaign, Character, PlanningEvent, ScenarioStoryboard, StoryboardMusic, StoryboardQueuePayload, WorldGenFailure } from 'shared';
 import StoryboardOverlay from './StoryboardOverlay.tsx';
 import DeleteResourcesModal from './DeleteResourcesModal.tsx';
 import { useAppMeta } from './AppMetaContext.tsx';
@@ -11,6 +11,7 @@ import { StreamTabs } from './components/StreamTabs/StreamTabs.tsx';
 import { WorldGenFailures } from './components/WorldGenFailures/WorldGenFailures.tsx';
 import { applyPlanningEvent, EMPTY_PLANNING, type PlanningState } from './components/StreamTabs/planningState.ts';
 import { clearLogin, gameHeaders, logIn, readLogin } from './login.ts';
+import { initNarration } from './narration.ts';
 import './app.css';
 import { Tooltip } from './components/Tooltip/Tooltip.tsx';
 
@@ -94,6 +95,11 @@ export default function GameLobbyPage({ campaignId }: Props) {
     const timer = setInterval(loadMeta, 15000);
     return () => clearInterval(timer);
   }, [loadMeta, worldStatus]);
+
+  // The storyboard's narration voice (the in-game page loads the same).
+  useEffect(() => {
+    fetch(`${API}/api/config`).then(r => r.json()).then((c: AppConfig) => initNarration(c.workflows, c.customProviders)).catch(() => {});
+  }, []);
 
   // A crawl's storyboard is made while it generates — fetched again once it's playable.
   useEffect(() => {
@@ -288,6 +294,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
                     </div>
                   </StoryboardRing>
                   <span className="party-list-name">{char.name}</span>
+                  {showRings && (storyboardProgress?.[char.id] ?? 0) < 1 && <span className="party-list-meta">Generating Storyboard...</span>}
                   {char.class && <span className="party-list-meta">{char.species} {char.class}</span>}
                 </li>
               ))}

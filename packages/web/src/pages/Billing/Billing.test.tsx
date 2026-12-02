@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import type { BillingPayment } from 'shared';
+import type { BillingPayment, Product } from 'shared';
 import api from '../../api/client';
 import { PAYMENTS_URL } from '../../data/products';
 import { Billing } from './Billing';
@@ -12,15 +12,19 @@ const purchase: BillingPayment = {
   canRequestRefund: true, refundRequest: null,
 };
 
+const noCredits = { allowance: 0, purchased: 0, total: 0 };
+const pack: Product = { code: 'credits_10', name: '1,000 credits', priceCents: 1000, currency: 'usd', billingInterval: null, credits: 1000 };
+
 function renderBilling() {
   return render(<MemoryRouter><Billing /></MemoryRouter>);
 }
 
 describe('Billing', () => {
+  beforeEach(() => vi.spyOn(api.products, 'list').mockResolvedValue([pack]));
   afterEach(() => vi.restoreAllMocks());
 
   it('lists payments with date, amount and tax, and links to the refund journey', async () => {
-    vi.spyOn(api.payments, 'billing').mockResolvedValue({ canManageSubscription: false, subscription: null, payments: [purchase] });
+    vi.spyOn(api.payments, 'billing').mockResolvedValue({ canManageSubscription: false, credits: noCredits, subscription: null, payments: [purchase] });
     renderBilling();
     expect(await screen.findByText('12 Nov 2026')).toBeInTheDocument();
     expect(screen.getByText('$69.95')).toBeInTheDocument();
@@ -32,6 +36,7 @@ describe('Billing', () => {
   it('shows the state of a refund request instead of the link while it is pending', async () => {
     vi.spyOn(api.payments, 'billing').mockResolvedValue({
       canManageSubscription: false,
+      credits: noCredits,
       subscription: null,
       payments: [{ ...purchase, canRequestRefund: false, refundRequest: { status: 'denied', decisionNote: 'Used for 3 months', createdAt: purchase.createdAt } }],
     });
@@ -41,7 +46,7 @@ describe('Billing', () => {
   });
 
   it('subscribers can open the update-card page', async () => {
-    vi.spyOn(api.payments, 'billing').mockResolvedValue({ canManageSubscription: true, subscription: null, payments: [] });
+    vi.spyOn(api.payments, 'billing').mockResolvedValue({ canManageSubscription: true, credits: noCredits, subscription: null, payments: [] });
     const manage = vi.spyOn(api.payments, 'manageSubscription').mockResolvedValue('https://portal.example/session');
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, assign });
@@ -49,6 +54,20 @@ describe('Billing', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Update payment card' }));
     expect(manage).toHaveBeenCalled();
     expect(assign).toHaveBeenCalledWith('https://portal.example/session');
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the AI credit balance, the allowance left, and packs to buy more', async () => {
+    vi.spyOn(api.payments, 'billing').mockResolvedValue({
+      canManageSubscription: false, credits: { allowance: 300, purchased: 950, total: 1250 }, subscription: null, payments: [],
+    });
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    renderBilling();
+    expect(await screen.findByText('1,250')).toBeInTheDocument();
+    expect(screen.getByText(/300 left of this month's subscription allowance/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Buy 1,000 credits · $10.00' }));
+    expect(assign).toHaveBeenCalledWith(`${PAYMENTS_URL}/purchase?product=credits_10`);
     vi.unstubAllGlobals();
   });
 

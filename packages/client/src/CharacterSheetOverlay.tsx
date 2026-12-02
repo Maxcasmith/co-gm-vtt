@@ -12,6 +12,7 @@ import { ScoresTab } from "./characterSheet/ScoresTab.tsx";
 import { AITab } from "./characterSheet/AITab.tsx";
 import { InfoTab } from "./characterSheet/InfoTab.tsx";
 import { GoalsTab } from "./characterSheet/GoalsTab.tsx";
+import { SkillsTab } from "./characterSheet/SkillsTab.tsx";
 import StoryboardOverlay from "./StoryboardOverlay.tsx";
 import { LevelUpScreen } from "./characterSheet/LevelUpScreen.tsx";
 import { WeaponDetail } from "./characterSheet/WeaponDetail.tsx";
@@ -21,7 +22,7 @@ import { FocusDetail } from "./characterSheet/FocusDetail.tsx";
 import { CharacterDownloads } from "./characterSheet/CharacterDownloads.tsx";
 import { Tooltip } from "./components/Tooltip/Tooltip.tsx";
 
-type SheetTab = "abilities" | "features" | "inventory" | "spells" | "ai" | "scores" | "info" | "goals" | "download";
+type SheetTab = "abilities" | "skills" | "features" | "inventory" | "spells" | "ai" | "scores" | "info" | "goals" | "download";
 
 interface Props {
   character: Character;
@@ -43,6 +44,7 @@ const TAB_ORDER: { id: SheetTab; label: string }[] = [
   { id: "inventory", label: "Inventory" },
   { id: "spells", label: "Spells" },
   { id: "features", label: "Features" },
+  { id: "skills", label: "Skills" },
   { id: "goals", label: "Goals" },
   { id: "info", label: "Info" },
   { id: "ai", label: "Combat AI" },
@@ -462,6 +464,7 @@ export default function CharacterSheetOverlay({
             <InventoryTab character={character} sessionActive={sessionActive} onBattleMap={onBattleMap} onOpenDetail={setDetailId} canTrade={canTrade && !combatActive}
               castCtx={{ character, combatActive, isMyTurn, resources: { action: Number(actionAvailable), bonusAction: Number(bonusActionAvailable), reaction: Number(reactionAvailable) } }} />
           )}
+          {tab === "skills" && <SkillsTab character={character} combatActive={combatActive} />}
           {tab === "goals" && <GoalsTab character={character} goals={goals} />}
           {tab === "ai" && <AITab character={character} />}
           {tab === "scores" && <ScoresTab character={character} />}

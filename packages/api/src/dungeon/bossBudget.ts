@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, DamageContext, PartyMeasure, Spell } from 'shared';
-import { CURSED_BLOOD, hasOriginFeat, overwhelmingStrike, proficientSaves, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, attacksPerAction, critThreshold, featurePick, hasFeature, hasFightingStyle, huntersPrey, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
+import { spellSlotTable, CURSED_BLOOD, hasOriginFeat, overwhelmingStrike, proficientSaves, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, attacksPerAction, critThreshold, featurePick, hasFeature, hasFightingStyle, huntersPrey, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { SPELL_DAMAGE_BONUSES } from '@/combat/stateEngine/hooks/SpellDamageBonusHook.ts';
@@ -54,10 +54,34 @@ function bestCantrip(c: Character): { avg: number; type: string; ability: number
   return best;
 }
 
+/** A levelled spell's damage at `slot`, in "if every attack hit" terms: an attack roll as rolled, a save as its odds (half the
+ * time it fails; a half-on-a-save spell still lands a quarter), an automatic hit (Magic Missile) as if it always hit. Every
+ * damage effect it carries (Ice Storm's two) counts; one target. */
+function spellAverage(s: Spell, c: Character, slot: number, ability: number): number {
+  const m = s.combat!;
+  const raw = (m.onHit ?? []).filter(e => e.type === 'damage' && e.scaling).reduce((t, e) => t + averageDamage(resolveSpellDamageDice(e.scaling, c.level ?? 1, slot, ability) ?? e.scaling!.base), 0);
+  if (!raw) return 0;
+  if (m.resolution === 'save') return raw * (m.save?.halfOnSave ? 0.75 : 0.5) / TYPICAL_HIT;
+  return m.autoHit || m.resolution === 'auto' ? raw / TYPICAL_HIT : raw;
+}
+
+/** What a caster's slots add to a round: over a fight's five rounds they spend their five best slots on their best damage
+ * spell for each, in place of the turn's usual blow (`usual`). shortcut: one target, and only a spell's own damage — an area's
+ * other creatures, a lingering hazard's later ticks and a summon's swings aren't counted; count them if casters outpace bosses. */
+function slotSpells(c: Character, usual: number): number {
+  const known = [...new Set(c.spells ?? [])].map(n => findSpell(n)).filter((s): s is Spell => !!s && s.level > 0 && !!s.combat?.onHit?.some(e => e.type === 'damage'));
+  if (!known.length) return 0;
+  const ability = Math.max(statMod(c.stats.int), statMod(c.stats.wis), statMod(c.stats.cha));
+  const table = spellSlotTable(c);
+  const slots = [...table.slots.flatMap((n, i) => Array<number>(n).fill(i + 1)), ...Array<number>(table.pact?.count ?? 0).fill(table.pact?.level ?? 0)];
+  const gains = slots.map(slot => Math.max(0, ...known.filter(s => s.level <= slot).map(s => spellAverage(s, c, slot, ability))) - usual).filter(g => g > 0);
+  return gains.sort((a, b) => b - a).slice(0, 5).reduce((t, g) => t + g, 0) / 5;
+}
+
 /**
  * One hero as the boss budget reads them — only what combat runs today: their best weapon (its listed die, Strength or
  * Dexterity, its magic, its runes, Dueling, Rage, a mastered Graze or Cleave), or their best damage cantrip at their level, plus
- * Sneak Attack, Frenzy, Improved Critical, Sacred Weapon's to-hit, Hunter's Prey, Potent Cantrip, Elemental Affinity, Potent Spellcasting, Divine Strike, Primal Strike, Brutal Strike, Radiant Strikes, a monk's bonus strike, Flurry of Blows, Quivering Palm and Holy Nimbus, Extra Attack, Action Surge, and Quickened Spell's second cantrip; a held wand's core shifts the cantrip's to-hit (and the Dragon Horn's damage). Not anything combat doesn't do yet — a boss priced for damage the party can't deal
+ * Sneak Attack, Frenzy, Improved Critical, Sacred Weapon's to-hit, Hunter's Prey, Potent Cantrip, Elemental Affinity, Potent Spellcasting, Divine Strike, Primal Strike, Brutal Strike, Radiant Strikes, a monk's bonus strike, Flurry of Blows, Quivering Palm and Holy Nimbus, Extra Attack, Action Surge, Quickened Spell's second cantrip, and the five best levelled damage spells their slots buy over a fight; a held wand's core shifts the cantrip's to-hit (and the Dragon Horn's damage). Not anything combat doesn't do yet — a boss priced for damage the party can't deal
  * isn't fair. (CLAUDE.md: when combat gains a feature, count it here.)
  */
 export function measureHero(c: Character) {
@@ -141,7 +165,9 @@ export function measureHero(c: Character) {
   // Holy Nimbus (Devotion 20): Cha + Proficiency Bonus Radiant to an enemy starting its turn in the aura — the fight long, no
   // roll, so in hit terms; one enemy counted.
   const nimbus = hasFeature(c, 'Holy Nimbus') ? Math.max(0, statMod(c.stats.cha) + prof) / TYPICAL_HIT : 0;
-  let dpr = best.avg + sneak + frenzy + prey + blessed + brutal + strike + flurry + surge + quickened + quivering + nimbus;
+  // A caster's slots: their five best levelled damage spells over the fight (Fireball, Cone of Cold…).
+  const spells = slotSpells(c, best.avg);
+  let dpr = best.avg + sneak + frenzy + prey + blessed + brutal + strike + flurry + surge + quickened + quivering + nimbus + spells;
   // ponytail: a 50/50 blend once their real average has REAL_DPR_TURNS turns behind it — a level-up shows in the sheet
   // half at once and in the real half slowly; weight by turns since the last change if that lag matters.
   const real = averageDpr(c);

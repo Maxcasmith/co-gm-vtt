@@ -1,5 +1,5 @@
 export interface SignupForm {
-  productId: '' | 'cloud' | 'desktop';
+  productId: '' | 'payg' | 'cloud' | 'desktop';
   firstName: string;
   lastName: string;
   email: string;

@@ -1,4 +1,4 @@
-import type { BillingPayment } from "shared";
+import type { BillingPayment, ProductCode } from "shared";
 
 // The payments pages' only way to talk to the server. Same origin (/api), so the login cookie
 // rides along automatically. When the 15-minute access token expires, ask the api for a fresh one
@@ -44,7 +44,7 @@ async function call<T>(method: "GET" | "POST", path: string, body?: object, retr
   throw new ApiError(res.status, data?.code ?? "error", data?.error ?? "Something went wrong.");
 }
 
-export type ProductCode = "cloud" | "desktop";
+export type { ProductCode };
 export type ConsentKey = "acceptedTerms" | "acknowledgedRenewal" | "waivedWithdrawal";
 
 export interface Product {
@@ -53,6 +53,8 @@ export interface Product {
   priceCents: number;
   currency: string;
   billingInterval: "month" | null;
+  /** A credit pack's credits, or Cloud's monthly allowance; null for Desktop. */
+  credits: number | null;
   /** A booked price change (ISO date), already worded into disclosure + consents. */
   scheduledChange: { priceCents: number; effectiveAt: string } | null;
   disclosure: string[];

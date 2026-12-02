@@ -3,11 +3,13 @@
 // implements the same contract with no network so the whole system runs and is tested without a
 // Stripe account. Nothing outside those two files knows what a Stripe object looks like.
 
+import type { ProductCode } from "shared";
+
 export interface CheckoutRequest {
   userId: string;
   email: string;
   product: {
-    code: "cloud" | "desktop";
+    code: ProductCode;
     name: string;
     /** Tax-inclusive cents, read from OUR database — never from the browser. */
     priceCents: number;
@@ -32,7 +34,7 @@ export type GatewayEvent =
     kind: "purchase";
     eventId: string;
     userId: string;
-    productCode: "cloud" | "desktop";
+    productCode: ProductCode;
     email: string;
     amountCents: number;
     taxCents: number;

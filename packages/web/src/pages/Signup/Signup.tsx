@@ -32,7 +32,8 @@ export function Signup() {
       });
 
       // Account made — now pay. Products are granted by the payments site once payment clears.
-      if (form.productId) {
+      // Pay as you go has nothing to pay for up front.
+      if (form.productId && form.productId !== 'payg') {
         consumeReturnTo();
         window.location.assign(purchaseUrl(form.productId));
         return;

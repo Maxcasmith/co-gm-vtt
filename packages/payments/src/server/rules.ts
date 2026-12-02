@@ -13,7 +13,7 @@
 //   • Australian Consumer Law / NZ CGA: a refund for a faulty product can't be time-limited.
 //   • Prices shown tax-inclusive (EU/UK/AU require consumers see the full price).
 // ─────────────────────────────────────────────────────────────────────────────────────────────
-import { addDays, formatDate, formatPrice, formatPriceWithTerm, isAfter, PRICE_RISE_NOTICE_DAYS } from "shared";
+import { addDays, formatDate, formatPrice, formatPriceWithTerm, isAfter, isCreditPack, PRICE_RISE_NOTICE_DAYS, type ProductCode } from "shared";
 
 /** Refund requests are accepted for this many days after a payment (except product faults). */
 export const REFUND_WINDOW_DAYS = 14;
@@ -44,7 +44,7 @@ const fail = (code: string, message: string): Failure => ({ ok: false, code, mes
 
 export interface ProductForSale {
   id: string;
-  code: "cloud" | "desktop";
+  code: ProductCode;
   name: string;
   /** Tax-inclusive, integer cents. NULL in the DB = not priced yet = can't be sold. */
   priceCents: number | null;
@@ -52,6 +52,8 @@ export interface ProductForSale {
   /** 'month' = subscription, null = one-time purchase. */
   billingInterval: "month" | null;
   active: boolean;
+  /** Credit packs: credits one purchase adds. Cloud: its monthly allowance. Null for Desktop. */
+  credits: number | null;
 }
 
 // ── Buying ───────────────────────────────────────────────────────────────────────────────────
@@ -59,7 +61,8 @@ export interface ProductForSale {
 /**
  * Can this customer start a checkout for this product?
  *  - the product must exist, be for sale, and have a real price (never sell at $0 by accident)
- *  - the customer must not already own it (no double charge for the same thing)
+ *  - the customer must not already own it (no double charge for the same thing) — except credit packs,
+ *    which are bought as often as the customer likes
  */
 export function checkCanPurchase(product: ProductForSale | null, ownedProductCodes: string[]): RuleResult {
   if (!product) return fail("unknown_product", "That product doesn't exist.");
@@ -67,7 +70,7 @@ export function checkCanPurchase(product: ProductForSale | null, ownedProductCod
   if (product.priceCents === null || !Number.isInteger(product.priceCents) || product.priceCents <= 0) {
     return fail("not_priced", "That product isn't available to buy yet.");
   }
-  if (ownedProductCodes.includes(product.code)) {
+  if (!isCreditPack(product.code) && ownedProductCodes.includes(product.code)) {
     return fail("already_owned", `You already have ${product.name}.`);
   }
   return OK;
@@ -116,7 +119,7 @@ export interface PurchaseTerms {
  * The exact sentences shown next to each consent box, and recorded with the purchase. Kept here
  * (not in the UI) so the wording the customer agreed to and the wording we test are the same text.
  */
-export function consentText(product: Pick<ProductForSale, "name" | "priceCents" | "currency" | "billingInterval">, terms: PurchaseTerms = {}): Record<keyof Consents, string> {
+export function consentText(product: Pick<ProductForSale, "name" | "priceCents" | "currency" | "billingInterval"> & { code?: string }, terms: PurchaseTerms = {}): Record<keyof Consents, string> {
   const price = priceInWords(product, terms.discount ?? null);
   const later = product.billingInterval && terms.scheduled
     ? ` (${scheduledPriceText(product, terms.scheduled).replace(/\.$/, "").replace(/^From/, "from")})`
@@ -126,8 +129,11 @@ export function consentText(product: Pick<ProductForSale, "name" | "priceCents" 
     acknowledgedRenewal:
       `I understand ${product.name} costs ${price} (tax included)${later}, is charged automatically every ` +
       `${product.billingInterval} until I cancel, and that I can cancel online at any time from the Billing page.`,
-    waivedWithdrawal:
-      `I want access to ${product.name} immediately. I understand that once it is delivered I lose my ` +
+    waivedWithdrawal: product.code && isCreditPack(product.code)
+      ? `I want ${product.name} added to my account immediately. I understand that once I start using them I lose ` +
+        `my 14-day right of withdrawal under EU/UK law for the credits used. Unused credits can still be refunded ` +
+        `for ${REFUND_WINDOW_DAYS} days, and at any time for a fault.`
+      : `I want access to ${product.name} immediately. I understand that once it is delivered I lose my ` +
       `14-day right of withdrawal under EU/UK law. Refund requests are still reviewed for ` +
       `${REFUND_WINDOW_DAYS} days, and for faults at any time.`,
   };
@@ -137,7 +143,7 @@ export function consentText(product: Pick<ProductForSale, "name" | "priceCents" 
  * The disclosure shown above the checkout button (auto-renewal laws require price, frequency and
  * how to cancel to be clear BEFORE the customer pays).
  */
-export function purchaseDisclosure(product: Pick<ProductForSale, "name" | "priceCents" | "currency" | "billingInterval">, terms: PurchaseTerms = {}): string[] {
+export function purchaseDisclosure(product: Pick<ProductForSale, "name" | "priceCents" | "currency" | "billingInterval"> & { code?: string }, terms: PurchaseTerms = {}): string[] {
   const discount = terms.discount ?? null;
   const price = priceInWords(product, discount);
   const today = formatPrice(discount ? discountedCents(product.priceCents ?? 0, discount) : product.priceCents ?? 0, product.currency);
@@ -154,6 +160,13 @@ export function purchaseDisclosure(product: Pick<ProductForSale, "name" | "price
     lines.push("This is a one-time payment. You will not be charged again.");
   }
   if (product.billingInterval && terms.scheduled) lines.push(scheduledPriceText(product, terms.scheduled));
+  if (product.code && isCreditPack(product.code)) {
+    lines.push(
+      "Credits pay for the AI in your games: each action the AI game master takes uses some, at the AI's cost plus a markup. Credits never expire.",
+      `You can ask for a refund of the credits you haven't used within ${REFUND_WINDOW_DAYS} days of paying, or at any time if the product is faulty. Every request is reviewed by a person.`,
+    );
+    return lines;
+  }
   lines.push(
     `You can request a refund within ${REFUND_WINDOW_DAYS} days of paying. If the product is faulty you ` +
       `can request one at any time. Every request is reviewed by a person.`,
@@ -173,6 +186,21 @@ export function refundableCents(paidCents: number, alreadyRefundedCents: number)
   return Math.max(0, paidCents - alreadyRefundedCents);
 }
 
+/**
+ * A credit pack refunds only the credits not yet used: the pack's credits, less any already refunded, capped
+ * by the account's bought balance (credits spent are gone). Returns the credits and their share of the price.
+ * shortcut: "unused" is the account's whole bought balance, not tracked per pack (oldest-first) — a customer with
+ * two packs who spent the first can refund the second in full. Track per pack if refund requests ever lean on it.
+ */
+export function creditPackRefund(
+  pack: { paidCents: number; alreadyRefundedCents: number; credits: number; alreadyRefundedCredits: number },
+  purchasedBalanceCredits: number,
+): { credits: number; cents: number } {
+  const credits = Math.max(0, Math.min(pack.credits - pack.alreadyRefundedCredits, Math.floor(purchasedBalanceCredits)));
+  const cents = Math.min(refundableCents(pack.paidCents, pack.alreadyRefundedCents), Math.floor((pack.paidCents * credits) / pack.credits));
+  return { credits, cents };
+}
+
 export interface RefundRequestInput {
   /** The payment being disputed, as stored in payment_logs. */
   payment: { userId: string | null; event: "purchase" | "renewal" | "refund"; amountCents: number; createdAt: Date };
@@ -184,6 +212,8 @@ export interface RefundRequestInput {
   alreadyRefundedCents: number;
   /** Is there already a pending request for this payment? */
   hasOpenRequest: boolean;
+  /** Credit packs: the credits a refund could still return now (creditPackRefund). Undefined for other products. */
+  refundableCredits?: number;
 }
 
 /**
@@ -193,6 +223,7 @@ export interface RefundRequestInput {
  *  - one open request per payment
  *  - not for money already refunded
  *  - within 14 days of the payment, unless the reason is a product fault (Australian Consumer Law)
+ *  - credit packs: only while some of the pack's credits are unused
  */
 export function checkRefundRequest(input: RefundRequestInput): RuleResult {
   const { payment } = input;
@@ -213,6 +244,7 @@ export function checkRefundRequest(input: RefundRequestInput): RuleResult {
   if (refundableCents(payment.amountCents, input.alreadyRefundedCents) === 0) {
     return fail("already_refunded", "This payment has already been refunded.");
   }
+  if (input.refundableCredits === 0) return fail("credits_used", "The credits from this purchase have all been used.");
 
   const windowClosed = isAfter(input.now, refundWindowEnds(payment.createdAt));
   if (windowClosed && input.reason !== FAULT_REASON) {

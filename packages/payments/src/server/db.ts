@@ -5,6 +5,7 @@
 // query can run standalone or as part of withTransaction().
 import { randomBytes, randomUUID } from "node:crypto";
 import mysql from "mysql2/promise";
+import { MILLI_PER_CREDIT, wholeCredits, type CreditBalance, type ProductCode } from "shared";
 import type { Discount, DiscountDraft, ProductForSale, RefundReason, ScheduledPrice, SubscriptionStatus } from "./rules.ts";
 
 export type Db = mysql.Pool | mysql.PoolConnection;
@@ -46,6 +47,7 @@ function toProduct(r: mysql.RowDataPacket): ProductForSale {
     currency: r.currency,
     billingInterval: r.billing_interval,
     active: Boolean(r.active),
+    credits: r.credits,
   };
 }
 
@@ -121,8 +123,10 @@ export interface PaymentLog {
   userId: string | null;
   email: string;
   productId: string;
-  productCode: "cloud" | "desktop";
+  productCode: ProductCode;
   productName: string;
+  /** The product's credits (a pack's size), or null. */
+  productCredits: number | null;
   event: "purchase" | "renewal" | "refund";
   amountCents: number;
   taxCents: number;
@@ -136,7 +140,7 @@ export interface PaymentLog {
 }
 
 const PAYMENT_SELECT = `
-  SELECT pl.*, p.code AS product_code, p.name AS product_name
+  SELECT pl.*, p.code AS product_code, p.name AS product_name, p.credits AS product_credits
   FROM payment_logs pl JOIN products p ON p.id = pl.product_id`;
 
 function toPayment(r: mysql.RowDataPacket): PaymentLog {
@@ -147,6 +151,7 @@ function toPayment(r: mysql.RowDataPacket): PaymentLog {
     productId: r.product_id,
     productCode: r.product_code,
     productName: r.product_name,
+    productCredits: r.product_credits,
     event: r.event,
     amountCents: r.amount_cents,
     taxCents: r.tax_cents,
@@ -680,4 +685,57 @@ export async function deleteUnsentNotices(db: Db, priceChangeId: string): Promis
 export async function countUnsentNotices(db: Db): Promise<number> {
   const [rows] = await db.query<Rows>("SELECT COUNT(*) AS n FROM price_change_notices WHERE sent_at IS NULL");
   return Number(rows[0]!.n);
+}
+
+// ── Credits ──────────────────────────────────────────────────────────────────────────────────
+// Balances in millicredits (shared credits.ts). The api charges model calls against the same rows
+// (packages/api/src/credits.ts); here: packs bought and refunded, and the Cloud allowance. Every change
+// is a credit_ledger row plus the running total in credit_accounts, in the caller's transaction.
+
+export type CreditKind = "purchase" | "refund" | "allowance_reset";
+
+/** Lock (creating if needed) the account's credit row until the transaction ends. */
+export async function lockCredits(db: Db, userId: string): Promise<{ allowanceMilli: number; purchasedMilli: number }> {
+  await db.query("INSERT IGNORE INTO credit_accounts (id, user_id) VALUES (?, ?)", [randomUUID(), userId]);
+  const [rows] = await db.query<Rows>(
+    "SELECT allowance_milli, purchased_milli FROM credit_accounts WHERE user_id = ? FOR UPDATE", [userId]);
+  return { allowanceMilli: Number(rows[0]!.allowance_milli), purchasedMilli: Number(rows[0]!.purchased_milli) };
+}
+
+/** Change an account's credits and write the ledger row. Call with lockCredits held. */
+export async function changeCredits(
+  db: Db,
+  change: { userId: string; kind: CreditKind; allowanceMilli?: number; purchasedMilli?: number; paymentLogId?: string | null },
+): Promise<void> {
+  const allowance = change.allowanceMilli ?? 0;
+  const purchased = change.purchasedMilli ?? 0;
+  if (!allowance && !purchased) return;
+  await db.query(
+    "UPDATE credit_accounts SET allowance_milli = allowance_milli + ?, purchased_milli = purchased_milli + ? WHERE user_id = ?",
+    [allowance, purchased, change.userId]);
+  await db.query(
+    `INSERT INTO credit_ledger (id, user_id, kind, delta_allowance_milli, delta_purchased_milli, payment_log_id)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [randomUUID(), change.userId, change.kind, allowance, purchased, change.paymentLogId ?? null]);
+}
+
+/** Set the monthly allowance to `credits` (whatever was left of last month's is dropped, never rolled over). */
+export async function setAllowance(db: Db, userId: string, credits: number, paymentLogId: string | null = null): Promise<void> {
+  const { allowanceMilli } = await lockCredits(db, userId);
+  await changeCredits(db, { userId, kind: "allowance_reset", allowanceMilli: credits * MILLI_PER_CREDIT - allowanceMilli, paymentLogId });
+}
+
+/** Credits already taken back by refunds of this pack purchase. */
+export async function refundedCreditsFor(db: Db, paymentLogId: string): Promise<number> {
+  const [rows] = await db.query<Rows>(
+    "SELECT COALESCE(SUM(-delta_purchased_milli), 0) AS total FROM credit_ledger WHERE payment_log_id = ? AND kind = 'refund'",
+    [paymentLogId]);
+  return Number(rows[0]!.total) / MILLI_PER_CREDIT;
+}
+
+export async function getCreditBalance(db: Db, userId: string): Promise<CreditBalance> {
+  const [rows] = await db.query<Rows>("SELECT allowance_milli, purchased_milli FROM credit_accounts WHERE user_id = ?", [userId]);
+  const allowance = Number(rows[0]?.allowance_milli ?? 0);
+  const purchased = Number(rows[0]?.purchased_milli ?? 0);
+  return { allowance: wholeCredits(allowance), purchased: wholeCredits(purchased), total: wholeCredits(allowance + purchased) };
 }

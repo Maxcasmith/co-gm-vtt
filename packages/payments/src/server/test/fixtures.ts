@@ -69,6 +69,8 @@ export async function cleanup(pool: mysql.Pool): Promise<void> {
   await pool.query("UPDATE products SET price_cents = 6995 WHERE code = 'desktop'");
   await pool.query("DELETE FROM subscriptions");
   await pool.query("DELETE FROM refund_requests");
+  await pool.query("DELETE FROM credit_ledger");
+  await pool.query("DELETE FROM credit_accounts");
   await pool.query("DELETE FROM payment_logs WHERE refund_of_id IS NOT NULL");
   await pool.query("DELETE FROM payment_logs");
   await pool.query("DELETE FROM discounts");

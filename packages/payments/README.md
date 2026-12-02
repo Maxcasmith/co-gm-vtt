@@ -1,6 +1,7 @@
 # payments
 
-Sells our two products through Stripe, keeps the money record, and handles refund requests.
+Sells our products through Stripe (the Cloud subscription, the Desktop license, and AI credit packs), keeps the money
+record, and handles refund requests.
 Runs as its own service at **payments.&lt;domain&gt;**. Its own pages are only the two customer journeys,
 **buying** and **asking for a refund**, in the web site's parchment look with no site header or navigation.
 Billing and the staff pages are on the web site, which calls this service's API (see "Pages").
@@ -61,6 +62,25 @@ customer changes it from web Billing, which shows the status and only the button
 - Every button shows exactly what it will do before the customer confirms (wording from `subscriptionActionText`).
 - Stripe doesn't report "a paused subscription's paid month ran out", so an **hourly check**
   (`expireLapsedSubscriptions`) removes access from paused / cancelling subscriptions once `paid_until` passes.
+
+## AI credits (pay as you go)
+
+Cloud is free to play; the AI in a game is paid for with **credits** (1 credit = $0.01). Every model call made for a
+game is charged to the game's owner at its list price × `CREDIT_MARKUP` (1.45, shared `credits.ts`) — the api does the
+charging (`packages/api/src/credits.ts`); this service sells the credits. Balances live in `credit_accounts`
+(millicredits, two buckets) with every change in `credit_ledger`.
+
+| Where credits come from | What happens |
+|---|---|
+| A pack (`credits_5`, `credits_10`, `credits_25`) | One-time purchase, bought as often as wanted. The webhook adds `products.credits` to the bought balance. Grants no product. Never expires. |
+| The Cloud subscription | Purchase and every renewal **set** the monthly allowance to `cloud.credits` (1,500): last month's leftover doesn't roll over. Cleared when access ends (ended, refunded, or a paused/cancelled month running out). |
+
+- The allowance is spent first, then bought credits. A request already running may take the balance slightly below zero
+  (the markup covers it); the next one is refused until the owner tops up.
+- **Refunding a pack** returns only its unused credits: within 14 days, or for a fault at any time, like every product.
+  "Unused" is the pack's credits less any refunded, capped by the bought balance (`creditPackRefund`, rules.ts). A fully
+  spent pack can't be refunded (`credits_used`). A Stripe-dashboard refund takes back credits in proportion to the money.
+- `GET /api/billing` returns the balance (`credits`); web Billing shows it with the packs.
 
 ## How a refund works
 
@@ -139,6 +159,8 @@ What each rule protects against. Every row has a test.
 | A promo code is re-checked server-side at checkout (expired / used up / wrong product refused) | `checkDiscountUsable`, `purchaseTerms` |
 | Never charge twice for the same thing; an accidental double payment is refunded automatically | `checkCanPurchase`, `handlePurchase` |
 | Refunds for faults at any time (Australian Consumer Law / NZ CGA) | `checkRefundRequest` |
+| Credit packs: unused credits refundable for 14 days (and for faults any time); only what's unused is refunded | `creditPackRefund`, `checkRefundRequest` |
+| Credit packs: the EU/UK waiver covers only credits used; disclosure says credits never expire | `consentText`, `purchaseDisclosure` |
 | Refund never exceeds what was paid; approving twice pays once | `refundableCents`, idempotency key, row locks |
 | Payment records kept when an account is deleted (tax record retention) | `payment_logs.user_id ON DELETE SET NULL` + email snapshot |
 | No card data stored (PCI scope minimal: Stripe-hosted checkout) | schema test |
