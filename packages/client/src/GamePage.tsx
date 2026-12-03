@@ -281,7 +281,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   // Reaction-sidebar display prefs — set on GameSettingsPage, fetched once here since they never
   // change mid-session (a settings change means leaving this page and coming back).
   const [houseRules, setHouseRules] = useState<HouseRules>(DEFAULT_HOUSE_RULES);
-  const playCombatCue = useCombatSfx(combatActive, houseRules.combatSfx);
+  const playCombatCue = useCombatSfx(combatActive, houseRules.combatSfx, inMyGroup);
   const [tone, setTone] = useState<GenreTone | undefined>();
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const socketRef = useRef<ReturnType<typeof io> | null>(null);

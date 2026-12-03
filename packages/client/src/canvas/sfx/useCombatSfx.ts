@@ -18,9 +18,12 @@ export function damageCue(type?: string): Cue {
   return vfxElementOf(damage) ?? 'bludgeoning';
 }
 
-export function useCombatSfx(combatActive: boolean, enabled: boolean) {
+/** `inMyGroup`: heals are broadcast campaign-wide (party HP), so another group's heal must not cue here. */
+export function useCombatSfx(combatActive: boolean, enabled: boolean, inMyGroup: (name: string) => boolean) {
   const active = useRef(combatActive);
   active.current = combatActive;
+  const mine = useRef(inMyGroup);
+  mine.current = inMyGroup;
   const playCombatCue = useRef<CombatSfxPlayer>(() => {});
 
   useEffect(() => {
@@ -81,8 +84,8 @@ export function useCombatSfx(combatActive: boolean, enabled: boolean) {
       on('vtt:combat:spell:vfx', ({ element, shape }) => {
         if (shape === 'missile' || shape === 'cone' || shape === 'line') duringCombat(element === 'fire' ? 'fire-cast' : 'cast');
       }),
-      on('vtt:combat:player:heal', ({ healAmount }) => { if (healAmount > 0) duringCombat('heal'); }),
-      on('vtt:consumable:heal:result', ({ healAmount }) => { if (healAmount > 0) duringCombat('heal'); }),
+      on('vtt:combat:player:heal', ({ healAmount, characterName }) => { if (healAmount > 0 && mine.current(characterName)) duringCombat('heal'); }),
+      on('vtt:consumable:heal:result', ({ healAmount, characterName }) => { if (healAmount > 0 && mine.current(characterName)) duringCombat('heal'); }),
       on('vtt:combat:victory', () => play('victory')),
       on('vtt:combat:defeat', () => play('defeat')),
     ];
