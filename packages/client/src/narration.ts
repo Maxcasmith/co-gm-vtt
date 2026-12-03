@@ -18,9 +18,11 @@ interface State {
   providers: CustomProvider[];
   /** This game's narrator voice name (HouseRules.narratorVoice); undefined = the global narrator. */
   gameNarrator: string | undefined;
+  /** False while a co-GM game has its Voices switch off (gm:state): nothing is read aloud. */
+  gameVoices: boolean;
 }
 
-const state: State = { voices: {}, queue: [], playing: false, current: null, exclusive: null, workflows: [], providers: [], gameNarrator: undefined };
+const state: State = { voices: {}, queue: [], playing: false, current: null, exclusive: null, workflows: [], providers: [], gameNarrator: undefined, gameVoices: true };
 
 export function initNarration(workflows: AiWorkflow[], providers: CustomProvider[]): void {
   state.workflows = workflows;
@@ -37,8 +39,13 @@ export function setGameNarrator(voiceName: string | undefined): void {
   state.gameNarrator = voiceName;
 }
 
-/** Whether an enabled audio workflow owns `feature` — nothing is spoken for it otherwise. */
-export const hasVoice = (feature: AudioFeature) => !!state.voices[feature];
+/** A co-GM game's Voices switch: off silences the game's narration until it's back on. */
+export function setGameVoices(on: boolean): void {
+  state.gameVoices = on;
+}
+
+/** Whether an enabled audio workflow owns `feature` (and the game allows voices) — nothing is spoken for it otherwise. */
+export const hasVoice = (feature: AudioFeature) => state.gameVoices && !!state.voices[feature];
 
 /** A line the DM wrote — "<NPC> (Virtual DM)" is still the DM. */
 export const isDmLine = (senderName: string) => senderName === 'Virtual DM' || senderName.endsWith('(Virtual DM)');
@@ -52,7 +59,7 @@ export function voiceFor(msg: { senderName: string; voiceAs?: AudioFeature | und
  * `npcVoice` (ChatPayload.npcVoice) reads its quoted words in that NPC's voice; `lineVoice` reads the whole line in
  * that voice name (a character's own, for their storyboard). */
 export function narrate(text: string, feature: AudioFeature, npcVoice?: string, lineVoice?: string): Promise<void> {
-  if (!state.voices[feature]) return Promise.resolve();
+  if (!hasVoice(feature)) return Promise.resolve();
   return new Promise(done => {
     state.queue.push({ text, feature, npcVoice, lineVoice, done });
     if (!state.playing) void drain();

@@ -1,0 +1,53 @@
+import { randomUUID } from 'node:crypto';
+import { ABILITY_NAMES, GM_SENDER, SKILL_ABILITY, TRADES, tradeGoods, type CheckRequest, type Item } from 'shared';
+import { listCharacters } from '../storage.ts';
+import { postChat } from '../partyGroups.ts';
+import { applyEffects } from '../effects.ts';
+import { GmRefusal } from './refusal.ts';
+
+// The GM at the table (docs/CO-GM.md, chunk 2a): asking a player for a check — the GM then says how it went, there is
+// no DC — and handing out items and gold. No model call anywhere.
+
+const ABILITIES = Object.values(ABILITY_NAMES);
+const MAX_GOLD = 1_000_000;
+
+/** Everything the GM can hand out: the shops' full stock, one line per name. */
+export function giveableItems(): Item[] {
+  const byName = new Map<string, Item>();
+  for (const item of tradeGoods(TRADES, [])) if (!byName.has(item.name.toLowerCase())) byName.set(item.name.toLowerCase(), item);
+  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The character `player` names in this game, by its own spelling. */
+async function characterName(cid: string, player: unknown): Promise<string> {
+  const wanted = typeof player === 'string' ? player.trim().toLowerCase() : '';
+  const found = (await listCharacters(cid)).find(c => c.name.toLowerCase() === wanted);
+  if (!found) throw new GmRefusal("That character isn't in this game");
+  return found.name;
+}
+
+export async function gmCheck(cid: string, player: unknown, skill: unknown, type: unknown): Promise<void> {
+  if (type !== 'check' && type !== 'save') throw new GmRefusal('Ask for a check or a saving throw');
+  const allowed = type === 'save' ? ABILITIES : [...Object.keys(SKILL_ABILITY), ...ABILITIES];
+  if (typeof skill !== 'string' || !allowed.includes(skill)) throw new GmRefusal(type === 'save' ? 'A save is rolled on an ability' : 'Pick a skill or an ability');
+  const name = await characterName(cid, player);
+  const checkRequests: CheckRequest[] = [{ player: name, skill, type }];
+  const text = `${name}, make a ${skill} ${type === 'save' ? 'saving throw' : 'check'}.`;
+  await postChat(cid, { text, senderName: GM_SENDER, timestamp: Date.now() }, 'all',
+    (to, tags) => to.emit('session:recap', { text, senderName: GM_SENDER, checkRequests, ...tags }));
+}
+
+export async function gmGive(cid: string, player: unknown, item: unknown, gold: unknown): Promise<void> {
+  if (item === undefined && gold === undefined) throw new GmRefusal('Pick an item or an amount of gold');
+  if (gold !== undefined && (typeof gold !== 'number' || !Number.isInteger(gold) || gold < 1 || gold > MAX_GOLD)) {
+    throw new GmRefusal(`Gold is a whole number from 1 to ${MAX_GOLD.toLocaleString()}`);
+  }
+  const wanted = typeof item === 'string' ? item.trim().toLowerCase() : '';
+  const stock = item === undefined ? undefined : giveableItems().find(i => i.name.toLowerCase() === wanted);
+  if (item !== undefined && !stock) throw new GmRefusal("That item isn't on the list");
+  const name = await characterName(cid, player);
+  await applyEffects(cid, [
+    ...(stock ? [{ type: 'inventory_add' as const, player: name, items: [{ ...stock, id: randomUUID(), quantity: 1 }] }] : []),
+    ...(typeof gold === 'number' ? [{ type: 'currency_add' as const, player: name, denom: 'gold' as const, amount: gold }] : []),
+  ], 'all');
+}

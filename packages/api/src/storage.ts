@@ -9,6 +9,7 @@ import { getTextStore, getMediaStore, STORAGE_ROOT } from './storage/index.ts';
 import { migrateLegacyGenre } from './storageConfig.ts';
 import { readEntity } from './storageEntities.ts';
 import { readCampaignFile, campaignWriteQueue } from './storageWorld.ts';
+import { rememberMeta } from './coGm/gateCache.ts';
 
 // Local-disk-only, install-level state (the license cache) that never becomes part of a campaign
 // a player downloads/uploads — deliberately kept off the TextStore/MediaStore abstraction. See
@@ -85,6 +86,7 @@ export async function getWorldMeta(slug: string): Promise<WorldMeta | null> {
 
 export async function writeWorldMeta(slug: string, meta: WorldMeta): Promise<void> {
   await writeCampaignFile(slug, 'world.json', JSON.stringify(meta, null, 2));
+  rememberMeta(slug, meta);
 }
 
 /** Read-modify-write world.json, one at a time per campaign (writers that don't go through here can
@@ -118,6 +120,7 @@ export async function listCampaigns(): Promise<Campaign[]> {
       if (meta.tags !== undefined) campaign.tags = meta.tags;
       if (meta.scenarioSynopsis !== undefined) campaign.scenarioSynopsis = meta.scenarioSynopsis;
       if (meta.testWorld) campaign.testWorld = true;
+      if (meta.mode) campaign.mode = meta.mode;
       if (meta.cover) campaign.hasCover = true;
       const worldStatus = await readWorldStatus(name, meta);
       if (worldStatus) campaign.worldStatus = worldStatus;
@@ -133,6 +136,7 @@ export async function listCampaigns(): Promise<Campaign[]> {
  * before background generation have no worldgen.json / crawlgen.json and count as ready. */
 export async function readWorldStatus(slug: string, meta: WorldMeta): Promise<Campaign['worldStatus']> {
   if (meta.generating) return meta.generating.error ? 'failed' : 'pending';
+  if (meta.mode === 'co-gm') return undefined; // never generated: nothing for a status dot to say
   if (meta.worldGenSeen) return undefined;
   if (meta.type === 'dungeon-crawl') return (await readCampaignFile(slug, 'crawlgen.json')) ? 'ready' : undefined;
   if (meta.type !== 'campaign') return undefined;

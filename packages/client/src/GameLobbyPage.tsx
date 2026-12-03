@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSessionOwner } from './sessionControl.ts';
 import type { AppConfig, Campaign, Character, PlanningEvent, ScenarioStoryboard, StoryboardMusic, StoryboardQueuePayload, WorldGenFailure } from 'shared';
 import StoryboardOverlay from './StoryboardOverlay.tsx';
 import DeleteResourcesModal from './DeleteResourcesModal.tsx';
@@ -51,6 +52,9 @@ export default function GameLobbyPage({ campaignId }: Props) {
   const [loading, setLoading] = useState(false);
   const [deletingCampaign, setDeletingCampaign] = useState(false);
   const [worldStatus, setWorldStatus] = useState<Campaign['worldStatus']>();
+  const [coGm, setCoGm] = useState(false);
+  // The GM seat is the owner's (api coGm/owner.ts gmSeat) — the same rule as starting a session.
+  const gmSeat = useSessionOwner(campaignId) && coGm;
   // Why generation stopped, when it failed (worldStatus 'failed').
   const [generationError, setGenerationError] = useState('');
   const [retrying, setRetrying] = useState(false);
@@ -76,8 +80,9 @@ export default function GameLobbyPage({ campaignId }: Props) {
   const loadMeta = useCallback(() => {
     fetch(`${API}/api/campaigns/${campaignId}`)
       .then(r => r.json())
-      .then((c: { name?: string; scenarioSynopsis?: string; concept?: { name: string; description: string }; worldStatus?: Campaign['worldStatus']; generating?: { error?: string }; testWorld?: boolean; cover?: true; storyboardMusic?: StoryboardMusic }) => {
+      .then((c: { name?: string; mode?: Campaign['mode']; scenarioSynopsis?: string; concept?: { name: string; description: string }; worldStatus?: Campaign['worldStatus']; generating?: { error?: string }; testWorld?: boolean; cover?: true; storyboardMusic?: StoryboardMusic }) => {
         setCampaignName(c.name ?? campaignId);
+        setCoGm(c.mode === 'co-gm');
         setWorldStatus(c.worldStatus);
         setGenerationError(c.generating?.error ?? '');
         setTestWorld(c.testWorld === true);
@@ -351,6 +356,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
             {hasFallen && <Button variant="outline" color="secondary" navigate={`/${campaignId}/memorial`}>Memorial</Button>}
             <Button variant="outline" color="secondary" navigate={`/${campaignId}/jukebox`}>Jukebox</Button>
             <Button variant="outline" color="secondary" navigate={`/${campaignId}/game-settings`}>Game Settings</Button>
+            {gmSeat && <Button variant="outline" navigate={`/${campaignId}/gm`}>Join as GM</Button>}
             {finished ? <Button navigate={`/${campaignId}/hall-of-fame`}>Hall of Fame</Button> : (
               <Tooltip as={Button} text={notPlayable ? 'Not playable yet — still being generated' : undefined}
                 onClick={() => void handleJoin()}

@@ -6,7 +6,7 @@ import { defineConfig } from 'vitest/config';
 // `*.selfcheck.ts` scripts are not vitest files and are not picked up.
 export default defineConfig({
   test: {
-    include: ['src/spells/**/*.spell.test.ts', 'src/combat/**/*.test.ts', 'src/presentation/**/*.test.ts', 'src/routes/**/*.test.ts', 'src/application/**/*.test.ts', 'src/storyboard/**/*.test.ts'],
+    include: ['src/spells/**/*.spell.test.ts', 'src/combat/**/*.test.ts', 'src/presentation/**/*.test.ts', 'src/routes/**/*.test.ts', 'src/application/**/*.test.ts', 'src/storyboard/**/*.test.ts', 'src/coGm/**/*.test.ts'],
     // A dummy token key (EncryptionService checks for one when the auth container loads) — tests never read .env.
     env: { LLM_STUB: '1', TOKEN_ENCRYPTION_KEY: 'test-only-key-0123456789abcdefgh' },
     pool: 'forks',

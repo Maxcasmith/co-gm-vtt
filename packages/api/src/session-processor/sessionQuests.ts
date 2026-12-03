@@ -5,6 +5,7 @@ import { getFeatureProvider } from '../providers/index.ts';
 import { toSlug } from '../combat/dice.ts';
 import { buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt } from './prompts.ts';
 import type { AppConfig, Dungeon, Quest, PlotHook } from 'shared';
+import { aiAllowed } from 'shared';
 import { logError } from '../logger.ts';
 import { planningStream } from '../planningProgress.ts';
 import { buildEntitySummaries } from './entitySummaries.ts';
@@ -84,6 +85,8 @@ export async function ensureSessionQuests(campaignSlug: string): Promise<void> {
   // orphaned since there's no open-world narration path left to discover it through either.
   const meta = await getWorldMeta(campaignSlug);
   if (meta?.type === 'dungeon-crawl') return;
+  // A co-GM game with World gen off: the GM writes the quests (pool hooks included), not this pass.
+  if (!aiAllowed(meta, 'questGeneration')) return;
 
   const undiscoveredIds = await listQuestIds(campaignSlug, 'undiscovered');
   if (undiscoveredIds.length >= UNDISCOVERED_THRESHOLD) return;

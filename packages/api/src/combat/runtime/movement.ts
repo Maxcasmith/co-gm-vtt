@@ -70,8 +70,9 @@ function isOccupied(fight: Encounter | undefined, positions: Record<string, { gx
 export async function walkParticipant(
   cid: string, actor: Participant, fromPos: { gx: number; gy: number }, intent: 'approach' | 'retreat',
   targetPos: { gx: number; gy: number }, maxFt: number, stopAtRangeFt: number, conditions: ActiveCondition[] | undefined,
-  /** `forced`: the walk is compelled (Command's Flee), not willing — a tether (Compelled Duel) doesn't hold it. */
-  opts: { forced?: boolean } = {},
+  /** `forced`: the walk is compelled (Command's Flee), not willing — a tether (Compelled Duel) doesn't hold it.
+   * `onStep`: called once per cell walked (a GM's hand-run creature counts its feet off it, coGm/creatureTurn.ts). */
+  opts: { forced?: boolean; onStep?: () => void } = {},
 ): Promise<{ gx: number; gy: number }> {
   let { gx, gy } = fromPos;
   const maxSteps = Math.floor(maxFt / 5);
@@ -149,6 +150,7 @@ export async function walkParticipant(
 
     const updatedPos = positionsOf(cid, key);
     updatedPos[key] = { gx, gy };
+    opts.onStep?.();
     toDungeonOf(cid, key).emit('token:moved', { tokenId: key, gx, gy });
     await checkTrapAt(cid, gx, gy, key, actor.name, actor.isPlayer);
     if (!fightOf(cid, actor.id) || actor.isDown()) break;

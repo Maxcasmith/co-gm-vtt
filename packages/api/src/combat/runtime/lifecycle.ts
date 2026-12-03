@@ -38,6 +38,7 @@ import { applyEffects, advanceClock } from '../../effects.ts';
 import { endSession } from '../../session.ts';
 import { findOpenAdjacent } from '../ai/executor.ts';
 import { runEnemyAI, runPlayerTactics } from './ai.ts';
+import { gmRunsCreature, offerGmTurn } from '../../coGm/creatureTurn.ts';
 import { pickUpPlantedShield } from './shields.ts';
 import { enforceActionLocks, restrictionsFor, effectiveSpeedFor, revealHidden, clearCondition } from './statusEffects.ts';
 import { leaveWerewolf, werewolfHpCheck } from './werewolf.ts';
@@ -174,6 +175,14 @@ export function emitTurn(cid: string, encounter: Encounter) {
   console.log(`[turn] emitTurn: actor=${actor.name} idx=${encounter.turnOrder.indexOf(actor)} order=[${encounter.turnOrder.map(p => p.name).join(',')}]`);
   toFight(encounter).emit('combat:turn', turnPayload(cid, actor));
 
+  // A co-GM game's creatures are the GM's to run (coGm/creatureTurn.ts), unless the VDM is tagged in.
+  if (gmRunsCreature(cid, actor)) {
+    void offerGmTurn(cid, encounter, actor).catch(err => {
+      logError('lifecycle:gmTurn', err);
+      if (!encounter.ended && encounter.currentActor === actor) advanceTurn(cid, encounter);
+    });
+    return;
+  }
   if (!actor.isPlayer) {
     // A throw here used to leave the fight frozen on this creature with nothing logged: log it, then pass the turn.
     setTimeout(() => void runEnemyAI(cid, actor).catch(err => {

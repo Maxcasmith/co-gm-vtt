@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { aiOnFor } from './coGm/gate.ts';
 import { getConfig, getWorldMeta, readWorldStatus, writeWorldMeta } from './storage.ts';
 import { healBoards } from '@/missives.ts';
 import { postChat } from './partyGroups.ts';
@@ -26,7 +27,9 @@ export async function startSession(cid: string): Promise<void> {
   activeSessions.set(cid, sessionId);
   console.log(`[session] ${cid} started session ${sessionId}`);
   io.to(campaignRoom(cid)).emit('session:state', true);
-  io.to(campaignRoom(cid)).emit('dm:thinking', true);
+  // A co-GM game with Recaps off opens straight onto the GM: no recap, no DM "thinking" while it would be written.
+  const recap = aiOnFor(cid, 'sessionRecap');
+  if (recap) io.to(campaignRoom(cid)).emit('dm:thinking', true);
   void backfillStoryEvents(cid);
   // First session since the world finished generating: the tile's green dot has done its job.
   void (async () => {
@@ -61,9 +64,11 @@ export async function startSession(cid: string): Promise<void> {
       await healBoards(cid);
       await emitQuests(cid);
 
-      const { text } = await runRecap(cid);
-      await postChat(cid, { text, senderName: 'Virtual DM', timestamp: Date.now() }, 'all',
-        to => to.emit('session:recap', { text, senderName: 'Virtual DM' }));
+      if (recap) {
+        const { text } = await runRecap(cid);
+        await postChat(cid, { text, senderName: 'Virtual DM', timestamp: Date.now() }, 'all',
+          to => to.emit('session:recap', { text, senderName: 'Virtual DM' }));
+      }
       // The gates opened between sessions after the party tried to leave.
       await announceGatesOpen(cid);
     } catch (err) {

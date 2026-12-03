@@ -4,6 +4,7 @@ import { pendingRecruitDc } from './recruit.ts';
 import { pendingObstacleDc, lightFor, OBSTACLE_VALUES } from './dungeon/obstacle.ts';
 import { inferDc } from './inferDifficulty.ts';
 import { hiddenInReach } from './dungeon/runtime.ts';
+import { humanGmAtTable } from './coGm/gateCache.ts';
 
 /**
  * The DCs a player's roll is measured against, gathered before it's rolled so the roll stages (rollPipeline.ts) can
@@ -50,7 +51,8 @@ export async function checkDcs(cid: string, char: Character, skill: string | und
     skill ? await pendingObstacleDc(cid, char.name, skill, dungeon, char) : undefined,
     ...searched,
   ].filter((n): n is number => n !== undefined);
-  if (!found.length) found.push(...(requested = [await inferDc(cid, char, `${label} check`) + lightTerm]));
+  // With a human GM at the table, nothing set means the GM says how it went (docs/CO-GM.md): no DC is guessed.
+  if (!found.length && !humanGmAtTable(cid)) found.push(...(requested = [await inferDc(cid, char, `${label} check`) + lightTerm]));
   return { all: [...new Set(found)].sort((a, b) => a - b), requested };
 }
 
@@ -61,8 +63,10 @@ export function dcOutcome(total: number, dcs: readonly number[]): string | undef
   return dcs.length === 1 ? (reached ? 'success' : 'failure') : `reaches ${reached} of ${dcs.length}`;
 }
 
-/** A save's DCs: the DM's request, or — nothing set one — inferred from what threatens them (inferDc). Never empty. */
+/** A save's DCs: the DM's request, or — nothing set one — inferred from what threatens them (inferDc). Empty only with
+ * a human GM at the table, who says how it went. */
 export async function saveDcs(cid: string, char: Character, stat: string): Promise<number[]> {
   const requested = takeRequested(cid, char.name, 'save', saveName(stat));
-  return requested.length ? requested : [await inferDc(cid, char, `${STAT_FULL[stat.slice(0, 3).toUpperCase()] ?? stat} save`)];
+  if (requested.length || humanGmAtTable(cid)) return requested;
+  return [await inferDc(cid, char, `${STAT_FULL[stat.slice(0, 3).toUpperCase()] ?? stat} save`)];
 }

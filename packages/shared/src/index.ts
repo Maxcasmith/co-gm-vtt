@@ -30,6 +30,8 @@ export * from "./types/dungeonHazards.ts";
 export * from "./types/threads.ts";
 export * from "./types/questlines.ts";
 export * from "./types/config.ts";
+export * from "./types/aiGroups.ts";
+export * from "./types/coGmFight.ts";
 export * from "./narrator.ts";
 export * from "./types/world.ts";
 export * from "./types/storyEvents.ts";

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { setGameVoices } from './narration.ts';
 import { io } from 'socket.io-client';
 import type { ChatPayload, Character, EnemyStatBlock, TokenPosition, Dungeon, Quest, QuestlineSummary, QuestLogUpdate, StoryboardQueuePayload, Goal, PartyGroups, CurrencyDenomination, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, CalendarStart } from 'shared';
 import type { Manoeuvre, Item, Weapon, Armor, Consumable, Ammunition, StoredFamiliar, ActiveCondition, CombatVictory, SpellAcEffect } from 'shared';
@@ -279,6 +280,8 @@ useEffect(() => {
     });
 
     socket.on('session:state', setSessionActive);
+    // A co-GM game: the GM's Voices switch, or the VDM tagged in, decides whether anything is read aloud.
+    socket.on('gm:state', gm => setGameVoices(gm.vdmTagged || gm.ai.voices));
     socket.on('session:first', setFirstSession);
     socket.on('session:ready', () => setIntroDone(true));
     socket.on('storyboard:queue', setStoryboardQueue);

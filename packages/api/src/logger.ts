@@ -6,6 +6,8 @@ const __dir = path.dirname(fileURLToPath(import.meta.url));
 const LOGS_DIR = path.resolve(__dir, '../storage/logs');
 
 export function logError(context: string, err: unknown): void {
+  // A co-GM game's GM switched this AI off (coGm/gate.ts): the caller's fallback ran as meant — not an error.
+  if (err instanceof Error && err.name === 'AiOffError') return;
   mkdirSync(LOGS_DIR, { recursive: true });
 
   const now = new Date();

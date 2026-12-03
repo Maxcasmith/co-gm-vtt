@@ -11,7 +11,7 @@ import { logError } from './logger.ts';
 import { clearHolds } from './dmHold.ts';
 import type { PendingBatch } from './utils/batchWindow.ts';
 import type { ChatAudience } from './partyGroups.ts';
-import type { SocketIdentity } from './socketHandlers/context.ts';
+import type { SocketData } from './socketHandlers/context.ts';
 import type { OpenPoll } from './polls.ts';
 import { corsOptions, cookieOriginGuard } from './presentation/authCookies.ts';
 
@@ -23,14 +23,16 @@ app.use(express.json({ limit: '15mb' }));
 
 export const httpServer = createServer(app);
 // SocketIdentity: the verified character a game socket belongs to (socketHandlers/index.ts's guard).
-export const io = new Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketIdentity>(httpServer, {
-  cors: { origin: '*' },
+export const io = new Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>(httpServer, {
+  cors: corsOptions,
 });
 
 // Every campaign's clients join its own room — emits scoped by campaign instead of one global room
 // every campaign on this server shared. Narrower audiences (a Party Groups track, a fight) aren't
 // rooms: they're resolved to socket ids at emit time — see toSockets/toFight/toTracks.
 export const campaignRoom = (cid: string): string => `campaign:${cid}`;
+/** A co-GM game's GM seats (socketHandlers/gm.ts): what only the GM is told — the creature turn waiting on them, refusals. */
+export const gmRoom = (cid: string): string => `gm:${cid}`;
 // The console.log mirror below has no campaign in scope, so it keeps one server-wide room.
 export const DEBUG_LOG_ROOM = 'debug-log';
 

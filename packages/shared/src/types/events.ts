@@ -1,3 +1,5 @@
+import type { AiGroup, GmState } from "./aiGroups.ts";
+import type { GmCreatureTurn, GmFightEnd, GmFightPick } from "./coGmFight.ts";
 import type { CheckRequest, RollResult, RollBreakdown, EnemyStatBlock, TokenPosition, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, CombatVictory, EnemySkill } from "./combat.ts";
 import type { StudyOption } from "../rules/enemySkill.ts";
 import type { Dungeon, DungeonEntity } from "./dungeon.ts";
@@ -217,6 +219,12 @@ export interface CombatRollEvent {
 export interface CursorPos { x: number; y: number; mapId: string }
 
 export interface ServerToClientEvents {
+  /** Co-GM games only: who runs the table now and the GM's AI switches — on joining, and whenever the GM changes them. */
+  "gm:state": (state: GmState) => void;
+  /** The GM's seat only: what one of its requests couldn't do, and why (out of range, not its turn…). */
+  "gm:refused": (payload: { reason: string }) => void;
+  /** The GM's seat only: the creature turn waiting on the GM, or null when none is. */
+  "gm:turn": (turn: GmCreatureTurn | null) => void;
   /** SaaS: the game owner's AI credits ran out, so the `event` this socket just sent wasn't processed (api credits.ts).
    * Sent only to the sender; the client shows the owner a top-up, everyone else a plain notice, and can send it again. */
   "credits:exhausted": (payload: { event: string }) => void;
@@ -573,6 +581,32 @@ export interface ServerToClientEvents {
 }
 
 export interface ClientToServerEvents {
+  /** The GM's seat only (co-GM games): a line to the whole table as the Game Master. */
+  "gm:say": (payload: { text: string }) => void;
+  /** The GM's seat only: hand the table to the VDM (true) or take it back (false). */
+  "gm:tag": (payload: { vdmTagged: boolean }) => void;
+  /** The GM's seat only: switch one AI group on or off. */
+  "gm:ai": (payload: { group: AiGroup; on: boolean }) => void;
+  /** The GM's seat only: start a fight with these creatures, for every connected player not already fighting. */
+  "gm:fight:start": (payload: { picks: GmFightPick[] }) => void;
+  /** The GM's seat only: end the GM's fight. */
+  "gm:fight:end": (payload: { how: GmFightEnd }) => void;
+  /** The GM's seat only, on that creature's turn: walk it to a cell, within its speed. */
+  "gm:creature:move": (payload: { id: string; gx: number; gy: number }) => void;
+  /** The GM's seat only, on that creature's turn: one swing of its Attack (attacks[attack]) at a target. */
+  "gm:creature:attack": (payload: { id: string; attack: number; targetId: string }) => void;
+  /** The GM's seat only, on that creature's turn: one of its special actions (actions[].id) at a target. */
+  "gm:creature:action": (payload: { id: string; actionId: string; targetId: string }) => void;
+  /** The GM's seat only, on that creature's turn: let the engine's tactics play the rest of it. */
+  "gm:creature:auto": (payload: { id: string }) => void;
+  /** The GM's seat only: end the creature turn the GM is running. */
+  "gm:turn:end": () => void;
+  /** The GM's seat only: give these characters XP. */
+  "gm:xp": (payload: { characterIds: string[]; amount: number }) => void;
+  /** The GM's seat only: ask a player for a check (a skill, or an ability for a save). The GM says how it went. */
+  "gm:check": (payload: { player: string; skill: string; type: "check" | "save" }) => void;
+  /** The GM's seat only: hand a player an item (by name) and/or gold. */
+  "gm:give": (payload: { player: string; item?: string; gold?: number }) => void;
   "roll:check": (payload: {
     campaignId: string;
     characterId: string;

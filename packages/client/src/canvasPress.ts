@@ -7,7 +7,10 @@ import { bfsReachable } from './canvas/geometry.ts';
 import { inArea, resolveAoeOrigin, nearestRingCell } from './canvas/aoe.ts';
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 
-export function makePressAction({ elevations, partMenu, targetingRef, sessionActive, encounter, isMyTurnRef, aimsAtParts, enemyAt, dungeonPanRef, reachCells, setPartMenu, setPartHover, isPanningRef, panStartRef, dungeon, tokenPositions, dungeonZoomRef, allyAt, player, aoeMouseRef, movingIllusionRef, characterId, armStairsRecenter, connected, multiTargetsRef, setMultiTargetsPicked, deadCreatureIds, invisible, attackEnemy, reachableRef, speed, visibleCells, combatReachableRef, movementRemaining, moveCostMultiplier, dragRef, dragOffset, companions }: {
+/** What the GM's map hands the Canvas: the creature they may drag (its turn waits on them), and a token picked. */
+export interface GmPress { dragId?: string | null; onPick?: (tokenId: string) => void }
+
+export function makePressAction({ elevations, partMenu, targetingRef, sessionActive, encounter, isMyTurnRef, aimsAtParts, enemyAt, dungeonPanRef, reachCells, setPartMenu, setPartHover, isPanningRef, panStartRef, dungeon, tokenPositions, dungeonZoomRef, allyAt, player, aoeMouseRef, movingIllusionRef, characterId, armStairsRecenter, connected, multiTargetsRef, setMultiTargetsPicked, deadCreatureIds, invisible, attackEnemy, reachableRef, speed, visibleCells, combatReachableRef, movementRemaining, moveCostMultiplier, dragRef, dragOffset, companions, gm }: {
   /** Height off the ground by participant id (combat:elevation:update) — height counts in range and areas. */
   elevations: Record<string, number>;
   partMenu: { x: number; y: number; enemy: EnemyStatBlock; parts: string[]; } | null;
@@ -47,6 +50,8 @@ export function makePressAction({ elevations, partMenu, targetingRef, sessionAct
   dragRef: RefObject<{ id: string; x: number; y: number; } | null>;
   dragOffset: RefObject<{ x: number; y: number; }>;
   companions: TurnOrderEntry[];
+  /** The GM's seat (coGm/GmMap.tsx): no token of their own, no turn gate. */
+  gm?: GmPress;
 }) {
 function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | undefined {
 
@@ -93,6 +98,25 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
     const hdCellSz = CELL * dungeonZoomRef.current;
     const mx = rawMx - panX;
     const my = rawMy - panY;
+
+    // The GM drags the creature whose turn waits on them (the drop sends its id through vtt:token:move); a press on
+    // any other token picks it.
+    if (gm) {
+      const hit = Object.keys(tokenPositions).find(id => {
+        const p = tokenPositions[id]!;
+        return Math.hypot(mx - (p.gx * hdCellSz + hdCellSz / 2), my - (p.gy * hdCellSz + hdCellSz / 2)) <= TOKEN_R;
+      });
+      if (!hit) return;
+      e.preventDefault();
+      if (hit !== gm.dragId) return () => gm.onPick?.(hit);
+      const p = tokenPositions[hit]!;
+      const cx = p.gx * hdCellSz + hdCellSz / 2, cy = p.gy * hdCellSz + hdCellSz / 2;
+      reachableRef.current = null;
+      dragRef.current = { id: hit, x: cx + panX, y: cy + panY };
+      dragOffset.current = { x: rawMx - (cx + panX), y: rawMy - (cy + panY) };
+      e.currentTarget.style.cursor = 'grabbing';
+      return;
+    }
 
     // A healing item (InventoryTab): yourself or a party member within 5 ft — exploring a dungeon, or on your turn in a fight.
     if (targetingRef.current?.kind === 'item' && (exploring || isMyTurnRef.current)) {

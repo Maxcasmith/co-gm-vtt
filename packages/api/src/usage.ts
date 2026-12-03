@@ -80,6 +80,9 @@ export function withUsageTags<T>(more: Tags, fn: () => T): T {
   return tags.run({ ...tags.getStore(), ...more }, fn);
 }
 
+/** The tags of the call in flight — its game, feature, payer. */
+export const usageTags = (): Readonly<Tags> | undefined => tags.getStore();
+
 /** A provider's token counts for the call in flight. */
 export function reportUsage(usage: Usage | null): void {
   const current = call.getStore();

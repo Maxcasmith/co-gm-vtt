@@ -1,4 +1,5 @@
 import path from 'path';
+import { aiOnFor } from './coGm/gate.ts';
 import { conversationOf } from './dungeon/runtime.ts';
 import { handInFromAsk, onlyAsks, rewardFromSpeech } from './quests/effects.ts';
 import { sendSpeech } from './speech.ts';
@@ -513,6 +514,8 @@ export function lockpickChecksToItemUse(
  * track(s) see the reply, and the DM only sees the chat those tracks saw. */
 export function dispatchDMResponse(cid: string, audience: ChatAudience, combatEndedNear?: { gx: number; gy: number }[]): void {
   if (!activeSessions.has(cid)) return;
+  // A co-GM game with Narration off: the GM answers the table, so no DM turn opens (and nobody sees it "thinking").
+  if (!aiOnFor(cid, 'dmChatResponse')) return;
   void audienceTracks(cid, audience).then(async tracks => {
     const to = await toTracks(cid, tracks);
     // A combat-victory aftermath is its own turn — nothing to wait for.
@@ -545,6 +548,7 @@ const BEAT_NOTE = 'Nobody at the table spoke: the players are letting the scene 
  * busy or a line is waiting in the batch window — what a player types always comes first. */
 export function continueScene(cid: string, audience: ChatAudience): void {
   if (!activeSessions.has(cid)) return;
+  if (!aiOnFor(cid, 'dmChatResponse')) return;
   void audienceTracks(cid, audience).then(async tracks => {
     const key = dmQueueKey(cid, tracks);
     if (dmBatch.has(key) || turnsView(key).turns.some(done => !done)) return;

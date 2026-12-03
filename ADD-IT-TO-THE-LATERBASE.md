@@ -4005,3 +4005,65 @@ the balance/billing pages (then roll usage rows up per day/campaign); untagged c
 **Progress log:**
 - 2026-12-02: built: packs ($5/$10/$25), the Cloud subscription's 1,500-credit monthly allowance, per-request gate,
   in-game out-of-credits modal and menu counter, Billing card.
+
+---
+
+### Co-GM chunk 1: what's simplified for now (2026-12-03)
+
+**What we accepted:**
+- **The sync AI check needs the game's usage tags** (`coGm/gate.ts`). Socket handlers and `/api/campaigns/:id`
+  requests carry them, and timers they start inherit them, but work started outside both (a boot-time resume)
+  passes `hasFeatureProvider` / `imageFeatureOn` as if full AI. Text calls are still caught by the call-time backstop.
+  **Image calls have no backstop.**
+- **Voices are muted on the players' clients** (`narration.ts` `setGameVoices`), not on the server: the TTS routes
+  (`routes/narration.ts`) don't know the game, so a modified client could still ask for speech.
+- **The GM socket hears every player's private events** (reaction offers, toasts) because it sits in each player's
+  socket room. The GM view only renders chat and the GM state for now.
+- **Reserved sender names aren't reserved:** a character named "Game Master" (or "Virtual DM") would have their
+  lines read to the VDM as narration.
+- **Monster turns still run on engine tactics in a co-GM game** until chunk 2 hands them to the GM (monster sheet,
+  uses and recharges). Their narration is gated.
+- **The GM view has no map yet** (an empty world has nothing to show). Chunk 2/3 add it with the editors.
+- **Co-GM games can't start from a module or saved adventure** yet: only an empty world.
+
+**Why deferred:** chunk 1 is the foundation (Max, 2026-12-03: build co-GM bit by bit). Each item belongs to a later
+chunk or needs evidence it matters.
+
+**Trigger to revisit:** a co-GM game shows an image or text call in the usage log while its group is off (find the
+untagged entry point); a GM asks to see private events, or finds them noisy; a player picks a reserved name; chunk
+2 (GM live controls) starts; someone asks to GM a premade adventure.
+
+**Progress log:**
+- 2026-12-03: chunk 1 built: create route, per-game gate, GM socket seat, `gm:*` events, create journey, GM view.
+- 2026-12-03: chunk 2a hands creature turns to the GM (that item is done) and gives the GM view a map. The map
+  shows fights only; towns and dungeons wait for the editors.
+
+### Co-GM chunk 2a: running fights by hand, what's simplified (2026-12-03)
+
+**What we accepted:**
+- **One fight at a time for the GM.** With the party split into two fights, the GM's map, `gm:fight:end` and
+  `gm:turn` follow the first open one (`coGm/fight.ts` `gmFight`, `creatureTurn.ts` `gmTurnNow`). The second fight's
+  creature turns still wait, queued behind the first.
+- **A GM fight takes every connected player not already fighting.** No picking who's in it.
+- **Absent party members join as AI-controlled**, as `rollPlayerInitiatives` does in full AI.
+- **A creature felled mid-walk** (an opportunity attack during `gm:creature:move`) ends its turn through `settle`.
+  This path has no test of its own.
+- **The GM's map plays no combat sounds or effects** (no `useCombatEffects` feed) and shows no token portraits.
+  It is lit as a player's is, so a dark room is dark to the GM too (no fog, but the darkness tint stays).
+- **Items to give come from the shops' list only** (`tradeGoods`): no magic items, no custom item.
+- **GM-judged rolls offer no reroll-on-fail.** A check or save the GM asks for has no DC (`rollDcs.ts`
+  `humanGmAtTable`), so features that trigger on a failed roll (Indomitable, Heroic Inspiration, Fate) are never
+  offered on it. The player can't spend them after the GM calls it a fail.
+
+**Why deferred:** 2a is the smallest version that lets a GM run a fight end to end (Max, 2026-12-03). Each item
+needs a real GM table to show it matters.
+
+**Trigger to revisit:** a GM runs two fights at once; a GM wants some players left out of a fight; a GM asks for
+sounds or portraits on their map, or can't see a dark room; a creature's turn hangs after an opportunity attack;
+a GM wants to give a magic item (the item editor, chunk 3); a player asks to spend Indomitable or Heroic Inspiration
+on a roll the GM called a fail.
+
+**Progress log:**
+- 2026-12-03: built. The browser check found the GM seat's handlers ran untagged, so a won fight's aftermath and
+  Auto's combat lines passed the co-GM gate as full AI (4 small model calls in the check). Fixed: the GM socket is
+  scoped like a player's (`scopeSocketHandlers`), with tests.

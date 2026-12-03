@@ -58,9 +58,10 @@ export function authOrigins(): string[] {
 
 // CORS per request: our own sites get credentialed CORS (the browser may send cookies and read
 // the reply); every other origin keeps the open, cookie-less CORS the api always had (the play
-// client, Electron, LAN hosts).
-export const corsOptions: cors.CorsOptionsDelegate<Request> = (req, callback) => {
-  const origin = req.header("Origin");
+// client, Electron, LAN hosts). Also the socket server's (state.ts), whose requests are plain
+// IncomingMessages: read the header off `headers`, not Express's `req.header()`.
+export const corsOptions: cors.CorsOptionsDelegate = (req, callback) => {
+  const origin = req.headers.origin;
   if (origin && authOrigins().includes(origin)) callback(null, { origin, credentials: true });
   else callback(null, { origin: "*" });
 };

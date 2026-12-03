@@ -1,4 +1,5 @@
 import HomePage from './HomePage.tsx';
+import GmGamePage from './coGm/GmGamePage.tsx';
 import CreateCampaignPage from './create-campaign/CreateCampaignPage.tsx';
 import SavedAdventuresPage from './SavedAdventuresPage.tsx';
 import GamePage from './GamePage.tsx';
@@ -47,6 +48,11 @@ function renderRoute(parts: string[]) {
   // /{campaignId}/game
   if (parts.length === 2 && parts[1] === 'game') {
     return <GamePage campaignId={parts[0]!} />;
+  }
+
+  // /{campaignId}/gm — a co-GM game's GM seat (the server refuses anyone but its GM)
+  if (parts.length === 2 && parts[1] === 'gm') {
+    return <GmGamePage campaignId={parts[0]!} />;
   }
 
   // /{campaignId}/lobby

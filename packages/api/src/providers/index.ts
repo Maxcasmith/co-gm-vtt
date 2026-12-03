@@ -9,6 +9,7 @@ import { logError } from '../logger.ts';
 import { LLM_STUB, stubAdapter } from './stub.ts';
 import { metered, OutOfCreditsError, UnpricedModelError, withUsageTags } from '../usage.ts';
 import { ProviderHttpError, queued } from './queue.ts';
+import { AiOffError, aiAllowedHere, assertAiAllowed } from '../coGm/gate.ts';
 
 export type { ChatMessage } from './claude.ts';
 export type { JsonFormat } from './jsonFormat.ts';
@@ -189,13 +190,32 @@ export function getWorkflowForFeature(config: AppConfig, feature: TextFeature): 
 }
 
 export function hasFeatureProvider(config: AppConfig, feature: TextFeature): boolean {
+  if (!aiAllowedHere(feature)) return false;
   if (LLM_STUB) return true;
   const workflow = getWorkflowForFeature(config, feature);
   return !!workflow && workflow.models.length > 0;
 }
 
 export function getFeatureProvider(config: AppConfig, feature: TextFeature): StoryProviderAdapter {
-  if (LLM_STUB) return stubAdapter;
+  // A co-GM game with this feature's group off (coGm/gate.ts): a provider that refuses every call rather than a throw
+  // here, so a caller that builds an eager fallback (getFeatureProviderOr(…, getFeatureProvider(…))) takes its own
+  // failed-call path, as for any model that failed. hasFeatureProvider says false, for callers that skip up front.
+  const base = !aiAllowedHere(feature) ? refusing(feature) : LLM_STUB ? stubAdapter : taggedChain(config, feature);
+  // Checked again as each call runs: the GM may have switched the group off since this provider was taken.
+  return {
+    complete: async p => { await assertAiAllowed(feature); return base.complete(p); },
+    stream: async (p, cb) => { await assertAiAllowed(feature); return base.stream(p, cb); },
+    chat: async (sys, msgs, json) => { await assertAiAllowed(feature); return base.chat(sys, msgs, json); },
+    validateKey: base.validateKey,
+  };
+}
+
+function refusing(feature: TextFeature): StoryProviderAdapter {
+  const refuse = () => Promise.reject(new AiOffError(feature));
+  return { complete: refuse, stream: refuse, chat: refuse, validateKey: async () => false };
+}
+
+function taggedChain(config: AppConfig, feature: TextFeature): StoryProviderAdapter {
   const workflow = getWorkflowForFeature(config, feature);
   if (!workflow) throw new Error(`No enabled workflow configured for "${feature}"`);
   const chain = buildChainAdapter(workflow.models, config);
@@ -218,5 +238,6 @@ export function getFeatureProviderOr(config: AppConfig, feature: TextFeature, fa
 /** Whether an enabled image workflow ticks `feature` — the gate every image pipeline checks before generating.
  * Settings › Development › Skip art generation (devSkipArt) closes it for all of them in development. */
 export const imageFeatureOn = (config: AppConfig, feature: ImageFeature) =>
-  !(config.devSkipArt && process.env.NODE_ENV === 'development')
+  aiAllowedHere(feature)
+  && !(config.devSkipArt && process.env.NODE_ENV === 'development')
   && config.workflows.some(w => w.type === 'image' && w.enabled && w.features.includes(feature));

@@ -4,7 +4,7 @@ import { critsFromClose } from '@/combat/conditions/restrictions.ts';
 import { attackRollStages } from './rollPipeline.ts';
 import { COVER_BONUS, attackDamageType, gapFt, calcAC, grappleAttackSources, grapplerOf, featurePick, hasFightingStyle, hasOriginFeat, isWeapon, equippedShield, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
 import { getCharacter, updateCharacter, listCharacters, getConfig, getHouseRules } from '../../storage.ts';
-import { getFeatureProvider } from '../../providers/index.ts';
+import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
 import { generateCombatFlavour, postFlavourInOrder } from '../../session-processor/imagePrompts.ts';
 import { Participant } from '../../domain/encounter.ts';
 import type { Creature } from '../../domain/creature.ts';
@@ -343,6 +343,7 @@ export async function resolveCreatureAttack(
   toFight(encounter).emit('combat:attack:result', atkResult);
 
   const cfg = await getConfig();
+  if (!hasFeatureProvider(cfg, 'combatNarration')) return;
   const cfgAdapter = getFeatureProvider(cfg, 'combatNarration');
   // Behind any hero's line still coming, so the log reads in the order the blows landed.
   await postFlavourInOrder(cid, generateCombatFlavour(atkResult, cfgAdapter),

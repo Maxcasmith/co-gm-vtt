@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import type { CompendiumMeta, CrawlCombat, PuzzleDifficulty, SavedAdventureMeta, WorldConcept } from 'shared';
+import type { AiGroup, CompendiumMeta, CrawlCombat, PuzzleDifficulty, SavedAdventureMeta, WorldConcept } from 'shared';
+import { AI_GROUPS_OFF } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { Journey } from '../components/Journey/Journey.tsx';
 import ChooseSourceStep, { type Choice } from './ChooseSourceStep.tsx';
@@ -8,6 +9,9 @@ import ConceptsStep from './ConceptsStep.tsx';
 import TitleStep from './TitleStep.tsx';
 import NameStep from './NameStep.tsx';
 import GeneratingStep from './GeneratingStep.tsx';
+import ModeStep, { type GameMode } from './ModeStep.tsx';
+import CoGmNameStep from './CoGmNameStep.tsx';
+import AiSwitches from '../coGm/AiSwitches.tsx';
 import { passwordsMismatch } from './passwordUtils.ts';
 import { useAppMeta } from '../AppMetaContext.tsx';
 import { credentialsFor } from '../sessionControl.ts';
@@ -15,19 +19,21 @@ import '../app.css';
 
 const API = `http://${window.location.hostname}:3001`;
 
-type Step = 'choose' | 'prompts' | 'concepts' | 'title' | 'name' | 'generating';
+type Step = 'mode' | 'choose' | 'prompts' | 'concepts' | 'title' | 'name' | 'gmName' | 'gmAi' | 'generating';
 type Source = 'new' | 'module' | 'adventure';
 
 // Which rail entries show depends on the path taken: a fresh campaign goes through concepts
 // then a rename step, a dungeon crawl skips concepts (matches the 'prompts' handler's own
 // branch) but still gets the rename step, module/adventure skip straight to naming.
-function railStepsFor(source: Source, campaignType: 'campaign' | 'dungeon-crawl'): Step[] {
+// A co-GM game is named, given its AI switches and made at once: there is nothing to generate.
+function railStepsFor(mode: GameMode | null, source: Source, campaignType: 'campaign' | 'dungeon-crawl'): Step[] {
+  if (mode === 'co-gm') return ['mode', 'gmName', 'gmAi', 'generating'];
   if (source === 'new') {
     return campaignType === 'campaign'
-      ? ['choose', 'prompts', 'concepts', 'title', 'generating']
-      : ['choose', 'prompts', 'title', 'generating'];
+      ? ['mode', 'choose', 'prompts', 'concepts', 'title', 'generating']
+      : ['mode', 'choose', 'prompts', 'title', 'generating'];
   }
-  return ['choose', 'name', 'generating'];
+  return ['mode', 'choose', 'name', 'generating'];
 }
 
 function cacheKey(tags: string[]) { return [...tags].sort().join('|'); }
@@ -46,7 +52,10 @@ export default function CreateCampaignPage() {
   const conceptsCache = useRef<Map<string, WorldConcept[]>>(new Map());
   const initialTags = tagsFromQuery();
 
-  const [step, setStep] = useState<Step>(initialTags.length ? 'prompts' : 'choose');
+  // A ?tags= hand-off is a full-AI game already described: straight to the prompts.
+  const [step, setStep] = useState<Step>(initialTags.length ? 'prompts' : 'mode');
+  const [mode, setMode] = useState<GameMode | null>(initialTags.length ? 'full-ai' : null);
+  const [gmAi, setGmAi] = useState<Record<AiGroup, boolean>>(AI_GROUPS_OFF);
   const [choice, setChoice] = useState<Choice | null>(initialTags.length ? { kind: 'type', type: 'campaign' } : null);
   const [source, setSource] = useState<Source>('new');
   const [campaignType, setCampaignType] = useState<'campaign' | 'dungeon-crawl'>('campaign');
@@ -216,11 +225,36 @@ export default function CreateCampaignPage() {
     }
   }
 
+  async function createCoGm() {
+    setStep('generating');
+    setProgressLines([]);
+    setDone(false);
+    setError('');
+    try {
+      const res = await fetch(`${API}/api/campaigns/co-gm`, {
+        method: 'POST',
+        credentials,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: campaignName, ai: gmAi }),
+      });
+      const body = await res.json() as { id?: string; error?: string };
+      if (!res.ok || !body.id) { setError(body.error ?? 'Could not create the game'); return; }
+      setCampaignId(body.id);
+      await applyGamePassword(body.id);
+      setDone(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Connection failed');
+    }
+  }
+
   function handleChoose(next: Choice) {
     setChoice(next);
   }
 
   async function handleNext() {
+    if (step === 'mode') { setStep(mode === 'co-gm' ? 'gmName' : 'choose'); return; }
+    if (step === 'gmName') { setStep('gmAi'); return; }
+    if (step === 'gmAi') { await createCoGm(); return; }
     if (step === 'choose') {
       if (!choice) return;
       if (choice.kind === 'type') {
@@ -265,6 +299,9 @@ export default function CreateCampaignPage() {
   }
 
   const nextDisabled = {
+    mode: mode === null,
+    gmName: campaignName.trim() === '' || passwordsMismatch(password, confirmPassword),
+    gmAi: false,
     choose: choice === null,
     prompts: tags.length === 0 || loadingConcepts,
     concepts: selectedConcept === null || loadingConcepts,
@@ -277,6 +314,9 @@ export default function CreateCampaignPage() {
   // step's own h1, so the two never drift out of sync.
   function titleFor(s: Step): string {
     switch (s) {
+      case 'mode': return 'How Will You Run It?';
+      case 'gmName': return 'Name Your Game';
+      case 'gmAi': return 'Pick Your AI Help';
       case 'choose': return 'Start a New Game';
       case 'prompts': return campaignType === 'dungeon-crawl' ? 'Describe the Dungeon' : 'Describe Your World';
       case 'concepts': return 'Choose a World';
@@ -285,11 +325,13 @@ export default function CreateCampaignPage() {
         if (source === 'module' && selectedModule) return `Create ${selectedModule.name} Campaign`;
         if (source === 'adventure' && selectedAdventure) return `Play a Copy of ${selectedAdventure.name}`;
         return 'Name It';
-      case 'generating': return done ? (source === 'new' ? 'Generation Started' : 'World Created') : source === 'new' ? 'Starting…' : 'Forging the World…';
+      case 'generating':
+        if (mode === 'co-gm') return done ? 'World Created' : 'Creating…';
+        return done ? (source === 'new' ? 'Generation Started' : 'World Created') : source === 'new' ? 'Starting…' : 'Forging the World…';
     }
   }
 
-  const railSteps = railStepsFor(source, campaignType);
+  const railSteps = railStepsFor(mode, source, campaignType);
   const railIndex = railSteps.indexOf(step);
   // Hide steps ahead of where we are — the rail grows as you progress instead of pre-showing
   // the whole path (which would also be misleading before a path is even committed to).
@@ -315,10 +357,35 @@ export default function CreateCampaignPage() {
         )
       ) : (
         <Button onClick={() => void handleNext()} disabled={nextDisabled}>
-          {loadingConcepts ? 'Generating…' : 'Next'}
+          {loadingConcepts ? 'Generating…' : step === 'gmAi' ? 'Create Game' : 'Next'}
         </Button>
       )}
     >
+      {step === 'mode' && <ModeStep title={titleFor('mode')} selected={mode} onChoose={setMode} />}
+
+      {step === 'gmName' && (
+        <CoGmNameStep
+          title={titleFor('gmName')}
+          name={campaignName}
+          onNameChange={setCampaignName}
+          password={password}
+          onPasswordChange={setPassword}
+          confirmPassword={confirmPassword}
+          onConfirmPasswordChange={setConfirmPassword}
+          onSubmit={() => void handleNext()}
+        />
+      )}
+
+      {step === 'gmAi' && (
+        <div className="create-step">
+          <div className="modal-header">
+            <h1 className="modal-title">{titleFor('gmAi')}</h1>
+            <p className="modal-hint">All off makes a plain VTT. Change any of these from the game at any time.</p>
+          </div>
+          <AiSwitches ai={gmAi} onChange={(group, on) => setGmAi(a => ({ ...a, [group]: on }))} />
+        </div>
+      )}
+
       {step === 'choose' && (
         <ChooseSourceStep
           title={titleFor('choose')}
@@ -400,7 +467,19 @@ export default function CreateCampaignPage() {
         />
       )}
 
-      {step === 'generating' && (
+      {step === 'generating' && mode === 'co-gm' && (
+        <div className="create-step">
+          <div className="modal-header"><h1 className="modal-title">{titleFor('generating')}</h1></div>
+          {error && <p className="modal-error">{error}</p>}
+          {done && (
+            <p className="modal-success">
+              <strong>{campaignId}</strong>: your empty world is ready. Head to the lobby and join as GM to start building it.
+            </p>
+          )}
+        </div>
+      )}
+
+      {step === 'generating' && mode !== 'co-gm' && (
         <GeneratingStep
           title={titleFor('generating')}
           done={done}

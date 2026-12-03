@@ -9,6 +9,14 @@ export interface SocketIdentity {
   campaignId: string;
 }
 
+/** A co-GM game's GM (socketHandlers/gm.ts): no character, only the game it runs. */
+export interface GmIdentity {
+  campaignId: string;
+  gm: true;
+}
+
+export type SocketData = SocketIdentity | GmIdentity;
+
 // Every per-connection handler is registered on connection (see index.ts), so all of them close
 // over the same verified identity — passed here as one context object.
 export interface JoinContext extends SocketIdentity {

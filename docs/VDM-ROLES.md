@@ -34,6 +34,9 @@ World events (`api/src/storyEvents/`) split the same way: the events writer (aft
 call are Planning; the Playing VDM reads what fired in places' notes and adds, cancels and learns events with its tags
 (`EVENT_ADD`, `EVENT_CANCEL`, `EVENT_LEARNED`).
 
+A co-GM game (`docs/CO-GM.md`) can switch either hat off, group by group: then the human GM does that job, and every
+VDM-side system must cope with its model call being refused (`AiOffError`) by falling back as for a failed call.
+
 Rule of thumb: if it writes lasting world data, it's Planning. If it produces narration for the
 table right now, it's Playing. A Playing-VDM prompt should only receive the slice of Planning data
 relevant to the current scene, never the whole world.

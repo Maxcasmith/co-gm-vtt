@@ -12,7 +12,7 @@ import { toldBy } from '@/dungeon/facts.ts';
 import { puzzleBlock } from '../dungeon/puzzle.ts';
 import { readChatContext, sceneFor, audienceTracks, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
 import { buildTriagePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, withLanguages, withSpells, withGiverNote, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
-import { PLOT_HOOK_TAGS, isOpenLine, stripDmTags } from 'shared';
+import { GM_SENDER, PLOT_HOOK_TAGS, aiAllowed, isOpenLine, stripDmTags } from 'shared';
 import { lightLeak } from '@/clearProse.ts';
 import type { ChatPayload, Dungeon, Quest, Goal, PlotHookTag, DungeonStory } from 'shared';
 import { logError } from '../logger.ts';
@@ -131,7 +131,7 @@ export async function narrate(provider: StoryProviderAdapter, system: string, me
 }
 
 export function isDmSender(senderName: string): boolean {
-  return senderName === DM_SENDER || senderName.endsWith(' (Virtual DM)');
+  return senderName === DM_SENDER || senderName === GM_SENDER || senderName.endsWith(' (Virtual DM)');
 }
 
 /** Player text goes to the model inside <player> tags so it can never pass for a system line
@@ -394,7 +394,8 @@ export async function processSession(campaignSlug: string): Promise<ProcessResul
   // goal-seeded quests to grow — the crawl recap reads only the archived log and the dungeon itself.
   // The dev toggle skips the same LLM passes during testing; ignored outside development.
   const devSkip = process.env.NODE_ENV === 'development' && config.devSkipSessionProcessing;
-  if (meta?.type === 'dungeon-crawl' || devSkip) {
+  // A co-GM game with Triage off keeps the same archive, with no model pass (coGm/gate.ts).
+  if (meta?.type === 'dungeon-crawl' || devSkip || !aiAllowed(meta, 'sessionTriage')) {
     await archiveChatLog(campaignSlug);
     return { updated: [], created: [], cascaded: [], notes: [] };
   }

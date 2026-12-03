@@ -32,6 +32,8 @@ import { registerSocketHandlers } from './socketHandlers/index.ts';
 import { installCrashLog, logError } from './logger.ts';
 import { LLM_STUB } from './providers/stub.ts';
 import { setBilling } from './usage.ts';
+import { primeGate } from './coGm/gate.ts';
+import { gmRouter } from './coGm/gmRoutes.ts';
 import { billing } from './credits.ts';
 import { scopeCampaignRequest } from './requestScope.ts';
 import { resumeWorldGen } from './worldGen.ts';
@@ -43,6 +45,7 @@ app.use('/api/config', configRouter);
 // Before the campaign routers: every call about one game is tagged with it (credits, usage log).
 app.use('/api/campaigns/:id', scopeCampaignRequest);
 app.use('/api/campaigns', campaignsRouter);
+app.use('/api/campaigns', gmRouter);
 app.use('/api/campaigns', mapsRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/test-battle', testBattleRouter);
@@ -77,6 +80,9 @@ installCrashLog();
 // SaaS charges every game's model calls to its owner's credits (credits.ts). Desktop never does.
 if (process.env.DEPLOY_TARGET === 'saas') setBilling(billing);
 registerSocketHandlers();
+// Before the first connection: co-GM games' AI switches, which the sync provider checks read (coGm/gate.ts). A miss
+// still can't reach a model — each call re-reads its game's world.json — so a failure here only logs.
+await primeGate().catch(err => logError('index:primeGate', err));
 
 const PORT = 3001;
 // The app-wide unlock gate runs off the licenses.json file check, not this table — don't block boot on MySQL.

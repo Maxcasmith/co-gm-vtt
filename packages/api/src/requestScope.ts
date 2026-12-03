@@ -10,8 +10,9 @@ import { signedInUser } from './gameOwner.ts';
 import type { JoinContext } from './socketHandlers/context.ts';
 import { billingOn, withUsageTags } from './usage.ts';
 
-/** Every handler registered on this socket from now on runs tagged with the socket's game and its own gate. */
-export function scopeSocketHandlers(ctx: JoinContext): void {
+/** Every handler registered on this socket from now on runs tagged with the socket's game and its own gate. A GM seat's
+ * too: untagged, its work (a won fight's aftermath) would pass the co-GM AI switches as a full-AI game's. */
+export function scopeSocketHandlers(ctx: Pick<JoinContext, 'socket' | 'campaignId'>): void {
   const { socket } = ctx;
   const on = socket.on.bind(socket);
   socket.on = ((event: string, handler: (...args: unknown[]) => unknown) => on(event as never, ((...args: unknown[]) => {

@@ -811,12 +811,21 @@ one-time behavior, not a bug if you see a slim `WorldActor` missing `ultimateGoa
 campaign's data. See `rest.advanceWorldActorGoals.selfcheck.ts` and
 `storage.worldStateMigration.selfcheck.ts` for the covered behavior.
 
-### The GM is virtual — there is no human GM
+### In a full-AI game the GM is virtual; a co-GM game has a human GM
 
-The "VDM"/GM role in this app is entirely AI-driven. There is no human game master
-approving/adjudicating in the loop. Any feature that says "GM decides X" or "GM reviews Y"
-(e.g. goal-failure adjudication, session-end quest generation) means an AI/LLM pass decides
-it automatically — don't design a human-approval step into these flows unless Max asks for one.
+A **full-AI** game (no `WorldMeta.mode`) has no human game master approving or adjudicating anything.
+Any feature that says "GM decides X" or "GM reviews Y" (e.g. goal-failure adjudication, session-end quest
+generation) means an AI/LLM pass decides it automatically — don't design a human-approval step into these flows
+unless Max asks for one.
+
+A **co-GM** game (`mode: 'co-gm'`, decided with Max 2026-12-03) is run by its owner as a human GM, with each AI
+group switched on or off and a Tag VDM button that hands the table to the VDM and back. Everything about it (the
+switches, the gate in front of every model call, the GM's socket seat) is in `docs/CO-GM.md`. Two things are
+intentional, don't re-flag them: in a co-GM game with a switch off, a model call is *refused* (`AiOffError`) and the
+caller's own failed-call fallback runs, unlogged; and the GM's socket hears every player's private events too.
+Also intentional (chunk 2a): in a co-GM game with the VDM not tagged in, **every creature turn waits on the GM**
+(`coGm/creatureTurn.ts`) — a creature that "never acts" there is waiting for its GM, not stuck. An ally with an owner
+(a summon, a familiar) keeps its usual turn. An absent party member joins a GM fight AI-controlled, as in full AI.
 
 ### DM sometimes narrates a check's outcome instead of requesting the roll
 

@@ -43,6 +43,7 @@ import { parseLlmJson } from '../utils/llmJson.ts';
 import { pickBuildOptions, type PickDecision } from '../characterBuildPick.ts';
 import { logError } from '../logger.ts';
 import { licenseOrJwtMiddleware } from '../presentation/middleware/AuthMiddleware/AuthMiddleware.ts';
+import { createCoGmGame } from '../coGm/createRoute.ts';
 import { clearCampaignRuntimeState } from '../state.ts';
 import { NON_PLAYER_SENDERS } from '../partyGroups.ts';
 import { getStoryboardProgress } from '@/storyboard/progress.ts';
@@ -334,6 +335,9 @@ campaignsRouter.post('/generate', licenseOrJwtMiddleware, async (req, res) => {
     res.end();
   }
 });
+
+// A co-GM game: an empty world its human GM builds (coGm/createRoute.ts) — no generation, so no credits needed.
+campaignsRouter.post('/co-gm', licenseOrJwtMiddleware, createCoGmGame(slugify, uniqueSlug));
 
 // A campaign or crawl whose generation failed carries on from the step that failed.
 campaignsRouter.post('/:id/generation/retry', async (req, res) => {

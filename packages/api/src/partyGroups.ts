@@ -180,6 +180,9 @@ export async function readChatContext(cid: string, audience: ChatAudience): Prom
   return visibleToTracks(log, activeSplit(groups)?.id, tracks);
 }
 
+/** A bracket-wrapped System line: context for the narrator, never shown at the table — not to the GM either. */
+export const isDmContext = (m: ChatPayload): boolean => m.senderName === 'System' && /^\[.*\]$/.test(m.text);
+
 /** A player's Adventure Log: everything said with the party together, every closed split in full
  * (the party has reunited, so there's nothing left to metagame), and — for the live split — only
  * the lines their current track saw. Bracket-wrapped System lines are DM-only context, never shown. */
@@ -188,7 +191,7 @@ export async function chatHistoryFor(cid: string, name: string): Promise<ChatPay
   const liveSplitId = activeSplit(groups)?.id;
   const track = trackOf(groups, name);
   return log.filter(m =>
-    !(m.senderName === 'System' && /^\[.*\]$/.test(m.text))
+    !isDmContext(m)
     && (!m.splitId || m.splitId !== liveSplitId || !!m.trackIds?.includes(track)));
 }
 

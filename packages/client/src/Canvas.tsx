@@ -20,7 +20,7 @@ import { drawFloats, drawScene, type DrawSceneParams } from './canvas/drawScene.
 import { useSceneReady } from './canvas/useSceneReady.ts';
 import type { GroundCache } from './canvas/groundCache.ts';
 import { makeHandleMouseMove } from './canvasMouseMove.ts';
-import { makePressAction } from './canvasPress.ts';
+import { makePressAction, type GmPress } from './canvasPress.ts';
 import './app.css';
 
 // enemy.portraitSrc is a server-relative path ("/api/creatures/..."); client and API are
@@ -58,9 +58,11 @@ interface Props {
   vfx?: HouseRules['vfx'];
   dice3d?: boolean;
   playCombatCue: RefObject<CombatSfxPlayer>;
+  /** The GM's seat (coGm/GmMap.tsx): no fog (pass no player), drag the waiting creature, click to pick a token. */
+  gm?: GmPress;
 }
 
-export default function Canvas({ player, characterId, character, connected, showBattleMap, encounter, companions = [], elevations = {}, tokenUrls, tokenPositions, movementRemaining = 0, moveCostMultiplier = 1, deadCreatureIds, downPlayerNames, deadPlayerNames, dungeon, weather = NO_WEATHER, speed = 30, sessionActive = true, vfx = 'basic', dice3d = false, playCombatCue }: Props) {
+export default function Canvas({ player, characterId, character, connected, showBattleMap, encounter, companions = [], elevations = {}, tokenUrls, tokenPositions, movementRemaining = 0, moveCostMultiplier = 1, deadCreatureIds, downPlayerNames, deadPlayerNames, dungeon, weather = NO_WEATHER, speed = 30, sessionActive = true, vfx = 'basic', dice3d = false, playCombatCue, gm }: Props) {
   const ref            = useRef<HTMLCanvasElement>(null);
   const tokenImgCache  = useRef<Record<string, HTMLImageElement>>({});
   // Keyed by portraitSrc URL (not enemy id/name) — multiple entities of the same creature share
@@ -502,7 +504,7 @@ export default function Canvas({ player, characterId, character, connected, show
    * What a press on the board does. Panning, the part menu and token drags start straight away; anything else
    * (attack, cast, door, stairs, cancel targeting...) comes back as the action to run once the click completes.
    */
-  const pressAction = makePressAction({ elevations, partMenu, targetingRef, sessionActive, encounter, isMyTurnRef, aimsAtParts, enemyAt, dungeonPanRef, reachCells, setPartMenu, setPartHover, isPanningRef, panStartRef, dungeon, tokenPositions, dungeonZoomRef, allyAt, player, aoeMouseRef, movingIllusionRef, characterId, armStairsRecenter, connected, multiTargetsRef, setMultiTargetsPicked, deadCreatureIds, invisible, attackEnemy, reachableRef, speed, visibleCells, combatReachableRef, movementRemaining, moveCostMultiplier, dragRef, dragOffset, companions });
+  const pressAction = makePressAction({ elevations, partMenu, targetingRef, sessionActive, encounter, isMyTurnRef, aimsAtParts, enemyAt, dungeonPanRef, reachCells, setPartMenu, setPartHover, isPanningRef, panStartRef, dungeon, tokenPositions, dungeonZoomRef, allyAt, player, aoeMouseRef, movingIllusionRef, characterId, armStairsRecenter, connected, multiTargetsRef, setMultiTargetsPicked, deadCreatureIds, invisible, attackEnemy, reachableRef, speed, visibleCells, combatReachableRef, movementRemaining, moveCostMultiplier, dragRef, dragOffset, companions, gm });
 
   function handleDoubleClick(e: React.MouseEvent<HTMLCanvasElement>) {
     if (!tokenPositions) return;

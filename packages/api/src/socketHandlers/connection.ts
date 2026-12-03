@@ -1,4 +1,5 @@
 import { daylightAt, trackOf } from 'shared';
+import { gmFollow, gmStateOf } from './gm.ts';
 import { historyAsHeard } from '../speech.ts';
 import { computeLightSources } from '../combat/runtime/environment.ts';
 import { readNotes, readManifest, calendarOf, listCharacters, loadDungeons, loadEncounters, getCharacter } from '../storage.ts';
@@ -28,6 +29,8 @@ export function registerJoin(ctx: JoinContext): void {
   connected.add(player);
   const replaced = playerSocketIds.get(charId);
   playerSocketIds.set(charId, socket.id);
+  gmFollow(campaignId, socket.id);
+  void gmStateOf(campaignId).then(state => { if (state) socket.emit('gm:state', state); });
   logDebug(`[socket] ${player} connected${replaced ? ' (replacing an older socket)' : ''}`);
   const names = playerCharIds.get(campaignId) ?? new Map<string, string>();
   names.set(player, charId);

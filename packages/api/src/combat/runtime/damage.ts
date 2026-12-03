@@ -459,6 +459,16 @@ export async function creatureDied(cid: string, encounter: Encounter, targetId: 
   else if (sideId) await checkMorale(cid, encounter, sideId);
 }
 
+/** Adds `xp` to each character, then tells each owner's sheet to refetch (character:reward:update). Shared by a
+ * victory and a co-GM game's GM handing out XP (coGm/fight.ts). */
+export async function grantXp(cid: string, characterIds: string[], xp: number): Promise<void> {
+  await Promise.all(characterIds.map(id => updateCharacter(cid, id, c => ({ ...c, xp: (c.xp ?? 0) + xp }))));
+  for (const id of characterIds) {
+    const sid = playerSocketIds.get(id);
+    if (sid) io.to(sid).emit('character:reward:update', { characterId: id });
+  }
+}
+
 /**
  * Every enemy is dead, surrendered or fled. A truce side still beside the party turns back first
  * and the fight goes on; otherwise the party wins — XP for every enemy, alive or not.
@@ -498,12 +508,7 @@ export function claimVictory(cid: string, encounter: Encounter): void {
   // until this write completes, so the client refetches once it actually has (same pattern as
   // character:currency:update/rest:result), instead of the sheet staying stale until some
   // unrelated event happens to trigger a refetch.
-  void Promise.all(fightChars.map(p => updateCharacter(cid, p.id, c => ({ ...c, xp: (c.xp ?? 0) + xpPerPlayer })))).then(() => {
-    for (const p of fightChars) {
-      const sid = playerSocketIds.get(p.id);
-      if (sid) io.to(sid).emit('character:reward:update', { characterId: p.id });
-    }
-  });
+  void grantXp(cid, fightChars.map(p => p.id), xpPerPlayer);
   for (const p of fightChars) void creditWin(cid, p.id);
   void chargeFightEndResolve(cid, encounter, 'won').catch(err => logError('resolve:victory', err));
 

@@ -1,4 +1,4 @@
-import type { TestBattleTeam } from 'shared';
+import type { Dungeon, EnemyStatBlock, TestBattleTeam } from 'shared';
 import { Encounter, Participant } from '../domain/encounter.ts';
 import { Creature } from '../domain/creature.ts';
 import { listCharacters, saveDungeon, saveEncounter } from '../storage.ts';
@@ -17,16 +17,25 @@ import { readBoss } from './bosses.ts';
  * AI-controlled members (rollPlayerInitiatives). A chosen boss (bosses.ts) fights with Team 1, or on its own side.
  */
 export async function startTestFight(cid: string, teams: TestBattleTeam[], bossId?: string): Promise<void> {
-  const fighters = (campaignPlayers.get(cid) ?? []).filter(name => connected.has(name) && !fightOf(cid, name));
-  if (!fighters.length) throw new Error('Nobody is connected');
   if (bossId && !teams.length) teams = [{ id: 'boss', counts: {} }];
   const built = [...(bossId ? [{ teamId: teams[0]!.id, statBlock: await readBoss(bossId) }] : []), ...buildTeams(teams)];
+  const sideNames = new Map(teams.map((t, i) => [t.id, `Team ${i + 1}`]));
+  await startPickedFight(cid, built, sideNames, await readTestArena());
+}
+
+/**
+ * A fight with these creatures for every connected player not already fighting, in `saved` (or a fresh battle room),
+ * with no model call: the Test Battle's and a co-GM game's GM's (coGm/fight.ts). Throws a reason to show when it can't.
+ */
+export async function startPickedFight(cid: string, built: { teamId: string; statBlock: EnemyStatBlock }[], sideNames: Map<string, string>, saved?: Dungeon | null): Promise<void> {
+  const fighters = (campaignPlayers.get(cid) ?? []).filter(name => connected.has(name) && !fightOf(cid, name));
+  if (!fighters.length) throw new Error('Nobody is connected');
   if (!built.length) throw new Error('Add at least one enemy');
 
   const fight = Encounter.empty(cid);
   fight.pendingPlayerNames.push(...fighters);
   registerFight(cid, fight);
-  const arena = openArena(cid, fight, undefined, await readTestArena());
+  const arena = openArena(cid, fight, undefined, saved);
   // Spawned here rather than left to the client's entrance placement: the AI-controlled party members
   // anchor their own spawn on a fighter's token (rollPlayerInitiatives), so it has to exist first.
   const room = arena.rooms[0]!;
@@ -42,7 +51,6 @@ export async function startTestFight(cid: string, teams: TestBattleTeam[], bossI
   });
   await rollPlayerInitiatives(cid, fight, await listCharacters(cid), fighters);
 
-  const sideNames = new Map(teams.map((t, i) => [t.id, `Team ${i + 1}`]));
   for (const { teamId, statBlock } of built) {
     const creature = Creature.from(statBlock);
     fight.team(teamId, sideNames.get(teamId) ?? teamId).addParticipant(new Participant({

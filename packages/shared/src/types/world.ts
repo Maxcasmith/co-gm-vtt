@@ -6,6 +6,7 @@ import type { CalendarStart } from "../calendar.ts";
 import type { TempUnit } from "../climate.ts";
 import type { PuzzleDifficulty } from "./puzzles.ts";
 import type { StoryboardMusic } from "./storyboard.ts";
+import type { AiGroup } from "./aiGroups.ts";
 
 export interface WorldConcept {
   name: string;
@@ -51,6 +52,8 @@ export interface Campaign {
    * (yellow, campaigns only) while the background world passes run; 'ready' (green) once it's all
    * done — until a session starts after that. Absent otherwise (the tile shows no dot). */
   worldStatus?: "pending" | "failed" | "building" | "ready";
+  /** WorldMeta.mode: 'co-gm' when a human GM runs it. */
+  mode?: WorldMeta["mode"];
   /** Generated as a small test world (AppConfig.devTestWorlds). */
   testWorld?: boolean;
   /** A dungeon crawl whose story has ended (ending.json): its lobby leads to the Hall of Fame, not back into play. */
@@ -123,6 +126,12 @@ export interface WorldMeta {
   /** The signed-in account that created this game (SaaS) — only it may start and end sessions (api gameOwner.ts).
    * Unset on desktop installs (no browser login there) and on games made before this field existed. */
   ownerUserId?: string;
+  /** 'co-gm': a human GM (the owner) runs the table, with AI only where `gm` switches it on (docs/CO-GM.md).
+   * Unset means a full-AI game — every game made before co-GM existed, and every one made the old way. */
+  mode?: "co-gm";
+  /** Co-GM games only. `ai`: the GM's switch per AiGroup. `vdmTagged`: the VDM has taken over — every feature runs
+   * as in a full-AI game until the GM tags back out, which restores `ai` as it was. */
+  gm?: { ai: Record<AiGroup, boolean>; vdmTagged: boolean };
 }
 
 /** Which ability-score generation methods a game's character creation offers. At least one
