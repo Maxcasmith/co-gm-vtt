@@ -23,3 +23,60 @@
 .palette-header { padding: 10px 16px 8px; border-bottom: 1px solid var(--border); }
 .palette-clock { color: var(--text-muted); font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; }
 
+
+/* ── Right HUD rail (GamePage) ───────────────────────────────────────────────
+   Everything on the right edge — place panel, rest/downtime/poll modals, chat quote, toasts, pinned
+   shortcuts — lives in one rail. When the side journal opens the rail translates left by the dock's
+   width on the dock's own timing (journal.css), so it all stays on screen and moves as one.
+   One column, every piece flush to the same right edge: panels (place, rest, downtime) in the top
+   half, pinned shortcuts pinned to the vertical centre (they never move when a panel opens),
+   poll/chat/toasts in the bottom half. A panel taller than its half scrolls inside it.
+   The transform makes the rail the containing block and stacking context for its children: they sit at the rail's z-index, and anything inside that
+   needs the full viewport (a scrim) must portal out. */
+.hud-right {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  max-width: calc(100vw - 32px - var(--journal-dock-w, 0px));
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  justify-items: end;
+  row-gap: 12px;
+  z-index: 700; /* under the full-screen overlays (800+) and the intro curtain (790) */
+  pointer-events: none;
+  transform: translateX(calc(-1 * var(--journal-dock-w, 0px)));
+  transition: transform var(--journal-dock-slide);
+}
+.hud-right-top, .hud-right-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  min-height: 0;
+  max-width: 100%;
+}
+.hud-right-top { grid-row: 1; align-self: start; max-height: 100%; }
+.hud-right-bottom { grid-row: 3; align-self: end; max-height: 100%; }
+.hud-right-host { display: contents; }
+
+/* ── Customize HUD (HudShortcuts.tsx) ──────────────────────────────────────── */
+
+/* Pinned overlay buttons: the rail's middle row, so always at the viewport's vertical centre. */
+.hud-shortcuts {
+  pointer-events: auto;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 6px;
+}
+/* Square: Tooltip's screen-reader text is a child, so Button's own .btn--icon-only never applies. */
+.hud-shortcut.btn { width: 44px; height: 44px; padding: 0; background: var(--surface); border-color: var(--border); color: var(--platinum); box-shadow: 0 4px 14px rgb(0 0 0 / 0.45); }
+.hud-shortcut.btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--gold); color: var(--gold); }
+.hud-shortcut .menu-icon { width: 22px; height: 22px; }
+
+.hud-settings-panel { max-width: 420px; margin: auto; padding-bottom: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.hud-settings-hint { color: var(--text-muted); font-size: 13px; margin: 0 0 16px; }
+.hud-settings-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.hud-settings-row { display: flex; align-items: center; gap: 10px; padding: 6px 4px; cursor: pointer; }
+.hud-settings-label { color: var(--text); }

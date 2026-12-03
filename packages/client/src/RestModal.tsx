@@ -129,7 +129,7 @@ export default function RestModal({ character, inTown }: Props) {
       <div className="rest-modal">
         <div className="rest-modal-header">
           <span className="rest-modal-title">{result.restType === 'long' ? 'Long Rest' : 'Short Rest'}</span>
-          <Button variant="ghost" className="rest-modal-close" onClick={() => setOpen(false)}>×</Button>
+          <Button variant="outline" color="secondary" className="sheet-close rest-modal-close" onClick={() => setOpen(false)}>×</Button>
         </div>
 
         <div className="rest-result">
@@ -171,7 +171,7 @@ export default function RestModal({ character, inTown }: Props) {
     <div className="rest-modal">
       <div className="rest-modal-header">
         <span className="rest-modal-title">Rest</span>
-        <Button variant="ghost" className="rest-modal-close" onClick={() => setOpen(false)}>×</Button>
+        <Button variant="outline" color="secondary" className="sheet-close rest-modal-close" onClick={() => setOpen(false)}>×</Button>
       </div>
 
       <p className="rest-modal-desc">

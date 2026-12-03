@@ -41,12 +41,12 @@
   to { opacity: 1; transform: none; }
 }
 
+/* Outside the board, at the shared overlay × spot (centre 50px down, 48px in from the right — character-sheet-overlay.css). */
 .missive-board-close {
-  position: absolute;
-  top: 20px;
-  right: 26px;
-  font-size: 22px;
-  color: #e9d8b4;
+  position: fixed;
+  top: 34px;
+  right: 32px;
+  z-index: 1;
 }
 
 /* The brass nameplate along the top rail. */
@@ -196,7 +196,7 @@
   line-height: 1.7;
 }
 .doc-page--missive .doc-page-close {
-  color: #5a3c19;
+  --btn-color: #5a3c19;
 }
 
 /* Take this notice: solid maroon on the paper, as the class figure panel's call to action (character-creation/TileGrid.css). */

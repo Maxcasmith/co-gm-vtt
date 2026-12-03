@@ -75,7 +75,7 @@ export default function ItemDetailSidebar({ subject, adminToken, onClose, onIcon
         {subject && (
           <>
             <div className="item-detail-sidebar-header">
-              <Button variant="outline" color="secondary" className="item-detail-sidebar-close" onClick={onClose} aria-label="Close">×</Button>
+              <Button variant="outline" color="secondary" className="sheet-close item-detail-sidebar-close" onClick={onClose} aria-label="Close">×</Button>
               <ItemIcon className="item-detail-sidebar-icon" name={subject.name} iconPath={subject.iconPath} />
               <h2 className="settings-title">{subject.name}</h2>
             </div>

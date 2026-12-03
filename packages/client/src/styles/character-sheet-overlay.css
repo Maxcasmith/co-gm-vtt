@@ -11,6 +11,41 @@
   backdrop-filter: blur(7px);
 }
 
+/* One header for every full-screen overlay: as wide as the widest (Calendar / Shortcuts, 100vw - 64px), centred on
+ * the viewport, so the title row, its rule and the × sit in the same place whichever overlay is open. The header
+ * overflows narrower panels evenly both sides; the × is pinned 10px down a 52px row (the portrait's height) so its
+ * centre stays at 50px from the top whatever the title block holds. Boxed dialogs (HUD settings, trade, rest) keep
+ * their own header. Quest book / missive board have no header; their × is pinned to the same spot instead. */
+.journal-scrim .journal-panel:not(.hud-settings-panel) > .journal-header,
+.sheet-panel > .sheet-topbar,
+.shop-ov-panel > .shop-ov-header {
+  width: var(--overlay-header-w);
+  min-height: 52px;
+  padding: 24px 0 20px;
+  align-self: center;
+}
+.journal-scrim .journal-panel:not(.hud-settings-panel) > .journal-header > .sheet-close,
+.sheet-panel > .sheet-topbar > .sheet-close,
+.shop-ov-panel > .shop-ov-header > .sheet-close {
+  align-self: flex-start;
+  margin-top: 10px;
+}
+/* Character sheet: portrait and Rest stay inside the panel, flush with its content edges; only the × moves out,
+ * pinned to the shared spot. */
+.sheet-panel > .sheet-topbar.sheet-topbar--panel {
+  width: auto;
+  align-self: stretch;
+  /* Zero on wide screens; on narrow ones (panel margin under 72px) clears the pinned × (32px in, 32px wide, + 8px gap).
+   * The % is the panel's content width, so (100vw - 100%) / 2 is the space right of the content. */
+  padding-right: max(0px, 72px - (100vw - 100%) / 2);
+}
+.sheet-panel > .sheet-topbar--panel > .sheet-close {
+  position: fixed;
+  top: 34px;
+  right: 32px;
+  margin: 0;
+}
+
 .sheet-scrim {
   position: fixed;
   inset: 0;
@@ -33,8 +68,12 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  max-width: 1100px;
+  /* Clip vertically only: the shared overlay header is wider than this panel and must show past its sides. */
+  overflow-y: clip;
+  min-height: 0;
+  /* Border-box so the padding never pushes it past the viewport (which would shift the shared header off-centre). */
+  box-sizing: border-box;
+  max-width: 1180px;
   width: 100%;
   margin: 0 auto;
   padding: 0 40px;
@@ -73,23 +112,17 @@
 .sheet-inspiration-star { font-size: 16px; line-height: 1; }
 
 
+/* Every close ×: an outline secondary Button in white (border + glyph) so it reads clearly over any overlay. */
 .sheet-close {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
+  --btn-color: #fff;
   width: 32px;
   height: 32px;
+  padding: 0;
   border-radius: 6px;
-  cursor: pointer;
-  font-size: 18px;
+  font-size: 20px;
   line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   flex-shrink: 0;
-  transition: color 80ms, border-color 80ms;
 }
-.sheet-close:hover { color: var(--text); border-color: var(--text-muted); }
 
 .sheet-hp-strip {
   display: flex;

@@ -16,10 +16,9 @@ export default function CombatLogWidget({ open, showText }: Props) {
     }
   }, [entries, open]);
 
-  if (!open) return null;
-
+  // Always mounted so it can slide out; the --open class drives the transition.
   return (
-    <div className="combat-log-widget">
+    <div className={open ? 'combat-log-widget combat-log-widget--open' : 'combat-log-widget'} aria-hidden={!open}>
       <div className="combat-log-widget-header">Combat Log</div>
       <div className="combat-log-widget-messages" ref={scrollRef}>
         {entries.length === 0 ? (

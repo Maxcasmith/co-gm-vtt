@@ -297,7 +297,7 @@ export default function CharacterSheetOverlay({
   return (
     <div className="sheet-scrim">
       <div className="sheet-panel">
-        <div className="sheet-topbar">
+        <div className="sheet-topbar sheet-topbar--panel">
           {portraitUrl ? (
             <img
               className="sheet-portrait"

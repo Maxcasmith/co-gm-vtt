@@ -125,6 +125,8 @@ export interface DrawInput {
   pins: Map<string, [string, MapLocation]>;
   trackColours: Partial<Record<GroupColor, string>>;
   myTrack: GroupColor | undefined;
+  /** Tracks someone is standing on — an emptied group's hex stays in the map but gets no token. */
+  occupiedTracks: ReadonlySet<GroupColor>;
   previews: RoutePreview[];
   selected: string | null;
   hover: Hex | null;
@@ -338,6 +340,7 @@ export function drawWorldMap(d: DrawInput): void {
   // Party groups: a ring token per track, fanned out when several share a hex.
   const byHex = new Map<string, GroupColor[]>();
   for (const [track, h] of Object.entries(map.groupHexes) as Array<[GroupColor, Hex]>) {
+    if (!d.occupiedTracks.has(track)) continue;
     byHex.set(hexKey(h), [...(byHex.get(hexKey(h)) ?? []), track]);
   }
   for (const [k, tracks] of byHex) {

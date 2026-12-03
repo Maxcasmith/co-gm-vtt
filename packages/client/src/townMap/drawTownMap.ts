@@ -213,6 +213,8 @@ export interface DrawTownInput {
   hub: string | null;
   /** The movement grid (shared townGrid.ts) — faint hexes once zoomed in close enough to walk. */
   grid: TownGrid;
+  /** Draw the grid's faint hexes once zoomed in close enough (default). Off for a look-only town (the World overlay). */
+  showGrid?: boolean | undefined;
   /** Buildings (indices into `town.buildings`) whose roofs are lit gold — the one hovered, the one picked. */
   goldRoofs?: number[] | undefined;
   /** The street or lane (a `town.ways` index) under the pointer — its name glows. */
@@ -410,7 +412,7 @@ export interface TownDrawn {
 }
 
 /** Draws the town. */
-export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, goldRoofs = [], litWay = -1, litBoard = false, drag, tokens, figures = [], litFigure = -1, tone = 'standard', hour }: DrawTownInput): TownDrawn {
+export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, showGrid = true, goldRoofs = [], litWay = -1, litBoard = false, drag, tokens, figures = [], litFigure = -1, tone = 'standard', hour }: DrawTownInput): TownDrawn {
   const art = decor(town, tone);
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -539,7 +541,7 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, gol
   const rows = { from: Math.max(0, Math.floor((view.y0 - grid.minY) / (TOWN_HEX_M * 1.5)) - 1), to: Math.min(grid.cells.length - 1, Math.ceil((view.y1 - grid.minY) / (TOWN_HEX_M * 1.5)) + 1) };
   const cols = { from: Math.max(0, Math.floor((view.x0 - grid.minX) / TOWN_STEP_M) - 1), to: Math.min((grid.cells[0]?.length ?? 1) - 1, Math.ceil((view.x1 - grid.minX) / TOWN_STEP_M) + 1) };
   const corner = [0, 1, 2, 3, 4, 5].map(k => { const a = (Math.PI / 3) * k - Math.PI / 6; return { x: Math.cos(a) * TOWN_HEX_M * z, y: Math.sin(a) * TOWN_HEX_M * z }; });
-  if (cellPx >= GRID_MIN_PX) {
+  if (showGrid && cellPx >= GRID_MIN_PX) {
     ctx.strokeStyle = 'rgba(36, 30, 24, 0.13)';
     ctx.lineWidth = 1;
     ctx.beginPath();

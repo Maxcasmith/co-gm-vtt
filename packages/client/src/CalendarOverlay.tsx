@@ -175,7 +175,7 @@ export default function CalendarOverlay({ open, onClose, calendar, worldTimeSecs
                 className="calendar-temp"
                 placement="below"
                 tabIndex={0}
-                text={`Today's high ${formatTemp(sky.highC, unit)}\nToday's low ${formatTemp(sky.lowC, unit)}`}
+                text={`Today's high and low\nHigh ${formatTemp(sky.highC, unit)}\nLow ${formatTemp(sky.lowC, unit)}`}
                 aria-label={`${formatTemp(sky.tempC, unit)} — today's high ${formatTemp(sky.highC, unit)}, low ${formatTemp(sky.lowC, unit)}`}
               >{formatTemp(sky.tempC, unit)}</Tooltip>
             </span>

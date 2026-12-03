@@ -36,7 +36,7 @@ export default function PartyGroupsModal({ groups, roster, portraitUrls, self, l
     <div className="groups-modal">
       <div className="rest-modal-header">
         <span className="rest-modal-title">Party Groups</span>
-        <Button variant="ghost" className="rest-modal-close" onClick={onClose} aria-label="Close">×</Button>
+        <Button variant="outline" color="secondary" className="sheet-close rest-modal-close" onClick={onClose} aria-label="Close">×</Button>
       </div>
 
       <div className="groups-tracks">

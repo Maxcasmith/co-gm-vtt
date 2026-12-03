@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import type { Character, Player, EnemyStatBlock, Dungeon, Quest, QuestlineSummary, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding, AttackPreview, CalendarStart, SpellAcEffect, CampaignGenre, GenreTone } from 'shared';
-import { formatPrice, HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, dragCostMultiplier, grapplerOf, formatWorldTime, formatCalendarDate, formatClockTime, MARCH_STEP_MS, heatAt, skyAt, skyWith, speedFt, trackTown, findRoomAt, inRoom, RESOLVE_MAX } from 'shared';
+import type { Character, Player, EnemyStatBlock, Dungeon, Quest, QuestlineSummary, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding, AttackPreview, CalendarStart, SpellAcEffect, CampaignGenre, GenreTone, GroupColor } from 'shared';
+import { GROUP_COLORS, formatPrice, HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, dragCostMultiplier, grapplerOf, formatWorldTime, formatCalendarDate, formatClockTime, MARCH_STEP_MS, heatAt, skyAt, skyWith, speedFt, trackTown, findRoomAt, inRoom, RESOLVE_MAX } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { clearLogin, readLogin } from './login.ts';
 import type { Login } from './login.ts';
@@ -15,17 +15,19 @@ import IntroCurtain from './IntroCurtain.tsx';
 import { setSessionRunning, useSessionOwner } from './sessionControl.ts';
 import { useAppMeta } from './AppMetaContext.tsx';
 import PartyMemberOverlay from './PartyMemberOverlay.tsx';
-import CommandPalette from './CommandPalette.tsx';
+import CommandPalette, { type PaletteItem } from './CommandPalette.tsx';
 import CharacterSheetOverlay from './CharacterSheetOverlay.tsx';
 import JournalOverlay from './JournalOverlay.tsx';
 import PartyOverlay from './PartyOverlay.tsx';
-import { AllyNotices, allyPortrait, useAllies } from './allies.tsx';
+import { allyPortrait, useAllies } from './allies.tsx';
+import ItemNotifications from './ItemNotifications.tsx';
 import QuestLog from './QuestLog.tsx';
 import CombatLogOverlay from './CombatLogOverlay.tsx';
 import CombatLogWidget from './CombatLogWidget.tsx';
 import NotesOverlay from './NotesOverlay.tsx';
 import ChatWidget from './ChatWidget.tsx';
 import ShortcutsOverlay from './ShortcutsOverlay.tsx';
+import HudShortcuts from './HudShortcuts.tsx';
 import CalendarOverlay from './CalendarOverlay.tsx';
 import DevModal, { weatherSky, type DevView } from './DevModal.tsx';
 import RestModal from './RestModal.tsx';
@@ -91,6 +93,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [combatLogWidgetOpen, setCombatLogWidgetOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [hudSettingsOpen, setHudSettingsOpen] = useState(false);
+  const [panelHost, setPanelHost] = useState<HTMLDivElement | null>(null); // place panels portal into the right HUD rail
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [devModalOpen, setDevModalOpen] = useState(false);
   // DEBUG_MODE (server env) gates the dev tools; it's also the default for the combat log's plain-text lines.
@@ -149,6 +153,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [partyGroups, setPartyGroups] = useState<PartyGroups | null>(null);
   const [worldMap, setWorldMap] = useState<PlayerWorldMap | null>(null);
   const myTrack = partyGroups ? trackOf(partyGroups, character.name) : undefined;
+  // Tracks someone stands on — a group everyone left keeps its hex server-side but loses its map token.
+  const occupiedTracks = useMemo(() => new Set<GroupColor>(partyGroups ? [character.name, ...Object.keys(partyCharacterIds)].map(n => trackOf(partyGroups, n)) : GROUP_COLORS), [partyGroups, partyCharacterIds, character.name]);
   /** My group's town (null out in the world, or before its map is laid out). */
   const [townState, setTownState] = useState<TownState>({ town: null, hub: null });
   const worldMapInfo = useMemo(() => worldMap && createHexInfo(worldMap), [worldMap]);
@@ -156,8 +162,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [routePreviews, setRoutePreviews] = useState<Record<string, RoutePreview>>({});
   const [selectedPlace, setSelectedPlace] = useState<string | null>(null);
   const [placeDetail, setPlaceDetail] = useState<LocationDetail | null>(null);
-  /** Party notes written about empty world-map hexes (place notes come with the place's detail). */
-  const [hexNotes, setHexNotes] = useState<NotePayload[]>([]);
+  /** Party notes written from a map: empty hexes, places, and the World overlay's continents/islands/seas. */
+  const [mapNotes, setMapNotes] = useState<NotePayload[]>([]);
   const selectedPlaceRef = useRef<string | null>(null);
   // Fetch the open place's panel — again whenever the map changes (a place lit, a visit made).
   useEffect(() => {
@@ -369,7 +375,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     if (feature) narrate(msg.text, feature, msg.npcVoice);
   }), []);
 
-  useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setFirstSession, setIntroDone, setStoryboardQueue, setDmThinking, setDmTurns, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setQuestlines, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }); // eslint-disable-line react-hooks/exhaustive-deps
+  useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setMapNotes, setSessionActive, setFirstSession, setIntroDone, setStoryboardQueue, setDmThinking, setDmTurns, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setQuestlines, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => on('vtt:rest:open', () => {
     setJournalOpen(o => o && journalVariant === 'side' ? false : o);
@@ -579,7 +585,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     plain: { D: debugMode ? () => setDevModalOpen(o => !o) : undefined },
   });
 
-  const paletteItems = [
+  const paletteItems: PaletteItem[] = [
     {
       label: 'Character Sheet',
       description: 'View your full character',
@@ -594,7 +600,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       label: 'Rest',
       description: sessionActive ? 'Take a short or long rest' : 'Session hasn\'t started yet',
       disabled: !sessionActive,
-      onSelect: () => socketRef.current?.emit('rest:open'),
+      onSelect: () => dispatch('vtt:rest:request', {}), // not a raw emit: RestModal reopens a still-open rest off this event
     }] : []),
     {
       label: 'Party',
@@ -638,6 +644,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       description: 'Technical combat output',
       onSelect: () => setCombatLogOpen(true),
     },
+    { label: 'Customize HUD', description: 'Pin on-screen buttons for the overlays you use most', pinnable: false, onSelect: () => setHudSettingsOpen(true) },
     {
       label: 'Shortcuts and Info',
       description: 'Keyboard shortcuts and how the game works',
@@ -647,16 +654,19 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       ? {
           label: 'End Session',
           description: 'Save notes and close the session',
+          pinnable: false,
           onSelect: () => void setSessionRunning(character.campaignId, false, platform),
         }
       : {
           label: 'Start Session',
           description: 'Begin session and get a recap from the Virtual DM',
+          pinnable: false,
           onSelect: () => void setSessionRunning(character.campaignId, true, platform),
         }]),
     {
       label: 'Leave',
       description: 'Disconnect and return to the main menu',
+      pinnable: false,
       onSelect: requestLeave,
     },
   ];
@@ -718,6 +728,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           party={[...new Set([character.name, ...mapAllyNames])].filter(n => !partyGroups || trackOf(partyGroups, n) === myTrack)}
           tokenUrls={tokenUrls}
           weather={skyVfx}
+          panelHost={panelHost}
         />
       )}
       {!showBattleMap && (!townState.town || walking) && worldMap && worldMapInfo && (
@@ -728,18 +739,21 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           hour={(shownTime % 86400) / 3600}
           player={character.name}
           myTrack={myTrack}
+          occupiedTracks={occupiedTracks}
           previews={Object.values(routePreviews).filter(p => p.track === myTrack)}
           selected={selectedPlace}
           detail={placeDetail?.slug === selectedPlace ? placeDetail : null}
-          hexNotes={hexNotes}
+          mapNotes={mapNotes}
           travelBlocked={!sessionActive ? 'Start the session to travel' : inTown ? 'You\'re in town — tell the DM where you\'re heading' : undefined}
           weather={skyVfx}
           onSelect={setSelectedPlace}
           onPreview={emitRoutePreview}
           onTravel={hexes => socketRef.current?.emit('map:travel', { hexes, forceEvent: forceEvents })}
           onSearch={() => socketRef.current?.emit('map:search', { forceEvent: forceEvents })}
+          onEnter={slug => socketRef.current?.emit('map:town:enter', { slug })}
           onAddNote={(text, hex) => dispatch('vtt:note:add', { text, authorName: character.name, ...(selectedPlace ? { locationSlug: selectedPlace } : hex ? { hex } : {}) })}
           onOpenWorld={hasWorldMap ? () => setWorldOpen(true) : undefined}
+          panelHost={panelHost}
         />
       )}
       <PlaceTitleCard map={worldMap} myTrack={myTrack} intro={curtainUp} />
@@ -755,6 +769,10 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           calendar={calendar}
           worldOpen={worldOpen}
           onWorldOpen={setWorldOpen}
+          notes={mapNotes}
+          onAddNote={(text, locationSlug) => dispatch('vtt:note:add', { text, authorName: character.name, locationSlug })}
+          fetchPlace={slug => new Promise(resolve => socketRef.current ? socketRef.current.emit('map:place:get', { slug }, resolve) : resolve(null))}
+          fetchTown={slug => new Promise(resolve => socketRef.current ? socketRef.current.emit('map:town:get', { slug }, resolve) : resolve(null))}
         />
       )}
       <Canvas
@@ -844,7 +862,6 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <TradePicker partners={tradePartners} />
       <TradeModal character={liveCharacter} portraitUrls={portraitUrls} />
       <DevModal open={devModalOpen && debugMode} campaignId={character.campaignId} onClose={() => setDevModalOpen(false)} combatLogText={combatLogText} onCombatLogTextChange={setCombatLogText} forceEvents={forceEvents} onForceEventsChange={setForceEvents} view={devView} onViewChange={setDevView} liveTone={tone} sky={sky} />
-      {!journalOpen && <ChatWidget />}
       {!combatActive && paletteOpens < 3 && <p className="menu-hint">Double tap Space to open Menu</p>}
       {victory && <VictoryScreen data={victory} onDismiss={() => setVictory(null)} />}
       {/* A wiped crawl's failure screen (congrats.failed) waits behind the defeat screen; dismissing leads there, not the lobby. */}
@@ -869,37 +886,22 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       />
       <ShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} worldMap={hasWorldMap} />
       {calendar && sky && <CalendarOverlay open={calendarOpen} onClose={() => setCalendarOpen(false)} calendar={calendar} worldTimeSecs={shownTime} sky={sky} unit={houseRules.temperatureUnit} theme={houseRules.calendarTheme} socketRef={socketRef} />}
-      <RestModal character={liveCharacter} inTown={inTown} />
-      <DowntimeOverlay character={liveCharacter} />
       <CraftingOverlay character={liveCharacter} />
       <JukeboxOverlay campaignId={character.campaignId} characterId={character.id} combatActive={combatActive} boss={!!encounter?.some(e => e.isBoss)} inDungeon={dungeon != null} inTown={inTown} />
       <RestChoicesOverlay character={liveCharacter} />
-      <PollModal characterId={liveCharacter.id} />
-      <div className="item-notifications">
-        {itemNotifications.map(n => (
-          <div key={n.id} className="item-notification">
-            <span className="item-notification-label">Item received</span>
-            <span className="item-notification-name">{n.name}</span>
-          </div>
-        ))}
-        {currencyNotifications.map(n => (
-          <div key={n.id} className={`item-notification ${n.amount < 0 ? 'item-notification--currency-loss' : 'item-notification--currency'}`}>
-            <span className="item-notification-label">{n.amount < 0 ? 'Currency spent' : 'Currency received'}</span>
-            <span className="item-notification-name">{n.amount > 0 ? '+' : ''}{n.amount} {n.denom}</span>
-          </div>
-        ))}
-        {questNotifications.map(n => (
-          <div key={n.id} className="item-notification item-notification--quest">
-            <span className="item-notification-label">{n.label}</span>
-            <span className="item-notification-name">{n.name}</span>
-          </div>
-        ))}
-        <AllyNotices notices={allyNotices} />
-        {errorNotifications.map(n => (
-          <div key={n.id} className="item-notification item-notification--error">
-            <span className="item-notification-name">{n.reason}</span>
-          </div>
-        ))}
+      {/* Right-side HUD rail: slides left with the side journal (journal.css --journal-dock-w) so it stays on screen. */}
+      <div className="hud-right">
+        <div className="hud-right-top">
+          <div className="hud-right-host" ref={setPanelHost} />
+          <RestModal character={liveCharacter} inTown={inTown} />
+          <DowntimeOverlay character={liveCharacter} />
+        </div>
+        <HudShortcuts items={paletteItems.filter(i => i.pinnable !== false)} settingsOpen={hudSettingsOpen} onSettingsClose={() => setHudSettingsOpen(false)} />
+        <div className="hud-right-bottom">
+          <PollModal characterId={liveCharacter.id} />
+          {!journalOpen && <ChatWidget />}
+          <ItemNotifications items={itemNotifications} currency={currencyNotifications} quests={questNotifications} allies={allyNotices} errors={errorNotifications} />
+        </div>
       </div>
       {showLeaveConfirm && (
         <div className="modal-overlay" onClick={() => setShowLeaveConfirm(false)}>

@@ -18,7 +18,7 @@
 /* Locked sockets still contain useful names and explanatory text. */
 .item-page-socket--locked { opacity: 1; }
 
-:is(.sheet-close, .sheet-rest-btn, .sheet-spells-search) {
+:is(.sheet-rest-btn, .sheet-spells-search) {
   border-color: #82768f;
 }
 

@@ -56,6 +56,9 @@ export default function JukeboxOverlay({ campaignId, characterId, combatActive, 
   useEffect(() => on('vtt:jukebox:toggle', () => setOpen(o => !o)), []);
   useEffect(() => on('vtt:downtime:open', () => setDowntime(true)), []);
   useEffect(() => on('vtt:downtime:close', () => setDowntime(false)), []);
+  // Storyboard music plays over everything; the jukebox keeps its place, silenced, until it's done.
+  const [hushed, setHushed] = useState(false);
+  useEffect(() => on('vtt:jukebox:hush', ({ active }) => setHushed(active)), []);
 
   useEffect(() => {
     fetch(`${API}/api/campaigns/${campaignId}/jukebox`)
@@ -126,9 +129,9 @@ export default function JukeboxOverlay({ campaignId, characterId, combatActive, 
     if (!audio) return;
     // Mid-fade the fade owns the volume; it reads volumeRef, so a slider move still lands.
     if (!fading.has(audio)) audio.volume = prefs.volume;
-    audio.muted = prefs.muted;
-    if (!prefs.muted && audio.src && audio.paused) void audio.play().catch(() => {});
-  }, [prefs]);
+    audio.muted = prefs.muted || hushed;
+    if (!audio.muted && audio.src && audio.paused) void audio.play().catch(() => {});
+  }, [prefs, hushed]);
 
   useEffect(() => {
     if (!open) return;

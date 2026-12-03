@@ -10,6 +10,8 @@
   --muted:          var(--text-muted);
   --overlay-bg:     rgba(0, 0, 0, 0.9);
   --panel-overlay-bg: rgba(10, 8, 16, 0.9);
+  /* Full-screen overlay header width (character-sheet-overlay.css): the widest overlay's, Calendar / Shortcuts. */
+  --overlay-header-w: calc(100vw - 64px);
   --danger:         #ff9292;
   --danger-fill:    #a52b2b;
   --purple:         #bea3f0;

@@ -8,13 +8,9 @@
 }
 
 .chat-widget {
-  position: fixed;
-  bottom: 48px;
-  right: 52px;
   max-width: 400px;
   text-align: right;
   pointer-events: none;
-  z-index: 850;
 }
 
 .chat-widget-quote {
@@ -45,7 +41,7 @@
   max-width: none;
   width: calc(100vw - 64px);
   height: calc(100vh - 48px);
-  margin: 24px auto;
+  margin: 0 auto; /* top-flush like every overlay, so the shared header's × lines up */
   gap: 16px;
 }
 

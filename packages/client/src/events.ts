@@ -420,6 +420,8 @@ export interface VTTEventMap {
   /** Crafting (api socketHandlers/crafting.ts); the toggle opens or shuts crafting/CraftingOverlay.tsx (Space F, the palette). */
   'vtt:crafting:toggle':   Record<string, never>;
   'vtt:jukebox:toggle':    Record<string, never>;
+  /** A storyboard's own music is playing (StoryboardOverlay): the jukebox goes quiet until it stops. */
+  'vtt:jukebox:hush':      { active: boolean };
   'vtt:craft:prepare':     { characterId: string; recipeId?: string; spell?: string; design?: unknown };
   'vtt:craft:cancel':      { characterId: string; projectId: string };
   'vtt:craft:supplies':    { characterId: string; projectId: string };

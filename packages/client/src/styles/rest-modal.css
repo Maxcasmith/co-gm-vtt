@@ -1,18 +1,15 @@
 /* ── rest modal ── */
 .rest-modal {
-  position: fixed;
-  top: 16px;
-  right: 16px;
+  pointer-events: auto;
   width: 480px;
-  max-width: calc(100vw - 32px);
+  max-width: 100%;
   box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 6px;
-  z-index: 300;
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 32px);
+  min-height: 0; /* shrinks to the right HUD rail's height, then scrolls */
   overflow-y: auto;
 }
 
@@ -31,22 +28,6 @@
   color: var(--text);
 }
 
-.rest-modal-close {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  width: 26px;
-  height: 26px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 16px;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: color 80ms, border-color 80ms;
-}
-.rest-modal-close:hover { color: var(--text); border-color: var(--text-muted); }
 
 .rest-modal-desc {
   font-family: 'Crimson Pro', Georgia, serif;

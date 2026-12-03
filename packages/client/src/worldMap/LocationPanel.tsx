@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { LocationDetail, NotePayload } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 
@@ -20,13 +21,15 @@ interface Props {
   bare?: boolean | undefined;
   /** No party notes — the panel is showing something notes can't attach to (a town's street). */
   noNotes?: boolean | undefined;
+  /** The right HUD rail's slot (GamePage) — the panel renders there so it slides with the side journal. Inline when absent. */
+  host?: HTMLElement | null | undefined;
 }
 
-const KIND_LABEL: Record<LocationDetail['kind'], string> = { region: 'Region', settlement: 'Settlement', site: 'Site' };
+export const KIND_LABEL: Record<LocationDetail['kind'], string> = { region: 'Region', settlement: 'Settlement', site: 'Site' };
 
 /** The world map's side panel — the clicked hex and what the party knows about the place (or
  * region) on it. The town map opens it for a clicked building. */
-export default function LocationPanel({ detail, fallbackTitle, region, children, notes, onClose, onSelect, onAddNote, bare, noNotes }: Props) {
+export default function LocationPanel({ detail, fallbackTitle, region, children, notes, onClose, onSelect, onAddNote, bare, noNotes, host }: Props) {
   const [note, setNote] = useState('');
   // The region is in the header, so the trail leaves it out.
   const trail = [detail?.region, detail?.parent].filter(p => p !== undefined).filter(p => p.slug !== region?.slug);
@@ -45,7 +48,7 @@ export default function LocationPanel({ detail, fallbackTitle, region, children,
     setNote('');
   }
 
-  return (
+  const panel = (
     <aside className="place-panel" aria-label={detail === null ? 'Loading place' : detail?.name ?? fallbackTitle}>
       <div className="place-panel-header">
         <div>
@@ -144,4 +147,5 @@ export default function LocationPanel({ detail, fallbackTitle, region, children,
       )}
     </aside>
   );
+  return host ? createPortal(panel, host) : panel;
 }

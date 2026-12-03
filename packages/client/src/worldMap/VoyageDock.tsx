@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
-import type { CalendarStart, Character, GroupColor, PlayerWorldMap, VoyageMode } from 'shared';
+import type { CalendarStart, Character, GroupColor, LocationDetail, NotePayload, PlayerTownMap, PlayerWorldMap, VoyageMode } from 'shared';
 import { VOYAGE_RULES, coinText, continentAt, isPort, foodPoints, landmassOf, trackTown, voyageQuote } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
-import WorldOverview, { worldImageFor } from './WorldOverview.tsx';
+import WorldOverview from './WorldOverview.tsx';
+import { worldImageFor } from './overviewDraw.ts';
 import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 
 interface Props {
@@ -19,6 +20,11 @@ interface Props {
   /** The World overlay, opened from the hex map's dock or the command palette (GamePage owns it). */
   worldOpen: boolean;
   onWorldOpen: (open: boolean) => void;
+  /** Party notes written from a map — the overlay shows those keyed to its places. */
+  notes: NotePayload[];
+  onAddNote: (text: string, locationSlug: string) => void;
+  fetchPlace: (slug: string) => Promise<LocationDetail | null>;
+  fetchTown: (slug: string) => Promise<PlayerTownMap | null>;
 }
 
 const MODES: VoyageMode[] = ['ship', 'airship'];
@@ -26,7 +32,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Over the world and town maps on a campaign with continents: the World overlay (every continent,
  * and passage to them) and the voyage under way. */
-export default function VoyageDock({ map, character, foodPerHead, myTrack, sessionActive, onBook, onContinue, calendar, worldOpen, onWorldOpen }: Props) {
+export default function VoyageDock({ map, character, foodPerHead, myTrack, sessionActive, onBook, onContinue, calendar, worldOpen, onWorldOpen, notes, onAddNote, fetchPlace, fetchTown }: Props) {
   // Drawn in idle time as soon as the map loads, so World opens at once.
   useEffect(() => { void worldImageFor(map.seed); }, [map.seed]);
   const town = myTrack ? trackTown(map, myTrack) : undefined;
@@ -71,7 +77,8 @@ export default function VoyageDock({ map, character, foodPerHead, myTrack, sessi
     <>
       {status && <div className="voyage-dock">{status}</div>}
       {/* Outside the dock: its transform would make it the fixed overlay's containing block. */}
-      {worldOpen && <WorldOverview map={map} myTrack={myTrack} onClose={() => onWorldOpen(false)} voyage={voyageOptions} calendar={calendar} />}
+      {worldOpen && <WorldOverview map={map} myTrack={myTrack} onClose={() => onWorldOpen(false)} voyage={voyageOptions} calendar={calendar}
+        notes={notes} onAddNote={onAddNote} fetchPlace={fetchPlace} fetchTown={fetchTown} />}
     </>
   );
 }

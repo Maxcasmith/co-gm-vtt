@@ -32,7 +32,7 @@ export function DocumentReader({ document, onClose, children }: { document: Item
   return createPortal(
     <div className="modal-overlay modal-overlay--above-sheet" onClick={onClose}>
       <article className={`doc-page ${documentStyleClass(document.style)}`} onClick={(e) => e.stopPropagation()}>
-        <Button variant="ghost" className="doc-page-close" onClick={onClose}>×</Button>
+        <Button variant="outline" color="secondary" className="sheet-close doc-page-close" aria-label="Close" onClick={onClose}>×</Button>
         {hasVoice("dmNarration") && (
           <Tooltip as={Button} text={"Read aloud\nHear this page in the DM's voice."} variant="ghost" className="doc-page-read" aria-label="Read aloud"
             onClick={() => narrate(spoken, "dmNarration")}>

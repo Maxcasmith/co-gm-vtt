@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EnvironmentVfx, GenreTone, GroupColor, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
-import { GROUP_COLORS, MARCH_STEP_MS, MAX_MARCH_HOURS, SAFE_MARCH_HOURS, terrainHours, hexDistance, hexEquals, hexKey, hexToPixel, isWorldMapPoint, marchUsed, overtimeHours } from 'shared';
+import { GROUP_COLORS, MARCH_STEP_MS, MAX_MARCH_HOURS, SAFE_MARCH_HOURS, terrainHours, hexDistance, hexEquals, hexKey, hexToPixel, isWorldMapPoint, marchUsed, overtimeHours, trackTown } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { on } from '../events.ts';
 import LocationPanel from './LocationPanel.tsx';
@@ -13,18 +13,22 @@ import { TerrainIcon } from './TerrainIcon.tsx';
 import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 
 interface Props {
+  /** Where the place panel renders — GamePage's right HUD rail. */
+  panelHost?: HTMLElement | null;
   map: PlayerWorldMap;
   /** Terrain/region lookup for `map` (createHexInfo) — shared with route planning from the place panel. */
   info: HexInfo;
   player: string;
   myTrack: GroupColor | undefined;
+  /** Tracks with someone on them — only these get a party token. */
+  occupiedTracks: ReadonlySet<GroupColor>;
   /** Routes proposed in my group (mine included), as echoed back by the server. */
   previews: RoutePreview[];
   selected: string | null;
   /** The selected place's detail, null until it arrives. */
   detail: LocationDetail | null;
-  /** Party notes about empty hexes — the open hex's show in its panel. */
-  hexNotes: NotePayload[];
+  /** Party notes written from a map — the open hex's show in its panel (filtered on `hex`). */
+  mapNotes: NotePayload[];
   /** Why the group can't travel or search right now (no session, in town), if it can't. */
   travelBlocked: string | undefined;
   /** The campaign's sky (shared climate.ts skyAt), drawn over the whole map. */
@@ -33,6 +37,8 @@ interface Props {
   onPreview: (hexes: Hex[]) => void;
   onTravel: (hexes: Hex[]) => void;
   onSearch: () => void;
+  /** Puts walking into the settlement the group stands outside of to a party vote. */
+  onEnter: (slug: string) => void;
   /** `hex` is the open hex — the note is about it when no place is selected. */
   onAddNote: (text: string, hex: Hex | null) => void;
   /** Opens the World overlay — a map with continents only. */
@@ -53,7 +59,7 @@ type Pending = { hours: number; overtime: number; go: () => void };
 
 /** The world hex map — the canvas outside combat and dungeons. Click a hex to open its panel (and
  * the place on it) and plan a route there; drag to pan, wheel to zoom. */
-export default function WorldMapCanvas({ map, info, player, myTrack, previews, selected, detail, hexNotes, travelBlocked, weather, onSelect, onPreview, onTravel, onSearch, onAddNote, onOpenWorld, tone, hour: clockHour }: Props) {
+export default function WorldMapCanvas({ map, info, player, myTrack, occupiedTracks, previews, selected, detail, mapNotes, travelBlocked, weather, onSelect, onPreview, onTravel, onSearch, onEnter, onAddNote, onOpenWorld, tone, hour: clockHour, panelHost }: Props) {
   const probeRefs = useRef<Partial<Record<GroupColor, HTMLSpanElement | null>>>({});
   const frameRef = useRef(0);
   const previousMap = useRef<PlayerWorldMap | null>(null);
@@ -170,13 +176,13 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
       setMarching(mineMoving);
       flashes.current = flashes.current.filter(flash => Date.now() < flash.startedAt + 900);
       const discoveryFlashes = flashes.current.map(flash => ({ hex: flash.hex, progress: (Date.now() - flash.startedAt) / 900 })).filter(flash => flash.progress >= 0);
-      drawWorldMap({ discoveryFlashes, partyPositions, ctx, width, height, cam: camRef.current, map, info, pins, trackColours, myTrack, previews, selected, hover, picked, tone, hour });
+      drawWorldMap({ discoveryFlashes, partyPositions, ctx, width, height, cam: camRef.current, map, info, pins, trackColours, myTrack, occupiedTracks, previews, selected, hover, picked, tone, hour });
       if (animating || flashes.current.length) frameRef.current = requestAnimationFrame(draw);
     };
     frameRef.current = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frameRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, info, pins, myTrack, previews, selected, hover, picked, tick, tone, hour]);
+  }, [map, info, pins, myTrack, occupiedTracks, previews, selected, hover, picked, tick, tone, hour]);
 
   function hexAt(e: { clientX: number; clientY: number }) {
     const rect = canvasRef.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
@@ -207,6 +213,8 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
   const sightText = placesThere.length
     ? `${inSight ? 'You can see' : 'Known here'}: ${placesThere.map(l => l.name).join(', ')}`
     : inSight ? 'Nothing of note in sight' : 'Too far to make out';
+  // The settlement the group stands outside of (on its hex after leaving) — it can walk back in.
+  const townHere = onMyHex && !trackTown(map, myTrack!) ? Object.entries(map.locations).find(([, l]) => l.kind === 'settlement' && hexEquals(l.hex, myHex!))?.[0] : undefined;
   const regionName = shownInfo?.region ? map.locations[shownInfo.region]?.name : undefined;
 
   function closePanel() { setPicked(null); onSelect(null); onPreview([]); }
@@ -247,8 +255,9 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
           region={shownInfo?.region && regionName ? { slug: shownInfo.region, name: regionName } : undefined}
           onClose={closePanel}
           onSelect={onSelect}
-          notes={selected ? detail?.notes ?? [] : shown ? hexNotes.filter(n => n.hex && hexEquals(n.hex, shown)) : []}
+          notes={selected ? detail?.notes ?? [] : shown ? mapNotes.filter(n => n.hex && hexEquals(n.hex, shown)) : []}
           onAddNote={text => onAddNote(text, shown)}
+          host={panelHost}
         >
           {shownInfo && (
             <div className="place-panel-facts">
@@ -294,6 +303,12 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
             {onMyHex && (
               <Tooltip as={Button} text={blockedReason(searchHours)} size="sm" disabled={!!blockedReason(searchHours)} onClick={() => withMarchCheck(searchHours, onSearch)}>
                 Search ({hoursText(searchHours)})
+              </Tooltip>
+            )}
+            {townHere && (
+              <Tooltip as={Button} text={marching ? 'The group is marching' : travelBlocked} size="sm" disabled={marching || !!travelBlocked}
+                onClick={() => { setPicked(null); onEnter(townHere); }}>
+                Enter
               </Tooltip>
             )}
             {route && (

@@ -6,7 +6,7 @@ import type { QuestLogUpdate } from "./questlines.ts";
 import type { Poll, PollClosed, RestFoodPot } from "./polls.ts";
 import type { StoryEnding } from "./threads.ts";
 import type { Hex, LocationDetail, PlayerWorldMap, RoutePreview } from "../worldMap.ts";
-import type { TownState } from "../townMap.ts";
+import type { PlayerTownMap, TownState } from "../townMap.ts";
 import type { CalendarStart } from "../calendar.ts";
 import type { LearnedEvent, Reminder } from "../reminders.ts";
 import type { VoyageMode } from "../voyage.ts";
@@ -836,6 +836,12 @@ export interface ClientToServerEvents {
   "map:search": (payload?: { forceEvent?: boolean }) => void;
   /** Ask for a visible place's (or region's) panel; answered with map:location. */
   "map:location:get": (payload: { slug: string }) => void;
+  /** A visible place's panel straight back to the asker (the World overlay) — leaves map:location's panel alone. */
+  "map:place:get": (payload: { slug: string }, ack: (detail: LocationDetail | null) => void) => void;
+  /** A visible settlement's saved town layout, as players see it — null when it isn't laid out yet (never lays one out). */
+  "map:town:get": (payload: { slug: string }, ack: (town: PlayerTownMap | null) => void) => void;
+  /** Put walking into the settlement the sender's group stands outside of to a party vote. */
+  "map:town:enter": (payload: { slug: string }) => void;
   /** Put booking passage to another continent to a party vote (api voyage.ts). */
   "voyage:book": (payload: { to: string; mode: VoyageMode }) => void;
   /** The day's voyage event is played out — sail on. */

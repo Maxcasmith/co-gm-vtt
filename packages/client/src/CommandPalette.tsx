@@ -6,6 +6,8 @@ export interface PaletteItem {
   label: string;
   description?: string;
   disabled?: boolean;
+  /** false = not offered as an on-screen shortcut in Customize HUD (session control, Leave). */
+  pinnable?: boolean;
   onSelect: () => void;
 }
 

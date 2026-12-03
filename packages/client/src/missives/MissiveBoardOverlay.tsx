@@ -46,8 +46,8 @@ export default function MissiveBoardOverlay({ characterId }: { characterId: stri
   return (
     <>
       <div className="missive-board-scrim" role="dialog" aria-modal="true" aria-label={`Missive board at ${view.place}`} onClick={() => setView(null)}>
+        <Button variant="outline" color="secondary" className="sheet-close missive-board-close" onClick={() => setView(null)} aria-label="Close">×</Button>
         <div className="missive-board" onClick={e => e.stopPropagation()}>
-          <Button variant="ghost" className="missive-board-close" onClick={() => setView(null)} aria-label="Close">×</Button>
           <div className="missive-board-plate">Missive Board · {view.place}</div>
           <div className="missive-board-papers">
             {view.missives.map(m => (

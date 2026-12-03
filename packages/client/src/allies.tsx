@@ -9,7 +9,7 @@ const TOAST_MS = 8500;
 
 /** An NPC travelling with the party. `owner`: the player whose ally it is; `tradable`: recruited, not summoned. */
 export interface Ally { id: string; name: string; portraitSrc?: string; owner?: string; tradable?: true }
-interface AllyNotice { id: string; name: string; joined: boolean }
+export interface AllyNotice { id: string; name: string; joined: boolean }
 
 export const allyPortrait = (a: Ally) => a.portraitSrc && `${API}${a.portraitSrc}`;
 

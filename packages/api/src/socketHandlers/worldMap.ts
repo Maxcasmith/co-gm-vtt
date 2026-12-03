@@ -2,14 +2,15 @@ import type { GroupColor, Hex, LocationDetail, TownState, TravelEventSign, World
 import { endSummonsOfDead } from '@/combat/runtime/summons.ts';
 import { EXHAUSTION_MAX, MARCH_STEP_MS, hexEquals, isVisibleLocation, playerWorldMap, regionAt, routeHours, trackOf, trackTown } from 'shared';
 import { io, campaignRoom, fightOf, locationOf, playerSocketIds, availableNemeses, getStateEngine } from '../state.ts';
-import { listCharacters, listEntitySlugs, placeNameKey, readCampaignFile, readEntity, readManifest, readNemeses, readNotes, readQuests, VISIBLE_QUEST_STATUSES, readWorldMap, updateCharacter, updateTownMap, updateWorldMap, writeEntityPart } from '../storage.ts';
+import { getCharacter, listCharacters, listEntitySlugs, placeNameKey, readCampaignFile, readEntity, readManifest, readNemeses, readNotes, readQuests, VISIBLE_QUEST_STATUSES, readTownMap, readWorldMap, updateCharacter, updateTownMap, updateWorldMap, writeEntityPart } from '../storage.ts';
 import { advanceClock } from '../effects.ts';
 import { audienceTracks, getPartyGroups, postChat, toTracks, updateScene } from '../partyGroups.ts';
 import { endCombatDefeated } from '../combat/runtime/lifecycle.ts';
 import {
   exhaustionMessage, forcedMarchExhaustion, linkedSlugs, marchRefusal, mdSection, npcLocationField, npcMet, npcRole, playerDescription,
-  searchHex, searchMessage, terrainFor, trackHex, travel, travelMessage, type EventRoll, type StartedEvent,
+  searchHex, searchMessage, terrainFor, trackHex, travel, travelMessage, travelTo, type EventRoll, type StartedEvent,
 } from '../worldMap.ts';
+import { openPoll, openPollOf } from '../polls.ts';
 import { noticeTrouble, type Watcher } from '../travelEvents.ts';
 import { nameTown, wayNamed } from '../townAddresses.ts';
 import { ensureBoard } from '../missives.ts';
@@ -253,6 +254,26 @@ export function registerWorldMapHandlers(ctx: JoinContext): void {
     })().catch(err => logError('worldMap:location', err));
   });
 
+  socket.on('map:place:get', ({ slug }, ack) => {
+    void (async () => {
+      if (typeof slug !== 'string' || typeof ack !== 'function') return;
+      const map = await readWorldMap(campaignId);
+      ack(map && await locationDetail(campaignId, map, slug));
+    })().catch(err => logError('worldMap:place', err));
+  });
+
+  // Read-only: a town nobody has reached yet stays unlaid (World overlay shows it on the world map instead).
+  socket.on('map:town:get', ({ slug }, ack) => {
+    void (async () => {
+      if (typeof slug !== 'string' || typeof ack !== 'function') return;
+      const map = await readWorldMap(campaignId);
+      const place = map?.locations[slug];
+      if (!map || !place || place.kind !== 'settlement' || !isVisibleLocation(place)) { ack(null); return; }
+      const town = await readTownMap(campaignId, slug);
+      ack(town && playerTownMap(town, map));
+    })().catch(err => logError('worldMap:town', err));
+  });
+
   // Travel and search both need the group free to act: in a session, out of a fight and a dungeon.
   function travelBlocked(): boolean {
     if (!inSession(ctx)) return true;
@@ -310,6 +331,34 @@ export function registerWorldMapHandlers(ctx: JoinContext): void {
       // What waits at a place for whoever comes (an arrival event): every hex walked is a step past it.
       await onMarch(campaignId, track, t.walked);
     })().catch(err => logError('worldMap:travel', err));
+  });
+
+  // ENTER: a group standing outside a settlement (on its hex, after leaving) walks back in once the party votes yes.
+  socket.on('map:town:enter', ({ slug }) => {
+    void (async () => {
+      if (typeof slug !== 'string' || travelBlocked() || openPollOf(campaignId, 'town-enter')) return;
+      const track = trackOf(await getPartyGroups(campaignId), player);
+      const map = await readWorldMap(campaignId);
+      const place = map?.locations[slug];
+      if (!map || !place || place.kind !== 'settlement' || !isVisibleLocation(place)) return;
+      if (trackTown(map, track)) return blocked('You\'re already in town');
+      if (!hexEquals(trackHex(map, track), place.hex)) return blocked(`March to ${place.name} first`);
+      const me = (await getCharacter(campaignId, charId))?.name ?? player;
+      const r = await openPoll(campaignId, { kind: 'town-enter', question: `${me} wants to enter ${place.name}. Go in?`, options: ['Yes', 'No'], rule: 'majority' });
+      if (r.outcome !== 'decided' || r.winner !== 'Yes') return;
+      const now = (await readManifest(campaignId))?.worldTimeSecs ?? 43200;
+      // Re-checked: the group may have marched off while the vote was open.
+      const entered = await updateWorldMap(campaignId, m => !trackTown(m, track) && hexEquals(trackHex(m, track), place.hex) && travelTo(m, track, slug, now));
+      if (!entered) return;
+      await updateScene(campaignId, await audienceTracks(campaignId, [player]), scene => {
+        scene.currentLocation = slug;
+        scene.npcs = [];
+        scene.factions = [];
+        scene.connectedZones = [];
+      });
+      await broadcastWorldMap(campaignId);
+      await postChat(campaignId, { text: `The group walks into ${place.name}.`, senderName: 'Virtual DM', timestamp: Date.now(), mapNote: true }, [player]);
+    })().catch(err => logError('worldMap:enter', err));
   });
 
   socket.on('map:search', payload => {

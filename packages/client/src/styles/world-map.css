@@ -32,7 +32,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  width: min(400px, calc(100vw - 32px));
+  width: min(480px, calc(100vw - 32px));
   padding: 12px 14px 10px;
   background: linear-gradient(180deg, var(--surface-hover), var(--surface));
   border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--border));
@@ -96,12 +96,10 @@
 /* ── Place panel ───────────────────────────────────────────────────────── */
 
 .place-panel {
-  position: fixed;
-  top: 16px;
-  right: 16px;
-  z-index: 700;
-  width: min(380px, calc(100vw - 32px));
-  max-height: calc(100dvh - 240px); /* clear of the chat widget below */
+  pointer-events: auto;
+  width: 380px;
+  max-width: 100%;
+  min-height: 0; /* shrinks to the right HUD rail's height */
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -224,7 +222,7 @@
 /* ── World overview: a full-screen overlay like the character sheet (sheet-scrim / sheet-panel),
  * opened from the voyage dock's World button. The map fills the height, square; the side column
  * keeps its height and scrolls inside, so picking a continent or new news never moves the layout. */
-.world-overview-panel { max-width: 1600px; }
+.world-overview-panel { max-width: 1680px; } /* .sheet-panel is border-box: 1600px of content + its 40px padding */
 .world-overview-title {
   margin: 0 0 3px;
   font-family: 'Cinzel', serif;
@@ -306,21 +304,50 @@ button.world-folder { grid-template-columns: 1fr auto auto; height: 88px; }
   margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--text-muted);
 }
 
-.world-overview-card {
+/* The open level: its description, its list, its party notes — the list takes what's left, the other two
+ * hold fixed shares of the column, each scrolling on its own. */
+.world-level { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.world-level > .world-overview-scroll { flex: 1 1 0; min-height: 96px; }
+/* Breadcrumbs wrap once the trail runs past the column. */
+.world-overview-side .shop-breadcrumbs { flex-wrap: wrap; row-gap: 4px; }
+.world-crumb { display: contents; }
+/* A settlement's town map, laid over the world in the same frame. */
+.world-overview-town { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); border-radius: 6px; z-index: 1; }
+
+/* Description and notes: inset parchment panels — an even hairline border, a darker sunk fill, a small caps
+ * header ruled off from the body. */
+.world-box {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 18px 20px;
-  background: linear-gradient(180deg, var(--surface-hover), var(--surface));
-  border: 1px solid color-mix(in srgb, var(--gold) 25%, var(--border));
-  border-left: 3px solid var(--gold);
+  gap: 10px;
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--surface) 70%, #000);
+  border: 1px solid color-mix(in srgb, var(--gold) 18%, var(--border));
   border-radius: 8px;
+  box-shadow: inset 0 1px 6px rgb(0 0 0 / 0.35);
   font-family: 'Crimson Pro', Georgia, serif;
   color: var(--text);
 }
-.world-overview-card p { margin: 0; }
-.world-overview-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.world-overview-card-title { margin: 0; font-family: 'Cinzel', serif; font-size: 1.3rem; color: var(--platinum); }
+.world-box p { margin: 0; }
+.world-box-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--gold) 15%, var(--border));
+}
+.world-box-title { margin: 0; font-family: 'Cinzel', serif; font-size: 1.15rem; color: var(--platinum); }
+.world-box-label {
+  margin: 0;
+  font-family: 'Cinzel', serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.world-box-meta { font-family: 'Cinzel', serif; font-size: 0.7rem; letter-spacing: 0.06em; color: var(--text-muted); }
 .world-overview-badge {
   padding: 2px 10px;
   border-radius: 999px;
@@ -332,39 +359,23 @@ button.world-folder { grid-template-columns: 1fr auto auto; height: 88px; }
   text-transform: uppercase;
   color: var(--gold);
 }
-.world-overview-hook { font-size: 1.08rem; font-style: italic; line-height: 1.45; color: var(--platinum); }
+.world-overview-hook { font-size: 1.05rem; font-style: italic; line-height: 1.45; color: var(--platinum); }
 .world-overview-hint { color: var(--text-muted); font-style: italic; }
-
-/* The last layer: the place's description above, its notes below — fixed shares of the column, each
- * scrolling on its own, the notes box there even when empty. */
-.world-place { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
-.world-place-desc { flex: 0 1 auto; max-height: 45%; overflow-y: auto; }
+.world-place-desc { flex: 0 1 auto; max-height: 38%; overflow-y: auto; }
+.world-news { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
 .world-overview-empty { margin: 0; font-style: italic; color: var(--text-muted); }
 
-/* Notes: a timeline, newest on top, a page at a time (Paginated's pager sits under it). A new note
- * arrives with a short fade-and-rise; the newest is lit, older ones settle back. */
-.world-notes {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px;
-  background: linear-gradient(180deg, var(--surface-hover), var(--surface));
-  border: 1px solid color-mix(in srgb, var(--gold) 20%, var(--border));
-  border-radius: 8px;
-  font-family: 'Crimson Pro', Georgia, serif;
-}
+/* Party notes: a timeline, newest on top, a page at a time (Paginated's pager under it), the add box last. A new
+ * note arrives with a short fade-and-rise; the newest is lit, older ones settle back. */
+.world-notes { flex: 0 0 34%; min-height: 0; }
+/* At the end of the tree there's no list — the notes take the room. */
+.world-place-desc + .world-notes { flex: 1 1 0; }
 .world-notes-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; }
 .world-notes .pagination { margin-top: auto; }
-.world-notes-title {
-  margin: 0;
-  font-family: 'Cinzel', serif;
-  font-size: 0.72rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--gold);
-}
+.world-notes-form { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.world-notes-form .form-field { width: 100%; }
+.world-notes-form .form-field__label { font-family: 'Cinzel', serif; font-size: 0.68rem; letter-spacing: 0.06em; color: var(--text-muted); }
+.world-notes-form textarea { resize: none; }
 .world-notes-list {
   position: relative;
   margin: 0;
@@ -382,7 +393,7 @@ button.world-folder { grid-template-columns: 1fr auto auto; height: 88px; }
   bottom: 0;
   left: 7px;
   width: 1px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 55%, transparent), color-mix(in srgb, var(--gold) 10%, transparent));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 40%, transparent), color-mix(in srgb, var(--gold) 6%, transparent));
 }
 .world-notes-entry {
   position: relative;
@@ -400,11 +411,11 @@ button.world-folder { grid-template-columns: 1fr auto auto; height: 88px; }
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--gold) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
   background: var(--surface);
 }
 .world-notes-entry--latest { opacity: 1; }
-.world-notes-entry--latest::before { background: var(--gold); box-shadow: 0 0 8px color-mix(in srgb, var(--gold) 70%, transparent); }
+.world-notes-entry--latest::before { background: var(--gold); box-shadow: 0 0 8px color-mix(in srgb, var(--gold) 60%, transparent); }
 .world-notes-date {
   font-family: 'Cinzel', serif;
   font-size: 0.7rem;

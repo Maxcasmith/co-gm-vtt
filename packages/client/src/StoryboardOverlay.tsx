@@ -4,6 +4,7 @@ import { Button } from './components/Button/Button.tsx';
 import { hasVoice, holdNarrationFor, narrate, stopNarration } from './narration.ts';
 import FilmPlayer from './FilmPlayer.tsx';
 import { fadeOutAndStop } from './audioFade.ts';
+import { dispatch } from './events.ts';
 
 interface Props {
   queue: StoryboardQueuePayload;
@@ -95,8 +96,9 @@ export default function StoryboardOverlay({ queue, campaignId, onDone, skippable
     audio.volume = MUSIC_VOLUME;
     audio.loop = true;
     void audio.play().catch(() => {});
+    dispatch('vtt:jukebox:hush', { active: true });
     // Fades out as the board ends (or the whole sequence is skipped) instead of cutting off.
-    return () => fadeOutAndStop(audio, 2500);
+    return () => { fadeOutAndStop(audio, 2500); dispatch('vtt:jukebox:hush', { active: false }); };
   }, [charIndex, done, music]);
 
   // Moves on from the board that just finished: the next board (after its title card), or the end, held on black.

@@ -192,6 +192,14 @@
           "description": "Shallow translucent rust-red water veils broad grey flagstones, softening their outlines beneath fine brown silt. Black seams remain visible between the slabs, with little fans of drowned reed fibre and pale mineral crust tracing the margins of the water."
         }
       }
+    },
+    "whimsical": {
+      "cobblestone": {
+        "wet-cobblestone": {
+          "path": "tilesets\\whimsical-fantasy-50f904f87a\\wet-cobblestone",
+          "description": "Uneven grey cobblestones with rounded, worn crowns shine with moisture; dark seams and shallow puddles trace the gaps between stones."
+        }
+      }
     }
   },
   "modern": {

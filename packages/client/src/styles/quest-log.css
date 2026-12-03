@@ -43,30 +43,13 @@
   to { opacity: 1; transform: none; }
 }
 
+/* Outside the book, at the shared overlay × spot (centre 50px down, 48px in from the right — character-sheet-overlay.css). */
 .quest-book-close {
-  position: absolute;
-  top: 16px;
-  right: 16px;
+  position: fixed;
+  top: 34px;
+  right: 32px;
   z-index: 2;
   padding: 0;
-}
-
-.quest-book-close.btn--fill {
-  width: 40px;
-  height: 40px;
-  background: var(--btn-color);
-  border: 2px solid #fff0dc;
-  color: #fff;
-  font-size: 28px;
-  font-weight: 700;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
-}
-
-.quest-book-close.btn--fill:hover {
-  background: #c73535;
-  border-color: #fff;
-  color: #fff;
-  opacity: 1;
 }
 
 .quest-book-page {

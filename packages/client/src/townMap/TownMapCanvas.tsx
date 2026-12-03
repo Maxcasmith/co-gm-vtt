@@ -22,6 +22,8 @@ const FOUND_MS = 1600;
 const OTHER_GROUP = '#6b6358';
 
 interface Props {
+  /** Where the place panels render — GamePage's right HUD rail. */
+  panelHost?: HTMLElement | null;
   /** My character's name — colours my own pings. */
   player: string;
   town: PlayerTownMap;
@@ -54,7 +56,7 @@ interface Props {
 /** The town map — shown instead of the world map while my group is in a town. Every character stands on the town's
  * grid (shared townGrid.ts); drag your own token to walk it, or tell the Adventure Log where you're going. Right-drag the
  * map to pan, wheel or +/− to zoom. */
-export default function TownMapCanvas({ player, town, hub, myTrack, party, onMove, canMove, tokenUrls, weather, tone, hour: clockHour, selected, detail, onSelect, onAddNote, onReadBoard, figures = [] }: Props) {
+export default function TownMapCanvas({ player, town, hub, myTrack, party, onMove, canMove, tokenUrls, weather, tone, hour: clockHour, selected, detail, onSelect, onAddNote, onReadBoard, figures = [], panelHost }: Props) {
   const hour = useEasedHour(clockHour);
   const probeRef = useRef<HTMLSpanElement>(null);
   // `party` is a fresh array every GamePage render — key effects on its contents, not its identity.
@@ -404,11 +406,12 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
           onClose={closePanel}
           onSelect={selectFromPanel}
           onAddNote={onAddNote}
+          host={panelHost}
         />
       )}
 
       {pickedWay !== null && town.ways?.[pickedWay] && (
-        <LocationPanel detail={undefined} fallbackTitle={town.ways[pickedWay]!.name} region={{ slug: town.slug, name: town.name }} notes={[]} noNotes onClose={closePanel} onSelect={selectFromPanel} onAddNote={onAddNote}>
+        <LocationPanel detail={undefined} fallbackTitle={town.ways[pickedWay]!.name} region={{ slug: town.slug, name: town.name }} notes={[]} noNotes onClose={closePanel} onSelect={selectFromPanel} onAddNote={onAddNote} host={panelHost}>
           <StreetInfo town={town} way={pickedWay} onSelect={selectFromPanel} />
         </LocationPanel>
       )}

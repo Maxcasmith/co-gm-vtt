@@ -11,7 +11,7 @@ import type { Dispatch, SetStateAction, RefObject } from 'react';
 import { API, signOutToLobby } from './GamePage.tsx';
 import { watchCredits } from './credits/watchCredits.ts';
 
-export function useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setFirstSession, setIntroDone, setStoryboardQueue, setDmThinking, setDmTurns, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setQuestlines, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }: {
+export function useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setMapNotes, setSessionActive, setFirstSession, setIntroDone, setStoryboardQueue, setDmThinking, setDmTurns, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setQuestlines, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }: {
   login: Login;
   socketRef: RefObject<ReturnType<typeof io> | null>;
   character: Character;
@@ -43,7 +43,7 @@ export function useGameSocket({ login, socketRef, character, onCharacterUpdateRe
   applyMovement: (fn: (n: number) => number) => void;
   setErrorNotifications: Dispatch<SetStateAction<{ id: string; reason: string; }[]>>;
   setTypers: Dispatch<SetStateAction<string[]>>;
-  setHexNotes: Dispatch<SetStateAction<NotePayload[]>>;
+  setMapNotes: Dispatch<SetStateAction<NotePayload[]>>;
   setSessionActive: Dispatch<SetStateAction<boolean>>;
   setFirstSession: Dispatch<SetStateAction<boolean>>;
   setIntroDone: Dispatch<SetStateAction<boolean>>;
@@ -270,12 +270,12 @@ useEffect(() => {
     // Replay persisted notes on join, bridge outgoing/incoming like chat
     socket.on('note:history', (notes: NotePayload[]) => {
       notes.forEach(note => dispatch('vtt:note:received', note));
-      setHexNotes(notes.filter(n => n.hex));
+      setMapNotes(notes.filter(n => n.hex || n.locationSlug));
     });
     const unsubNoteAdd = on('vtt:note:add', payload => socket.emit('note:add', payload));
     socket.on('note:added', payload => {
       dispatch('vtt:note:received', payload);
-      if (payload.hex) setHexNotes(prev => [...prev, payload]);
+      if (payload.hex || payload.locationSlug) setMapNotes(prev => [...prev, payload]);
     });
 
     socket.on('session:state', setSessionActive);
