@@ -1,38 +1,54 @@
 import { useRef } from 'react';
+import type { Dungeon } from 'shared';
 import Canvas from '../Canvas.tsx';
 import TurnOrderBar from '../TurnOrderBar.tsx';
 import type { CombatSfxPlayer } from '../canvas/sfx/useCombatSfx.ts';
+import type { GmCamera, GmPress } from '../canvasPress.ts';
 import type { GmFight } from './useGmFight.ts';
 
 interface Props {
   campaignId: string;
   fight: GmFight;
+  /** The map shown: the table's, or a library arena open in the editor (no tokens on it). */
+  map: Dungeon | null;
+  offTable: boolean;
   /** A token clicked on the map: its key there (a player's name, a creature's id). */
   onPick: (tokenKey: string) => void;
+  /** While the arena editor is open: left presses go to it. */
+  edit?: GmPress['edit'];
+  cameraRef?: { current: GmCamera | null };
+}
+
+/** A hidden layer (arena editor) is hidden on the GM's map only: its tiles and items are left off here. */
+function withoutHidden(map: Dungeon): Dungeon {
+  const hidden = new Set(map.layers?.filter(l => l.hidden).map(l => l.id));
+  if (!hidden.size) return map;
+  return { ...map, layers: map.layers!.filter(l => !l.hidden), entities: map.entities.filter(e => !e.layerId || !hidden.has(e.layerId)) };
 }
 
 /** The GM's map: the same Canvas a player sees, with no token of their own (so no fog), the creature whose turn waits
  * on the GM draggable, and the turn order across the top. */
-export default function GmMap({ campaignId, fight, onPick }: Props) {
+export default function GmMap({ campaignId, fight, map, offTable, onPick, edit, cameraRef }: Props) {
   const noSfx = useRef<CombatSfxPlayer>(() => {}); // the GM's map plays no combat sounds
-  const players = fight.order.filter(e => e.isPlayer).map(e => e.name);
+  const players = offTable ? [] : fight.order.filter(e => e.isPlayer).map(e => e.name);
   const creatureIds = new Set(fight.encounter?.map(e => e.id));
   // Allies on the party's side (a recruited NPC, a familiar): drawn as companions, as on a player's map.
   const companions = fight.order.filter(e => !e.isPlayer && !creatureIds.has(e.id));
+  const live = fight.inFight && !offTable;
   return (
-    <div className={`gm-map${fight.dungeon ? '' : ' gm-map--empty'}`}>
-      {fight.dungeon ? <Canvas
+    <div className={`gm-map${map ? '' : ' gm-map--empty'}`}>
+      {map ? <Canvas
         player=""
         characterId=""
-        connected={players.length ? players : Object.keys(fight.positions).filter(k => !creatureIds.has(k))}
+        connected={offTable ? [] : players.length ? players : Object.keys(fight.positions).filter(k => !creatureIds.has(k))}
         showBattleMap
-        encounter={fight.inFight ? fight.encounter : null}
-        companions={fight.inFight ? companions : []}
-        tokenPositions={fight.positions}
+        encounter={live ? fight.encounter : null}
+        companions={live ? companions : []}
+        tokenPositions={offTable ? {} : fight.positions}
         deadCreatureIds={fight.dead}
-        dungeon={fight.dungeon}
+        dungeon={withoutHidden(map)}
         playCombatCue={noSfx}
-        gm={{ dragId: fight.turn?.id ?? null, onPick }}
+        gm={{ dragId: offTable ? null : fight.turn?.id ?? null, onPick, edit, cameraRef }}
       /> : <p className="gm-empty">No map on the table.</p>}
       {/* Always mounted: it hears the turn order off the event bus, and a fight's first order comes in the same
           socket batch as the fight itself — mounted only once the fight showed, it missed it. Empty, it shows nothing. */}

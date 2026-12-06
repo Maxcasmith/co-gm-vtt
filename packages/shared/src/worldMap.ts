@@ -2,8 +2,9 @@ import { createNoise2D, type NoiseFunction2D } from "simplex-noise";
 import { PERMANENT_GROUP_TRACKS, type GroupColor } from "./types/partyGroups.ts";
 import type { Quest } from "./types/world.ts";
 import type { NotePayload } from "./types/events.ts";
-import { isSnowy, landTerrain, type LandSample, type Landmass, type WorldInfo } from "./landmass.ts";
+import { isSnowy, landTerrain, latitudeHeat, type LandSample, type Landmass, type WorldInfo } from "./landmass.ts";
 import { riversOf } from "./rivers.ts";
+import { climateHeat, type WorldClimate } from "./climate.ts";
 import type { Voyage } from "./voyage.ts";
 import type { PoiMark } from "./townMap.ts";
 
@@ -20,6 +21,8 @@ export const LAND_TERRAINS = ["plains", "hills", "forest", "bog", "mountain", "d
 export type LandTerrain = (typeof LAND_TERRAINS)[number];
 /** Beach is derived like road, never chosen: a sea-coast hex of low, gentle land (see createTerrain). */
 export type Terrain = LandTerrain | "beach" | "road" | "water";
+/** What the GM can paint on a hex: any ground, or water. Roads are drawn as roads. */
+export type PaintTerrain = Exclude<Terrain, "road">;
 
 /** Hours to enter a hex of this terrain. Fixed rules, whole hours only. Water can't be entered. */
 export const TRAVEL_HOURS: Record<Exclude<Terrain, "water">, number> = {
@@ -50,6 +53,8 @@ export interface TerrainAt {
   river(a: Hex, b: Hex): number;
   /** False across a river, unless it's bridged: a road on one side and a road or a place on the other. */
   crosses(a: Hex, b: Hex): boolean;
+  /** The ground under a road hex — what it would be with no road (the map draws the road over it); any other hex, itself. */
+  under(h: Hex): Terrain;
 }
 
 export type LocationKind = "region" | "settlement" | "site";
@@ -109,6 +114,8 @@ export interface MapLocation {
   near?: string | undefined;
   /** Its name is a stand-in ("Bakery off Market Square") until the DM names it with PLACE_NAME. */
   unnamed?: true | undefined;
+  /** A co-GM scene (a GM map id) for this place (docs/CO-GM.md, chunk 4c): a group arriving is offered it. */
+  scene?: string | undefined;
   /** A capital or city with an airship port — public flights to other continents (voyage.ts). */
   airport?: true | undefined;
 }
@@ -124,6 +131,12 @@ export const MARCH_STEP_MS = 650;
 
 /** One campaign's `map.json`. */
 export interface WorldMapState {
+  /** The co-GM's world controls (docs/CO-GM.md, chunk 4a). `painted`: hexes the GM painted, by hexKey — they beat
+   * whatever the land would put there (a road still runs over them). `blank`: no land but what's painted; the rest is
+   * sea. `climate`: the temperature range the land's warmth is read through. All unset on a full-AI map. */
+  painted?: Record<string, PaintTerrain> | undefined;
+  blank?: true | undefined;
+  climate?: WorldClimate | undefined;
   marches?: Partial<Record<GroupColor, MapMarch>> | undefined;
   seed: string;
   locations: Record<string, MapLocation>;
@@ -190,7 +203,7 @@ export interface TerrainAnchor { hex: Hex; terrain?: LandTerrain | undefined; wa
 
 /** `landmass` (landmassOf(seed), for a map with `world`): ocean and the heat map's terrain instead of
  * the old unbounded noise. */
-export interface TerrainInput { seed: string; anchors: TerrainAnchor[]; roads: string[]; landmass?: Landmass | undefined }
+export interface TerrainInput extends Pick<WorldMapState, "painted" | "blank" | "climate"> { seed: string; anchors: TerrainAnchor[]; roads: string[]; landmass?: Landmass | undefined }
 
 // ── Hex maths ────────────────────────────────────────────────────────────────
 
@@ -259,7 +272,7 @@ const WOBBLE = 0.25;       // how far a blob's shore strays from a circle, as a 
 
 /** Returns a terrain lookup for one map. Build once per map state and reuse — it holds the noise
  * functions and caches background water per chunk. */
-export function createTerrain({ seed, anchors, roads, landmass }: TerrainInput): TerrainAt {
+export function createTerrain({ seed, anchors, roads, landmass, painted = {}, blank, climate }: TerrainInput): TerrainAt {
   const elevation = createNoise2D(seededRandom(`${seed}:elevation`));
   const moisture = createNoise2D(seededRandom(`${seed}:moisture`));
   const shore = createNoise2D(seededRandom(`${seed}:shore`));
@@ -355,11 +368,14 @@ export function createTerrain({ seed, anchors, roads, landmass }: TerrainInput):
     return hexNeighbours(h).some(n => landmassAt(n) === "water") ? "beach" : t;
   };
 
-  const terrainAt = (h: Hex): Terrain => {
+  const terrainAt = (h: Hex, roaded = true): Terrain => {
     const anchor = anchorAt.get(hexKey(h));
     const { x, y } = hexSpace(h);
-    if (anchor) return anchor.terrain ?? land(h, x, y);
-    if (roadSet.has(hexKey(h))) return "road";
+    const paint = painted[hexKey(h)];
+    if (anchor) return anchor.terrain ?? (paint && paint !== "water" ? paint : blank ? "plains" : land(h, x, y));
+    if (roaded && roadSet.has(hexKey(h))) return "road";
+    if (paint) return paint;
+    if (blank) return "water";
     if (landmass && landmassAt(h) === "water") return "water";
     if (dry.has(hexKey(h))) return beachOr(h, land(h, x, y));
     if (required.some(b => inBlob(b, x, y))) return "water";
@@ -372,16 +388,20 @@ export function createTerrain({ seed, anchors, roads, landmass }: TerrainInput):
   };
   // Old maps without a landmass have no climate, so no snow. A place pinned to lower ground than the
   // land under it (a town on a mountain hex) sits in a valley, out of the cold of the heights.
+  const hasPaint = Object.keys(painted).length > 0;
   const snowy = (h: Hex) => {
-    if (!landmass || terrainAt(h) === "water") return false;
+    if (terrainAt(h) === "water") return false;
+    if (blank) return hasPaint && isSnowy({ owner: "painted", heat: climateHeat(latitudeHeat(painted, h), climate) });
+    if (!landmass) return false;
     const { s } = groundAt(h), forced = anchorAt.get(hexKey(h))?.terrain;
-    return isSnowy({ owner: s.owner, heat: forced && forced !== "mountain" ? s.lowHeat : s.heat });
+    return isSnowy({ owner: s.owner, heat: climateHeat(forced && forced !== "mountain" ? s.lowHeat : s.heat, climate) });
   };
   const river = (a: Hex, b: Hex) => !rivers || terrainAt(a) === "water" || terrainAt(b) === "water" ? 0 : rivers.between(a, b);
   const isRoad = (h: Hex) => roadSet.has(hexKey(h));
   const roadOrPlace = (h: Hex) => isRoad(h) || anchorAt.has(hexKey(h));
   const crosses = (a: Hex, b: Hex) => !river(a, b) || (isRoad(a) && roadOrPlace(b)) || (isRoad(b) && roadOrPlace(a));
-  return Object.assign(terrainAt, { snowy, river, crosses });
+  const under = (h: Hex) => terrainAt(h, false);
+  return Object.assign((h: Hex) => terrainAt(h), { snowy, river, crosses, under });
 }
 
 function landAt(e: number, m: number): LandTerrain {
@@ -564,6 +584,9 @@ export interface PlayerWorldMap {
   towns: NonNullable<WorldMapState["towns"]>;
   world?: WorldInfo | undefined;
   voyage?: Voyage | undefined;
+  painted?: WorldMapState["painted"];
+  blank?: WorldMapState["blank"];
+  climate?: WorldMapState["climate"];
 }
 
 export function playerWorldMap(state: WorldMapState): PlayerWorldMap {
@@ -577,6 +600,9 @@ export function playerWorldMap(state: WorldMapState): PlayerWorldMap {
     marchHours: state.marchHours ?? {},
     towns: state.towns ?? {},
     ...(state.world ? { world: state.world } : {}),
+    ...(state.painted ? { painted: state.painted } : {}),
+    ...(state.blank ? { blank: state.blank } : {}),
+    ...(state.climate ? { climate: state.climate } : {}),
     // The day's event stays server-side — the DM reveals it in play.
     ...(state.voyage ? { voyage: (({ event: _event, ...v }) => v)(state.voyage) } : {}),
   };

@@ -198,6 +198,14 @@ function wander(p: TownPoint, q: TownPoint, rand: () => number): TownPoint[] {
   });
 }
 
+/** A co-GM game's town before the GM draws it (docs/CO-GM.md, chunk 4b): the gates where the roads come in, on the
+ * rim of a town of its tier, and nothing else. */
+export function blankTown(input: Omit<TownInput, 'hubs' | 'water' | 'rivers'>): TownMap {
+  const R = RADIUS[input.tier];
+  const gates: TownGate[] = input.gates.map(g => ({ ...rounded(polar(R * 0.97, g.angle)), toward: g.toward }));
+  return { slug: input.slug, name: input.name, tier: input.tier, seed: input.seed, radius: R, hubs: [], streets: [], lanes: [], buildings: [], water: [], gates };
+}
+
 export function layoutTown(input: TownInput): TownMap {
   const rand = seededRandom(input.seed);
   const R = RADIUS[input.tier];

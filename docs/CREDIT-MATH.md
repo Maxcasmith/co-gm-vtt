@@ -27,6 +27,36 @@ model its workflow routes to (`docs/MODEL-CHOICE.md`) and that model's list pric
   generation), priced at gpt-6.1-sol: 24 campaigns, median **$2.11**, mean $2.85, 75th percentile $4.27. Rounded to
   **$2.50** between median and mean.
 - Images aren't counted (they bill separately per image).
+- Co-GM arena AI helpers (`coGm/arenaAi.ts`, 2026-12-03) aren't counted either: they run only when a GM presses them,
+  not per message or per generation. An arena from a brief is one small `arenaBrief` call plus the same furnishing
+  calls an open-world fight's arena makes (`propSelection`, `roomLayout`); well under a message's cost on the Planning
+  model. Dressing a map is the furnishing calls alone. If GMs use them heavily, count them as their own line.
+- Co-GM boss AI helpers (`coGm/bossAi.ts`, 2026-12-04) aren't counted for the same reason: one press writes one part
+  of a boss through the VDM's own boss calls (`dungeonGeneration`), one to three focused calls; a whole boss built
+  part by part is about what one VDM boss build costs, inside a campaign's generation already.
+- Co-GM catalog saves (`coGm/catalogRoutes.ts`, 2026-12-04) aren't counted either: one save is one
+  `plotHookNormalize` or `puzzleNormalize` call on the GM's own prose, the same call Admin → Plot Hooks makes — run
+  only when the GM presses Save, a fraction of a message.
+- The storyboard builder's AI help (`storyboard/editRoutes.ts`, 2026-12-04) isn't counted in the estimates either,
+  though each press is billed to the game like any other call. "Write the board" is the same director passes one
+  generated board runs (`storyboardCaptions`), and "Draw" is one picture from the storyboard image chain
+  (`storyboardImages`). Both run only on a press, by a hero's own player (in any game) or a co-GM game's GM. A board
+  rewritten or redrawn many times costs that many generations. If players use it heavily, count it as its own line.
+- Co-GM world editor AI helpers (`coGm/worldAi.ts`, 2026-12-04) aren't counted either: one press is one small
+  `worldGeneration` call (a short prompt: the field list, the world's overview capped at 1,500 characters, the names of
+  its places, factions and people, the GM's idea; a reply of one entry or three), a fraction of a message. NPC faces
+  from the editors are picked from the face sets, no model call. The world map's AI pieces (chunk 4a, 2026-12-04) are
+  the same calls: "Write Region" is one `whole` entry, "Write Places" one `places` reply of three. Seeding land, painting
+  and moving the party call no model.
+- Co-GM Encounter Design AI (`coGm/encounterAi.ts`, 2026-12-05) isn't counted either: it runs only on a press.
+  "Generate Encounter" is one roster call (1-3 kinds), the catalogue's template call and one kit call per kind and role —
+  the calls a full-AI dungeon's roster makes, about a third of them; "Generate Creature" is the same for one kind. "Generate
+  Whole Boss" is the boss builder's parts in a row (concept, stats, actions, set pieces, setbacks, loot), about one VDM
+  boss build. "Draw Token" is one `bestiaryPortraits` picture, billed per image like the rest. If GMs use them heavily,
+  count them as their own line.
+- Co-GM quest editor AI (`coGm/questAi.ts`, 2026-12-06) isn't counted either: "AI: Write Quest" runs only on a press.
+  It is one small `questGeneration` job call (world overview, people and place names, the GM's idea) and then the VDM's
+  own goals pass with its judge (`writeGoals`, 2-6 calls) — about what opening one quest costs in a full-AI game.
 
 With today's markup: a message ≈ 2 credits, a campaign ≈ 350 credits. Packs: 500 → ~250 messages or 1 campaign;
 1,000 → ~500 or 2; 2,500 → ~1,250 or 7; Cloud's 1,500 monthly allowance → ~750 or 4.

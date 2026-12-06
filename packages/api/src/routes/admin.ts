@@ -17,10 +17,10 @@ import type { PendingIcon } from '../dungeon/icons.ts';
 import { deleteCreatureResource, parseStorageKey } from '../dungeon/creatureCatalogue.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { imageGenerator } from '../providers/imageChain.ts';
-import { buildPlotHookNormalizePrompt } from '../prompts.ts';
+import { normalizePlotHook } from '../plotHookPool.ts';
 import { normalizePuzzle } from '../dungeon/puzzlePool.ts';
 import { directStoryboard } from '../storyboard/pipeline.ts';
-import { campaignPackFor, characterPackFor } from '../storyboard/load.ts';
+import { briefPack, campaignPackFor, characterPackFor } from '../storyboard/load.ts';
 import { archiveStoryboard, archivedAsset, forgetArchivedAsset, startDrawingArchived, getArchivedStoryboard, listStoryboardArchive } from '../storyboard/archive.ts';
 import type { SourcePack } from '../storyboard/sourcePack.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
@@ -74,10 +74,7 @@ adminRouter.post('/storyboards/direct', async (req, res) => {
   const body = parsed.data;
   const pack: SourcePack | null = 'campaignId' in body
     ? body.characterId ? await characterPackFor(body.campaignId, body.characterId) : await campaignPackFor(body.campaignId)
-    : {
-      kind: body.kind, title: body.title, sections: [{ label: body.kind === 'character' ? 'Backstory' : 'Material', text: body.material }], hidden: body.hidden ?? [],
-      ...(body.kind === 'character' ? { hero: { name: body.title, hasPortrait: false, ...(body.appearance ? { appearance: body.appearance } : {}) } } : {}),
-    };
+    : briefPack(body.kind, body.title, body.material, body.appearance, body.hidden);
   if (!pack) { res.status(404).json({ error: 'That game has no storyboard material (no character backstory, world or crawl).' }); return; }
   try {
     const direction = await directStoryboard(getFeatureProvider(await getConfig(), 'storyboardCaptions'), pack);
@@ -448,15 +445,6 @@ adminRouter.get('/props/preview-cells/:file', async (req, res) => {
 // ── Plot hook pool ────────────────────────────────────────────────────────────
 // Global, not per-campaign — admin-authored arcs, normalized into a reusable skeleton at write
 // time (see buildPlotHookNormalizePrompt) so selection/reflavor later can read a uniform shape.
-
-type NormalizedPlotHook = Pick<PlotHook, 'title' | 'tags' | 'structuralRequirements' | 'beats'>;
-
-async function normalizePlotHook(rawText: string): Promise<NormalizedPlotHook> {
-  const config = await getConfig();
-  const raw = await getFeatureProvider(config, 'plotHookNormalize').complete(buildPlotHookNormalizePrompt(rawText));
-  const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-  return parseLlmJson<NormalizedPlotHook>(cleaned);
-}
 
 adminRouter.get('/plot-hooks', async (req, res) => {
   if (!(await requireAdmin(req, res))) return;

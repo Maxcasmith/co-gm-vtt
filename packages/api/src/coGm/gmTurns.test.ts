@@ -4,9 +4,11 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { io as connect, type Socket } from 'socket.io-client';
 import { AI_GROUPS_OFF, type GmCreatureTurn, type WorldMeta } from 'shared';
-import { aria, bootFixture, clearWall, dungeon, fight, shutdownFixture, sleep, SLUG, startRound, swings, withWall } from '@/spells/fixture.ts';
+import { aria, bootFixture, clearWall, dungeon, fight, idOf, shutdownFixture, sleep, SLUG, startRound, swings, withDice, withWall } from '@/spells/fixture.ts';
+import { Creature } from '@/domain/creature.ts';
+import { registerLegendary } from '@/combat/legendary.ts';
 import { getWorldMeta, writeWorldMeta } from '@/storage.ts';
-import { httpServer } from '@/state.ts';
+import { getStateEngine, httpServer } from '@/state.ts';
 import { stubAdapter } from '@/providers/stub.ts';
 import { emitTurn } from '@/combat/runtime/lifecycle.ts';
 
@@ -291,5 +293,112 @@ describe('a GM who sits down mid-fight', () => {
     // Said outright: a GM reconnecting after the fight ended (the API restarted) must drop the fight it still shows.
     expect(seen.get('combat:state')?.at(-1)).toBe(false);
     expect(seen.has('combat:turn:order')).toBe(false);
+  });
+});
+
+describe('gm:creature:setpiece', () => {
+  const SLAM = { name: 'Grave Slam', telegraph: 'It raises both fists.', telegraphs: ['Its fists climb over its head.'], shape: 'sphere', sizeFt: 10, save: 'dex', damage: '6d6', damageType: 'Bludgeoning', dc: 13, halfOnSave: true } as const; // rests 2 turns (battlefieldCooldown)
+  const armed = (f: ReturnType<typeof fight>) => { f.enc.findCreature('z1')!.battlefieldActions = [{ ...SLAM, telegraphs: [...SLAM.telegraphs] }]; };
+  const z1 = (f: ReturnType<typeof fight>) => f.enc.findCreature('z1')!;
+
+  it("the GM's sheet lists its set pieces", async () => {
+    const { last } = await gmRunning(armed);
+    expect(last()).toMatchObject({ setPieces: [{ name: 'Grave Slam', telegraph: 'It raises both fists.' }] });
+    expect(last()!.readied).toBeUndefined();
+  });
+
+  it('readies one over whoever it can catch from where it stands, without spending its action', async () => {
+    const { send, last, f, gm } = await gmRunning(armed);
+    await send('gm:creature:setpiece', { id: 'z1', name: 'Grave Slam' });
+    expect(gm.refused).toEqual([]);
+    expect(z1(f).battlefield.pending?.name).toBe('Grave Slam');
+    expect(z1(f).battlefield.pending?.cells).toContainEqual({ gx: 2, gy: 5 }); // Aria's cell
+    expect(last()).toMatchObject({ readied: 'Grave Slam', actionUsed: false });
+    expect(dungeon.positions!.z1).toEqual({ gx: 3, gy: 5 }); // the GM moves it, not the engine
+  });
+
+  it("refuses a second this turn, one it hasn't got, and one still resting", async () => {
+    const { send, f, gm } = await gmRunning(armed);
+    await send('gm:creature:setpiece', { id: 'z1', name: 'Nope' });
+    z1(f).battlefield.cooldown = 2;
+    await send('gm:creature:setpiece', { id: 'z1', name: 'Grave Slam' });
+    z1(f).battlefield.cooldown = 0;
+    await send('gm:creature:setpiece', { id: 'z1', name: 'Grave Slam' });
+    await send('gm:creature:setpiece', { id: 'z1', name: 'Grave Slam' });
+    expect(gm.refused).toHaveLength(3);
+  });
+
+  it('lands at the start of its next turn, then rests', async () => {
+    const { send, f } = await gmRunning(armed);
+    await send('gm:creature:setpiece', { id: 'z1', name: 'Grave Slam' });
+    await send('gm:turn:end');
+    (f.enc as unknown as { _turnIndex: number })._turnIndex = 1;
+    emitTurn(SLUG, f.enc);
+    for (let t = 0; t < 4000 && z1(f).battlefield.pending; t += 100) await sleep(100);
+    await sleep(300);
+    expect(z1(f).battlefield.pending).toBeUndefined();
+    expect(z1(f).battlefield.cooldown).toBe(2);
+  });
+
+  it('a turn the GM ends counts toward its rest', async () => {
+    const { send, f } = await gmRunning(armed);
+    z1(f).battlefield.cooldown = 2;
+    await send('gm:turn:end');
+    expect(z1(f).battlefield.cooldown).toBe(1);
+  });
+});
+
+describe('gm:creature:legendary', () => {
+  const BREATH = { id: 'breath', kind: 'aoe', name: 'Grave Breath', range: 30, radius: 10, damage: '2d6', damageType: 'Necrotic', saveAbility: 'con', saveDC: 30, recharge: 5 };
+  /** z1 as a boss with legendary actions, during Aria's turn. */
+  async function bossOnAriasTurn(at = { gx: 3, gy: 5 }) {
+    await coGm();
+    const gm = await gmSeat();
+    const f = fight({ z1: at });
+    teardown = f.teardown;
+    const p = f.z.z1!;
+    p.creature = Creature.from({ ...p.creature!.toStatBlock(), isBoss: true, role: 'Boss', legendaryActions: 2, actions: [BREATH] } as never);
+    registerLegendary(SLUG, p);
+    const send = async (payload: unknown) => { gm.s.emit('gm:creature:legendary' as never, payload as never); await sleep(300); };
+    return { gm, f, boss: p.creature!, send };
+  }
+  const ariasTurnEnds = () => getStateEngine(SLUG).trigger('afterTurn', { participantId: idOf('Aria'), participantName: 'Aria', isPlayer: true, round: 1 });
+
+  it('runs the option the GM queued after the current turn, in place of the engine\'s pick', async () => {
+    const { gm, boss, send } = await bossOnAriasTurn();
+    await send({ id: 'z1', option: 'cast', targetId: idOf('Aria') });
+    expect(gm.refused).toEqual([]);
+    await ariasTurnEnds(); // beside her, the engine would strike
+    expect([...boss.legendary.used]).toEqual(['cast']);
+    expect(boss.spentActions.has('breath')).toBe(true);
+    expect(boss.legendary.queued).toBeUndefined();
+  });
+
+  it('a queued move closes on the hero the GM picked', async () => {
+    const { boss, send } = await bossOnAriasTurn({ gx: 7, gy: 5 });
+    await send({ id: 'z1', option: 'move', targetId: idOf('Aria') });
+    await ariasTurnEnds();
+    expect([...boss.legendary.used]).toEqual(['move']);
+    expect(dungeon.positions!.z1!.gx).toBeLessThan(7);
+  });
+
+  it('with nothing queued, the engine picks as before', async () => {
+    const { boss } = await bossOnAriasTurn();
+    await withDice(0.999, () => ariasTurnEnds());
+    expect([...boss.legendary.used]).toEqual(['strike']);
+  });
+
+  it('refuses with no points left, an option spent this round, an unknown option or target, and a creature with none', async () => {
+    const { gm, boss, send } = await bossOnAriasTurn();
+    await send({ id: 'z1', option: 'fly' });
+    await send({ id: 'z1', option: 'strike', targetId: 'nobody' });
+    boss.legendary.used.add('strike');
+    await send({ id: 'z1', option: 'strike', targetId: idOf('Aria') });
+    boss.legendary.left = 0;
+    await send({ id: 'z1', option: 'move' });
+    boss.legendaryActions = 0; boss.legendary.left = 2; boss.legendary.used.clear();
+    await send({ id: 'z1', option: 'move' });
+    expect(gm.refused).toHaveLength(5);
+    expect(boss.legendary.queued).toBeUndefined();
   });
 });

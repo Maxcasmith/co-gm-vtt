@@ -4,11 +4,10 @@ A second kind of game, picked on the first step of the create journey (**Full AI
 human GM runs the table and uses as much or as little AI as they like. Full-AI games are unchanged: a game with no
 `WorldMeta.mode` is full AI, and none of the code below runs for it.
 
-Decided with Max, 2026-12-03. Built in chunks; chunk 1 (this foundation) and chunk 2a (running fights by hand) are
-done. Next: 2b an arena editor (layers of painted tiles and props, image upload as a prop, an AI helper), 2c a boss
-builder (the party's boss point pool spent by hand). Later chunks: world/lore/faction/NPC editors, tile editors for
-towns, dungeons and the world map (each with an AI generate-from-prompt the GM can edit), storyboards/plot
-hooks/puzzles per game, and a Discord bot (local speech-to-text, transcript posted at triage time).
+Decided with Max, 2026-12-03. Built in chunks; chunk 1 (this foundation), chunk 2a (running fights by hand), chunk 2b
+(the arena editor), chunk 2c (the boss builder), chunk 3 (the world editors, the players' codex and the GM's magic
+items), chunk 4a (the world map editor), chunk 4b (towns drawn by hand), chunk 4c (scenes), chunk 5a (the catalog of
+plot hooks and puzzles) and chunk 5b (the storyboard builder) are done. Later: a Discord bot (local speech-to-text, transcript posted at triage time).
 
 ## The game
 
@@ -48,7 +47,16 @@ as it was, because tagging never writes the switches.
 
 ## The GM's seat
 
-- Socket handshake `{ campaignId, gm: true }` (`socketHandlers/index.ts`). Proven by `gmSeat`; the login cookie is read
+- **Lobby login** (`coGm/gmLogin.ts`, client `coGm/gmLogin.ts`): a co-GM game's lobby lists **Game Master** first in
+  the Character select, beside the heroes (picked by default while the party is empty), with the password field. The
+  password is the owner's account password — the game's `ownerUserId` account on SaaS, the license owner's (the admin
+  password) on desktop. `POST /api/campaigns/:id/gm/login` trades it for a token; only its hash is kept, in the game's
+  `gm.json` (never in `party/`, so nothing that lists heroes sees the GM; left out of saved adventures). A new login
+  replaces the last. The client keeps it under `vtt-gm-login:<id>` and sends it as `gmToken` in the socket handshake and
+  `x-gm-token` on every GM-only request (`gmFetch.ts`, `boardApi.ts`, the storyboard music field). It seats the GM from
+  any machine. A refused GM socket drops the saved token, so the lobby asks again.
+- Socket handshake `{ campaignId, gm: true, gmToken? }` (`socketHandlers/index.ts`). Proven by `gmSeat`: the lobby
+  token first, else (as before the lobby login) the login cookie is read
   from the handshake with `cookie-parser`. An expired SaaS login is refused with `TOKEN_EXPIRED` (the client refreshes
   and retries once). The client sends the cookie (`withCredentials`) on the web only, like `sessionControl.ts`; the
   socket server shares the HTTP API's `corsOptions` (`presentation/authCookies.ts`), so an `AUTH_ORIGINS` site gets
@@ -65,8 +73,8 @@ as it was, because tagging never writes the switches.
 - Events: `gm:say` (a line to the table as `GM_SENDER` = "Game Master", through `postChat`; `isDmSender` counts it, so
   a tagged-in VDM reads it as narration), `gm:tag`, `gm:ai`. Each change is written to `world.json` and broadcast as
   `gm:state`; players get `gm:state` on joining a co-GM game.
-- Client: `/:campaignId/gm` (`client/src/coGm/GmGamePage.tsx`, `GmBar.tsx`). The lobby shows **Join as GM** to the
-  owner of a co-GM game. Players' clients mute narration while Voices is off and the VDM isn't tagged in
+- Client: `/:campaignId/gm` (`client/src/coGm/GmGamePage.tsx`, `GmBar.tsx`), reached from the lobby's Game Master
+  login. Players' clients mute narration while Voices is off and the VDM isn't tagged in
   (`narration.ts` `setGameVoices`).
 
 ## Running fights (chunk 2a)
@@ -106,14 +114,385 @@ as it was, because tagging never writes the switches.
   `encounter:ready`, the turn order and the waiting `gm:turn`.
 - **Client** (`client/src/coGm/`): `GmMap` is the player's `Canvas` with the `gm` prop (`canvasPress.ts` `GmPress`):
   no token of its own, so no fog; the waiting creature is draggable (its drop is `gm:creature:move`); a click on any
-  other token picks the target. `useGmFight` holds the fight from the socket. `StartFightPicker`,
+  other token picks the target. `useGmFight` holds the fight from the socket. `RunEncounter` (see Encounter Design),
   `GmCreatureSheet`, `GmFightEnd`, `RequestCheck`, `GiveItem`, `AwardXp` are the side panel.
+
+## The arena editor (chunk 2b)
+
+Any map the GM has on screen (the table's, or a saved arena) can be edited live, mid-fight too.
+
+- **Data** (`shared/src/types/arena.ts`): a map's `layers` hold painted tiles (`"gx,gy"` to `{ theme, material }`,
+  theme = tileset folder, '' = the map's own). Layers draw bottom to top; the top tile wins. **There are no wall
+  tiles: a cell with no tile on any layer is a wall.** Items carry `layerId` and, when placed in the editor,
+  `transform { x, y, w, h, rot }` in cells (fractions and any angle allowed).
+- **What the rules read** (`shared/src/arenaCompile.ts` `compileArena`): `cells` (floor where any layer has a tile),
+  one room over the whole map if it has none, and each transformed item's grid footprint (`coveredCells`: every cell
+  its turned box covers at least halfway). Cover lives on the item (props carry `cover`; solid = three-quarters or
+  total).
+- **Edits** (`coGm/arenaEdit.ts`): `gm:arena:edit { mapId, ops }`. Ops: paint, erase, place, update, remove, layer
+  add/update/move/remove, light add/remove, illumination, resize, rename. The batch runs on a copy, is compiled, and
+  is refused whole if anyone would stand in a wall or a solid prop. A live map is saved and broadcast (players get the
+  filtered map; the GM's room gets everything, hidden traps included); a library arena is saved and sent back as
+  `gm:arena`. A map with no layers gets the `base` layer, holding its floor, on its first edit. Locked layers refuse
+  edits; a hidden layer is hidden on the GM's map only (players still see it).
+- **Placeable:** props, the GM's uploaded images, lights, doors, traps, loot and stairs (stairs link to a saved arena).
+  Art must come from `/api/props/` or the game's own uploads.
+- **Library** (`storageArenas.ts`, `gm-arenas/<id>.json` in the game's folder, creatures and positions stripped):
+  `gm:arena:new/open/save/delete`, `gm:arenas` (the list after each change), `GET /gm/arenas`. A fight can start on
+  one: `gm:fight:start { picks, arenaId }`; enemies and players are placed only on standable cells (`standable`,
+  `dungeon/placer.ts`).
+- **Uploads** (`coGm/arenaRoutes.ts`): `POST /gm/uploads` (PNG, JPEG or WebP up to 10 MB, kept as WebP in the
+  game's `uploads/`), `GET /gm/uploads`; `GET /gm/palette` lists every catalogued prop.
+- **AI helpers** (`coGm/arenaAi.ts`, each behind the GM's switches):
+  - `gm:arena:ai:build { brief, width, height }` (Dungeons): one `arenaBrief` call reads the ground, sky and light
+    from the GM's description (the same terrain fields an open-world fight's encounter call writes), the map is
+    floored wall to wall, then furnished by the dungeon prop passes (`furnishArena`). Saved to the library.
+  - `gm:arena:ai:dress { mapId, brief }` (Dungeons): furnishes a map's first room around everyone standing on it,
+    as one edit.
+  - `gm:arena:ai:prop { noun, description, category, width, height }` (Images): draws the prop into the game's
+    setting and sends it back as `gm:prop`, in the GM's hand to place.
+  - Probe: `api/experiments/arena-gen/brief-pool.ts` (local model).
+- **Client** (`client/src/coGm/`): "Edit Map" opens `ArenaEditor` (tools, `ArenaPalette`, `ArenaItemPanel`,
+  `ArenaLayers`, lighting, `ArenaAiHelpers`, `ArenaLibrary`). Presses on the map go to `useArenaEditor`
+  (`arenaPress.ts` gestures, `arenaGeometry.ts` maths); `ArenaPreview` draws the drag and the selection with the
+  Canvas's camera (`GmPress.cameraRef`). Rendering: `canvas/drawProps.ts` (a transformed prop fills its box at any
+  angle), `canvas/groundCache.ts` `layeredTile`.
+
+## The boss builder (chunk 2c)
+
+The GM builds bosses the way the VDM does (`dungeon/bossBudget.ts`, `dungeon/bossKit.ts`), but does the buying and
+the writing. Since Encounter Design (below) a boss is a creature in an encounter with "Is boss" ticked; the boss
+library and its routes stay, and "Start from a saved boss" loads one into the encounter.
+
+- **Price** (`coGm/bossPrice.ts`, `POST /gm/bosses/price { draft }`): the pool of the whole party or one current group
+  (`GET /gm/bosses/parties`), plus what its weakness refunds, against what the GM bought (`GmBossDraft.bought`, one
+  count per brick). **A score, never a limit**: no brick is capped (the caps in `BRICKS` are for the VDM's automatic
+  buy only), and `left` just goes negative ("Over by N"). Its numbers follow from what's bought (`toNumbers`); its
+  pieces are fitted through `fitToPurchase` (the VDM's milestone refit runs through it too): the first of each piece
+  the purchase pays for are used, extras kept spare (`build.spare`), and `missing` says what's bought but unwritten.
+  **Price is the only thing that reprices**: selling a brick or removing a piece changes the draft only.
+- **Library** (`storageBosses.ts`, `gm-bosses/<id>.json` in the game's folder; `coGm/bossRoutes.ts`): `GET/POST
+  /gm/bosses`, `GET/DELETE /gm/bosses/:id`. Saved exactly as sent. A pick `{ bossId, count: 1 }` still puts a
+  fresh copy (new id) in a fight; the seat's UI no longer sends one.
+- **AI helpers** (`coGm/bossAi.ts`, `POST /gm/bosses/ai { draft, part, idea?, index? }`, Dungeons switch,
+  `dungeonGeneration` provider): one part a call through the VDM's own boss calls, no prompt changes — `concept`
+  (`writeBossConcept`, from the GM's idea), `stats` (`writeStats`), `actions` / `setpieces` / `setbacks` / `lair`
+  (`writePieces`, only what's bought and still unwritten; lair needs the GM's room description), a setback's commands
+  from the GM's own words (`setbacks` with `index`, `setbackCommandsFor`), `loot` (`writeLoot`), `parts`
+  (`writeHolds`). Returns the draft's boss with that part added; nothing is repriced. No portrait yet.
+- **In the fight** (`coGm/bossControls.ts`, `GmBossControls`):
+  - Setbacks fire at the HP share the GM set (`Setback.atHp`), else an even split as in full AI
+    (`combat/setback.ts`). `gm:boss:setback { id }` fires the next one now, any time.
+  - Set pieces: the GM's sheet shows them (`GmCreatureTurn.setPieces`, `readied`, `setPieceRest`); `gm:creature:setpiece
+    { id, name }` readies one from where it stands (`readyBattlefieldAction`), free, one at a time, never while they
+    rest. It lands at the start of its next turn, GM-run turns included (`offerGmTurn` runs `startBossTurn`); a turn
+    the GM ends counts toward the rest (`restBattlefield`).
+  - Legendary and lair actions run as in full AI. `gm:creature:legendary { id, option, targetId }` queues strike, cast
+    or move on a hero for after the current turn (`queueLegendary`, `Creature.legendary.queued`); one it can't do
+    then falls back to the engine's pick.
+  - No clues in GM games: clues come from the GM's narration.
+
+## Encounter Design
+
+The seat's "Encounter Design" tab (it was Combat). Out of a fight its main area is `EncounterDesign`, in two columns;
+while a fight runs it is the table's map with the fight controls beside it.
+
+- **Purses, in threat points** (`dungeon/encounterBudget.ts`, the same currency full-AI rooms are bought in): points are
+  a share of the party's HP (`expectEncounter`), scaled to the party's pool (`threatPoints`). The **encounter purse** is
+  the pool times the difficulty's multiplier (`DIFFICULTY`: Easy, Medium, Hard, Deadly — the engine's low, moderate,
+  high, deadly; Hard is 1). Each **unit purse** is that body as it comes (its rank, unit type and template, nothing
+  bought) against this party, times `UNIT_PURSE.headroom` times the same multiplier: a body with nothing bought is
+  never over it; Easy leaves it about nothing to spend, Hard about 2.4 times itself. It follows the party, so one body's purse is as roomy against a lone
+  hero as against six. A unit's spend is one body's threat (`unitThreat`); the encounter's is the whole fight's (`fightThreat`),
+  which counts action economy: twelve of a body threaten far more than twelve times one. Full-AI rooms record
+  `RoomEncounter.points { budget, spent }` from the same purses; their shop spends a body's upgrades out of its own
+  purse before the fight's. A boss is priced from the boss pool times the multiplier (`priceDraft(..., scale)`).
+  Every purse is a score, never a limit: the encounter's shows "Over by N", a creature's is one number, what's left, going negative; nothing stops.
+- **Data** (`shared/src/types/gmEncounter.ts`): `GmEncounter { id, name, difficulty, party, units }`; a `GmUnit` is one
+  kind of creature and how many — `rank`, `role` (unit type), `base` (its block as written: name, look, token picture,
+  attacks, actions), `upgrades` (its bought steps; its written actions count as bought) and, for a boss, `boss`
+  (bricks bought and weakness; always one of it). Saved in `gm-encounters/<id>.json` (`storageEncounters.ts`).
+- **Routes** (`coGm/encounterRoutes.ts`, GM only): `GET/POST /gm/encounters`, `GET/DELETE /gm/encounters/:id`,
+  `POST /gm/encounters/price` (`coGm/encounterPrice.ts`: each unit against its purse, the whole against the fight's,
+  and the band its threat lands in), `GET /gm/encounters/party?track=` (who it's priced against, measured once:
+  `GmPartyMeasure { measure, pool, inflicts }` — the browser prices the open creature from it), `GET /gm/monsters?q=` (the pre-made monster search: 2–60 letters, digits, spaces,
+  apostrophes or hyphens; at most 20, names starting with it first), `GET /gm/monsters/:type/:size/:slug` (that monster
+  as a unit, its rank from its CR against the party's level, `rankFor`), `GET /gm/unit-types/:role` (a unit type's
+  starting block), `POST /gm/encounters/portrait` (its token picture drawn by the AI, `drawPortrait`; the Images
+  switch's creature portrait setting must be on).
+- **Fighting one**: `gm:fight:start { picks: [{ encounterId, count: 1 }], arenaId? }` fits every unit for the party as
+  it stands (`encounterBlocks`: the full-AI `composeUnit` for units, the boss refit for bosses) and numbers the bodies.
+- **AI** (`coGm/encounterAi.ts`, Dungeons switch, `dungeonGeneration` provider): `POST /gm/encounters/ai { encounter,
+  idea }` writes a fight's kinds through the full-AI roster's own format, check, templates and kits
+  (`dungeon/rosterStage.ts` `variantsFormat`, `checkRoster`, `templatesFor`, `armRoster`), then buys how many of each
+  with the full-AI shop (`buyEncounter`) at the encounter's difficulty — its creatures are replaced. `POST
+  /gm/encounters/ai/unit { encounter, unit, idea }` writes one creature the same way and buys its steps up to its own
+  purse (`fillPurse`); a boss is bought as the VDM buys one (`buy`, no lair) and every part written in a row through
+  `writeBossPart` (concept, stats, actions, set pieces, setbacks, loot), a part the AI can't write left to the GM.
+- **Client** (`client/src/coGm/`): `useEncounterDesign` holds the encounter, its last Price and the creature open.
+  Left column: Load encounter ("New") and its name, difficulty and who it's priced against, Calculate Budget and the
+  encounter budget, the creatures with "×N" beside each, Add (a plain Infantry), Save and Delete Encounter, and AI:
+  Generate Encounter. Right column (`UnitEditor`): its token square top left (a click picks a picture, cropped with the
+  character-creation `ImageCropModal`, kept with the GM's uploads; or AI: Draw Token), its own budget as one number
+  going negative, priced live in the browser on every edit — no request: the threat and boss math is shared
+  (`shared/src/rules/threat.ts`, `bossThreat.ts`, `unitPrice.ts` `priceGmUnit`, re-exported by the api's
+  `encounterBudget.ts`/`bossBudget.ts`) and runs on the party measured once per party pick — the pre-made monster
+  search (`MonsterSearch`, 300 ms pause), Is boss, unit type (several at once for a boss: the first sets its stats,
+  each adds its attacks and actions), rank, how many, name, appearance,
+  the steps it buys (`UnitBricks`: HP, to-hit and damage may go down to `UNIT_STEP_MIN`, -4, AC until the AC itself is 2 (`UNIT_AC_MIN`) — weaker than it comes, for more budget; or the boss bricks), attacks and actions; a boss adds lore, weakness
+  (`WeaknessEditor`), set pieces, setbacks, lair actions, loot and the boss AI parts. The creature is a draft:
+  its pricing leaves the encounter's alone, Save Creature puts it in the encounter and reprices both.
+  Sidebar: `RunEncounter` (a saved encounter, an arena, Start Encounter), the fight controls while one runs, and
+  `GmCombatLog` (the players' combat log, fed by `useGmFight`); the table's chat stays on the Table tab.
+- Tests: `api/src/coGm/gmEncounterRoutes.test.ts`, `gmEncounterAi.test.ts`, `gmFight.test.ts`;
+  `client/src/coGm/EncounterDesign.test.tsx`, `gmFightUi.test.tsx`, `GmGamePage.test.tsx`. Probes:
+  `api/experiments/encounter-purse/` (purse tuning against the full-AI calibration).
+
+## The world editors and the codex (chunk 3a)
+
+The World Map tab's sidebar holds `WorldEditor`, below the map editor (`useWorldEditor`, `WorldForm`, `RevealPicker`): tabs for People, Places,
+Factions and Lore. No world-events editor (Max, 2026-12-04): triage or the GM's own narration covers events.
+
+- **Same files as the Planning VDM** (`api/src/worldProfiles.ts`): one renderer per kind writes the profile the world
+  passes always wrote (`worldGenCore.ts` `writeNpc`, `writeLocation`, the region's faction, and `routes/campaigns.ts`'s
+  factions now call them; the output is unchanged, pinned by `coGm/worldProfiles.test.ts`). The parsers read any profile
+  back into the editor's form (`shared/src/types/gmWorld.ts`): lines it has no field for are kept verbatim (`extra`,
+  a place's `dmNotes`), so a VDM-made entry opens and saves without losing a line. The GM's free notes are the
+  entity's `notes` part. An NPC's place lists them under People here, moved when they move (as world gen writes it),
+  and they get a face from the face sets on save (`npcPortrait`, picked again when race or gender changes, no model
+  call).
+- **Storage and routes** (`coGm/worldEntities.ts`, `coGm/worldRoutes.ts`, GM only): `GET /gm/world/:kind`,
+  `GET|DELETE /gm/world/:kind/:slug`, `POST /gm/world/:kind { slug?, form, notes? }` (new, or over `slug`; a new
+  slug is the name's, numbered when taken). Links (`foundAt`, `in`, `region`, `seat`, a place's people) must name
+  entries that exist. **Delete is refused while anything links to it** — another entry's text (`[[slug]]`), an NPC in
+  the faction (by name), a quest's `relatedNpc` / `relatedLocation` — and the refusal lists them. Lore: `GET|PUT
+  /gm/world/lore { section, text }`, one of world.md's sections (`LORE_SECTIONS`), others kept as they are.
+- **AI helpers** (`coGm/worldAi.ts`, `POST /gm/world/ai { kind, part, idea?, form? }`, World Building switch,
+  `worldGeneration` provider): `whole` (an entry from the GM's idea), `fill` (the open entry's empty fields; the GM's
+  own words always win), `factionNpcs` (three members of a saved faction, each saved by the GM on its own). The prompt
+  lists the world's overview, places, factions and people; links to places that don't exist are dropped. Nothing is
+  saved by the AI. Probe: `experiments/world-edit/helper-pool.ts` (local model).
+- **The players' codex** (`coGm/codex.ts`, `codex.json` in the game's folder): who knows each entry (`npc/<slug>`,
+  `location/<slug>`, `faction/<slug>`, `lore/<Section>`), by character name. The GM sets it with `gm:codex:reveal { key,
+  players }` (`RevealPicker`: a toggle per player; the list replaces the old one), and reads it with `GET /gm/codex`.
+  A player asks with `codex:get` and gets `codex:entries` (also pushed to every player on each reveal). **Only public
+  lines are ever sent**: an NPC's role, race, gender, occupation, personality, face, and their place's name only once
+  that place is known too; a place's description, kind and parent (known ones); a faction's description; a lore
+  section's text. Never a secret, motivation, cross-faction tie, extra lines, DM notes, notes, the background part or a
+  faction's goals and methods (`codex.test.ts` checks every one). The player's menu shows **Codex** only in a co-GM
+  game (`CodexOverlay`; the game's socket being sent `gm:state` sets it).
+
+## The GM's magic items (chunk 3b)
+
+"Magic Items" on the GM's seat opens `GmItemBuilder`: the players' own builder (`crafting/MagicItemBuilder`, parts,
+points, rarity, templates) with the GM's side panel (`GmItemPanel`) in place of the players' (`PointsPanel`). **No price,
+no requirements, no point cap.** A warning, never a stop: amber when the rarity is above what suits the party's highest
+level (`RARITY_LEVEL`), red past the players' 30-point cap ("Beyond Legendary").
+
+- Library (`storageGmItems.ts`, `gm-items/<id>.json`; `coGm/itemRoutes.ts`, GM only): `GET|POST /gm/magic-items`,
+  `GET|DELETE /gm/magic-items/:id`. A design is cleaned by the players' reader (`readDesign`), so it plays the same.
+- Giving: `gm:give { player, magicItemId }` builds it with `itemFromDesign` (charges full); Give lists the library under
+  "Magic items".
+
+## The world map editor (chunk 4a)
+
+"World Map" on the GM's seat shows the world map in place of the table (`GmWorldCanvas`: the players' drawing, every
+place shown) with `WorldMapEditor` beside it. A click on a hex uses the tool in hand (`useWorldMapEditor`).
+
+- **Data** (`map.json`, shared `WorldMapState`): `painted` (hexKey to terrain, any ground or water; beats what the land
+  would put there, a road still runs over it), `blank` (no land but what's painted: **every unpainted hex is sea**) and
+  `climate { coldC, hotC }` (the yearly mean °C of the coldest and warmest land). All three unset on a full-AI map, and
+  an unset range is exactly the old weather (`DEFAULT_CLIMATE`). A co-GM game has no map until the GM's first edit,
+  which makes a blank one.
+- **Temperature** (shared `climate.ts` `climateHeat`, `landmass.ts` `heatAt`): the land's warmth (0–1) is read through
+  the range, so the sky (`skyAt`) and the snow line (`createTerrain` `snowy`) follow it. Seeded land keeps its own
+  hot-and-cold pattern, stretched into the range; a blank map runs cold on its northernmost painted row to warm on its
+  southernmost.
+- **Edits** (`coGm/worldMapEdit.ts`, `gm:world:edit { ops }`, shared `WorldOp`): paint, erase (brush 1, 7 or 19 hexes),
+  road on/off (never over water), pin (one of the GM's places, chunk 3, lit or not), pinNear (several places on the
+  nearest free land round one on the map, up to 6 hexes; inside it only when it's a region — round a settlement is
+  beside it, never in its town), unpin,
+  climate (-60 to 60°C, coldest below warmest), seed (seeded land from a fresh seed, no model call), clear (blank again;
+  places stay). The batch runs on a copy and is saved only if every change is allowed and no group stands in the sea.
+  The GM gets the whole map as `gm:world` (also on `gm:world:get` and on every `broadcastWorldMap`); players get
+  `map:state` as before. A place on the map can't be deleted from the world editor ("the world map" is a link).
+- **Panel** (`WorldMapEditor.tsx`): the tools are square icon buttons with tooltips, two to a row, as on the Town tab.
+  The GM pins only two kinds: Settlement, or Point of Interest (`site`). What's inside a settlement is its town map's
+  (Town tab) and never shows here: not in the Place picker (a place written as inside a settlement, or inside such a
+  place) and not in the list of what's on the map (shared `isWorldMapPoint`). The server still takes regions and
+  parents (full-AI maps and the town editor's pins use them).
+- **Roads** are drawn over the ground they cross: a road hex takes the colour of the terrain under it (`TerrainAt.under`)
+  with the track on top, on every map, players' too. A road over sea keeps the plain colour. Travel still reads the hex
+  as road.
+- **The party** (`coGm/partyMove.ts`, `gm:party:move { track, to }`): onto any land hex (out of any town), to a place
+  (into its town, via `travelTo`), or out of town. No march, no hours, no travel event; what it lands next to is lit.
+  Players travel and walk as they always have.
+- **Travel events** still roll when players travel. The event (who, why, whether they saw it coming) shows on the GM's
+  panel to narrate; the AI narrates it only with Narration on or the VDM tagged in (`dispatchDMResponse` skips
+  otherwise, chunk 1). Rolling one calls no model.
+- **AI pieces** (World Building switch, `POST /gm/world/ai`, `WorldMapAi`): "Write Place" (the chunk 3 `whole` part,
+  saved, then in the GM's hand to pin) and "Write Places" (part `places`: three places near one on the map, shown
+  unsaved; "Save and Pin" saves them and sends one `pinNear`). Each is one press, used as much or as little as the GM
+  likes. Probe: `api/experiments/world-edit/helper-pool.ts` (now with `places`).
+
+## Towns drawn by hand (chunk 4b)
+
+"Town" on the GM's seat shows a town in place of the table (`GmTownCanvas`: the players' drawing, every place named)
+with `TownEditor` beside it. It opens on the town a group is in; any settlement on the world map can be picked.
+
+- **Blank towns** (`townMap.ts` `blankTown`, `coGm/townEdit.ts` `newTown`): a co-GM town has no automatic layout. It
+  starts with the gates where world roads reach its hex and nothing else, the first time the GM opens it (shown, not
+  saved) or edits it, or a group walks in (`townStateFor`, which in a co-GM game also needs no places inside the town
+  and puts none in buildings by itself). A full-AI town is laid out as before.
+- **Edits** (`coGm/townEdit.ts`, `gm:town:edit { slug, ops }`, shared `TownOp`): building (new, or moved, resized,
+  turned), unbuild, line / unline (street, lane, wall, water; water needs three points), gate / ungate, poi (well,
+  bell, shrine, other), assign (one of the GM's places into a building, pinned inside the town if it's on no map;
+  a place in another building moves), premise (below), clear (all but the gates). The batch is saved only if every
+  change is allowed. Ctrl+Z in the editor sends `gm:town:undo { slug }` (`undoTown`): the town file as it stood before
+  its last saved edit, up to 50 back, kept in memory only (a restart forgets them; places an edit made stay made).
+  Delete (or Backspace) on a picked building sends unbuild. Then the streets are named and the buildings numbered again (a street whose ends didn't move keeps
+  its name), every token is put back on the ground it stood on (the grid's cells shift as the drawing grows) or the
+  nearest open cell, the town's `rev` goes up (the players' grid and drawn layers are cached on it) and the server's
+  cached grids are dropped. The GM gets `gm:town { slug, town }` (also on `gm:town:get`); every group in town gets
+  `town:state` as before.
+- **The map** (`coGm/townPress.ts`): Select picks a building; dragging it moves it, its corners resize it and the dot
+  above turns it (the arena editor's handles, `arenaGeometry.ts`). Building drags out a new one (a click puts down a
+  house-sized one). Street, Lane, Wall and Water add a point per click, each shown as a ring; a click on a ring (or Finish Line) draws it. Gate and Point of Interest
+  go where clicked (a gate faces out from the centre unless the GM names its road). Erase takes what's under the
+  pointer. A press on empty ground pans.
+- **Premise** (`coGm/townPremise.ts`, `POST /gm/town/:slug/premise { building, n }`): one roll on the establishment
+  tables for the picked building ("a cafe (wealthy) — …"), seeded by the town, the building and the try `n`. Roll
+  Again is the next `n`; Accept sends `{ op: 'premise', at, n }`, which rolls the same again and saves it as a place
+  (the full-AI establishment profile, pinned hidden inside the town) in that building. No model call.
+- **AI** (World Building switch): "AI: Write Places" asks the chunk 3 `places` part for places inside the town and
+  saves them on the GM's say-so; the GM puts them in buildings.
+- Players see and walk the town as before. A point of interest shows for them only once it holds a place. The
+  World Map's Party tool, clicked on a settlement's hex, moves the group into that town (and so lights its places, as
+  any party move lights what it lands on); "leaves town" puts it back on the hex.
+
+## Scenes (chunk 4c)
+
+The GM's saved maps (the arena library, `gm-arenas/<id>.json`) are **scenes** in the UI; the code still calls them
+arenas. The editor, the library and the fight picker say Scene.
+
+- **On the table** (`coGm/scenes.ts`): a scene is played as itself, under its own id — no copy — so what happens on it
+  stays. `liveScene` makes the library copy live (and drops its `arena` flag: the victory and leaving paths discard
+  arenas); `saveDungeon` writes a co-GM game's live scene back to the library, minus creatures and where everyone
+  stood. A scene nobody is on (and no fight) is unloaded and its `dungeons/<id>.json` deleted — the library copy is
+  the scene, and a stray `dungeons/` file would have a restart put the whole party in it (`connection.ts`).
+- **Moving groups** (`tableScene`, `gm:scene:table { track, sceneId | null }`): the GM takes a group onto any scene
+  (everyone in it stands on the floor by the middle of its first room), on to another, or off the table (null:
+  `dungeon:cleared`). The **scene picker** (`ScenePicker`, fed by `gm:scenes` from `coGm/sceneBoard.ts`) shows where
+  each group is, and lists the scenes **connected** to it first — paired by stairs to its scene, and the scene of the
+  place it's at — then all the others.
+- **Fights**: a fight started on a scene a group stands on is fought there as it stands (`startPickedFight`'s `scene`:
+  the fighters are whoever is on it, nobody is moved) and the scene outlives the fight. Any other scene is a fresh copy,
+  as before.
+- **Stairs** (`linkStairs { id, toScene, toId }` / `unlinkStairs { id }` in `gm:arena:edit`; `StairsLink` in the
+  item panel): stairs pair with stairs on the same scene or another. Both sides know it (`linkTo`, and `linkScene`
+  across scenes); whatever either was paired with before is unpaired, and so is a removed stairs' partner. A pair is
+  only ever made this way (`update` can't set `linkTo`). Taking stairs to another scene (`useStairs` →
+  `takeSceneStairs`) moves only that player, to the far stairs: into a group already on that scene, or — alone in
+  their group — with their group, or else split off as a new group (`addTrack`, the world map spot of the group they
+  left). Not mid-fight.
+- **A scene at a place** (`coGm/sceneOffer.ts`, `gm:scene:link { place, sceneId | null }`, `MapLocation.scene`; a
+  Scene select per place in the world map editor): a group arriving at the place — any arrival: the GM's party move,
+  travel, a town door, entering town, all through `updateScene` — gets `scene:offer { sceneId, name, arrived }`
+  (null when there's none). The player is asked "Go in?" (`scenes/SceneOffer.tsx`); Not Now leaves an "Enter …"
+  button, which also comes back when they sit down again. `scene:enter` takes the whole group in. Players leave a
+  scene only by its stairs or the GM.
+
+## The catalog of plot hooks and puzzles (chunk 5a)
+
+Admin → Plot Hooks and Admin → Puzzles for one game. The GM writes a hook or a puzzle as prose; the same normalizing
+call the admin's pool makes turns it into the same shape (`plotHookPool.ts` `normalizePlotHook`,
+`dungeon/puzzlePool.ts` `normalizePuzzle`), and the VDM picks from it when tagged in, exactly as it picks from the
+pool in a full-AI game (`ensureSessionQuests`, `writePuzzle`). Nothing about the shape or how it's read changes.
+
+- **The game's own copy**: the pool every game shares is never written from a game. The GM's first save writes the
+  game's copy of that pool (`plot-hooks.json` / `puzzle-templates.json` in the game's folder, the pool's own format,
+  starting from the shared pool's entries); from then on the game reads and marks used only its copy
+  (`gamePlotHooks`, `gamePuzzles`, `markPlotHookUsed`, `markPuzzleUsed`). A game with no copy — every full-AI game —
+  reads and marks the shared pool as before.
+- **Routes** (`coGm/catalogRoutes.ts`, GM only): `/:id/gm/plot-hooks` and `/:id/gm/puzzle-templates` — list (newest
+  first, paged), create, re-normalize, delete — the admin routes' own behaviour. The normalizing call runs as the
+  game's, under its switches: World Building for hooks, Dungeons for puzzles ("AI is off for … in this game").
+- **UI**: one screen for both pools and both seats (`client/src/PoolEditor.tsx`, the views in `poolViews.tsx`);
+  `coGm/GmCatalog.tsx` is the GM seat's Plot Hooks, Quests & Puzzles tab (Plot Hooks / Quests / Puzzles inside it). A
+  refusal reads as the server said it.
+
+## Quests
+
+The GM writes questlines and their quests by hand, into the stores the VDM writes (`upsertQuestlines`, `upsertQuests`), so
+a tagged-in VDM carries them on as its own. Dungeon questlines stay their dungeon's and aren't listed.
+
+- **Hidden until revealed**: a new quest is Undiscovered: players see nothing. Setting it Open sends it to every
+  player's log with the new-quest toast (`emitQuests`), and a dormant questline with a quest out in the open becomes
+  active. A quest players have seen can't be taken out or its questline deleted: mark it failed or lost instead.
+- **Resolve and Pay**: the VDM's own hand-in (`quests/progress.ts` `handIn`): the reward's coin split among the
+  party (`applyEffects`, `currency_add`), the giver's warmth and notes. Never twice. A save can't set a questline
+  resolved: only this button does, so it always pays.
+- **AI: Write Quest** (World Building on): the GM's idea becomes an unsaved draft (`coGm/questAi.ts`): one job call
+  (name, what players are told, who asks, the reward line and gold, held to `PAY_CAP_GP_PER_LEVEL.medium` × the party's
+  level), then the VDM's goals pass and judge (`writeGoals`) for the quest's goals and tasks and the questline's
+  name and goals. The giver is matched to a person in the World by name. Nothing is saved until Save.
+- **Routes** (`coGm/questRoutes.ts`, GM only): GET/POST `/:id/gm/questlines`, POST `/:id/gm/questlines/ai`,
+  POST `/:id/gm/questlines/:lineId/resolve`, DELETE `/:id/gm/questlines/:lineId`. Logic in `coGm/questEdit.ts`.
+- **UI**: `coGm/QuestEditor.tsx` (`useQuestEditor.ts`): questlines on the left, the open one on the right (name,
+  status, goals, reward and coin, who it's handed in to; each quest's name, status, what players are told, who and
+  where, its goals with the task players see).
+
+## The storyboard builder (chunk 5b)
+
+A board made or changed by hand, written whole by the AI, or both. It is saved where it always lived, in the same
+shape generation writes: a hero's in `party/<id>/storyboard.json`, the game's opening one in
+`scenario-storyboard.json`, its pictures beside the drawn ones (`storyboard-<name>.png|jpg`, served by the same asset
+routes). What's saved plays at the first session, as a generated board would.
+
+- **Who edits what** (`storyboard/editRoutes.ts`, `boardFor`): a hero's own player edits that hero's board in any game,
+  full AI included (their login token, `x-character-token`). A co-GM game's GM edits every board there, including the
+  opening one. A full-AI game's opening board isn't anyone's to edit.
+- **Routes** under `/:id/boards`: the GM's list (`GET /boards`); read, save (`PUT /boards/:who`, the film checked by
+  `storyboard/filmSchema.ts` `readFilm`: the player's shape, capped, every layer a picture it has, every picture its
+  own board's); upload a picture (`POST …/pictures`, PNG or JPEG up to 8 MB). A board still being generated can't be
+  saved over (409).
+- **AI help**: "Write the board" (`POST …/write`) runs the director passes, as generation does. It works from the
+  GM's or player's brief when given (`load.ts` `briefPack`, as Admin → Storyboards), otherwise from the game's own
+  material. "Draw" (`POST …/draw`) runs the image chain for one picture (`renderFilm` `only`), drawn from the pictures
+  already there and the hero's portrait. Neither saves: the builder shows the result, and Save keeps it. Each follows
+  the game's switches: Recaps for writing, Images for drawing (and drawing needs an image model set up).
+- **Old slideshow boards** (`slides`, no film): the builder opens them as a film made from the slides
+  (`boardOps.ts` `filmFromSlides`, a shot per slide and its caption a sentence a line), showing the slide images
+  where they already are (`readFilm` takes the board's own `…/storyboard/<n>` slide URLs). Saving keeps the old
+  `slides` in the file beside the film, so nothing that was there is lost.
+- **Layer fades**: each layer can fade in or out partway through its shot (`fadeIn` / `fadeOut`, ShotEditor).
+- **Music**: the board's track, on the routes character creation and the Jukebox page already use
+  (`routes/jukebox.ts`, `StoryboardMusicField`). A co-GM game's GM may set the game's track and any hero's there
+  without the game password; everyone else needs what they needed before.
+- **First session**: in a co-GM game the saved boards play even with the storyboard image feature off, since a board
+  may be hand-made (`sessionStart.ts`). A full-AI game keeps the old gate.
+- **UI**: `client/src/storyboard/BoardBuilder.tsx`, laid out for someone who has never cut a film: three steps across
+  the top, each edged by how far it has got (1. Story: brief, "Write it for me", music; 2. Pictures: "N of M drawn",
+  "Draw the missing ones" — one `/draw` call each, in turn; 3. Watch and save: Preview, Save), the shots as a thumbnail
+  filmstrip, then the open shot (`ShotEditor.tsx`: its picture large with the camera's start and end boxes, Play this
+  shot, plain choices — camera moves from `CAMERA_MOVES`, colour, weather chips, the next transition) beside the
+  pictures drawer (`PicturePanel.tsx`, each card saying which shots use it). Exact numbers (camera views, depth,
+  fades, timings, pairing) sit folded under Fine-tune (`ShotFineTune.tsx`), a picture's kind and canvas under More.
+  The edits are pure functions in
+  `boardOps.ts`; the calls are in `boardApi.ts`. Entry points: Edit Storyboard on the hero's sheet
+  (`characterSheet/InfoTab.tsx`, only the hero's own login) and the GM seat's Storyboards tab (`coGm/GmStoryboards.tsx`).
 
 ## Tests
 
 `api/src/coGm/*.test.ts` (gate, quiet off paths over real sockets, create route, GM seat, GM events, a player
-joining an empty world, GM fights, GM creature turns, the table tools) and `client/src/coGm/*.test.tsx`,
+joining an empty world, GM fights, GM creature turns, the table tools, the arena compile, storage, routes, edits,
+rules and AI helpers, boss price, fit, routes, AI helpers and fights, world profiles, entities, routes, AI helpers,
+the codex, the magic item library, world paint and temperature, world map edits, the GM's party moves, blank towns,
+town edits over the socket, building premises, scenes on the table, scene stairs, scene offers, the catalog's pools
+and routes, a hand-made board at the first session), `api/src/storyboard/editRoutes.test.ts` and `boardAi.test.ts`
+(the storyboard builder's routes and AI help), `api/src/routes/boardMusic.test.ts` (its music), and `client/src/coGm/*.test.tsx`,
 `canvasPress.gm.test.ts`, `create-campaign/CreateCampaignPage.test.tsx`,
-`GameLobbyPage.coGm.test.tsx`, `narration.coGm.test.ts`.
+`GameLobbyPage.coGm.test.tsx`, `narration.coGm.test.ts`, `canvas/drawProps.test.ts`, `scenes/SceneOffer.test.tsx`,
+`PoolEditor.test.tsx`, `storyboard/*.test.ts(x)`, `characterSheet/InfoTab.test.tsx`.
 
-Deferred items: the Laterbase entries "Co-GM chunk 1: what's simplified for now" and "Co-GM chunk 2a".
+Deferred items: the Laterbase entries "Co-GM chunk 1: what's simplified for now", "Co-GM chunk 2a", "Co-GM chunk 2b", "Co-GM chunk 2c", "Co-GM chunk 3", "Co-GM chunk 4a", "Co-GM chunk 4b", "Co-GM chunk 4c", "Co-GM chunk 5a", "Co-GM chunk 5b" and "Co-GM Encounter Design".

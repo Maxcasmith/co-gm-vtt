@@ -4,7 +4,7 @@ import { CAMPAIGNS_DIR, getCharacter, getWorldMeta, readCampaignFile, readEntity
 import { getMediaStore } from '@/storage/index.ts';
 import type { WorldGenState } from '@/worldGenCore.ts';
 import { LORE_FILE } from '@/dungeon/lore.ts';
-import { characterPack, dungeonPack, strangerRoles, worldPack, type SourcePack } from './sourcePack.ts';
+import { characterPack, dungeonPack, strangerRoles, worldPack, type SourcePack, type StoryboardKind } from './sourcePack.ts';
 import { townPeople } from '@/townPeople.ts';
 
 export async function characterPackFor(campaignId: string, characterId: string): Promise<SourcePack | null> {
@@ -44,4 +44,12 @@ export async function campaignPackFor(campaignId: string): Promise<SourcePack | 
     return dungeonPack({ title: meta?.name ?? campaignId, synopsis: st.synopsis, ...(goal ? { goal } : {}), ...(lore ? { lore } : {}), ...genre });
   }
   return null;
+}
+
+/** A pack from a written brief rather than a saved game — Admin → Storyboards' and the storyboard builder's. */
+export function briefPack(kind: StoryboardKind, title: string, material: string, appearance?: string, hidden: string[] = []): SourcePack {
+  return {
+    kind, title, sections: [{ label: kind === 'character' ? 'Backstory' : 'Material', text: material }], hidden,
+    ...(kind === 'character' ? { hero: { name: title, hasPortrait: false, ...(appearance ? { appearance } : {}) } } : {}),
+  };
 }

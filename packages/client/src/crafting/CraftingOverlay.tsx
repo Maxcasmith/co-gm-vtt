@@ -11,6 +11,7 @@ import { Button } from '../components/Button/Button.tsx';
 import { API } from '../characterSheet/helpers.tsx';
 import { ProjectList, supplyCoins } from './ProjectList.tsx';
 import { EMPTY_DESIGN, EMPTY_POTION, MagicItemBuilder } from './MagicItemBuilder.tsx';
+import { PointsPanel } from './PointsPanel.tsx';
 import ItemIcon from '../ItemIcon.tsx';
 import { CATEGORY_LABELS, categoryOf } from '../shop/ShopItemCard.tsx';
 import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
@@ -82,8 +83,8 @@ export default function CraftingOverlay({ character }: { character: Character })
             <input className="craft-search" type="search" placeholder="Search by name or tool" aria-label="Search recipes" value={search} onChange={e => setSearch(e.target.value)} />
           </div>
         )}
-        {tab === 'magic' && <MagicItemBuilder character={character} design={draft} setDesign={setDraft} spells={spells} />}
-        {tab === 'alchemy' && <MagicItemBuilder alchemy character={character} design={potion} setDesign={setPotion} spells={spells} />}
+        {tab === 'magic' && <MagicItemBuilder side={<PointsPanel character={character} design={draft} onPrepare={() => dispatch('vtt:craft:prepare', { characterId: character.id, design: draft })} />} design={draft} setDesign={setDraft} spells={spells} />}
+        {tab === 'alchemy' && <MagicItemBuilder alchemy side={<PointsPanel character={character} design={potion} onPrepare={() => dispatch('vtt:craft:prepare', { characterId: character.id, design: potion })} />} design={potion} setDesign={setPotion} spells={spells} />}
         {!builds(tab) && <div className="shop-scroll craft-recipes">
           {groups.length === 0 && <p className="craft-empty">{tab === 'scrolls' ? 'No prepared spells to scribe.' : 'Nothing matches.'}</p>}
           {groups.map(([label, rs]) => (

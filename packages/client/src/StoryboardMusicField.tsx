@@ -10,17 +10,19 @@ interface Props {
   headers: Record<string, string>;
   value: StoryboardMusic | null;
   onChange: (music: StoryboardMusic | null) => void;
+  /** 'include' for a web GM, whose login cookie proves the seat (coGm/gmFetch.ts). */
+  credentials?: RequestCredentials;
 }
 
 // A storyboard's one optional track — character creation's Info step and a game's Jukebox page both upload through this.
-export default function StoryboardMusicField({ endpoint, headers, value, onChange }: Props) {
+export default function StoryboardMusicField({ endpoint, headers, value, onChange, credentials = 'omit' }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   async function send(init: RequestInit) {
     setBusy(true);
     setError('');
-    const r = await fetch(`${API}${endpoint}`, { ...init, headers: { 'Content-Type': 'application/json', ...headers } }).catch(() => null);
+    const r = await fetch(`${API}${endpoint}`, { ...init, credentials, headers: { 'Content-Type': 'application/json', ...headers } }).catch(() => null);
     const body = await r?.json().catch(() => null) as { music?: StoryboardMusic | null; error?: string } | null;
     setBusy(false);
     if (!r?.ok || !body || body.music === undefined) { setError(body?.error ?? 'Request failed'); return; }

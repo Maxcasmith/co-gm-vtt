@@ -1,3 +1,5 @@
+import { cachedMeta } from '../coGm/gateCache.ts';
+import { takeSceneStairs } from '../coGm/scenes.ts';
 import type { Character, Dungeon, DungeonEntity, DungeonRoom, EnemyStatBlock, ItemDocument, RollModifier } from 'shared';
 import { hasLineOfSight, closedDoorCells, toolProficient, inRoom, isOpenLine } from 'shared';
 import { randomUUID } from 'crypto';
@@ -568,11 +570,20 @@ export function updateFollowers(cid: string, tokenId: string, gx: number, gy: nu
 export async function useStairs(cid: string, stairsId: string, characterName: string): Promise<string | null> {
   const dungeon = dungeonOf(cid, characterName);
   const stairs = dungeon?.entities.find(e => e.id === stairsId && e.type === 'stairs');
-  const target = stairs?.linkTo ? dungeon?.entities.find(e => e.id === stairs.linkTo && e.type === 'stairs') : undefined;
-  if (!dungeon || !stairs || !target) return 'Those stairs don\'t lead anywhere.';
+  // A co-GM game's stairs may lead to another scene (chunk 4c).
+  const across = !!stairs?.linkTo && !!stairs.linkScene && cachedMeta(cid)?.mode === 'co-gm';
+  const target = stairs?.linkTo && !across ? dungeon?.entities.find(e => e.id === stairs.linkTo && e.type === 'stairs') : undefined;
+  if (!dungeon || !stairs || !(target || across)) return 'Those stairs don\'t lead anywhere.';
 
   const pos = dungeon.positions?.[characterName];
   if (!pos || feetToEntity(pos, stairs) > 5) return 'You need to be next to the stairs to take them.';
+  if (across) {
+    const landed = await takeSceneStairs(cid, dungeon, stairs, characterName);
+    if (typeof landed === 'string') return landed;
+    await checkDungeonProximity(cid, landed.gx, landed.gy, characterName);
+    return null;
+  }
+  if (!target) return "Those stairs don't lead anywhere.";
 
   console.log(`[dungeon] ${characterName} takes the stairs`);
   await teleportPlayer(cid, dungeon, characterName, { gx: target.x, gy: target.y });

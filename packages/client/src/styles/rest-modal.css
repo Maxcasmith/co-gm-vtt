@@ -398,3 +398,6 @@
 .rest-study-progress::-webkit-progress-value { background: var(--gold); }
 .rest-study-progress::-moz-progress-bar { background: var(--gold); }
 .rest-day-note { font-size: 12px; color: var(--text-muted); margin: 4px 0 0; }
+
+/* SceneOffer's standing Enter button sits in the HUD column, which lets clicks through (pointer-events: none). */
+.scene-enter-btn { pointer-events: auto; }

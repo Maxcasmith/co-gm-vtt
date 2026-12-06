@@ -143,6 +143,18 @@ export default function Canvas({ player, characterId, character, connected, show
     },
   });
 
+  // The GM's arena editor draws its preview with the map's camera (coGm/ArenaPreview.tsx).
+  if (gm?.cameraRef) {
+    gm.cameraRef.current = {
+      toScreen: p => {
+        const rect = ref.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
+        const cellSz = CELL * dungeonZoomRef.current;
+        return { x: p.x * cellSz + dungeonPanRef.current.x + rect.left, y: p.y * cellSz + dungeonPanRef.current.y + rect.top };
+      },
+      cellPx: () => CELL * dungeonZoomRef.current,
+    };
+  }
+
   // The WebGL overlay pins effects to the map: the canvas's own page offset + its pan, at its zoom.
   const { vfxRef, diceRef } = useVfx(vfx, dice3d, () => {
     const rect = ref.current?.getBoundingClientRect();

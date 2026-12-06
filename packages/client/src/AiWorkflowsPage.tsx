@@ -124,6 +124,10 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
     description: 'Designs each dungeon puzzle — who set it and why, then what each layer is and what is in front of the party. Once per dungeon. The engine picks every answer, so this is the fiction, not the logic. Unassigned, it uses the dungeon generation model.',
   },
   {
+    id: 'arenaBrief', label: 'Arena From a Brief', group: 'World',
+    description: 'Co-GM games: reads the GM\'s description of a battle map and names its ground, light and what stands there, before the prop passes furnish it. One small call per arena. Unassigned, it uses the dungeon generation model.',
+  },
+  {
     id: 'puzzleClues', label: 'Puzzle Clues', group: 'Narrative',
     description: 'Writes each puzzle clue — one fact, in its writer\'s voice — after the puzzle itself is designed. Short, tightly checked calls, several per puzzle: a cheap model is the fit. Unassigned, it uses the dungeon generation model.',
   },

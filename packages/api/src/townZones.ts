@@ -19,8 +19,14 @@ import { onStep } from '@/storyEvents/engine.ts';
 type Cell = { gx: number; gy: number };
 
 // ponytail: one grid per town per building count (claimBuilding only ever appends); never evicted — a campaign has a
-// handful of towns at ~50 KB each. Key by campaign too, two campaigns can share a town slug.
+// handful of towns at ~50 KB each. Key by campaign too, two campaigns can share a town slug. A town the GM redraws
+// (coGm/townEdit.ts) changes without its building count changing, so it forgets its grids itself.
 const grids = new Map<string, TownGrid>();
+
+/** Drops every cached grid of a town — after the GM redraws it. */
+export function forgetTownGrids(cid: string, town: string): void {
+  for (const key of grids.keys()) if (key.startsWith(`${cid}:${town}:`)) grids.delete(key);
+}
 export function gridOf(cid: string, town: TownMap): TownGrid {
   const key = `${cid}:${town.slug}:${town.buildings.length}`;
   let grid = grids.get(key);

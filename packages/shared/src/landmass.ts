@@ -1,5 +1,6 @@
 import { createNoise2D } from "simplex-noise";
 import { hexSpace, pixelToHex, seededRandom, type Hex, type LandTerrain } from "./worldMap.ts";
+import { climateHeat, type WorldClimate } from "./climate.ts";
 
 // The world's landmasses: 4–7 continents of varied size and a scatter of small islands on one hex
 // plane, ocean between. Never stored — derived from the campaign seed alone, like terrain, so the
@@ -312,6 +313,19 @@ export function seaAnchors(land: Landmass): SeaAnchor[] {
 export const continentAt = (map: { seed: string; world?: WorldInfo | undefined }, hex: Hex): string | null =>
   map.world ? landmassOf(map.seed).sample(hex).owner : null;
 
-/** The landmass's warmth at a hex (skyAt's `heat`) — undefined on a map without continents, or with no hex. */
-export const heatAt = (map: { seed: string; world?: WorldInfo | undefined } | null | undefined, hex: Hex | null | undefined): number | undefined =>
-  map?.world && hex ? landmassOf(map.seed).sample(hex).heat : undefined;
+/** A blank (GM-painted) map's warmth by latitude: 0 on its northernmost painted row, 1 on its southernmost. */
+export function latitudeHeat(painted: Record<string, unknown>, hex: Hex): number {
+  const rows = Object.keys(painted).map(k => Number(k.split(",")[1]));
+  const north = Math.min(...rows), south = Math.max(...rows);
+  return south === north ? 0.5 : Math.max(0, Math.min(1, (hex.r - north) / (south - north)));
+}
+
+type HeatMap = { seed: string; world?: WorldInfo | undefined; blank?: true | undefined; painted?: Record<string, unknown> | undefined; climate?: WorldClimate | undefined };
+/** The land's warmth at a hex (skyAt's `heat`), through the world's temperature range — the landmass's heat map, or a
+ * blank map's latitude. Undefined on a map with neither (an old unbounded one, or nothing painted), or with no hex. */
+export function heatAt(map: HeatMap | null | undefined, hex: Hex | null | undefined): number | undefined {
+  if (!map || !hex) return undefined;
+  const raw = map.blank ? (map.painted && Object.keys(map.painted).length ? latitudeHeat(map.painted, hex) : undefined)
+    : map.world ? landmassOf(map.seed).sample(hex).heat : undefined;
+  return raw === undefined ? undefined : climateHeat(raw, map.climate);
+}

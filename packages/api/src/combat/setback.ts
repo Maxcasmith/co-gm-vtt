@@ -33,18 +33,32 @@ async function fire(cid: string, boss: Creature, s: Setback): Promise<void> {
   for (const said of explainSetback(boss, s)) await postChat(cid, { text: said, senderName: 'Combat', timestamp: Date.now(), rulesNote: true }, [boss.id]);
 }
 
-/** After a hit on a living boss: every threshold its HP has now crossed fires, once each, in order. */
+/** The setbacks a boss turns through: all it bought, or as many as its CR gives one built before point-buy. */
+const setbacksOf = (boss: Creature): Setback[] => (boss.build ? boss.setbacks : boss.setbacks.slice(0, setbackCount(boss.cr)));
+
+/** After a hit on a living boss: every threshold its HP has now crossed fires, once each, in order — at the share of its
+ * HP a co-GM game's GM set (Setback.atHp), else its place in an even split. */
 export async function checkSetbacks(cid: string, boss: Creature): Promise<void> {
   if (boss.setbacksFired < boss.setbacks.length) await dressForRoom(cid, boss); // its lines in this room's terms
-  const setbacks = boss.build ? boss.setbacks : boss.setbacks.slice(0, setbackCount(boss.cr));
-  const thresholds = setbackThresholds(setbacks.length);
-  while (boss.setbacksFired < setbacks.length && !boss.isDead() && boss.currentHp <= thresholds[boss.setbacksFired]! * boss.hp) {
-    const phase = ++boss.setbacksFired;
-    await fire(cid, boss, setbacks[phase - 1]!);
-    // Every setback also adds its next moveset, if it has one: new tricks on top of the old.
-    const set = boss.movesets[phase - 1];
-    if (set) {
-      boss.switchMoveset(set, phase);
-    }
-  }
+  const setbacks = setbacksOf(boss);
+  const even = setbackThresholds(setbacks.length);
+  const at = (i: number) => setbacks[i]!.atHp ?? even[i]!;
+  while (boss.setbacksFired < setbacks.length && !boss.isDead() && boss.currentHp <= at(boss.setbacksFired) * boss.hp) await turn(cid, boss, setbacks);
+}
+
+/** A co-GM game's GM fires the boss's next setback now, whatever its HP (docs/CO-GM.md, chunk 2c). False: none left. */
+export async function fireNextSetback(cid: string, boss: Creature): Promise<boolean> {
+  const setbacks = setbacksOf(boss);
+  if (boss.isDead() || boss.setbacksFired >= setbacks.length) return false;
+  await dressForRoom(cid, boss);
+  await turn(cid, boss, setbacks);
+  return true;
+}
+
+/** Its next setback fires, and adds its next moveset, if it has one: new tricks on top of the old. */
+async function turn(cid: string, boss: Creature, setbacks: Setback[]): Promise<void> {
+  const phase = ++boss.setbacksFired;
+  await fire(cid, boss, setbacks[phase - 1]!);
+  const set = boss.movesets[phase - 1];
+  if (set) boss.switchMoveset(set, phase);
 }

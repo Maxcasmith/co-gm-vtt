@@ -8,12 +8,16 @@ interface Props {
   target: { id: string; name: string } | null;
   onAttack: (index: number) => void;
   onAction: (actionId: string) => void;
+  /** Readies a boss's set piece: it aims itself, and lands at the start of its next turn. */
+  onReady: (name: string) => void;
   onAuto: () => void;
   onEnd: () => void;
 }
 
-/** The creature whose turn waits on the GM: what it has left, its attacks and actions, Auto and End Turn. */
-export default function GmCreatureSheet({ turn, block, target, onAttack, onAction, onAuto, onEnd }: Props) {
+/** The creature whose turn waits on the GM: what it has left, its attacks and actions, a boss's set pieces, Auto and
+ * End Turn. */
+export default function GmCreatureSheet({ turn, block, target, onAttack, onAction, onReady, onAuto, onEnd }: Props) {
+  const rest = turn.setPieceRest ?? 0;
   const canSwing = !!target && (turn.swingsLeft > 0 || !turn.actionUsed);
   const canAct = !!target && !turn.actionUsed;
   return (
@@ -38,6 +42,17 @@ export default function GmCreatureSheet({ turn, block, target, onAttack, onActio
           );
         })}
       </div>
+      {!!turn.setPieces?.length && (
+        <div className="gm-sheet-moves">
+          {turn.readied && <p>{`Readied: ${turn.readied}`}</p>}
+          {rest > 0 && <p className="gm-hint">{`Set pieces rest ${rest} more turn${rest === 1 ? '' : 's'}`}</p>}
+          {turn.setPieces.map(p => (
+            <Button key={p.name} variant="outline" color="secondary" disabled={!!turn.readied || rest > 0} onClick={() => onReady(p.name)} title={p.telegraph}>
+              {`Ready ${p.name}`}
+            </Button>
+          ))}
+        </div>
+      )}
       <div className="gm-sheet-turn">
         <Button variant="outline" color="secondary" onClick={onAuto}>Auto</Button>
         <Button onClick={onEnd}>End Turn</Button>

@@ -1,10 +1,10 @@
-import type { BattlefieldAction, BodyPartSpec, BossLoot, BossWeakness, Character, EnemyAction, EnemyStatBlock, Moveset, PartyMeasure, Setback } from 'shared';
+import type { BattlefieldAction, BodyPartSpec, BossBuild, BossLoot, BossWeakness, Character, EnemyAction, EnemyStatBlock, Moveset, PartyMeasure, Setback } from 'shared';
 import { BODY_PLANS, PICKABLE_ROLES, ROOM_AIR_KINDS, SETBACK_LIGHTS, anatomyOf, attackDamageType, bodyPlanFor, DAMAGE_TYPES } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { focused, parseLlmJson } from '../utils/llmJson.ts';
 import { logError, logDebug } from '../logger.ts';
-import { CR_XP } from '@/state.ts';
-import { budgetFor, expectFight, theirDamage, wardCut, type BossNumbers } from './bossBudget.ts';
+import { effectiveCr } from 'shared';
+import { budgetFor, theirDamage, wardCut, type BossNumbers } from './bossBudget.ts';
 import { readCommands } from '@/combat/setbackCommands.ts';
 import { PARTS_RULE, bossParts } from './parts.ts';
 import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
@@ -160,37 +160,8 @@ export function settle(boss: EnemyStatBlock): EnemyStatBlock {
   };
 }
 
-/**
- * What a monster of this CR looks like in numbers — the space a model writes in, not a cap. HP and damage per round are
- * fits to the 2024 Monster Manual (Blog of Holding); AC one above the 2014 DMG's "Monster Statistics by Challenge
- * Rating" (the 2024 books print no such table); to-hit and save DC as that table.
- */
-export function crSpace(cr: number): { hp: number; ac: number; bonus: number; dc: number; dpr: number } {
-  const low: Record<number, [number, number]> = { 0: [3, 2], 0.125: [9, 4], 0.25: [15, 6], 0.5: [24, 8] };
-  const [hp, dpr] = low[cr] ?? (cr <= 20 ? [15 + 15 * cr, Math.ceil(7.5 * cr / 5) * 5] : [315 + 50 * (cr - 20), Math.ceil((150 + 12.5 * (cr - 20)) / 5) * 5]);
-  const step = (table: [number, number][]) => table.find(([upTo]) => cr <= upTo)?.[1] ?? table.at(-1)![1];
-  return {
-    hp, dpr,
-    ac: step([[3, 14], [4, 15], [7, 16], [9, 17], [12, 18], [16, 19], [30, 20]]),
-    bonus: step([[2, 3], [3, 4], [4, 5], [7, 6], [10, 7], [15, 8], [16, 9], [20, 10], [30, 12]]),
-    dc: step([[3, 13], [4, 14], [7, 15], [10, 16], [12, 17], [16, 18], [20, 19], [30, 21]]),
-  };
-}
-
-/**
- * The CR its whole threat matches (crSpace), so everything keyed to a boss's CR — the XP it gives, its setbacks' sizes,
- * DCs and reinforcements, its loot, talking it down, a nemesis's return — reads what it really is. Whole threat: its HP
- * with what setbacks and legendary resistance add, and every damage it deals in an average round before hit chances
- * (as the CR table counts it) — attacks, actions, set pieces, legendary strikes, lair — from the fight model. Its basic
- * attacks alone read a level 10 boss as CR 4; this reads CR 13, the 2024 DMG's High budget for four level 10s.
- */
-export function effectiveCr(n: BossNumbers, party: PartyMeasure): number {
-  const f = expectFight(n, party);
-  const hp = n.hp * (1 + 0.1 * n.setbacks + 0.04 * n.legendaryResistance);
-  const dpr = f.dpr / f.bHit;
-  const off = (cr: number) => { const s = crSpace(cr); return Math.abs(Math.log(hp / s.hp)) + Math.abs(Math.log(dpr / Math.max(1, s.dpr))); };
-  return CR_XP.map(([cr]) => cr).filter(cr => cr >= 0.125).reduce((a, b) => (off(b) < off(a) ? b : a));
-}
+// crSpace and effectiveCr are shared (shared/src/rules/threat.ts, bossThreat.ts), so the browser prices bosses live.
+export { crSpace, effectiveCr } from 'shared';
 
 /** Damage a die averages, for a model writing dice to a number. */
 const DIE_AVERAGES = 'a die averages half its size plus a half: d4 2.5, d6 3.5, d8 4.5, d10 5.5, d12 6.5';
@@ -391,14 +362,18 @@ export async function composeSetbacks(boss: EnemyStatBlock, lore: string, count:
   }
   const { templates, concepts } = read;
   const setbacks = await Promise.all(concepts.map(async (c, i) => {
-    const commands = await focused(`setback commands ${i + 1}`, adapter, onToken, setbackCommandsPrompt(boss, c), raw => {
-      const got = readCommands(raw);
-      return got.length ? got : 'it needs a JSON array of commands, each with a "when" from the list and an "effect" using the listed keys.';
-    });
+    const commands = await setbackCommandsFor(boss, c, i, adapter, onToken);
     return commands ? { ...c, commands } : fallbackSetback(templates[i % templates.length]!, boss);
   }));
   return { templates, setbacks };
 }
+
+/** One setback's concept as the engine's commands (combat/setbackCommands.ts readCommands mends the slips), or null. */
+export const setbackCommandsFor = (boss: EnemyStatBlock, c: Pick<Setback, 'name' | 'line' | 'idea'>, i: number, adapter: StoryProviderAdapter, onToken: (t: string) => void) =>
+  focused(`setback commands ${i + 1}`, adapter, onToken, setbackCommandsPrompt(boss, c), raw => {
+    const got = readCommands(raw);
+    return got.length ? got : 'it needs a JSON array of commands, each with a "when" from the list and an "effect" using the listed keys.';
+  });
 
 const lootPrompt = (boss: EnemyStatBlock, lore: string) => `${about(boss, lore)}
 Your job: the weapon its killer takes from it — its own, made from what it is and did ("Beneath the troll king's collapsed bulk lies his cleaver, notched with every bridge-toll he ever took").
@@ -531,7 +506,7 @@ const NONE: BossMissing = { actions: 0, setPieces: 0, setbacks: 0, lairActions: 
  * for everything; a milestone's fill for what a stronger party bought that was never written. A failed call leaves its
  * piece out.
  */
-async function writePieces(armed: EnemyStatBlock, lore: string, n: BossNumbers, want: BossMissing, adapter: StoryProviderAdapter, onToken: (t: string) => void, room?: string) {
+export async function writePieces(armed: EnemyStatBlock, lore: string, n: BossNumbers, want: BossMissing, adapter: StoryProviderAdapter, onToken: (t: string) => void, room?: string) {
   const own = new Set([...armed.attacks, ...(armed.actions ?? []), ...(armed.battlefieldActions ?? [])].map(a => a.name.toLowerCase()));
   const hadActions = armed.actions?.length ?? 0;
   const hadTurns = armed.setbacks?.length ?? 0;
@@ -571,6 +546,60 @@ async function writePieces(armed: EnemyStatBlock, lore: string, n: BossNumbers, 
   return { pieces, turns, lair, actions };
 }
 
+/** Its own attacks, actions and scores (the stats call), at what it bought (`n`) — never resisting `notResist`. */
+export const writeStats = (seen: EnemyStatBlock, lore: string, n: BossNumbers, notResist: string[], adapter: StoryProviderAdapter, onToken: (t: string) => void) =>
+  focused('stats', adapter, onToken, statsPrompt(seen, lore, n, notResist), raw => {
+    const r = raw as { speed?: unknown; stats?: Record<string, unknown>; damageResistances?: unknown; damageVulnerabilities?: unknown; attacks?: unknown; actions?: unknown };
+    const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.max(lo, Math.min(hi, v))) : undefined;
+    const scores = Object.fromEntries(ABILITIES.map(k => [k, num(r?.stats?.[k], 1, 30)]));
+    if (ABILITIES.some(k => scores[k] === undefined)) return '"stats" needs all six scores (str, dex, con, int, wis, cha) as numbers.';
+    const types = (v: unknown) => (Array.isArray(v) ? v : []).flatMap(t => DAMAGE_TYPES.find(d => d.toLowerCase() === String(t).toLowerCase()) ?? []);
+    // What it bought, no more; never the party's own damage.
+    const resist = types(r.damageResistances).filter(t => !notResist.includes(t)).slice(0, n.resistances);
+    const attacks = boughtAttacks(bossAttacks(Array.isArray(r?.attacks) ? r.attacks.map(a => ({ bonus: n.hit, ...(a as object) })) : []), n);
+    if (!attacks.length) return 'it needs 1-3 attacks, each with a name and "damage" dice.';
+    const actions = (Array.isArray(r?.actions) ? r.actions : []).map((a, i) => enemyAction(a, i, 0)).filter((a): a is EnemyAction => !!a).slice(0, n.actions).map(a => fitAction(a, n));
+    if (actions.length < n.actions) return `it needs exactly ${n.actions} action${n.actions === 1 ? '' : 's'} of kind aoe, debuff or buff with what each kind needs.`;
+    return {
+      hp: n.hp, ac: n.ac, speed: num(r.speed, 20, 60) ?? 30, stats: scores as unknown as EnemyStatBlock['stats'],
+      damageResistances: resist, damageImmunities: [], damageVulnerabilities: types(r.damageVulnerabilities), attacks, multiattack: n.attacks,
+      // Every action of the boss's is its big one: Recharge 5-6.
+      actions: actions.map(a => ((a.kind === 'aoe' || a.kind === 'debuff') && !a.recharge ? { ...a, recharge: 5 } : a)),
+    };
+  });
+
+/** The weapon its killer takes (the loot call) — its killer's reward: worth a third try rather than none. */
+export const writeLoot = (armed: EnemyStatBlock, lore: string, adapter: StoryProviderAdapter, onToken: (t: string) => void) =>
+  focused('loot', adapter, onToken, lootPrompt(armed, lore), raw => {
+    const given = ((raw as { loot?: unknown })?.loot ?? {}) as Record<string, unknown>;
+    const l = bossLoot(given);
+    if (l?.extras.length) return l;
+    // Every gap at once — named one at a time, a retry fixed that one and dropped another.
+    const missing = ['name', 'base', 'description', 'found'].filter(k => !text(given[k]));
+    if (!WEAPON_DAMAGE.test(dice(given.damage))) missing.push('"damage" as real weapon dice (1d8)');
+    if (!['slashing', 'piercing', 'bludgeoning'].includes(String(given.damageType ?? '').toLowerCase())) missing.push('"damageType" slashing, piercing or bludgeoning');
+    if (!l?.extras.length) missing.push('1-2 "extras"');
+    return `the loot is missing: ${missing.join(', ')}. Return the whole loot again with every field.`;
+  }, 3);
+
+/** Which of its parts holds which of its abilities (the holds call): every part it has, its plan's and its own `extra`,
+ * carrying the abilities it really has, by name — `pieces` are its set pieces. */
+export async function writeHolds(armed: EnemyStatBlock, extra: BodyPartSpec[], pieces: BattlefieldAction[], adapter: StoryProviderAdapter, onToken: (t: string) => void): Promise<{ holds: Record<string, unknown> | null; parts: BodyPartSpec[] }> {
+  const partNames = [...anatomyOf(bodyPlanFor(armed)).map(p => p.name), ...extra.map(p => p.name)];
+  const abilities = [...armed.attacks, ...(armed.actions ?? []), ...pieces].map(a => a.name);
+  const holds = partNames.length ? await focused('holds', adapter, onToken, holdsPrompt(armed, partNames, abilities), raw => {
+    const map = (raw as { holds?: unknown })?.holds;
+    return map && typeof map === 'object' ? map as Record<string, unknown> : 'return {"holds": {"part name": ["ability"]}}.';
+  }) : null;
+  // Every part it has, its plan's and its own, carrying what the holds call gave it (abilities it really has, by name).
+  const byName = new Map(Object.entries(holds ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+  const allParts = [...anatomyOf(bodyPlanFor(armed)), ...extra.map(({ holds: _, ...p }) => p)];
+  // A leg carries only what a leg does — a model hands it whatever is left over, and breaking it then stops a spell.
+  const legMove = /kick|stomp|stamp|leap|pounce|charge|trampl|sweep/i;
+  const parts = bossParts(allParts.map(p => ({ ...p, holds: ([] as unknown[]).concat(byName.get(p.name.toLowerCase()) ?? []).filter(h => p.kind !== 'leg' || legMove.test(String(h))) })), abilities).filter(p => p.holds?.length || !anatomyOf(bodyPlanFor(armed)).some(a => a.name === p.name));
+  return { holds, parts };
+}
+
 /**
  * Its numbers and moves, bought for the party that reached it (dungeon/bossBudget.ts): the engine's numbers — HP, AC,
  * to-hit, DC, attacks a turn — set outright; the model writes its own attacks, actions, set pieces, setbacks with their
@@ -588,25 +617,7 @@ export async function writeBossBuild(concept: EnemyStatBlock, party: Character[]
   const seen: EnemyStatBlock = { ...concept, hp: n.hp, ac: n.ac, cr: effectiveCr(n, build.party) };
   try {
     await keep('build.json', { build, numbers: n });
-    const stats = await focused('stats', adapter, onToken, statsPrompt(seen, lore, n, notResist), raw => {
-      const r = raw as { speed?: unknown; stats?: Record<string, unknown>; damageResistances?: unknown; damageVulnerabilities?: unknown; attacks?: unknown; actions?: unknown };
-      const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.max(lo, Math.min(hi, v))) : undefined;
-      const scores = Object.fromEntries(ABILITIES.map(k => [k, num(r?.stats?.[k], 1, 30)]));
-      if (ABILITIES.some(k => scores[k] === undefined)) return '"stats" needs all six scores (str, dex, con, int, wis, cha) as numbers.';
-      const types = (v: unknown) => (Array.isArray(v) ? v : []).flatMap(t => DAMAGE_TYPES.find(d => d.toLowerCase() === String(t).toLowerCase()) ?? []);
-      // What it bought, no more; never the party's own damage.
-      const resist = types(r.damageResistances).filter(t => !notResist.includes(t)).slice(0, n.resistances);
-      const attacks = boughtAttacks(bossAttacks(Array.isArray(r?.attacks) ? r.attacks.map(a => ({ bonus: n.hit, ...(a as object) })) : []), n);
-      if (!attacks.length) return 'it needs 1-3 attacks, each with a name and "damage" dice.';
-      const actions = (Array.isArray(r?.actions) ? r.actions : []).map((a, i) => enemyAction(a, i, 0)).filter((a): a is EnemyAction => !!a).slice(0, n.actions).map(a => fitAction(a, n));
-      if (actions.length < n.actions) return `it needs exactly ${n.actions} action${n.actions === 1 ? '' : 's'} of kind aoe, debuff or buff with what each kind needs.`;
-      return {
-        hp: n.hp, ac: n.ac, speed: num(r.speed, 20, 60) ?? 30, stats: scores as unknown as EnemyStatBlock['stats'],
-        damageResistances: resist, damageImmunities: [], damageVulnerabilities: types(r.damageVulnerabilities), attacks, multiattack: n.attacks,
-        // Every action of the boss's is its big one: Recharge 5-6.
-        actions: actions.map(a => ((a.kind === 'aoe' || a.kind === 'debuff') && !a.recharge ? { ...a, recharge: 5 } : a)),
-      };
-    });
+    const stats = await writeStats(seen, lore, n, notResist, adapter, onToken);
     if (stats) await keep('stats.json', stats);
     // Its own attacks failing leaves the ones it came with — at what it bought, so its numbers hold either way.
     const armed: EnemyStatBlock = { ...seen, ...(stats ?? { hp: n.hp, ac: n.ac, multiattack: n.attacks, attacks: boughtAttacks(seen.attacks, n) }) };
@@ -614,35 +625,12 @@ export async function writeBossBuild(concept: EnemyStatBlock, party: Character[]
     // Its set pieces, turns and loot are written against its real attacks and numbers.
     const [{ pieces, turns, lair }, loot] = await Promise.all([
       writePieces(armed, lore, n, { actions: 0, setPieces: n.setPieces, setbacks: n.setbacks, lairActions: room ? n.lairActions : 0 }, adapter, onToken, room),
-      focused('loot', adapter, onToken, lootPrompt(armed, lore), raw => {
-        const given = ((raw as { loot?: unknown })?.loot ?? {}) as Record<string, unknown>;
-        const l = bossLoot(given);
-        if (l?.extras.length) return l;
-        // Every gap at once — named one at a time, a retry fixed that one and dropped another.
-        const missing = ['name', 'base', 'description', 'found'].filter(k => !text(given[k]));
-        if (!WEAPON_DAMAGE.test(dice(given.damage))) missing.push('"damage" as real weapon dice (1d8)');
-        if (!['slashing', 'piercing', 'bludgeoning'].includes(String(given.damageType ?? '').toLowerCase())) missing.push('"damageType" slashing, piercing or bludgeoning');
-        if (!l?.extras.length) missing.push('1-2 "extras"');
-        return `the loot is missing: ${missing.join(', ')}. Return the whole loot again with every field.`;
-      }, 3), // its killer's reward: worth a third try rather than none
+      writeLoot(armed, lore, adapter, onToken),
     ]);
     await Promise.all([pieces && keep('battlefield_actions.json', pieces), turns && keep('setbacks.json', turns), loot && keep('loot.json', loot), lair && keep('lair_actions.json', lair)]);
 
-    const extra = concept.parts ?? [];
-    const partNames = [...anatomyOf(bodyPlanFor(armed)).map(p => p.name), ...extra.map(p => p.name)];
-    const abilities = [...armed.attacks, ...(armed.actions ?? []), ...(pieces ?? [])].map(a => a.name);
-    const holds = partNames.length ? await focused('holds', adapter, onToken, holdsPrompt(armed, partNames, abilities), raw => {
-      const map = (raw as { holds?: unknown })?.holds;
-      return map && typeof map === 'object' ? map as Record<string, unknown> : 'return {"holds": {"part name": ["ability"]}}.';
-    }) : null;
+    const { holds, parts } = await writeHolds(armed, concept.parts ?? [], pieces ?? [], adapter, onToken);
     if (holds) await keep('holds.json', holds);
-
-    // Every part it has, its plan's and its own, carrying what the holds call gave it (abilities it really has, by name).
-    const byName = new Map(Object.entries(holds ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
-    const allParts = [...anatomyOf(bodyPlanFor(armed)), ...extra.map(({ holds: _, ...p }) => p)];
-    // A leg carries only what a leg does — a model hands it whatever is left over, and breaking it then stops a spell.
-    const legMove = /kick|stomp|stamp|leap|pounce|charge|trampl|sweep/i;
-    const parts = bossParts(allParts.map(p => ({ ...p, holds: ([] as unknown[]).concat(byName.get(p.name.toLowerCase()) ?? []).filter(h => p.kind !== 'leg' || legMove.test(String(h))) })), abilities).filter(p => p.holds?.length || !anatomyOf(bodyPlanFor(armed)).some(a => a.name === p.name));
 
     // A vulnerability is the engine's own (damageVulnerabilities) — and it can't also resist or ignore that type.
     const weakness = concept.weakness;
@@ -682,6 +670,16 @@ export async function writeBossBuild(concept: EnemyStatBlock, party: Character[]
  */
 export function refitBoss(boss: EnemyStatBlock, party: Character[], lair: boolean): { boss: EnemyStatBlock; numbers: BossNumbers; missing: BossMissing } {
   const { build, numbers: n } = budgetFor(party, boss.weakness, lair);
+  return { numbers: n, ...fitToPurchase(boss, build, n, lair) };
+}
+
+/**
+ * Fits a boss to a purchase (`build.bought`, giving numbers `n`): its numbers set outright, every piece's dice fitted;
+ * of what it has written, the first of each the purchase pays for are used and the rest kept spare. `missing` is what
+ * the purchase pays for that was never written. The VDM's refit (refitBoss) and the co-GM boss builder (docs/CO-GM.md,
+ * chunk 2c — any counts, uncapped) both fit through here.
+ */
+export function fitToPurchase(boss: EnemyStatBlock, build: BossBuild, n: BossNumbers, lair: boolean): { boss: EnemyStatBlock; missing: BossMissing } {
   const spare = boss.build?.spare ?? {};
   const split = <T>(own: T[] | undefined, kept: T[] | undefined, count: number): [T[], T[]] => {
     const all = [...own ?? [], ...kept ?? []];
@@ -703,7 +701,6 @@ export function refitBoss(boss: EnemyStatBlock, party: Character[], lair: boolea
   }).filter(([, v]) => v.length));
   const { actions: _a, battlefieldActions: _b, lairActions: _l, setbacks: _s, movesets: _m, legendaryActions: _la, legendaryResistance: _lr, ...rest } = boss;
   return {
-    numbers: n,
     missing: { actions: n.actions - actions.length, setPieces: n.setPieces - pieces.length, setbacks: n.setbacks - setbacks.length, lairActions: lair ? n.lairActions - lairs.length : 0 },
     boss: {
       ...rest,

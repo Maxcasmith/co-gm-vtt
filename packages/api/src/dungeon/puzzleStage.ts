@@ -13,7 +13,7 @@ import { partyKit, partySilverBullets, silverBulletLog, SILVER_BULLETS_ON } from
 import { focused, parseLlmJson } from '../utils/llmJson.ts';
 import { logDebug } from '../logger.ts';
 import { stageContext, type DoorPlan, type Placement, type PlanRoom, type Skeleton, type StageContext, type PhaseDesign } from './manifestStages.ts';
-import { markPuzzleUsed } from './puzzlePool.ts';
+import { gamePuzzles, markPuzzleUsed } from './puzzlePool.ts';
 import { NUMBER_WORDS, isRight } from './puzzleAnswer.ts';
 import { anchorLine, pickAnchor, puzzleSite, type PuzzleSite } from './puzzleAnchor.ts';
 import { writeLayer } from './puzzleLayer.ts';
@@ -243,7 +243,8 @@ export async function writePuzzle(c: StageContext, s: Skeleton, phases: PhaseDes
   progress('Setting the puzzle…');
   const difficulty = c.puzzleDifficulty ?? 'medium';
   let n = layerCount(difficulty);
-  const pool = (await readPuzzleTemplates()).filter(t => !campaignId || !t.usedIn.some(u => u.campaignId === campaignId));
+  // A co-GM game's own copy of the pool when its GM has made one (puzzlePool.ts gamePuzzles); else the shared pool.
+  const pool = (campaignId ? await gamePuzzles(campaignId) : await readPuzzleTemplates()).filter(t => !campaignId || !t.usedIn.some(u => u.campaignId === campaignId));
   // ponytail: a pool template that fits is taken over inventing one — no scored contest as plot hooks run. Add the
   // invented candidate and a judge once the pool is big enough that a poor fit is likely.
   const cast = phases.find(p => p.id === 'challenge')?.cast ?? [];

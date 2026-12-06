@@ -44,7 +44,9 @@ export async function startSession(cid: string): Promise<void> {
     try {
       if (!(await isFirstSession(cid))) return;
       const config = await getConfig();
-      const queue = imageFeatureOn(config, 'storyboardImages') ? await getStoryboardQueue(cid) : null;
+      // A co-GM game's boards may be hand-made (the storyboard builder, chunk 5b): they play with the image AI off too.
+      const plays = imageFeatureOn(config, 'storyboardImages') || (await getWorldMeta(cid))?.mode === 'co-gm';
+      const queue = plays ? await getStoryboardQueue(cid) : null;
       // No cold open to play: the intro screen lifts now (the storyboard's end lifts it otherwise).
       if (queue?.entries.length) io.to(campaignRoom(cid)).emit('storyboard:queue', queue);
       else io.to(campaignRoom(cid)).emit('session:ready');

@@ -124,12 +124,13 @@ interface Decor {
 }
 
 /** Everything decorative, seeded by the town — worked out once, so it never shimmers between redraws. */
-const decorCache = new Map<string, Decor>();
+const decorCache = new Map<string, { key: string; decor: Decor }>();
 function decor(town: PlayerTownMap, tone: GenreTone): Decor {
-  // Keyed on the building count too: a building added once the town is full needs a roof of its own.
-  const key = `${town.slug}:${town.terrain}:${!!town.snowy}:${tone}:${town.buildings.length}`;
-  const hit = decorCache.get(key);
-  if (hit) return hit;
+  // Keyed on the building count too: a building added once the town is full needs a roof of its own — and on the GM's
+  // redraws (rev). One per town, so a town being drawn doesn't pile up a decor per edit.
+  const key = `${town.terrain}:${!!town.snowy}:${tone}:${town.buildings.length}:${town.rev ?? 0}`;
+  const hit = decorCache.get(town.slug);
+  if (hit?.key === key) return hit.decor;
   const rand = seededRandom(`paper:${town.slug}`);
   const R = town.radius;
   const spread = () => ({ x: (rand() - 0.5) * R * 5, y: (rand() - 0.5) * R * 5 });
@@ -146,7 +147,7 @@ function decor(town: PlayerTownMap, tone: GenreTone): Decor {
   }));
   const lines = townLines(town);
   const out = { blotches, roofs, lines, bridges: bridgesOf(town, lines), marks: townMarks(town, townHalf(town), lines) };
-  decorCache.set(key, out);
+  decorCache.set(town.slug, { key, decor: out });
   return out;
 }
 
@@ -379,7 +380,7 @@ const LAYER_PX = 4096;
 let layerCache: { slug: string; canvas: HTMLCanvasElement; scale: number; half: number } | null = null;
 function staticLayer(town: PlayerTownMap, art: Decor, tone: GenreTone) {
   // A place found (or a building added) repaints it.
-  const key = `${town.slug}:${town.terrain}:${!!town.snowy}:${tone}:${town.buildings.length}:${town.buildings.filter(b => b.place).length}`;
+  const key = `${town.slug}:${town.terrain}:${!!town.snowy}:${tone}:${town.buildings.length}:${town.buildings.filter(b => b.place).length}:${town.rev ?? 0}`;
   if (layerCache?.slug === key) return layerCache;
   const half = townHalf(town);
   const scale = LAYER_PX / (half * 2);

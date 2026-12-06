@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Character, CharacterStoryboard } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { API } from "./helpers.tsx";
 import { hasVoice, narrate, stopNarration } from "../narration.ts";
+import { readLogin } from "../login.ts";
+import BoardBuilder from "../storyboard/BoardBuilder.tsx";
+import { boardCall } from "../storyboard/boardApi.ts";
+import StoryboardMusicField from "../StoryboardMusicField.tsx";
 
 interface Props {
   character: Character;
@@ -13,14 +17,20 @@ interface Props {
 
 export function InfoTab({ character, onPlay, showBackstory }: Props) {
   const [storyboard, setStoryboard] = useState<CharacterStoryboard | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [music, setMusic] = useState(character.storyboardMusic ?? null);
+  // The storyboard builder (docs/CO-GM.md, chunk 5b): the hero's own player — the one logged in as them — edits it.
+  const token = useMemo(() => { const login = readLogin(character.campaignId); return login?.characterId === character.id ? login.token : null; }, [character.campaignId, character.id]);
+  const call = useMemo(() => (token ? boardCall(character.campaignId, character.id, { token }) : null), [character.campaignId, character.id, token]);
 
   useEffect(() => {
+    if (editing) return; // read again once the builder closes: it may have saved
     if (!showBackstory) return;
     fetch(`${API}/api/campaigns/${character.campaignId}/party/${character.id}/storyboard`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data: CharacterStoryboard | null) => setStoryboard(data))
       .catch(() => setStoryboard(null));
-  }, [character.campaignId, character.id, showBackstory]);
+  }, [character.campaignId, character.id, showBackstory, editing]);
 
   return (
     <>
@@ -45,11 +55,24 @@ export function InfoTab({ character, onPlay, showBackstory }: Props) {
                   ▶ Play Backstory
                 </Button>
               )}
+              {call && (
+                <Button variant="outline" onClick={() => setEditing(true)}>
+                  Edit Storyboard
+                </Button>
+              )}
             </span>
           </div>
           <p className="sheet-backstory-text">
             {character.backstory?.trim() || "No backstory recorded."}
           </p>
+        </div>
+      )}
+      {editing && call && (
+        <div className="board-overlay">
+          <BoardBuilder title={`${character.name}'s storyboard`} kind="character" speaker={character.name} call={call}
+            hasPortrait={!!character.portraitPath} voice={character.voice} onClose={() => setEditing(false)}
+            music={<StoryboardMusicField endpoint={`/api/campaigns/${character.campaignId}/party/${character.id}/storyboard-music`}
+              headers={{ "x-character-token": token ?? "" }} value={music} onChange={setMusic} />} />
         </div>
       )}
     </>

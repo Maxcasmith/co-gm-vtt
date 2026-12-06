@@ -377,6 +377,10 @@ export interface TrapEffect {
 }
 
 export interface DungeonEntity {
+  /** GM-built arenas: the layer it sits on (types/arena.ts). */
+  layerId?: string;
+  /** GM-built arenas: placed freely. x/y/width/height are then its compiled grid footprint (arenaCompile.ts). */
+  transform?: import("./arena.ts").PropTransform;
   id: string;
   type: "creature" | "loot" | "trap" | "object" | "door" | "stairs";
   x: number;
@@ -395,6 +399,9 @@ export interface DungeonEntity {
   hailedBy?: string;
   /** type === 'stairs' only — the id of the paired stairs entity this one warps to on click (see useStairs, runtime.ts). Always reciprocal: each side's linkTo points at the other. */
   linkTo?: string;
+  /** type === 'stairs' only, co-GM scenes (docs/CO-GM.md, chunk 4c): the scene (map id) `linkTo` is on, when it isn't
+   * this one. Set on both sides by the `linkStairs` arena op. */
+  linkScene?: string;
   /** A loot entity acting as a door's key (see requiresKeyId below) always has this forced to -99
    * server-side regardless of what the manifest proposed — a key is never gated behind a hard
    * search, it's found on any Investigation/Perception attempt at all, even a nat 1 with a
@@ -612,6 +619,8 @@ export interface RoomEncounter {
    * fought: never touched again. */
   state: "planned" | "bought" | "fought";
   groups?: EncounterGroup[];
+  /** Its last purchase in threat points (api dungeon/encounterBudget.ts): its difficulty's purse, and what it spent. */
+  points?: { budget: number; spent: number };
 }
 
 /**
@@ -633,6 +642,8 @@ export interface DungeonPacing {
 }
 
 export interface Dungeon {
+  /** A GM-built arena's layers (types/arena.ts). The rules read `cells`, compiled from these (arenaCompile.ts). */
+  layers?: import("./arena.ts").ArenaLayer[];
   id: string;
   name: string;
   width: number;

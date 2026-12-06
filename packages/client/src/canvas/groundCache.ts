@@ -1,11 +1,14 @@
 import type { Dungeon, DungeonRoom } from 'shared';
-import { inRoom } from 'shared';
+import { inRoom, topTile } from 'shared';
 import { texturesFor, packForMaterial, getImage, FLOOR_FALLBACK_COLOR } from '../dungeonThemes.ts';
 import { CELL } from './constants.ts';
 
 export interface GroundCache {
   dungeonId: string;
   textureVersion: number;
+  /** A GM-built arena's layers this bake drew (docs/CO-GM.md, chunk 2b) — a live edit sends new ones under the same
+   * map id, so they're part of the key. Undefined for every other map. */
+  layers: Dungeon['layers'];
   /** Which floor this bake covers — null for a single-floor dungeon (whole grid baked). See FloorSlice. */
   floorKey: number | null;
   /** Dungeon-column the canvas's x=0 corresponds to — 0 unless floorKey is set. */
@@ -73,6 +76,13 @@ export function resolveFloorSlice(dungeon: Dungeon, playerGx: number | undefined
  * changes, `textureVersion` advances (a texture that was still decoding at bake time has since
  * finished — see dungeonThemes.ts's getTextureLoadVersion), or the player crosses to another floor.
  */
+/** A GM-built arena's floor at a cell: the top layer's tile, from its own tileset folder (or the map's, for a tile
+ * that has none — a generated map turned into layers). Undefined: no tile, a wall. */
+export function layeredTile(dungeon: Dungeon, row: number, col: number): { pack: string | undefined; material: string } | undefined {
+  const tile = dungeon.layers ? topTile(dungeon.layers, col, row) : undefined;
+  return tile && { pack: tile.theme || packForMaterial(dungeon, tile.material), material: tile.material };
+}
+
 export function buildGroundCache(dungeon: Dungeon, variantPicks: Map<string, number>, textureVersion: number, slice: FloorSlice): GroundCache {
   const { originX, width, rooms } = slice;
   const canvas = document.createElement('canvas');
@@ -89,8 +99,8 @@ export function buildGroundCache(dungeon: Dungeon, variantPicks: Map<string, num
     }
   }
 
-  function paintCell(row: number, col: number, material: string | undefined): void {
-    const variants = texturesFor(packForMaterial(dungeon, material), material, dungeon.structureType);
+  function paintCell(row: number, col: number, material: string | undefined, pack = packForMaterial(dungeon, material)): void {
+    const variants = texturesFor(pack, material, dungeon.structureType);
     if (!variants.length) return;
     const key = `${row},${col}`;
     let variantIdx = variantPicks.get(key);
@@ -100,6 +110,16 @@ export function buildGroundCache(dungeon: Dungeon, variantPicks: Map<string, num
     }
     const img = getImage(variants[variantIdx]!);
     if (img.complete) ctx.drawImage(img, (col - originX) * CELL, row * CELL, CELL, CELL);
+  }
+
+  // A GM-built arena: every cell is its top layer's tile — no rooms to borrow a material from.
+  if (dungeon.layers) {
+    for (let row = 0; row < dungeon.height; row++) {
+      for (let col = originX; col < originX + width; col++) {
+        const tile = layeredTile(dungeon, row, col);
+        if (tile) paintCell(row, col, tile.material, tile.pack);
+      }
+    }
   }
 
   // Which room (if any) owns each floor cell — same bounding-box convention renderDungeonAscii
@@ -116,7 +136,7 @@ export function buildGroundCache(dungeon: Dungeon, variantPicks: Map<string, num
     }
   });
 
-  for (const room of rooms) {
+  for (const room of dungeon.layers ? [] : rooms) {
     for (let row = room.y; row < room.y + room.height; row++) {
       for (let col = room.x; col < room.x + room.width; col++) {
         if (col < originX || col >= originX + width) continue;
@@ -132,7 +152,7 @@ export function buildGroundCache(dungeon: Dungeon, variantPicks: Map<string, num
   // its center, so a long room reaches its adjoining corridor the same way a small one does.
   // Scoped to `rooms` (this floor only) — a multi-floor building's floors sit far apart on the
   // combined grid, so searching every OTHER floor's rooms too would be pure wasted distance checks.
-  if (rooms.length) {
+  if (rooms.length && !dungeon.layers) {
     for (let row = 0; row < dungeon.height; row++) {
       for (let col = originX; col < originX + width; col++) {
         if (dungeon.cells[row]?.[col] !== 1 || ownerOf[row]![col - originX] !== -1) continue;
@@ -159,5 +179,5 @@ export function buildGroundCache(dungeon: Dungeon, variantPicks: Map<string, num
     }
   }
 
-  return { dungeonId: dungeon.id, textureVersion, floorKey: slice.floorKey, originX, canvas };
+  return { dungeonId: dungeon.id, textureVersion, layers: dungeon.layers, floorKey: slice.floorKey, originX, canvas };
 }

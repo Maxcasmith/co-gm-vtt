@@ -1,4 +1,4 @@
-import { bodyPlanFor, normalizeCreatureSize, statMod, type EnemyStatBlock, type CharacterStats, type CreatureType, type CreatureSize, type ActiveCondition, type EnemyRole, type EnemyAction, type Group, type Manoeuvre } from 'shared';
+import { bodyPlanFor, normalizeCreatureSize, statMod, type EnemyStatBlock, type CharacterStats, type CreatureType, type CreatureSize, type ActiveCondition, type EnemyRole, type EnemyAction, type Group, type LegendaryOption, type Manoeuvre } from 'shared';
 import { tacticsForRole } from '../combat/ai/roleTemplates.ts';
 import { partsFor, type BodyPart } from '../combat/bodyParts.ts';
 import type { BattlefieldState } from '../combat/battlefield.ts';
@@ -86,7 +86,8 @@ export class Creature {
   legendaryResistance: number;
   lairActions: NonNullable<EnemyStatBlock['lairActions']>;
   /** Live, combat-scoped: points left this round and the options spent since its turn; resistances left; the next lair action. */
-  legendary = { left: 0, used: new Set<string>(), resists: 0, lair: 0 };
+  /** `queued`: what a co-GM game's GM picked for its next legendary action (combat/legendary.ts queueLegendary). */
+  legendary: { left: number; used: Set<string>; resists: number; lair: number; queued?: { option: LegendaryOption; targetId: string } } = { left: 0, used: new Set<string>(), resists: 0, lair: 0 };
   /** Temporary hit points — a setback's (combat/setbackCommands.ts), used up before HP. Combat-scoped, never saved. */
   tempHp = 0;
   /** A boss's phases (combat/setback.ts): each setback switches it to the next. */

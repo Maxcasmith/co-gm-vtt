@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import type { Dungeon, EnemyStatBlock, GmCreatureTurn, TokenPosition, TurnOrderEntry } from 'shared';
-import { dispatch, on } from '../events.ts';
+import { dispatch, on, type VTTEventMap } from '../events.ts';
 import { loadRuntimeTilesets } from '../dungeonThemes.ts';
 
 type Positions = Record<string, { gx: number; gy: number; teleport?: boolean }>;
@@ -47,6 +47,13 @@ export function useGmFight() {
     socket.on('creature:update', ({ id, effects }: { id: string; effects: string[] }) => { if (effects.includes('Dead')) setDead(d => new Set([...d, id])); });
     socket.on('gm:turn', (t: GmCreatureTurn | null) => { turnRef.current = t; setTurn(t); setRefusal(null); });
     socket.on('gm:refused', ({ reason }: { reason: string }) => setRefusal(reason));
+    // The fight's rolls and results, for the GM's combat log (combatLogEntries.tsx) — the GM's socket sits in every
+    // player's room, so it hears what they hear.
+    socket.on('combat:attack:result', (r: VTTEventMap['vtt:combat:attack:result']) => dispatch('vtt:combat:attack:result', r));
+    socket.on('combat:spell:attack:result', (r: VTTEventMap['vtt:combat:spell:attack:result']) => dispatch('vtt:combat:spell:attack:result', r));
+    socket.on('combat:spell:save:result', (r: VTTEventMap['vtt:combat:spell:save:result']) => dispatch('vtt:combat:spell:save:result', r));
+    socket.on('combat:roll', (r: object) => dispatch('vtt:combat:log', { kind: 'roll', timestamp: Date.now(), ...r } as never));
+    socket.on('combat:log', (r: { text: string; timestamp: number }) => dispatch('vtt:combat:log', { kind: 'text', ...r }));
     // The Canvas drops a dragged token through the event bus: the creature whose turn it is walks there.
     return on('vtt:token:move', ({ tokenId, gx, gy }) => {
       if (tokenId === turnRef.current?.id) socket.emit('gm:creature:move', { id: tokenId, gx, gy });

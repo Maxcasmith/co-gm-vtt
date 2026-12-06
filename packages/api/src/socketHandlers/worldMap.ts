@@ -1,7 +1,7 @@
 import type { GroupColor, Hex, LocationDetail, TownState, TravelEventSign, WorldMapState } from 'shared';
 import { endSummonsOfDead } from '@/combat/runtime/summons.ts';
 import { EXHAUSTION_MAX, MARCH_STEP_MS, hexEquals, isVisibleLocation, playerWorldMap, regionAt, routeHours, trackOf, trackTown } from 'shared';
-import { io, campaignRoom, fightOf, locationOf, playerSocketIds, availableNemeses, getStateEngine } from '../state.ts';
+import { io, campaignRoom, gmRoom, fightOf, locationOf, playerSocketIds, availableNemeses, getStateEngine } from '../state.ts';
 import { getCharacter, listCharacters, listEntitySlugs, placeNameKey, readCampaignFile, readEntity, readManifest, readNemeses, readNotes, readQuests, VISIBLE_QUEST_STATUSES, readTownMap, readWorldMap, updateCharacter, updateTownMap, updateWorldMap, writeEntityPart } from '../storage.ts';
 import { advanceClock } from '../effects.ts';
 import { audienceTracks, getPartyGroups, postChat, toTracks, updateScene } from '../partyGroups.ts';
@@ -25,6 +25,8 @@ import { dispatchDMResponse } from '../session.ts';
 import { logError } from '../logger.ts';
 import { LLM_STUB } from '../providers/stub.ts';
 import { inSession, type JoinContext } from './context.ts';
+import { cachedMeta } from '@/coGm/gateCache.ts';
+import { newTown } from '@/coGm/townEdit.ts';
 
 /** Hex travel and search are for the open world — in town the Adventure Log moves the party. */
 const IN_TOWN = 'You\'re in town — tell the DM where you\'re heading';
@@ -36,6 +38,8 @@ export async function broadcastWorldMap(cid: string): Promise<void> {
   const map = await readWorldMap(cid);
   if (!map) return;
   io.to(campaignRoom(cid)).emit('map:state', playerWorldMap(map));
+  // A co-GM game's GM seat gets the whole map — hidden places, and the travel event a group just met (docs/CO-GM.md).
+  io.to(gmRoom(cid)).emit('gm:world', map);
   const [groups, manifest] = await Promise.all([getPartyGroups(cid), readManifest(cid)]);
   for (const track of groups.tracks) {
     const location = (groups.scenes?.[track] ?? manifest)?.currentLocation ?? null;
@@ -46,19 +50,21 @@ export async function broadcastWorldMap(cid: string): Promise<void> {
 /** A group's town as its players see it — laid out and saved the first time it's asked for (once
  * the town has places), with any place added since moved into a building near where the group is.
  * Null town out in the world, or while the town's places are still being generated. */
-async function townStateFor(cid: string, map: WorldMapState, track: GroupColor, location: string | null): Promise<TownState> {
+export async function townStateFor(cid: string, map: WorldMapState, track: GroupColor, location: string | null): Promise<TownState> {
   const groups = await getPartyGroups(cid);
   const settlement = trackTown(map, track);
   const hubs = settlement ? townHubs(map, settlement) : [];
-  if (!settlement || !map.locations[settlement] || !hubs.length) return { town: null, hub: null };
+  // A co-GM game's GM draws its towns (docs/CO-GM.md, chunk 4b): blank at first, places put in buildings by hand.
+  const drawn = cachedMeta(cid)?.mode === 'co-gm';
+  if (!settlement || !map.locations[settlement] || (!hubs.length && !drawn)) return { town: null, hub: null };
   const hub = hubOf(map, settlement, location);
   const town = await updateTownMap(cid, settlement, async current => {
-    const t = current ?? layoutTown({
+    const t = current ?? (drawn ? await newTown(cid, map, settlement) : layoutTown({
       slug: settlement, name: map.locations[settlement]!.name, seed: `${map.seed}:${settlement}`, water: map.locations[settlement]!.water,
       tier: townTier(map, settlement, await readEntity(cid, 'location', settlement)),
       hubs: await Promise.all(hubs.map(async slug => ({ slug, kind: entityField(await readEntity(cid, 'location', slug), 'Kind'), poi: map.locations[slug]!.poi }))),
       gates: townGates(map, settlement), rivers: townRivers(map, settlement),
-    });
+    }));
     const near = t.buildings.find(b => hub && b.place === hub) ?? { x: 0, y: 0 };
     const names = Object.fromEntries(hubs.map(h => [h, map.locations[h]!.name]));
     // A town saved before streets had names gets them now, once — a place already named for a street keeps it.
@@ -66,13 +72,13 @@ async function townStateFor(cid: string, map: WorldMapState, track: GroupColor, 
     // A place whose address names one of the town's streets ("Weirside Cot, Mill Lane" — its name or an alias) stands on that street.
     const wayOf = (h: string) => [names[h]!, ...(map.locations[h]!.aliases ?? [])].map(n => wayNamed(t, n)).find(w => w !== undefined);
     // A point of interest (a well, a bell post — MapLocation.poi) gets a street spot, not a house.
-    for (const h of hubs) claimBuilding(t, h, namedNeighbour(t, names, h) ?? near, wayOf(h), map.locations[h]!.poi);
+    if (!drawn) for (const h of hubs) claimBuilding(t, h, namedNeighbour(t, names, h) ?? near, wayOf(h), map.locations[h]!.poi);
     seatTokens(cid, t, (await listCharacters(cid)).map(c => c.name).filter(name => trackOf(groups, name) === track), hub, townEntrance(t, map, track));
     return t;
   });
   // People a world event has standing in the streets right now (eventFigures.ts).
   const figures = town ? await townFigures(cid, map, town, settlement) : [];
-  return { town: town && playerTownMap(town, map, await ensureBoard(cid, map, settlement)), hub, ...(figures.length ? { figures } : {}) };
+  return { town: town && playerTownMap(town, map, drawn ? null : await ensureBoard(cid, map, settlement)), hub, ...(figures.length ? { figures } : {}) };
 }
 
 /** A visible place's (or region's) panel — null for anything hidden, so nothing about an unseen

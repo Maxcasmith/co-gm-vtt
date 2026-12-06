@@ -1,10 +1,11 @@
 import path from 'path';
-import { listEntitySlugs, writeEntityPart, appendEntityNotes, resolveLocationSlug, getWorldMeta, readManifest, readQuests, listQuestIds, newQuest, upsertQuests, QUEST_STATUSES, VISIBLE_QUEST_STATUSES, readCampaignFile, readPlotHooks, markPlotHookUsed, upsertQuestlines } from '../storage.ts';
+import { listEntitySlugs, writeEntityPart, appendEntityNotes, resolveLocationSlug, getWorldMeta, readManifest, readQuests, listQuestIds, newQuest, upsertQuests, QUEST_STATUSES, VISIBLE_QUEST_STATUSES, readCampaignFile, upsertQuestlines } from '../storage.ts';
 import { getConfig } from '../storage.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { toSlug } from '../combat/dice.ts';
 import { buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt } from './prompts.ts';
 import type { AppConfig, Dungeon, Quest, PlotHook } from 'shared';
+import { gamePlotHooks, markPlotHookUsed } from '../plotHookPool.ts';
 import { aiAllowed } from 'shared';
 import { logError } from '../logger.ts';
 import { planningStream } from '../planningProgress.ts';
@@ -116,7 +117,7 @@ export async function ensureSessionQuests(campaignSlug: string): Promise<void> {
     const newQuests: Quest[] = [];
 
     const entitySummaries = await buildEntitySummaries(campaignSlug);
-    const pool = await readPlotHooks();
+    const pool = await gamePlotHooks(campaignSlug);
     const chosenHook = pickEligiblePlotHook(pool, campaignSlug, meta?.storyTags ?? []);
     if (chosenHook) {
       const candidatePrompt = buildPlotHookCandidatePrompt({

@@ -5,7 +5,7 @@ import { getWorldMeta, listCharacters } from '../storage.ts';
 import type { Socket } from 'socket.io';
 import { fightDungeon, fightsIn, toFight } from '../state.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
-import { postChat } from '../partyGroups.ts';
+import { getPartyGroups, postChat } from '../partyGroups.ts';
 import { claimVictory, grantXp } from '../combat/runtime/damage.ts';
 import { endCombat, endCombatFled, syncFight } from '../combat/runtime/lifecycle.ts';
 import { dropGmTurn, gmTurnNow } from './creatureTurn.ts';
@@ -13,6 +13,12 @@ import { catalogueGenre, parseTemplateKey, readCreatureBucket, slotTemplates, te
 import { buildEnemy, randomName } from '../testBattle/enemies.ts';
 import { startPickedFight } from '../testBattle/fight.ts';
 import { GmRefusal } from './refusal.ts';
+import { liveScene } from './scenes.ts';
+import { readLibraryArena } from '../storageArenas.ts';
+import { readGmBoss } from '../storageBosses.ts';
+import { readGmEncounter } from '../storageEncounters.ts';
+import { encounterBlocks } from './encounterPrice.ts';
+import { partyFor } from './bossPrice.ts';
 
 // A co-GM game's fights, started by hand from the GM's seat (docs/CO-GM.md, chunk 2a): the creatures the GM picked,
 // a fresh battle room, no model call. Creature turns then wait on the GM (coGm/creatureTurn.ts).
@@ -39,7 +45,7 @@ async function buildPicks(cid: string, picks: unknown): Promise<EnemyStatBlock[]
   let total = 0;
   const out: EnemyStatBlock[] = [];
   const taken = new Set<string>();
-  for (const pick of picks as Partial<GmFightPick & { template: unknown; role: unknown }>[]) {
+  for (const pick of picks as Partial<GmFightPick & { template: unknown; role: unknown; bossId: unknown; encounterId: unknown }>[]) {
     const count = pick?.count;
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) return 'Each pick needs a whole number of creatures';
     if ((total += count) > MAX_FIGHT_CREATURES) return `A fight takes at most ${MAX_FIGHT_CREATURES} creatures`;
@@ -59,17 +65,42 @@ async function buildPicks(cid: string, picks: unknown): Promise<EnemyStatBlock[]
         taken.add(name);
         out.push(buildEnemy(role, name));
       }
-    } else return 'Each pick is a bestiary creature or a quick role';
+    } else if (typeof pick.bossId === 'string') {
+      // A boss is one of a kind: exactly as the GM saved it (docs/CO-GM.md, chunk 2c), under a fresh id each fight.
+      if (count !== 1) return 'A boss fights alone: pick it once';
+      const saved = await readGmBoss(cid, pick.bossId);
+      if (!saved) return "No such boss in this game's library";
+      out.push({ ...structuredClone(saved.boss), id: randomUUID(), isBoss: true });
+    } else if (typeof pick.encounterId === 'string') {
+      // A saved encounter (Encounter Design): each unit fitted for the encounter's party as it stands, one per body.
+      if (count !== 1) return 'An encounter is picked once';
+      const enc = await readGmEncounter(cid, pick.encounterId);
+      if (!enc) return "No such encounter in this game";
+      const chars = await partyFor(cid, enc.party);
+      if (!chars.length) return 'There is no one in the party to fight it';
+      const units = await encounterBlocks(cid, enc, chars);
+      total += units.reduce((t, u) => t + u.count, 0) - 1;
+      if (!units.length) return 'That encounter has no creatures yet';
+      if (total > MAX_FIGHT_CREATURES) return `A fight takes at most ${MAX_FIGHT_CREATURES} creatures`;
+      for (const { block, count: n } of units) {
+        for (let i = 1; i <= n; i++) out.push({ ...structuredClone(block), id: randomUUID(), name: n > 1 ? `${block.name} ${i}` : block.name });
+      }
+    } else return 'Each pick is a bestiary creature, a quick role, a boss or a saved encounter';
   }
   return out;
 }
 
-/** Starts the GM's fight. Throws the reason to show the GM when it can't. */
-export async function startGmFight(cid: string, picks: unknown): Promise<void> {
+/** Starts the GM's fight, on a library arena when `arenaId` names one (a fresh copy of it), else a fresh battle room.
+ * Throws the reason to show the GM when it can't. */
+export async function startGmFight(cid: string, picks: unknown, arenaId?: unknown): Promise<void> {
   const built = await buildPicks(cid, picks);
   if (typeof built === 'string') throw new GmRefusal(built);
+  const arena = arenaId === undefined || arenaId === null ? null : typeof arenaId === 'string' ? await readLibraryArena(cid, arenaId) : null;
+  if ((arenaId ?? null) !== null && !arena) throw new GmRefusal('No such arena');
+  // A scene a group stands on is fought on as it stands (chunk 4c); any other is a fresh copy.
+  const onTable = arena && Object.values((await getPartyGroups(cid)).locations ?? {}).includes(arena.id) ? await liveScene(cid, arena.id) : undefined;
   try {
-    await startPickedFight(cid, built.map(statBlock => ({ teamId: ENEMIES, statBlock })), new Map([[ENEMIES, 'Enemies']]));
+    await startPickedFight(cid, built.map(statBlock => ({ teamId: ENEMIES, statBlock })), new Map([[ENEMIES, 'Enemies']]), arena, onTable);
   } catch (err) {
     // startPickedFight's own refusals (nobody free to fight) are the GM's to read, not bugs.
     throw err instanceof Error && PICKED_FIGHT_REFUSALS.has(err.message) ? new GmRefusal(err.message) : err;

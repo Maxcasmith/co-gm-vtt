@@ -88,9 +88,9 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
     },
   });
 
-  // Rebuilt only when the town's shapes change (a building claimed) — not on every move.
+  // Rebuilt only when the town's shapes change (a building claimed, the GM redrawing it) — not on every move.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const grid = useMemo(() => townGrid(town), [town.slug, town.buildings.length]);
+  const grid = useMemo(() => townGrid(town), [town.slug, town.buildings.length, town.rev]);
   const positions = town.positions ?? {};
   const mine = positions[player];
 

@@ -4,7 +4,8 @@ import type { StoryProviderAdapter } from '@/providers/index.ts';
 import { focused } from '@/utils/llmJson.ts';
 import { ROLE_TEMPLATES } from '@/combat/ai/roleTemplates.ts';
 import { resolveCreatures } from './creatureResolve.ts';
-import { bossAttacks, crSpace, enemyAction } from './bossKit.ts';
+import { bossAttacks, enemyAction } from './bossKit.ts';
+import { weightsOf } from 'shared';
 import { stageContext, type Skeleton, type StageContext } from './manifestStages.ts';
 import { TEMPERAMENT_FIELD } from './manifest.ts';
 import { DEFAULT_ENEMY_SIDE, sideText } from '@/session-processor/imagePrompts.ts';
@@ -38,15 +39,10 @@ const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v
 /** A kind as the roster call writes it, before its template, weights and kits. */
 export type RawVariant = Omit<RosterVariant, 'weights' | 'kits' | 'block'>;
 
-function rosterPrompt(c: StageContext, s: Skeleton): string {
-  const cast = s.creatures.map(x => `- ${x.name}${x.isBoss ? ' (the boss)' : ''}${sideText(x.side) ? `, fights for ${sideText(x.side)}` : ''}: ${x.appearance ?? ''}`).join('\n');
-  return `${stageContext(c)}
-The story's own creatures, already written:
-${cast || '- none'}
-
-YOUR JOB: the kinds of ordinary enemy this place fields — the guards, beasts and servants its fights are made from, besides the story's own creatures. Every fight here is put together from this list and nothing else, so make it what the place would really hold, and varied enough to make different fights.
-
-Return ONLY JSON:
+/** The roster call's answer, as JSON — `side` says how to name who each kind fights for. Shared with the GM's encounter
+ * generator (coGm/encounterAi.ts), so both write enemies the same way. */
+export function variantsFormat(side: string): string {
+  return `Return ONLY JSON:
 {
   "variants": [{
     "id": "kebab-slug, unique",
@@ -56,15 +52,27 @@ Return ONLY JSON:
     "size": "one of: ${DUNGEON_SIZES.join('|')} — the D&D size as printed",
     "roles": ["1-2 of: ${ROSTER_ROLES.map(r => `${r} (${ROLE_TEMPLATES[r].description})`).join(' | ')}"],
     "rank": "minion|regular|heavy — minion: the weakest, met in numbers. regular: a trained fighter, the usual foe. heavy: rare and big, one can hold up a whole party for a while.",
-    "side": "who it fights for — the EXACT side name of the story's creatures it serves, or a short new one for a kind that answers to none of them (vermin, a beast that preys on them all)",
+    "side": "${side}",
     "temperament": ${TEMPERAMENT_FIELD}
   }]
+}`;
 }
+
+function rosterPrompt(c: StageContext, s: Skeleton): string {
+  const cast = s.creatures.map(x => `- ${x.name}${x.isBoss ? ' (the boss)' : ''}${sideText(x.side) ? `, fights for ${sideText(x.side)}` : ''}: ${x.appearance ?? ''}`).join('\n');
+  return `${stageContext(c)}
+The story's own creatures, already written:
+${cast || '- none'}
+
+YOUR JOB: the kinds of ordinary enemy this place fields — the guards, beasts and servants its fights are made from, besides the story's own creatures. Every fight here is put together from this list and nothing else, so make it what the place would really hold, and varied enough to make different fights.
+
+${variantsFormat("who it fights for — the EXACT side name of the story's creatures it serves, or a short new one for a kind that answers to none of them (vermin, a beast that preys on them all)")}
 
 3-5 variants. A variant is one kind of creature: its roles are only the ways that same creature could fight — one that swings a weapon or draws a bow is never also the one casting spells; a spellcaster is a variant of its own. Between them, at least three different roles, and at least one variant of each rank the place would hold. Never the boss or a story creature again.`;
 }
 
-function checkRoster(raw: unknown): RawVariant[] | string {
+/** The roster call's answer, checked: at least `fewest` usable kinds (and, for a roster, two roles between them). */
+export const checkRoster = (fewest = 2) => (raw: unknown): RawVariant[] | string => {
   const got = list<Record<string, unknown>>(obj(raw).variants);
   const seen = new Set<string>();
   const variants = got.flatMap(v => {
@@ -79,34 +87,19 @@ function checkRoster(raw: unknown): RawVariant[] | string {
     return [{ id, name, appearance: str(v.appearance) || name, creatureType: normalizeCreatureType(v.creatureType), size: capSize(normalizeCreatureSize(v.size), DUNGEON_MAX_SIZE), roles, rank, side: sideText(v.side) ?? DEFAULT_ENEMY_SIDE.name, ...(temperament ? { temperament } : {}) }];
   });
   const found: string[] = [];
-  if (variants.length < 2) found.push(`${variants.length} usable variants — write 3-5, each with a name, 1-2 real roles and a rank.`);
-  if (new Set(variants.flatMap(v => v.roles)).size < 2) found.push('Between them the variants need at least two different roles — three is better.');
+  if (variants.length < fewest) found.push(`${variants.length} usable variants — write ${fewest === 1 ? 'one' : '3-5'}, each with a name, 1-2 real roles and a rank.`);
+  if (fewest > 1 && new Set(variants.flatMap(v => v.roles)).size < 2) found.push('Between them the variants need at least two different roles — three is better.');
   return found.length ? found.join(' ') : variants.slice(0, 5);
-}
+};
 
 /** A variant's template, by its first role at its rank's CR (the catalogue's batched call), and its weights from it. */
-async function templatesFor(variants: RawVariant[], genre: CampaignGenre | undefined, adapter: StoryProviderAdapter) {
+export async function templatesFor(variants: RawVariant[], genre: CampaignGenre | undefined, adapter: StoryProviderAdapter) {
   const blocks = await resolveCreatures(variants.map(v => ({ id: v.id, name: v.name, creatureType: v.creatureType, size: v.size, targetCr: RANK_CR[v.rank], appearance: v.appearance, role: v.roles[0]! })), genre, 'any party — its numbers are set later', adapter);
   return new Map(blocks.map(b => [b.id, b]));
 }
 
-/**
- * A template's stats against what its CR expects (crSpace), each on its own — tough but easy to hit is HP high and AC
- * low, its attack whatever its attack is. Shifted the way groupNumbers reads them (AC and to-hit: 6 a whole weight).
- */
-export function weightsOf(b: Pick<EnemyStatBlock, 'cr' | 'hp' | 'ac' | 'attacks' | 'multiattack'>): RosterVariant['weights'] {
-  const s = crSpace(b.cr);
-  const clamp = (x: number) => Math.round(Math.max(0.5, Math.min(1.5, Number.isFinite(x) ? x : 1)) * 100) / 100;
-  const best = b.attacks.reduce((t, a) => Math.max(t, avg(a.damage)), 0);
-  const bonus = b.attacks.reduce((t, a) => Math.max(t, a.bonus), -Infinity);
-  return {
-    hp: clamp(b.hp / s.hp),
-    ac: clamp(1 + (b.ac - s.ac) / 6),
-    hit: clamp(Number.isFinite(bonus) ? 1 + (bonus - s.bonus) / 6 : 1),
-    dmg: clamp(best ? (best * (b.multiattack ?? 1)) / Math.max(1, s.dpr) : 1),
-  };
-}
-const avg = (f: string) => [...f.matchAll(/(\d*)d(\d+)|([+-]?\d+)/g)].reduce((t, m) => t + (m[2] ? (Number(m[1] || 1) * (Number(m[2]) + 1)) / 2 : Number(m[3] ?? 0)), 0);
+// weightsOf is shared (shared/src/rules/threat.ts), so the browser weighs a GM's creature live.
+export { weightsOf } from 'shared';
 
 // ── Kits ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -176,7 +169,7 @@ function fallbackKit(role: RosterRole, template: EnemyStatBlock | undefined): Ro
  * call, all at once. No roster at all (its call failed): undefined, and the place's fights are left to its story. */
 export async function writeRoster(c: StageContext, s: Skeleton, genre: CampaignGenre | undefined, a: StoryProviderAdapter, onToken: (t: string) => void, progress: Progress): Promise<RosterVariant[] | undefined> {
   progress('Choosing who guards the place…');
-  const raw = await focused('manifest roster', a, onToken, rosterPrompt(c, s), checkRoster);
+  const raw = await focused('manifest roster', a, onToken, rosterPrompt(c, s), checkRoster());
   if (!raw?.length) return undefined;
   const templates = await templatesFor(raw, genre, a);
   progress('Arming the guards…');

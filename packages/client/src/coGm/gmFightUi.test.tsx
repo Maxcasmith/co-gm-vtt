@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EnemyStatBlock, GmCreatureTurn } from 'shared';
-import StartFightPicker from './StartFightPicker.tsx';
+import RunEncounter from './RunEncounter.tsx';
 import GmCreatureSheet from './GmCreatureSheet.tsx';
+import GmBossControls from './GmBossControls.tsx';
 import GmFightEnd from './GmFightEnd.tsx';
 import AwardXp from './AwardXp.tsx';
 import RequestCheck from './RequestCheck.tsx';
@@ -12,8 +13,10 @@ import GiveItem from './GiveItem.tsx';
 
 let calls: { url: string; init?: RequestInit }[] = [];
 const reply = (url: string) => {
-  if (url.endsWith('/gm/creatures')) return { templates: [{ key: 'Undead/Medium/grave-walker', name: 'Grave Walker', cr: 0.5, type: 'Undead', size: 'Medium' }], roles: ['Brute', 'Ranged'] };
   if (url.endsWith('/gm/items')) return [{ id: 'shortbow', name: 'Shortbow' }, { id: 'rope', name: 'Rope' }];
+  if (url.endsWith('/gm/magic-items')) return [{ id: 'ring', name: 'Ring of the Five Winds', points: 40 }];
+  if (url.endsWith('/gm/arenas')) return [];
+  if (url.endsWith('/gm/encounters')) return [{ id: 'ambush', name: 'Ambush at the ford', difficulty: 'high', units: 1 }];
   return {};
 };
 beforeEach(() => {
@@ -27,35 +30,88 @@ afterEach(() => vi.unstubAllGlobals());
 
 const party = [{ id: 'aria-id', name: 'Aria' }, { id: 'bex-id', name: 'Bex' }];
 
-describe('StartFightPicker', () => {
-  it('lists the bestiary and the quick roles, and starts a fight with the counts picked', async () => {
+describe('RunEncounter', () => {
+  const arenas = [{ id: 'pit', name: 'The Pit' }];
+  it("starts a saved encounter in a fresh battle room, or on a saved arena", async () => {
     const user = userEvent.setup();
     const onStart = vi.fn();
-    render(<StartFightPicker campaignId="ashen-vale" platform="web" onStart={onStart} />);
-    const walker = await screen.findByRole('spinbutton', { name: 'Grave Walker (CR 1/2)' });
-    expect(calls[0]!.url).toMatch(/\/api\/campaigns\/ashen-vale\/gm\/creatures$/);
+    render(<RunEncounter campaignId="ashen-vale" platform="web" arenas={arenas} onStart={onStart} />);
+    await screen.findByRole('option', { name: 'Ambush at the ford (1 creature)' });
+    expect(calls[0]!.url).toMatch(/\/api\/campaigns\/ashen-vale\/gm\/encounters$/);
     expect(calls[0]!.init?.credentials).toBe('include');
-    const start = screen.getByRole('button', { name: 'Start Fight' });
+    const start = screen.getByRole('button', { name: 'Start Encounter' });
     expect(start).toBeDisabled();
-    await user.clear(walker); await user.type(walker, '2');
-    const brute = screen.getByRole('spinbutton', { name: 'Brute' });
-    await user.clear(brute); await user.type(brute, '1');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Encounter' }), 'ambush');
     await user.click(start);
-    expect(onStart).toHaveBeenCalledWith([{ template: 'Undead/Medium/grave-walker', count: 2 }, { role: 'Brute', count: 1 }]);
+    expect(onStart).toHaveBeenLastCalledWith('ambush', undefined);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Arena' }), 'pit');
+    await user.click(start);
+    expect(onStart).toHaveBeenLastCalledWith('ambush', 'pit');
   });
 
   it('on desktop, sends no cookie: the host machine is the proof, and the API answers any origin', async () => {
-    render(<StartFightPicker campaignId="ashen-vale" platform="desktop" onStart={() => {}} />);
-    await screen.findByRole('spinbutton', { name: 'Brute' });
+    render(<RunEncounter campaignId="ashen-vale" platform="desktop" arenas={[]} onStart={() => {}} />);
+    await screen.findByRole('option', { name: 'Ambush at the ford (1 creature)' });
     expect(calls[0]!.init?.credentials).toBe('omit');
   });
+});
 
-  it('finds a creature by name', async () => {
-    const user = userEvent.setup();
-    render(<StartFightPicker campaignId="ashen-vale" platform="desktop" onStart={() => {}} />);
-    await screen.findByRole('spinbutton', { name: 'Grave Walker (CR 1/2)' });
-    await user.type(screen.getByRole('searchbox', { name: 'Find a creature' }), 'goblin');
-    expect(screen.queryByRole('spinbutton', { name: 'Grave Walker (CR 1/2)' })).toBeNull();
+describe("GmCreatureSheet: a boss's set pieces", () => {
+  const block = { id: 'b1', name: 'Tyrant', hp: 140, ac: 16, speed: 30, cr: 7, attacks: [] } as unknown as EnemyStatBlock;
+  const turn = (t: Partial<GmCreatureTurn> = {}): GmCreatureTurn => ({ id: 'b1', name: 'Tyrant', movementLeftFt: 30, actionUsed: false, swingsLeft: 0, recharging: [], setPieces: [{ name: 'Rat Tide', telegraph: 'It shrieks.' }], setPieceRest: 0, ...t });
+  const show = (t: Partial<GmCreatureTurn> = {}) => {
+    const onReady = vi.fn();
+    render(<GmCreatureSheet turn={turn(t)} block={block} target={null} onAttack={() => {}} onAction={() => {}} onReady={onReady} onAuto={() => {}} onEnd={() => {}} />);
+    return onReady;
+  };
+
+  it('readies one with no target needed: it aims itself', async () => {
+    const onReady = show();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Ready Rat Tide' }));
+    expect(onReady).toHaveBeenCalledWith('Rat Tide');
+  });
+
+  it('shows the one readied, and readies no other', () => {
+    show({ readied: 'Rat Tide' });
+    expect(screen.getByText('Readied: Rat Tide')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ready Rat Tide' })).toBeDisabled();
+  });
+
+  it('while they rest, says for how long', () => {
+    show({ setPieceRest: 2 });
+    expect(screen.getByText('Set pieces rest 2 more turns')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ready Rat Tide' })).toBeDisabled();
+  });
+});
+
+describe('GmBossControls', () => {
+  const tyrant = {
+    id: 'b1', name: 'Tyrant', hp: 140, ac: 16, speed: 30, cr: 7, isBoss: true, attacks: [], legendaryActions: 2,
+    setbacks: [{ name: 'Plague Frenzy', line: 'x', idea: 'y', commands: [], atHp: 0.4 }, { name: 'Last Stand', line: 'x', idea: 'y', commands: [] }],
+  } as unknown as EnemyStatBlock;
+  const show = (target: { id: string; name: string } | null) => {
+    const cb = { onSetback: vi.fn(), onLegendary: vi.fn() };
+    render(<GmBossControls boss={tyrant} target={target} {...cb} />);
+    return cb;
+  };
+
+  it('fires its next setback now', async () => {
+    const cb = show(null);
+    expect(screen.getByText('Plague Frenzy at 40% HP')).toBeTruthy();
+    expect(screen.getByText('Last Stand at an even split')).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Fire Next Setback' }));
+    expect(cb.onSetback).toHaveBeenCalled();
+  });
+
+  it('queues a legendary action on the target, for after the current turn', async () => {
+    const cb = show(party[0]!);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Legendary: Cast' }));
+    expect(cb.onLegendary).toHaveBeenCalledWith('cast', 'aria-id');
+  });
+
+  it('needs a target to queue one', () => {
+    show(null);
+    expect(screen.getByRole('button', { name: 'Legendary: Strike' })).toBeDisabled();
   });
 });
 
@@ -67,7 +123,7 @@ describe('GmCreatureSheet', () => {
   } as unknown as EnemyStatBlock;
   const turn = (t: Partial<GmCreatureTurn> = {}): GmCreatureTurn => ({ id: 'z1', name: 'Zombie', movementLeftFt: 20, actionUsed: false, swingsLeft: 0, recharging: [], ...t });
   const sheet = (t: Partial<GmCreatureTurn> = {}, target: { id: string; name: string } | null = party[0]!) => {
-    const cb = { onAttack: vi.fn(), onAction: vi.fn(), onAuto: vi.fn(), onEnd: vi.fn() };
+    const cb = { onAttack: vi.fn(), onAction: vi.fn(), onReady: vi.fn(), onAuto: vi.fn(), onEnd: vi.fn() };
     render(<GmCreatureSheet turn={turn(t)} block={block} target={target} {...cb} />);
     return cb;
   };
@@ -181,6 +237,26 @@ describe('RequestCheck', () => {
 });
 
 describe('GiveItem', () => {
+  it("hands a player a magic item from the game's library", async () => {
+    const user = userEvent.setup();
+    const onGive = vi.fn();
+    render(<GiveItem campaignId="ashen-vale" platform="web" party={party} onGive={onGive} />);
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Ring of the Five Winds' })).toBeInTheDocument());
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Item' }), 'Ring of the Five Winds');
+    await user.click(screen.getByRole('button', { name: 'Give' }));
+    expect(onGive).toHaveBeenCalledWith({ player: 'Aria', magicItemId: 'ring' });
+  });
+
+  it('picks up magic items saved after it opened', async () => {
+    const user = userEvent.setup();
+    render(<GiveItem campaignId="ashen-vale" platform="web" party={party} onGive={() => {}} />);
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Ring of the Five Winds' })).toBeInTheDocument());
+    const later = { id: 'cloak', name: 'Cloak of Protection', points: 4 };
+    vi.mocked(fetch).mockImplementation(url => Promise.resolve(new Response(JSON.stringify(String(url).endsWith('/gm/magic-items') ? [later] : []), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    await user.click(screen.getByRole('combobox', { name: 'Item' }));
+    expect(await screen.findByRole('option', { name: 'Cloak of Protection' })).toBeInTheDocument();
+  });
+
   it('hands a player an item off the list', async () => {
     const user = userEvent.setup();
     const onGive = vi.fn();

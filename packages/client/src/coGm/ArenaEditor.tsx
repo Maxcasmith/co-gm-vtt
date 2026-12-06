@@ -1,0 +1,65 @@
+import type { ComponentProps } from 'react';
+import type { ArenaOp, Dungeon } from 'shared';
+import { Button } from '../components/Button/Button.tsx';
+import type { Platform } from '../AppMetaContext.tsx';
+import type { ArenaTool } from './arenaPress.ts';
+import type { ArenaEditorApi } from './useArenaEditor.ts';
+import ArenaLayers from './ArenaLayers.tsx';
+import ArenaPalette from './ArenaPalette.tsx';
+import ArenaItemPanel from './ArenaItemPanel.tsx';
+import ArenaLibrary, { type LibraryArena } from './ArenaLibrary.tsx';
+import ArenaAiHelpers from './ArenaAiHelpers.tsx';
+
+const TOOLS: { tool: ArenaTool; label: string }[] = [
+  { tool: 'select', label: 'Select' }, { tool: 'paint', label: 'Paint' }, { tool: 'erase', label: 'Erase' }, { tool: 'prop', label: 'Prop' },
+  { tool: 'image', label: 'Image' }, { tool: 'light', label: 'Light' }, { tool: 'door', label: 'Door' }, { tool: 'trap', label: 'Trap' },
+  { tool: 'loot', label: 'Loot' }, { tool: 'stairs', label: 'Stairs' },
+];
+
+interface Props {
+  campaignId: string;
+  platform: Platform;
+  map: Dungeon;
+  editor: ArenaEditorApi;
+  send: (ops: ArenaOp[]) => void;
+  arenas: LibraryArena[];
+  offTable: boolean;
+  library: Omit<ComponentProps<typeof ArenaLibrary>, 'arenas' | 'map' | 'offTable'>;
+  ai: ComponentProps<typeof ArenaAiHelpers>;
+  onDone: () => void;
+}
+
+/** The scene editor's side panel (docs/CO-GM.md, chunks 2b and 4c). Presses on the map go to `editor.onPress` (GmMap). */
+export default function ArenaEditor({ campaignId, platform, map, editor, send, arenas, offTable, library, ai, onDone }: Props) {
+  const { state, set, selected } = editor;
+  return (
+    <section className="gm-panel arena-editor" aria-label="Scene editor">
+      <header className="gm-row">
+        <h2 className="gm-panel-title">Editing: {map.name}</h2>
+        <Button size="sm" variant="outline" onClick={onDone}>Done</Button>
+      </header>
+      <div className="arena-tools" role="toolbar" aria-label="Tools">
+        {TOOLS.map(t => (
+          <Button key={t.tool} size="sm" variant={state.tool === t.tool ? 'fill' : 'outline'} aria-pressed={state.tool === t.tool} onClick={() => set({ tool: t.tool })}>{t.label}</Button>
+        ))}
+      </div>
+      <ArenaPalette campaignId={campaignId} platform={platform} state={state} set={set} />
+      {selected && <ArenaItemPanel key={selected.id} campaignId={campaignId} platform={platform} item={selected} map={map} arenas={arenas} send={send} />}
+      <ArenaLayers map={map} layerId={state.layerId} onPick={layerId => set({ layerId })} send={send} />
+      <section className="gm-panel" aria-label="Lighting">
+        <label className="gm-row">Light level
+          <input type="range" min={0} max={1} step={0.05} aria-label="Light level" value={map.illumination ?? 1}
+            onChange={e => send([{ op: 'illumination', value: Number(e.target.value) }])} />
+        </label>
+        {(map.pointLights ?? []).map((l, i) => (
+          <div key={`${l.gx},${l.gy},${i}`} className="gm-row">
+            <span>Light at {l.gx}, {l.gy} ({l.rangeFt} ft)</span>
+            <Button size="sm" variant="ghost" aria-label={`Remove light at ${l.gx}, ${l.gy}`} onClick={() => send([{ op: 'light:remove', index: i }])}>✕</Button>
+          </div>
+        ))}
+      </section>
+      <ArenaAiHelpers {...ai} />
+      <ArenaLibrary arenas={arenas} map={map} offTable={offTable} {...library} />
+    </section>
+  );
+}

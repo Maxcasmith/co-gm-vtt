@@ -135,6 +135,15 @@ export interface Sky {
  * colder than the base climate, the equatorial lowlands about 18°C hotter. */
 const HEAT_SWING_C = 36;
 
+/** A world's temperature range (the co-GM's world controls, docs/CO-GM.md chunk 4a): the yearly mean °C of its
+ * coldest land (heat 0) and its warmest (heat 1). */
+export interface WorldClimate { coldC: number; hotC: number }
+/** The range every world had before it could be set: the temperate climate, swung HEAT_SWING_C across the land. */
+export const DEFAULT_CLIMATE: WorldClimate = { coldC: TEMPERATE.meanC - HEAT_SWING_C / 2, hotC: TEMPERATE.meanC + HEAT_SWING_C / 2 };
+/** Land warmth `raw` (0–1) re-read through a world's range, as the heat skyAt and the snow line take. Unset: unchanged. */
+export const climateHeat = (raw: number, climate?: WorldClimate | undefined): number =>
+  !climate ? raw : (climate.coldC + raw * (climate.hotC - climate.coldC) - TEMPERATE.meanC) / HEAT_SWING_C + 0.5;
+
 /** The sky over a campaign at a clock reading. `heat` (the landmass's 0–1 warmth where the party is)
  * shifts the temperature for latitude and height; without it, the base temperate climate. */
 export function skyAt(seed: string, calendar: CalendarStart, worldTimeSecs: number, heat?: number): Sky {

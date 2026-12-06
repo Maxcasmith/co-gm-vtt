@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSessionOwner } from './sessionControl.ts';
 import type { AppConfig, Campaign, Character, PlanningEvent, ScenarioStoryboard, StoryboardMusic, StoryboardQueuePayload, WorldGenFailure } from 'shared';
 import StoryboardOverlay from './StoryboardOverlay.tsx';
 import DeleteResourcesModal from './DeleteResourcesModal.tsx';
@@ -12,6 +11,10 @@ import { StreamTabs } from './components/StreamTabs/StreamTabs.tsx';
 import { WorldGenFailures } from './components/WorldGenFailures/WorldGenFailures.tsx';
 import { applyPlanningEvent, EMPTY_PLANNING, type PlanningState } from './components/StreamTabs/planningState.ts';
 import { clearLogin, gameHeaders, logIn, readLogin } from './login.ts';
+import { clearGmLogin, gmLogIn, readGmToken } from './coGm/gmLogin.ts';
+
+/** The select's value for the GM seat — not a character id (those are UUIDs). */
+const GM_SEAT = '__gm__';
 import { initNarration } from './narration.ts';
 import './app.css';
 import { Tooltip } from './components/Tooltip/Tooltip.tsx';
@@ -53,8 +56,9 @@ export default function GameLobbyPage({ campaignId }: Props) {
   const [deletingCampaign, setDeletingCampaign] = useState(false);
   const [worldStatus, setWorldStatus] = useState<Campaign['worldStatus']>();
   const [coGm, setCoGm] = useState(false);
-  // The GM seat is the owner's (api coGm/owner.ts gmSeat) — the same rule as starting a session.
-  const gmSeat = useSessionOwner(campaignId) && coGm;
+  // A co-GM game's GM picks "Game Master" from the same select, with the owner's account password (coGm/gmLogin.ts).
+  const [savedGm, setSavedGm] = useState(() => !!readGmToken(campaignId));
+  const gmPicked = coGm && characterId === GM_SEAT;
   // Why generation stopped, when it failed (worldStatus 'failed').
   const [generationError, setGenerationError] = useState('');
   const [retrying, setRetrying] = useState(false);
@@ -83,6 +87,8 @@ export default function GameLobbyPage({ campaignId }: Props) {
       .then((c: { name?: string; mode?: Campaign['mode']; scenarioSynopsis?: string; concept?: { name: string; description: string }; worldStatus?: Campaign['worldStatus']; generating?: { error?: string }; testWorld?: boolean; cover?: true; storyboardMusic?: StoryboardMusic }) => {
         setCampaignName(c.name ?? campaignId);
         setCoGm(c.mode === 'co-gm');
+        // A game with nobody in it yet: the GM is the only one who can join.
+        if (c.mode === 'co-gm') setCharacterId(prev => prev || GM_SEAT);
         setWorldStatus(c.worldStatus);
         setGenerationError(c.generating?.error ?? '');
         setTestWorld(c.testWorld === true);
@@ -195,14 +201,19 @@ export default function GameLobbyPage({ campaignId }: Props) {
   // A saved login for someone no longer in the party (died, buried) is dead weight.
   const savedMember = savedLogin && party.find(c => c.id === savedLogin.characterId);
 
+  // A saved GM login sits down straight away, like a hero's.
+  const gmSaved = coGm && savedGm && !savedMember;
+
   async function handleJoin() {
     if (savedMember) { window.location.href = `/${campaignId}/game`; return; }
+    if (gmSaved) { window.location.href = `/${campaignId}/gm`; return; }
     if (!characterId || !password || loading) return;
     setLoading(true);
     setJoinError('');
     try {
-      await logIn(campaignId, characterId, password);
-      window.location.href = `/${campaignId}/game`;
+      if (gmPicked) await gmLogIn(campaignId, password);
+      else await logIn(campaignId, characterId, password);
+      window.location.href = `/${campaignId}/${gmPicked ? 'gm' : 'game'}`;
     } catch (err) {
       setJoinError(err instanceof Error ? err.message : 'Could not connect to server');
     } finally {
@@ -213,6 +224,11 @@ export default function GameLobbyPage({ campaignId }: Props) {
   function switchCharacter() {
     clearLogin(campaignId);
     setSavedLogin(null);
+  }
+
+  function leaveGmSeat() {
+    clearGmLogin(campaignId);
+    setSavedGm(false);
   }
 
   if (playingStoryboard && scenarioStoryboard) {
@@ -319,23 +335,32 @@ export default function GameLobbyPage({ campaignId }: Props) {
                 <Button variant="ghost" className="btn-create-player-link" onClick={switchCharacter}>Not you? Switch character</Button>
               </div>
             </div>
-          ) : party.length > 0 && (
+          ) : gmSaved ? (
+            <div className="lobby-playing-as">
+              <div className="lobby-playing-as-text">
+                <span className="lobby-playing-as-label">Playing as</span>
+                <strong className="lobby-playing-as-name">Game Master</strong>
+                <Button variant="ghost" className="btn-create-player-link" onClick={leaveGmSeat}>Not you? Switch character</Button>
+              </div>
+            </div>
+          ) : (party.length > 0 || coGm) && (
             <div className="modal-form">
               <label className="modal-label">
                 Character
                 <select className="modal-select" value={characterId} onChange={e => setCharacterId(e.target.value)}>
+                  {coGm && <option value={GM_SEAT}>Game Master</option>}
                   {party.map(char => <option key={char.id} value={char.id}>{char.name}</option>)}
                 </select>
               </label>
               <label className="modal-label">
-                Character Password
+                {gmPicked ? 'Account Password' : 'Character Password'}
                 <input
                   className="modal-input"
                   type="password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') void handleJoin(); }}
-                  placeholder="Your character password"
+                  placeholder={gmPicked ? "The game owner's account password" : 'Your character password'}
                 />
               </label>
               {joinError && <p className="modal-error">{joinError}</p>}
@@ -356,11 +381,10 @@ export default function GameLobbyPage({ campaignId }: Props) {
             {hasFallen && <Button variant="outline" color="secondary" navigate={`/${campaignId}/memorial`}>Memorial</Button>}
             <Button variant="outline" color="secondary" navigate={`/${campaignId}/jukebox`}>Jukebox</Button>
             <Button variant="outline" color="secondary" navigate={`/${campaignId}/game-settings`}>Game Settings</Button>
-            {gmSeat && <Button variant="outline" navigate={`/${campaignId}/gm`}>Join as GM</Button>}
             {finished ? <Button navigate={`/${campaignId}/hall-of-fame`}>Hall of Fame</Button> : (
               <Tooltip as={Button} text={notPlayable ? 'Not playable yet — still being generated' : undefined}
                 onClick={() => void handleJoin()}
-                disabled={notPlayable || (!savedMember && (!characterId || !password || loading))}
+                disabled={notPlayable || (!savedMember && !gmSaved && (!characterId || !password || loading))}
               >Join</Tooltip>
             )}
           </div>

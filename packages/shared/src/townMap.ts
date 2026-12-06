@@ -22,6 +22,13 @@ export function pointInPolygon(p: TownPoint, poly: TownPoint[]): boolean {
 }
 
 /** Distance from `p` to the segment ab. */
+const COMPASS = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"];
+
+/** Eight-way compass heading of a screen-space offset (north is up, so dy grows southward). */
+export function compassHeading(dx: number, dy: number): string {
+  return COMPASS[(Math.round(Math.atan2(-dy, dx) / (Math.PI / 4)) + 8) % 8]!;
+}
+
 export function segmentDistance(p: TownPoint, a: TownPoint, b: TownPoint): number {
   const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
   const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
@@ -68,6 +75,9 @@ export interface TownMap {
    * ending at the shore where the town meets the water. Cities and capitals only. */
   walls?: TownPoint[][];
   gates: TownGate[];
+  /** Bumped each time the GM redraws the town (co-GM, api coGm/townEdit.ts) — what's cached from its shapes (its grid,
+   * its drawn layers) is worked out again when it changes. */
+  rev?: number;
   /** Where each character's token stands on the town's grid (townGrid.ts), by character name. */
   positions?: Record<string, { gx: number; gy: number }>;
 }

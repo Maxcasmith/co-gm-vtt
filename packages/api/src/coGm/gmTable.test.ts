@@ -11,6 +11,7 @@ import { getCharacter, getWorldMeta, updateCharacter, writeWorldMeta } from '@/s
 import { httpServer } from '@/state.ts';
 import { stubAdapter } from '@/providers/stub.ts';
 import { gmRouter } from '@/coGm/gmRoutes.ts';
+import { deleteGmMagicItem, saveGmMagicItem } from '@/storageGmItems.ts';
 
 let url = '';
 let original: WorldMeta;
@@ -106,7 +107,7 @@ describe('gm:check', () => {
 });
 
 describe('gm:give', () => {
-  beforeEach(() => updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, gold: 0, inventory: (c.inventory ?? []).filter(i => i.name !== 'Shortbow') })));
+  beforeEach(() => updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, gold: 0, inventory: (c.inventory ?? []).filter(i => i.name !== 'Shortbow' && i.name !== 'Wand of Sparks') })));
   const gold = async () => currencyAmount((await getCharacter(SLUG, idOf('Aria')))!, 'gold');
 
   it('hands the player a real item from the equipment list, with no model call', async () => {
@@ -118,6 +119,20 @@ describe('gm:give', () => {
     expect(bow).toMatchObject({ damage: '1d6' });
     expect(stubCalls()).toBe(0);
     expect(gm.refused).toEqual([]);
+  });
+
+  it("hands the player a magic item from the game's library, with its design and full charges", async () => {
+    await saveGmMagicItem(SLUG, { id: 'wand-1', design: { name: 'Wand of Sparks', base: { kind: 'wondrous', form: 'wand' }, charges: { max: 3, recharge: 'dawn' }, parts: [{ kind: 'castSpell', spell: 'Fire Bolt', level: 0, cost: 1 }] } });
+    const gm = await gmSeat();
+    gm.s.emit('gm:give', { player: 'Aria', magicItemId: 'wand-1' });
+    await sleep(800);
+    expect(gm.refused).toEqual([]);
+    const wand = (await inventoryOf()).find(i => i.name === 'Wand of Sparks');
+    expect(wand).toMatchObject({ charges: 3, design: { name: 'Wand of Sparks' } });
+    gm.s.emit('gm:give', { player: 'Aria', magicItemId: 'nope' });
+    await sleep(500);
+    expect(gm.refused).toEqual(["That magic item isn't in this game's library"]);
+    await deleteGmMagicItem(SLUG, 'wand-1');
   });
 
   it('hands the player gold', async () => {

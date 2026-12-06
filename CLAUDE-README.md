@@ -826,6 +826,49 @@ caller's own failed-call fallback runs, unlogged; and the GM's socket hears ever
 Also intentional (chunk 2a): in a co-GM game with the VDM not tagged in, **every creature turn waits on the GM**
 (`coGm/creatureTurn.ts`) — a creature that "never acts" there is waiting for its GM, not stuck. An ally with an owner
 (a summon, a familiar) keeps its usual turn. An absent party member joins a GM fight AI-controlled, as in full AI.
+Also intentional (chunk 2b, the arena editor): **a cell with no tile on any layer is a wall** (no wall tiles; erasing
+makes walls); **a hidden layer is hidden on the GM's map only**, players still see it; an edit that would leave anyone
+standing in a wall or a solid prop is refused whole; the GM's room gets the full map (hidden traps too) on every map
+change.
+Also intentional (chunk 2c, the boss builder): **a GM's boss can be bought past the party's pool, and no brick is
+capped** (Price is a score, not a limit; the `BRICKS` caps are for the VDM's own buy); **a saved boss isn't repriced**
+until the GM presses Price, so its numbers can lag what it bought; **GM bosses have no clues**; a GM-queued legendary
+action it can't do falls back to the engine's pick. A boss in a GM-run turn now lands its readied set piece at the
+start of that turn (before 2c it waited for Auto).
+Also intentional (chunk 3, the world editors): **the GM can delete nothing another entry or a quest still points at**
+(the refusal lists the links); **players see only what the GM revealed to them, public lines only** (no secret,
+motive, DM notes or faction plans, ever); an NPC's place in their codex shows only once that place is revealed too;
+**a GM's magic item has no price and no point cap** (the builder warns, never stops); there is no world-events editor
+(triage or the GM's narration covers events). The world passes' profile text now comes from `worldProfiles.ts`,
+byte for byte what they wrote before.
+Also intentional (chunk 4a, the world map): **a co-GM game has no world map until the GM's first edit**, and a blank
+map is **sea wherever it isn't painted** (Max's call); a temperature range moves the weather and the snow line but
+**not** the land's terrain (a seeded desert stays desert); **the GM's party move takes no time and rolls no travel
+event**; a travel event in a co-GM game shows on the GM's panel and is narrated by the AI only with Narration on.
+Also intentional (chunk 4b, towns): **a co-GM town starts blank** (gates only, no water even on a coast) and is never
+laid out by itself; **its places go into buildings only by the GM's hand** (assign or an accepted premise); a place put
+in a building, or an accepted premise, is pinned **hidden** inside the town — and lit like any place on the hex when
+the GM moves a group into the town (a party click on a settlement's hex enters it); a point of interest with no place shows
+only on the GM's map; streets are named by the game, not the GM; a co-GM town gets no missive board by itself.
+Also intentional (chunk 4c, scenes): **a scene is played as itself, never a copy**, so it keeps what happened on it,
+and is **never discarded by a fight's victory** (a live scene has no `arena` flag); a scene nobody is on is unloaded
+and its `dungeons/` file deleted (the library copy is the scene); **taking stairs to another scene moves only that
+player** (they join a group there, or split off as a new one, or take their group if they're alone in it) and is
+refused mid-fight; **arriving at a place with a scene only offers it** — going in (the whole group) is the player's
+Enter or the GM's move; players leave a scene only by stairs or the GM; a fight started on a scene nobody is on is
+still a fresh copy.
+Also intentional (chunk 5a, the catalog): **a co-GM game's plot hooks and puzzles live in its own copy of each pool**
+(`plot-hooks.json` / `puzzle-templates.json` in the game's folder, the pool's own format), made on the GM's first save
+from the shared pool's entries; from then on that game reads and marks only its copy, and later admin additions to the
+shared pool don't reach it. A game without a copy (every full-AI game) uses the shared pool as before. Saving needs the
+game's World Building (hooks) or Dungeons (puzzles) switch, because normalizing is a model call.
+Also intentional (chunk 5b, the storyboard builder): **a hero's own player can edit their hero's storyboard in any
+game, full AI included**; a co-GM game's GM edits every board there, including the opening one, and a full-AI game's
+opening board has no editor. Boards save in the files and shape generation writes. Nothing the AI writes or draws is
+kept until Save. **In a co-GM game the saved boards play at the first session even with the storyboard image feature
+off** (a board may be hand-made); a full-AI game keeps that gate. A board still being generated refuses a save (409).
+Saving over an old slideshow board keeps its `slides` beside the new film (the film plays); a co-GM game's GM may set
+the game's and every hero's storyboard music without the game password.
 
 ### DM sometimes narrates a check's outcome instead of requesting the roll
 

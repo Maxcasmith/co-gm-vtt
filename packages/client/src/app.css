@@ -29,6 +29,7 @@
 @import './styles/stage-transition.css';
 @import './styles/storyboard.css';
 @import './styles/storyboard-film.css';
+@import './styles/board-builder.css';
 @import './styles/admin.css';
 @import './styles/combat-dock.css';
 @import './styles/party-groups.css';

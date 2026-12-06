@@ -431,6 +431,9 @@ export interface Setback {
   /** What changes in the fight, in plain words — the concept its commands were built from. */
   idea: string;
   commands: SetbackCommand[];
+  /** The share of its HP (0-1) it fires at, set by a co-GM game's GM (docs/CO-GM.md, chunk 2c). Unset: its place in an
+   * even split (api combat/setback.ts setbackThresholds). */
+  atHp?: number;
 }
 
 /** A party as the boss budget reads it (api/dungeon/bossBudget.ts measureParty): from their sheets, counting only what

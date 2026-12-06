@@ -81,6 +81,15 @@ export interface StoryboardFilm {
   shots: FilmShot[];
 }
 
+/** How far a board has got, as the GM's Storyboards tab shows it: nothing saved, saved but not playable, playable. */
+export type BoardStatus = 'none' | 'draft' | 'done';
+
+/** Whether a film can play as it stands: at least one shot, every shot showing a picture, every picture drawn or
+ * uploaded. Short of it, a saved board is a draft (the GM's Storyboards tab, the builder's Preview). */
+export function filmReady(film: StoryboardFilm): boolean {
+  return film.shots.length > 0 && film.shots.every(s => s.layers.length > 0 && s.layers.every(l => film.assets.find(a => a.id === l.asset)?.url));
+}
+
 /** The view's rectangle on the canvas in pixels, centred where asked but kept inside the canvas. */
 export function filmViewRect(canvas: FilmCanvas, view: FilmView): { x: number; y: number; width: number; height: number } {
   const { width: W, height: H } = FILM_CANVASES[canvas];

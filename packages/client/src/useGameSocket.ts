@@ -281,7 +281,7 @@ useEffect(() => {
 
     socket.on('session:state', setSessionActive);
     // A co-GM game: the GM's Voices switch, or the VDM tagged in, decides whether anything is read aloud.
-    socket.on('gm:state', gm => setGameVoices(gm.vdmTagged || gm.ai.voices));
+    socket.on('gm:state', gm => { setGameVoices(gm.vdmTagged || gm.ai.voices); dispatch('vtt:coGm', {}); });
     socket.on('session:first', setFirstSession);
     socket.on('session:ready', () => setIntroDone(true));
     socket.on('storyboard:queue', setStoryboardQueue);
@@ -422,6 +422,7 @@ useEffect(() => {
     socket.on('combat:player:resources', data => dispatch('vtt:combat:player:resources', data));
     socket.on('poll:open', poll => dispatch('vtt:poll:update', poll));
     socket.on('poll:update', poll => dispatch('vtt:poll:update', poll));
+    socket.on('scene:offer', offer => dispatch('vtt:scene:offer', offer));
     socket.on('poll:closed', closed => dispatch('vtt:poll:closed', closed));
     socket.on('trade:update', view => dispatch('vtt:trade:update', view));
     socket.on('trade:closed', closed => dispatch('vtt:trade:closed', closed));
@@ -524,6 +525,7 @@ useEffect(() => {
     const unsubTurnEnd      = on('vtt:combat:turn:end', () => socket.emit('combat:turn:end'));
     const unsubPollVote     = on('vtt:poll:vote', payload => socket.emit('poll:vote', payload));
     const unsubPollRetract  = on('vtt:poll:retract', payload => socket.emit('poll:retract', payload));
+    const unsubSceneEnter   = on('vtt:scene:enter', payload => socket.emit('scene:enter', payload));
     const unsubTrade = [
       on('vtt:trade:open', payload => socket.emit('trade:open', payload)),
       on('vtt:trade:offer', payload => socket.emit('trade:offer', payload)),
@@ -583,6 +585,7 @@ useEffect(() => {
       unsubTokenMove();
       unsubTurnEnd();
       unsubPollVote();
+      unsubSceneEnter();
       unsubTrade.forEach(u => u());
       unsubPollRetract();
       unsubRestRequest();

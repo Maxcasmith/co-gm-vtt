@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { CreatureSize, Dungeon, DungeonRoom, DungeonEntity, EnemyStatBlock, PendingSpawn, PropSpec, PropZone, RoomProp, TrapEffect } from 'shared';
-import { RUNE_CHEST_CHANCE, SIZE_CELLS, STRAPPED_CHEST_CHANCE, footprint, inRoom, pickRune, pickStrappedShield, runeItem } from 'shared';
+import { RUNE_CHEST_CHANCE, SIZE_CELLS, STRAPPED_CHEST_CHANCE, footprint, inRoom, pickRune, pickStrappedShield, propCover, runeItem } from 'shared';
 import type { DungeonManifest, ManifestFact, ManifestTrap } from './manifest.ts';
 
 // Every AI-authored dungeon trap not otherwise given one gets this Thieves' Tools disarm DC — a
@@ -323,17 +323,32 @@ export function placeEntities(rooms: DungeonRoom[], manifest: DungeonManifest, c
 // Entity id = stat block id, so the combat participant and the dungeon entity stay the same row.
 // Kept strictly left-of-center: the party's own spawn (GamePage.tsx) starts at-and-right-of-center
 // in the same room, so the two groups never land on the same cell.
-export function placeEncounterEntities(room: DungeonRoom, statBlocks: EnemyStatBlock[]): DungeonEntity[] {
+/** Whether a token can stand on a cell: floor, and no solid prop (one that blocks movement) on it. */
+export function standable(dungeon: Dungeon): (gx: number, gy: number) => boolean {
+  const solid = new Set<string>();
+  for (const e of dungeon.entities) {
+    const cover = e.type === 'object' ? propCover(e) : 'none';
+    if (cover !== 'threeQuarters' && cover !== 'total') continue;
+    for (let dy = 0; dy < (e.height ?? 1); dy++) for (let dx = 0; dx < (e.width ?? 1); dx++) solid.add(key(e.x + dx, e.y + dy));
+  }
+  return (gx, gy) => dungeon.cells[gy]?.[gx] === 1 && !solid.has(key(gx, gy));
+}
+
+/** `open`: where a creature may stand (standable) — an open room, everywhere. */
+export function placeEncounterEntities(room: DungeonRoom, statBlocks: EnemyStatBlock[], open: (gx: number, gy: number) => boolean = () => true): DungeonEntity[] {
   const cx = room.x + Math.floor(room.width / 2);
   const taken = new Set<string>();
+  const fits = (x: number, y: number, size: CreatureSize) => footprint({ gx: x, gy: y }, size).every(c => !taken.has(key(c.gx, c.gy)) && open(c.gx, c.gy));
   // Row by row from the top, right to left across the room's left half — each creature the first spot its whole square fits.
   const spot = (size: CreatureSize): { x: number; y: number } => {
     const n = SIZE_CELLS[size];
     for (let y = room.y + 1; y + n <= room.y + room.height; y++) {
       for (let x = cx - n; x >= room.x; x--) {
-        if (footprint({ gx: x, gy: y }, size).every(c => !taken.has(key(c.gx, c.gy)))) return { x, y };
+        if (fits(x, y, size)) return { x, y };
       }
     }
+    // A left half with no room (an arena with walls in it): anywhere in the room it fits.
+    for (let y = room.y; y + n <= room.y + room.height; y++) for (let x = room.x; x + n <= room.x + room.width; x++) if (fits(x, y, size)) return { x, y };
     return { x: Math.max(room.x, cx - n), y: room.y }; // ponytail: a full left half stacks the rest at its corner; widen to the whole room if fights get that big
   };
   return statBlocks.map(statBlock => {

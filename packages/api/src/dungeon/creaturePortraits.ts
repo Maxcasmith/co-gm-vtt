@@ -121,6 +121,15 @@ export async function generateCreaturePortraits(entities: DungeonEntity[], confi
   }
 }
 
+/** One portrait drawn on its own, into `dir` (the GM's encounter designer: a creature of the GM's own) — the image, or
+ * null when bestiary portraits are off or it couldn't be drawn. */
+export async function drawPortrait(dir: string, name: string, appearance: string, isBoss: boolean, config: AppConfig): Promise<Buffer | null> {
+  const generate = imageFeatureOn(config, 'bestiaryPortraits') ? imageGenerator(config, 'bestiaryPortraits') : null;
+  if (!generate) return null;
+  await generateIsolatingRejections([{ dir, name, appearance, isBoss }], generate);
+  return getMediaStore().get(path.join(dir, 'portrait_01.jpg'));
+}
+
 function isSafetyRejection(err: unknown): boolean {
   return err instanceof Error && /safety system/i.test(err.message);
 }

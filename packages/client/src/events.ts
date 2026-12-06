@@ -1,4 +1,4 @@
-import type { ClientToServerEvents, AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation, BoardView, ShopView, ShopProposal, HaggleSkill, ShopPick, RestFoodPot, TradeOffer, TradeView, EnemySkill, StudyOption } from 'shared';
+import type { ClientToServerEvents, AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation, BoardView, ShopView, ShopProposal, HaggleSkill, ShopPick, RestFoodPot, TradeOffer, TradeView, EnemySkill, StudyOption, SceneOffer } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -312,6 +312,9 @@ export interface VTTEventMap {
   'vtt:shop:trade':             { characterId: string; proposal: ShopProposal };
   'vtt:shop:haggle':            { characterId: string; proposal: ShopProposal; skill: HaggleSkill };
   'vtt:poll:closed':            PollClosed;
+  /** A co-GM scene waiting where my group is (the server's scene:offer), and going in (scene:enter). */
+  'vtt:scene:offer':            SceneOffer | null;
+  'vtt:scene:enter':            { sceneId: string };
   /** Player trades (trade/): the sheet's Trade button, the palette or Space T opens the picker; the server's trade:update / trade:closed; the asks. */
   'vtt:trade:pick':             { itemId?: string };
   'vtt:trade:update':           TradeView;
@@ -419,6 +422,8 @@ export interface VTTEventMap {
   'vtt:downtime:check':    Record<string, never>;
   /** Crafting (api socketHandlers/crafting.ts); the toggle opens or shuts crafting/CraftingOverlay.tsx (Space F, the palette). */
   'vtt:crafting:toggle':   Record<string, never>;
+  /** The game is a co-GM one (its socket was sent gm:state): the Codex menu entry shows. */
+  'vtt:coGm':              Record<string, never>;
   'vtt:jukebox:toggle':    Record<string, never>;
   /** A storyboard's own music is playing (StoryboardOverlay): the jukebox goes quiet until it stops. */
   'vtt:jukebox:hush':      { active: boolean };

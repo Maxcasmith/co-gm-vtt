@@ -1,0 +1,129 @@
+// The GM's town editor panel (docs/CO-GM.md, chunk 4b): pick a town, pick a tool, finish a line, put a place in the
+// picked building or roll it a premise and accept it, clear the town, and have the AI write places for it.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { TownMap, WorldMapState } from 'shared';
+import TownEditor from './TownEditor.tsx';
+import { TOWN_START, type TownHand } from './townPress.ts';
+
+const MAP: WorldMapState = {
+  seed: 's', blank: true, painted: {}, roads: [], groupHexes: {}, towns: { blue: 'ferrytown' },
+  locations: {
+    ferrytown: { name: 'Ferrytown', hex: { q: 0, r: 0 }, kind: 'settlement', known: false, revealed: false, aliases: [] },
+    'old-mill': { name: 'Old Mill', hex: { q: 3, r: 0 }, kind: 'settlement', known: false, revealed: false, aliases: [] },
+  },
+};
+const TOWN: TownMap = {
+  slug: 'ferrytown', name: 'Ferrytown', tier: 'town', seed: 's', radius: 170, hubs: [], streets: [], lanes: [], water: [],
+  buildings: [{ x: 0, y: 0, w: 10, h: 8, a: 0 }], gates: [],
+};
+const PLACES = [{ kind: 'location', slug: 'the-low-ferry', name: 'The Low Ferry' }, { kind: 'location', slug: 'ferrytown', name: 'Ferrytown' }];
+let calls: { url: string; method: string; body?: Record<string, unknown> }[] = [];
+beforeEach(() => {
+  calls = [];
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ url, method, body });
+    const json = url.endsWith('/gm/world/location') && method === 'GET' ? PLACES
+      : url.endsWith('/premise') ? { type: 'cafe', label: 'cafe', lifestyle: 'Wealthy', exterior: `a cafe (wealthy) — try ${String(body?.n)}` }
+        : url.endsWith('/gm/world/location/ferrytown') ? { kind: 'location', slug: 'ferrytown', form: { name: 'Ferrytown', description: '', kind: 'town', in: '', people: [], dmNotes: '' }, notes: '' }
+          : url.endsWith('/gm/world/ai') ? { forms: [{ name: 'Gull Inn', description: '', kind: 'inn', in: 'ferrytown', people: [], dmNotes: '' }] }
+            : url.endsWith('/gm/world/location') && method === 'POST' ? { slug: 'gull-inn' }
+              : {};
+    return Promise.resolve(new Response(JSON.stringify(json), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function setup(hand: Partial<TownHand> = {}, aiOn = false) {
+  const send = vi.fn(), setHand = vi.fn(), onPick = vi.fn();
+  render(<TownEditor campaignId="c" platform="web" map={MAP} town={{ slug: 'ferrytown', town: TOWN }} hand={{ ...TOWN_START, ...hand }}
+    setHand={setHand} aiOn={aiOn} send={send} onPick={onPick} />);
+  return { send, setHand, onPick };
+}
+
+describe('the town editor', () => {
+  it('lists the towns on the map, with the groups in them, and opens one', async () => {
+    const { onPick } = setup();
+    expect(screen.getByRole('option', { name: 'Ferrytown (blue is here)' })).toBeTruthy();
+    await userEvent.selectOptions(screen.getByLabelText('Town'), 'old-mill');
+    expect(onPick).toHaveBeenCalledWith('old-mill');
+  });
+
+  it('picks a tool, dropping any line half drawn', async () => {
+    const { setHand } = setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Lane' }));
+    expect(setHand).toHaveBeenCalledWith({ tool: 'lane', draft: [] });
+  });
+
+  it('finishes a line once it has its points', async () => {
+    const { send } = setup({ tool: 'street', draft: [{ x: 0, y: 0 }, { x: 10, y: 0 }] });
+    await userEvent.click(screen.getByRole('button', { name: 'Finish Line' }));
+    expect(send).toHaveBeenCalledWith('gm:town:edit', { slug: 'ferrytown', ops: [{ op: 'line', kind: 'street', points: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }] });
+  });
+
+  it('puts one of the GM\'s places in the picked building', async () => {
+    const { send } = setup({ selected: 0 });
+    await waitFor(() => expect(screen.getByRole('option', { name: 'The Low Ferry' })).toBeTruthy());
+    await userEvent.selectOptions(screen.getByLabelText('Place in it'), 'the-low-ferry');
+    expect(send).toHaveBeenCalledWith('gm:town:edit', { slug: 'ferrytown', ops: [{ op: 'assign', at: 0, place: 'the-low-ferry' }] });
+  });
+
+  it('rolls a premise, rolls again, and accepts the one shown', async () => {
+    const { send } = setup({ selected: 0 });
+    await userEvent.click(screen.getByRole('button', { name: 'Roll Premise' }));
+    expect(await screen.findByText('a cafe (wealthy) — try 0')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Roll Again' }));
+    expect(await screen.findByText('a cafe (wealthy) — try 1')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(send).toHaveBeenCalledWith('gm:town:edit', { slug: 'ferrytown', ops: [{ op: 'premise', at: 0, n: 1 }] });
+    expect(calls.filter(c => c.url.endsWith('/gm/town/ferrytown/premise')).map(c => c.body)).toEqual([{ building: 0, n: 0 }, { building: 0, n: 1 }]);
+  });
+
+  it('reads the places again once the town comes back changed, and never offers the town itself', async () => {
+    const send = vi.fn();
+    const props = { campaignId: 'c', platform: 'web' as const, map: MAP, hand: { ...TOWN_START, selected: 0 }, setHand: vi.fn(), aiOn: false, send, onPick: vi.fn() };
+    const { rerender } = render(<TownEditor {...props} town={{ slug: 'ferrytown', town: TOWN }} />);
+    await waitFor(() => expect(screen.getByRole('option', { name: 'The Low Ferry' })).toBeTruthy());
+    expect(screen.queryByRole('option', { name: 'Ferrytown' })).toBeNull();
+    const before = calls.filter(c => c.url.endsWith('/gm/world/location') && c.method === 'GET').length;
+    rerender(<TownEditor {...props} town={{ slug: 'ferrytown', town: { ...TOWN, rev: 1 } }} />);
+    await waitFor(() => expect(calls.filter(c => c.url.endsWith('/gm/world/location') && c.method === 'GET').length).toBe(before + 1));
+  });
+
+  it('undoes with Ctrl+Z, knocks down the picked building with Delete, and leaves typing alone', async () => {
+    const send = vi.fn(), setHand = vi.fn();
+    render(<TownEditor campaignId="c" platform="web" map={MAP} town={{ slug: 'ferrytown', town: TOWN }} hand={{ ...TOWN_START, selected: 0 }} setHand={setHand} aiOn={false} send={send} onPick={vi.fn()} />);
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(send).toHaveBeenCalledWith('gm:town:undo', { slug: 'ferrytown' });
+    await userEvent.keyboard('{Delete}');
+    expect(send).toHaveBeenCalledWith('gm:town:edit', { slug: 'ferrytown', ops: [{ op: 'unbuild', at: 0 }] });
+    expect(setHand).toHaveBeenCalledWith({ selected: null });
+    send.mockClear();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Place in it' }));
+    await userEvent.keyboard('{Delete}');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('clears the town', async () => {
+    const { send } = setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear Town' }));
+    expect(send).toHaveBeenCalledWith('gm:town:edit', { slug: 'ferrytown', ops: [{ op: 'clear' }] });
+  });
+
+  it('has the AI write places for the town, saved for the GM to put in buildings — only with World Building on', async () => {
+    setup({}, true);
+    await userEvent.click(screen.getByRole('button', { name: 'AI: Write Places' }));
+    expect(await screen.findByText('Gull Inn')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Save Places' }));
+    await waitFor(() => expect(calls.some(c => c.method === 'POST' && c.url.endsWith('/gm/world/location'))).toBe(true));
+    expect(calls.find(c => c.url.endsWith('/gm/world/ai'))?.body).toMatchObject({ kind: 'location', part: 'places', slug: 'ferrytown' });
+  });
+
+  it('offers no AI with World Building off', () => {
+    setup();
+    expect(screen.queryByRole('button', { name: 'AI: Write Places' })).toBeNull();
+  });
+});

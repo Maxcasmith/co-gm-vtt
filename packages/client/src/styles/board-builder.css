@@ -1,0 +1,58 @@
+/* The storyboard builder (storyboard/BoardBuilder.tsx): three steps across the top, the shots as a filmstrip, then the
+   open shot beside the board's pictures. */
+.board-builder { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.board-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.board-bar { align-items: center; }
+.board-title { margin: 0 auto 0 0; font-size: 1.1rem; }
+.board-heading { margin: 0; font-size: 0.95rem; }
+.board-subheading { margin: 8px 0 0; font-size: 0.85rem; color: var(--text-muted); }
+.board-status { margin: 0; min-height: 1.2em; color: var(--text-muted); }
+.board-error { margin: 0; color: var(--danger); }
+.board-pictures, .board-shot-stage, .board-shot-fields { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+/* 1. Story, 2. Pictures, 3. Watch and save: each topped by how far it has got (the Storyboards list's colours). */
+.board-steps { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
+.board-step { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-top-width: 4px; border-radius: 6px; background: var(--bg); }
+.board-step .modal-input, .board-step .board-music { align-self: stretch; }
+.board-step--none { border-top-color: #d9534f; }
+.board-step--draft { border-top-color: #e0b43c; }
+.board-step--done { border-top-color: #4caf6a; }
+
+/* The shots as a filmstrip: a thumbnail card each, the open one outlined. */
+.board-strip { display: flex; gap: 8px; align-items: stretch; overflow-x: auto; padding-bottom: 4px; }
+.board-strip-card { flex: 0 0 150px; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); overflow: hidden; }
+.board-strip-card--open { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.board-strip-pick { display: flex; flex-direction: column; gap: 4px; padding: 0; background: none; border: none; color: var(--text); text-align: left; cursor: pointer; }
+.board-strip-pick:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.board-strip-thumb { display: block; aspect-ratio: 16 / 9; background: var(--surface-hover); }
+.board-strip-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.board-strip-name { padding: 0 8px; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-strip-tools { display: flex; justify-content: flex-end; }
+.board-strip-add { flex: 0 0 auto; align-self: center; }
+
+/* The open shot (its picture large, its choices beside it), and the pictures drawer when shown. */
+.board-work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.board-work--pictures { grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); }
+.board-shot { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 16px; align-items: start; min-width: 0; }
+.board-shot-stage { position: sticky; top: 0; }
+@media (max-width: 1200px) { .board-shot, .board-work--pictures, .board-steps { grid-template-columns: 1fr; } }
+.board-chips { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.board-chip { display: flex; align-items: center; gap: 6px; padding: 2px 2px 2px 4px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; }
+.board-chip img, .board-chip-blank { width: 48px; height: 27px; object-fit: cover; border-radius: 3px; background: var(--surface-hover); }
+.board-fine { display: flex; flex-direction: column; gap: 8px; }
+.board-fine > summary { cursor: pointer; color: var(--text-muted); font-size: 0.85rem; }
+.board-picture { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+.board-picture-thumb { display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--bg); border-radius: 4px; overflow: hidden; color: var(--text-muted); }
+.board-picture-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.board-check { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; }
+.board-camera { width: 100%; max-height: 60vh; background: var(--bg); border-radius: 4px; }
+.board-camera-blank { fill: var(--surface-hover); }
+.board-camera-start, .board-camera-end { fill: none; stroke: #fff; stroke-width: 6; }
+.board-camera-end { stroke-dasharray: 24 16; }
+/* The preview plays over everything, as the first session would. */
+.board-preview { position: fixed; inset: 0; z-index: 1000; background: #000; }
+.board-preview-close { position: absolute; top: 16px; right: 16px; z-index: 1; }
+/* The builder opened over the game: a hero's player from their sheet, the GM from the Storyboards panel. */
+.board-overlay { position: fixed; inset: 0; z-index: 900; overflow: auto; padding: 24px; background: rgb(0 0 0 / 0.75); }
+.board-note { margin: 0; color: var(--text-muted); font-style: italic; }
+.board-music { display: flex; flex-direction: column; gap: 6px; }

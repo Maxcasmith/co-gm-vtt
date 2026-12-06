@@ -12,6 +12,7 @@ import { serialized } from './dungeon/creatureCatalogue.ts';
 import { parseLlmJson } from './utils/llmJson.ts';
 import { expectedSecs, planningStream, setWorldProgress } from './planningProgress.ts';
 import { logDebug, logError } from './logger.ts';
+import { renderFactionProfile, renderNpcProfile, renderPlaceProfile } from './worldProfiles.ts';
 
 export const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export const randInt = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
@@ -282,8 +283,9 @@ export async function writeRegionEntities(slug: string, r: PlannedRegion): Promi
   await Promise.all([
     writeEntityPart(slug, 'location', r.slug, 'profile',
       `# ${r.name}\n\n${r.description}\n\n## DM Notes\n**Kind:** region | **Faction:** [[${r.faction.slug}]]${capital ? ` | **Capital:** [[${capital.slug}]]` : ''}\n**Tension:** ${r.tension}\n**Settlements:** ${r.settlements.map(s => `[[${s.slug}]]`).join(', ')}\n`),
-    writeEntityPart(slug, 'faction', r.faction.slug, 'profile',
-      `# ${r.faction.name}\n\n${r.faction.description}\n\n**Region:** [[${r.slug}]]${capital ? ` | **Seat:** [[${capital.slug}]]` : ''}\n**Goals:** ${r.faction.goals}\n**Methods:** ${r.faction.methods}\n`),
+    writeEntityPart(slug, 'faction', r.faction.slug, 'profile', renderFactionProfile({
+      name: r.faction.name, description: r.faction.description, region: r.slug, seat: capital?.slug ?? '', goals: r.faction.goals, methods: r.faction.methods, extra: '',
+    })),
     ...r.settlements.map(s => writeEntityPart(slug, 'location', s.slug, 'profile',
       `# ${s.name}\n\n${s.brief.character ?? ''}\n\n## DM Notes\n**Tier:** ${s.tier} | **Region:** [[${r.slug}]] | **Faction:** [[${r.faction.slug}]]\n${briefText({ ...s.brief, character: '' })}\n`)),
     ...r.sites.map(p => writeEntityPart(slug, 'location', p.slug, 'profile',
@@ -297,11 +299,13 @@ export const holderText = (h: Holder) =>
 /** One NPC at a place, with their quest. A secret-holder also gets their piece of the secret as a
  * background part, and the quest pass 2 gave them. */
 export async function writeNpc(slug: string, books: Books, n: GenNpc & { slug: string }, locSlug: string, holder?: Holder): Promise<void> {
-  const cross = n.crossFactionTie ? `\n**Cross-faction tie:** ${n.crossFactionTie}` : '';
   const quest = holder?.quest ?? (n.quest?.name && n.quest.description ? n.quest as Holder['quest'] : null);
   await Promise.all([
-    writeEntityPart(slug, 'npc', n.slug, 'profile',
-      `# ${n.name}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Gender:** ${n.gender ?? ''} | **Occupation:** ${n.occupation ?? ''}\n**Found at:** [[${locSlug}]]\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n**Faction:** ${n.factionAffiliation ?? 'Independent'}${cross}\n`),
+    writeEntityPart(slug, 'npc', n.slug, 'profile', renderNpcProfile({
+      name: String(n.name), role: n.role ?? '', race: n.race ?? '', gender: n.gender ?? '', occupation: n.occupation ?? '', foundAt: locSlug,
+      personality: n.personality ?? '', motivation: n.motivation ?? '', secret: n.secret ?? '', faction: n.factionAffiliation ?? 'Independent',
+      crossFactionTie: n.crossFactionTie ?? '', extra: '',
+    })),
     holder ? writeEntityPart(slug, 'npc', n.slug, 'background', holderText(holder)) : null,
   ]);
   // Their face, from the race and gender just written (npcPortrait.ts) — their token wherever they're seen.
@@ -320,8 +324,9 @@ export async function writeLocation(slug: string, books: Books, parent: { slug: 
   if (!loc.name) return null;
   const locSlug = books.location.claim(loc.name, parent.name);
   const npcs = (loc.npcs ?? []).filter(n => n.name).map(n => ({ ...n, slug: books.npc.claim(n.name!, parent.name) }));
-  await writeEntityPart(slug, 'location', locSlug, 'profile',
-    `# ${loc.name}\n\n${description ?? loc.description ?? ''}\n\n## DM Notes\n**Kind:** ${loc.kind ?? 'place'} | **In:** [[${parent.slug}]]\n${loc.hidden ?? ''}\n${npcs.length ? `**People here:** ${npcs.map(n => `[[${n.slug}]]`).join(', ')}\n` : ''}`);
+  await writeEntityPart(slug, 'location', locSlug, 'profile', renderPlaceProfile({
+    name: loc.name, description: description ?? loc.description ?? '', kind: loc.kind ?? 'place', in: parent.slug, people: npcs.map(n => n.slug), dmNotes: loc.hidden ?? '',
+  }));
   await Promise.all(npcs.map(n => writeNpc(slug, books, n, locSlug, cast.find(h => n.castRole && h.role.toLowerCase() === n.castRole.toLowerCase()))));
   return locSlug;
 }

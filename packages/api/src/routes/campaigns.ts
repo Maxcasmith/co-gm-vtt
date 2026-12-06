@@ -47,6 +47,7 @@ import { createCoGmGame } from '../coGm/createRoute.ts';
 import { clearCampaignRuntimeState } from '../state.ts';
 import { NON_PLAYER_SENDERS } from '../partyGroups.ts';
 import { getStoryboardProgress } from '@/storyboard/progress.ts';
+import { renderFactionProfile } from '@/worldProfiles.ts';
 
 export const campaignsRouter = Router();
 
@@ -911,7 +912,7 @@ async function writeVault(slug: string, data: Record<string, unknown>, concept: 
   await Promise.all([
     writeCampaignFile(slug, 'world.md', worldMd),
     ...(w.factions ?? []).filter(f => f.name).map(f => writeEntityPart(slug, 'faction', toSlug(f.name!), 'profile',
-      `# ${f.name}\n\n${f.description ?? ''}\n\n**Goals:** ${f.goals ?? ''}\n**Methods:** ${f.methods ?? ''}\n`)),
+      renderFactionProfile({ name: f.name!, description: f.description ?? '', region: '', seat: '', goals: f.goals ?? '', methods: f.methods ?? '', extra: '' }))),
     writeCampaignFile(slug, 'manifest.json', JSON.stringify(manifest, null, 2)),
     upsertQuests(slug, initialQuests),
     writeCampaignFile(slug, 'acts.json', JSON.stringify(rawActs, null, 2)),

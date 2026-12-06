@@ -1,10 +1,11 @@
-import { Router, type Request, type Response } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import { isMusicCategory, type MusicCategory } from 'shared';
 import { requireAdmin } from '@/routes/admin.ts';
 import { campaignDir, getCharacter, getWorldMeta, partyDir, updateCharacter, updateWorldMeta } from '@/storage.ts';
 import { gamePasswordMatches, tokenMatches } from '@/characterAuth.ts';
 import { logError } from '@/logger.ts';
 import { requireGamePassword } from '@/routes/requireGamePassword.ts';
+import { gmSeat } from '@/coGm/owner.ts';
 import {
   MAX_SONG_BYTES, MUSIC_EXTS, SONG_FILE, addGameSong, addGlobalSong, readGamePlaylist, readGameSong, readGlobalPlaylist,
   readGlobalSong, removeGameSong, removeGlobalSong, resetGameCategory,
@@ -127,6 +128,12 @@ jukeboxRouter.delete('/:id/jukebox/:cat', requireGamePassword, async (req, res) 
 // The url carries ?v= so a replaced track isn't served from the browser's cache.
 const musicUrl = (base: string, file: string) => `${base}/${file}?v=${Date.now()}`;
 
+/** The game password — or a co-GM game's GM, whose storyboard builder sets the game's track (docs/CO-GM.md, chunk 5b). */
+async function gmOrGamePassword(req: Request<{ id: string }>, res: Response, next: NextFunction): Promise<void> {
+  if ((await gmSeat(String(req.params.id ?? ''), req)) === 'ok') { next(); return; }
+  await requireGamePassword(req, res, next);
+}
+
 jukeboxRouter.get('/:id/storyboard-music', async (req, res) => {
   const meta = await getWorldMeta(String(req.params.id ?? ''));
   if (!meta) { res.status(404).json({ error: 'Campaign not found' }); return; }
@@ -140,7 +147,7 @@ jukeboxRouter.get('/:id/storyboard-music/:file', async (req, res) => {
   if (slug) sendSong(res, file, await readStoryboardMusic(campaignDir(slug), file));
 });
 
-jukeboxRouter.post('/:id/storyboard-music', requireGamePassword, async (req, res) => {
+jukeboxRouter.post('/:id/storyboard-music', gmOrGamePassword, async (req, res) => {
   const slug = await game(req, res);
   const song = slug && upload(req, res);
   if (!slug || !song) return;
@@ -155,7 +162,7 @@ jukeboxRouter.post('/:id/storyboard-music', requireGamePassword, async (req, res
   }
 });
 
-jukeboxRouter.delete('/:id/storyboard-music', requireGamePassword, async (req, res) => {
+jukeboxRouter.delete('/:id/storyboard-music', gmOrGamePassword, async (req, res) => {
   const slug = await game(req, res);
   if (!slug) return;
   await deleteStoryboardMusic(campaignDir(slug));
@@ -163,7 +170,7 @@ jukeboxRouter.delete('/:id/storyboard-music', requireGamePassword, async (req, r
   res.json({ music: null });
 });
 
-/** Like the portrait: a character's own track needs its login token; one being created (no character with that id
+/** Like the portrait: a character's own track needs its login token (or the co-GM's seat); one being created (no character with that id
  * yet) needs the game password. The game's slug and character id once allowed — or a 401/404 sent and null. */
 async function characterMusicTarget(req: Request, res: Response): Promise<{ slug: string; charId: string; exists: boolean } | null> {
   const slug = await game(req, res);
@@ -171,8 +178,9 @@ async function characterMusicTarget(req: Request, res: Response): Promise<{ slug
   const charId = String(req.params.charId ?? '');
   if (!/^[\w-]+$/.test(charId)) { res.status(400).json({ error: 'Invalid character id' }); return null; }
   const owner = await getCharacter(slug, charId);
+  // A co-GM game's GM sets any hero's track there too (the storyboard builder, docs/CO-GM.md chunk 5b).
   const allowed = owner
-    ? tokenMatches(owner, req.headers['x-character-token'])
+    ? tokenMatches(owner, req.headers['x-character-token']) || (await gmSeat(slug, req)) === 'ok'
     : gamePasswordMatches(await getWorldMeta(slug), req.headers['x-game-password'] ?? (req.body as { gamePassword?: unknown } | undefined)?.gamePassword);
   if (!allowed) { res.status(401).json({ error: "Not allowed to change this character's music" }); return null; }
   return { slug, charId, exists: !!owner };

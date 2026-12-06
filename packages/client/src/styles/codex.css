@@ -1,0 +1,13 @@
+/* A co-GM player's codex (CodexOverlay.tsx): what the GM has revealed to them. */
+.codex-panel { max-width: 720px; overflow-y: auto; }
+.codex-empty { color: var(--text-muted); font-style: italic; }
+.codex-section { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+.codex-heading { margin: 0; color: var(--gold); font-size: 1rem; }
+.codex-entry { display: flex; gap: 12px; align-items: flex-start; }
+.codex-portrait { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.codex-name { margin: 0 0 4px; }
+.codex-lines { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.codex-line { display: flex; gap: 6px; }
+.codex-line dt { color: var(--text-muted); white-space: nowrap; }
+.codex-line dt::after { content: ':'; }
+.codex-line dd { margin: 0; white-space: pre-wrap; }

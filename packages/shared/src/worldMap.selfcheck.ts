@@ -62,6 +62,8 @@ check(nearCoast.some(h => terrainAt(h) === 'water'), 'coast location has water n
 // Roads override terrain and cost 1h.
 const roaded = createTerrain({ ...input, roads: [hexKey({ q: 1, r: 0 })] });
 check(roaded({ q: 1, r: 0 }) === 'road', 'road hexes read as road');
+check(roaded.under({ q: 1, r: 0 }) === createTerrain(input)({ q: 1, r: 0 }), 'under a road is the ground it would be with none');
+check(roaded.under({ q: 0, r: 0 }) === roaded({ q: 0, r: 0 }), 'under any other hex is the hex itself');
 check(routeHours(roaded, { q: 0, r: 0 }, [{ q: 1, r: 0 }]) === TRAVEL_HOURS.road, 'a road hex costs 1h');
 
 // Routing: result is a connected land path whose hours match routeHours, and never beats straight-line road cost.

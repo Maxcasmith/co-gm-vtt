@@ -84,6 +84,12 @@ export function dungeonTexturesReady(dungeon: Dungeon): boolean {
       if (!getImage(url).complete) ready = false;
     }
   }
+  // A GM-built arena's tiles (docs/CO-GM.md, chunk 2b), each kind once.
+  const tiles = new Set((dungeon.layers ?? []).flatMap(l => Object.values(l.tiles)).map(t => `${t.theme || packForMaterial(dungeon, t.material) || ''}\n${t.material}`));
+  for (const tile of tiles) {
+    const [pack, material] = tile.split('\n') as [string, string];
+    for (const url of texturesFor(pack || undefined, material, dungeon.structureType)) if (!getImage(url).complete) ready = false;
+  }
   return ready;
 }
 

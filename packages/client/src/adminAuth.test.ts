@@ -17,12 +17,13 @@ function sourceFiles(dir: string): string[] {
 }
 const files = sourceFiles(SRC).map(f => ({ name: path.relative(SRC, f).replace(/\\/g, '/'), source: fs.readFileSync(f, 'utf8') }));
 
-// Every file that sent the shared admin password before the account-password migration.
+// Every file that sent the shared admin password before the account-password migration (PlotHooksTab.tsx and
+// AdminPuzzlesPage.tsx now call through poolViews.tsx).
 const ADMIN_CALLERS = [
   'AdminCampaignsPage.tsx', 'AdminContentSourcesPage.tsx', 'AdminFacesPage.tsx', 'AdminJukeboxPage.tsx', 'AdminLoadingPage.tsx',
-  'AdminModulesPage.tsx', 'AdminPuzzlesPage.tsx', 'AdminTilesPage.tsx', 'AiWorkflowsPage.tsx', 'ApiKeysSidebar.tsx', 'BestiaryTab.tsx',
+  'AdminModulesPage.tsx', 'AdminTilesPage.tsx', 'AiWorkflowsPage.tsx', 'ApiKeysSidebar.tsx', 'BestiaryTab.tsx',
   'CreateIconsModal.tsx', 'CustomProvidersPage.tsx', 'DeleteResourcesModal.tsx', 'GeneratePropsSidebar.tsx', 'GenerateTilesetModal.tsx',
-  'ItemDetailSidebar.tsx', 'narration.ts', 'PlotHooksTab.tsx', 'PreviewCellsModal.tsx', 'SettingsSidebar.tsx', 'UploadModuleModal.tsx',
+  'ItemDetailSidebar.tsx', 'narration.ts', 'poolViews.tsx', 'PreviewCellsModal.tsx', 'SettingsSidebar.tsx', 'UploadModuleModal.tsx',
 ];
 
 describe('admin credential in the client', () => {

@@ -1,10 +1,12 @@
 import { attackDamageType, type Character, type Dungeon, type DungeonEntity, type DungeonRoom, type EnemyAction, type EnemyStatBlock, type Manoeuvre, type RosterKit, type RosterVariant } from 'shared';
-import { CR_XP } from '@/state.ts';
+import { crOf } from 'shared';
 import { randomUUID } from 'node:crypto';
 import { tacticsForRole } from '@/combat/ai/roleTemplates.ts';
 import { measureParty, poolFor, wardCut } from './bossBudget.ts';
 import { buyEncounter, groupNumbers, roomTarget, type Bought, type GroupNumbers, type Option } from './encounterBudget.ts';
-import { crSpace, fitDice } from './bossKit.ts';
+import { fitDice } from './bossKit.ts';
+// crOf is shared (shared/src/rules/threat.ts), so the browser reads a GM's creature's CR live.
+export { crOf } from 'shared';
 import { castsIn, weightsOf } from './rosterStage.ts';
 import { findFreeCell, occupiedCells, pendingSpawnEntity } from './placer.ts';
 import { broadcastDungeon, roomAt } from './index.ts';
@@ -43,12 +45,6 @@ function optionsFor(d: Dungeon, room: DungeonRoom): Option[] {
 /** The room's limit: a body to about every six floor cells, and never more than the party's size twice over and two. */
 const maxBodies = (room: DungeonRoom, heroes: number) => Math.max(1, Math.min(heroes * 2 + 2, Math.floor((room.width * room.height) / 6)));
 
-/** The CR its numbers match (crSpace), so XP, parley and loot read what it really is. */
-function crOf(n: GroupNumbers): number {
-  const off = (cr: number) => { const s = crSpace(cr); return Math.abs(Math.log(n.hp / s.hp)) + Math.abs(Math.log(Math.max(1, n.round) / Math.max(1, s.dpr))); };
-  return CR_XP.map(([cr]) => cr).reduce((a, b) => (off(b) < off(a) ? b : a));
-}
-
 /** Dice for `target` on the model's die, stepped down while it's far bigger than the target — "1d8-4" averages 0.5 but
  * crits for 12, a one-shot on a 7 HP hero; "1d4-2" averages the same and never can. */
 function fitTo(dice: string, target: number): string {
@@ -61,7 +57,7 @@ function fitTo(dice: string, target: number): string {
 const CASTS = (): Manoeuvre[] => tacticsForRole('Boss').filter(m => m.id === 'boss-unleash' || m.id === 'boss-rally');
 
 /** One group's stat block: its base (the catalogue block), its kit at what it bought, the engine's numbers. */
-function compose(base: EnemyStatBlock, who: Pick<RosterVariant, 'name' | 'appearance' | 'side' | 'temperament'>, role: Option['role'], kit: RosterKit, g: Bought, n: GroupNumbers): EnemyStatBlock {
+export function composeUnit(base: EnemyStatBlock, who: Pick<RosterVariant, 'name' | 'appearance' | 'side' | 'temperament'>, role: Option['role'], kit: RosterKit, g: Bought, n: GroupNumbers): EnemyStatBlock {
   const fit = (a: EnemyAction): EnemyAction =>
     a.kind === 'aoe' ? { ...a, damage: fitTo(a.damage, n.actionDamage + wardCut(n.wards, a.damageType)), saveDC: n.dc }
       : a.kind === 'debuff' ? { ...a, saveDC: n.dc }
@@ -90,7 +86,7 @@ function blocksFor(d: Dungeon, groups: Bought[], options: Option[], party: Retur
     const base = v?.block ?? cast!;
     const kit = v?.kits[g.role] ?? { attacks: cast!.attacks, actions: cast!.actions ?? [], ladder: [] };
     const who = v ?? { name: cast!.name, appearance: cast!.appearance ?? cast!.name, side: cast!.side ?? '', ...(cast!.temperament ? { temperament: cast!.temperament } : {}) };
-    const block = compose(base, who, g.role, kit, g, n);
+    const block = composeUnit(base, who, g.role, kit, g, n);
     // A story creature keeps how it meets the party — a talker still talks first.
     out.set(`${g.variant}:${g.role}`, cast ? { ...block, ...(cast.meets ? { meets: cast.meets } : {}), ...(cast.regard !== undefined ? { regard: cast.regard } : {}) } : block);
   }
@@ -104,7 +100,8 @@ function buyRoom(d: Dungeon, room: DungeonRoom, chars: Character[]): DungeonEnti
   d.entities = d.entities.filter(e => !old.has(e.id));
   const party = measureParty(chars), cast = castOf(d, room), bases = basesOf(room, cast), roster = optionsFor(d, room);
   const story = cast.map(e => castOption(e.id, bases.get(e.id)!));
-  const { groups } = buyEncounter(roomTarget(enc.tier, `${d.id}:${room.id}`), poolFor(chars.map(c => c.level ?? 1)), party, roster, enc.tier, maxBodies(room, party.size), story);
+  const { groups, budget, spent } = buyEncounter(roomTarget(enc.tier, `${d.id}:${room.id}`), poolFor(chars.map(c => c.level ?? 1)), party, roster, enc.tier, maxBodies(room, party.size), story);
+  enc.points = { budget, spent };
   const blocks = blocksFor(d, groups, [...roster, ...story], party, bases);
   const placed: DungeonEntity[] = [];
   const centre = { x: room.x + Math.floor(room.width / 2), y: room.y + Math.floor(room.height / 2) };
@@ -142,6 +139,7 @@ function refitRoom(d: Dungeon, room: DungeonRoom, chars: Character[]): void {
     const o = options.find(x => x.variant.id === g.variant && x.role === g.role);
     return o ? Array.from({ length: g.count }, () => o) : [];
   }));
+  enc.points = { budget: fixed.budget, spent: fixed.spent };
   const blocks = blocksFor(d, fixed.groups, options, party, bases);
   for (const g of enc.groups) {
     const block = blocks.get(`${g.variant}:${g.role}`);

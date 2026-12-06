@@ -1,14 +1,19 @@
 import type { AiGroup, GmState } from "./aiGroups.ts";
 import type { GmCreatureTurn, GmFightEnd, GmFightPick } from "./coGmFight.ts";
+import type { LegendaryOption } from "./gmBoss.ts";
+import type { CodexEntry } from "./gmWorld.ts";
+import type { TownOp } from "./gmTown.ts";
 import type { CheckRequest, RollResult, RollBreakdown, EnemyStatBlock, TokenPosition, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, CombatVictory, EnemySkill } from "./combat.ts";
 import type { StudyOption } from "../rules/enemySkill.ts";
 import type { Dungeon, DungeonEntity } from "./dungeon.ts";
+import type { ArenaOp, GmPaletteProp, GmScenes, SceneOffer } from "./arena.ts";
 import type { BoardView, Quest } from "./world.ts";
 import type { QuestLogUpdate } from "./questlines.ts";
 import type { Poll, PollClosed, RestFoodPot } from "./polls.ts";
 import type { StoryEnding } from "./threads.ts";
-import type { Hex, LocationDetail, PlayerWorldMap, RoutePreview } from "../worldMap.ts";
-import type { PlayerTownMap, TownState } from "../townMap.ts";
+import type { Hex, LocationDetail, PlayerWorldMap, RoutePreview, WorldMapState } from "../worldMap.ts";
+import type { GmPartyTo, WorldOp } from "./gmWorldMap.ts";
+import type { PlayerTownMap, TownMap, TownState } from "../townMap.ts";
 import type { CalendarStart } from "../calendar.ts";
 import type { LearnedEvent, Reminder } from "../reminders.ts";
 import type { VoyageMode } from "../voyage.ts";
@@ -223,8 +228,26 @@ export interface ServerToClientEvents {
   "gm:state": (state: GmState) => void;
   /** The GM's seat only: what one of its requests couldn't do, and why (out of range, not its turn…). */
   "gm:refused": (payload: { reason: string }) => void;
+  /** A co-GM player's codex (chunk 3): every entry the GM revealed to them, public lines only. Sent on `codex:get` and
+   * whenever the GM changes who knows what. */
+  "codex:entries": (entries: CodexEntry[]) => void;
   /** The GM's seat only: the creature turn waiting on the GM, or null when none is. */
   "gm:turn": (turn: GmCreatureTurn | null) => void;
+  /** The GM's seat only: the library arena open in the editor (chunk 2b), after each change. Null: closed or deleted. */
+  "gm:arena": (arena: Dungeon | null) => void;
+  /** The whole world map, hidden places and all (chunk 4a) — null before the GM's first edit. */
+  "gm:world": (map: WorldMapState | null) => void;
+  /** A town as the GM sees it (chunk 4b): every building and place — blank, unsaved, before anything is drawn. */
+  "gm:town": (payload: { slug: string; town: TownMap }) => void;
+  /** The GM's scene picker (chunk 4c): every scene, and where each group is. */
+  "gm:scenes": (payload: GmScenes) => void;
+  /** The scene (chunk 4c) waiting at the place my group is at — `arrived` when it just got there (ask), else a reminder
+   * (the Enter button stays); null once there's none (left, or gone in). Enter sends scene:enter. */
+  "scene:offer": (payload: SceneOffer | null) => void;
+  /** The GM's seat only: the game's saved arenas, after one is made, saved or deleted. */
+  "gm:arenas": (arenas: { id: string; name: string; width: number; height: number }[]) => void;
+  /** The GM's seat only: a prop the AI just drew (`gm:arena:ai:prop`), ready to place. */
+  "gm:prop": (prop: GmPaletteProp) => void;
   /** SaaS: the game owner's AI credits ran out, so the `event` this socket just sent wasn't processed (api credits.ts).
    * Sent only to the sender; the client shows the owner a top-up, everyone else a plain notice, and can send it again. */
   "credits:exhausted": (payload: { event: string }) => void;
@@ -588,7 +611,7 @@ export interface ClientToServerEvents {
   /** The GM's seat only: switch one AI group on or off. */
   "gm:ai": (payload: { group: AiGroup; on: boolean }) => void;
   /** The GM's seat only: start a fight with these creatures, for every connected player not already fighting. */
-  "gm:fight:start": (payload: { picks: GmFightPick[] }) => void;
+  "gm:fight:start": (payload: { picks: GmFightPick[]; /** A library arena (chunk 2b); omitted: a fresh battle room. */ arenaId?: string }) => void;
   /** The GM's seat only: end the GM's fight. */
   "gm:fight:end": (payload: { how: GmFightEnd }) => void;
   /** The GM's seat only, on that creature's turn: walk it to a cell, within its speed. */
@@ -606,7 +629,45 @@ export interface ClientToServerEvents {
   /** The GM's seat only: ask a player for a check (a skill, or an ability for a save). The GM says how it went. */
   "gm:check": (payload: { player: string; skill: string; type: "check" | "save" }) => void;
   /** The GM's seat only: hand a player an item (by name) and/or gold. */
-  "gm:give": (payload: { player: string; item?: string; gold?: number }) => void;
+  "gm:give": (payload: { player: string; item?: string; magicItemId?: string; gold?: number }) => void;
+  /** The GM's seat only: change an arena — the live map with this id, else the library arena (docs/CO-GM.md). */
+  "gm:arena:edit": (payload: { mapId: string; ops: ArenaOp[] }) => void;
+  "gm:world:get": () => void;
+  "gm:world:edit": (payload: { ops: WorldOp[] }) => void;
+  "gm:party:move": (payload: { track: GroupColor; to: GmPartyTo }) => void;
+  "gm:town:get": (payload: { slug: string }) => void;
+  "gm:town:edit": (payload: { slug: string; ops: TownOp[] }) => void;
+  /** Undoes the town's last edit (Ctrl+Z in the town editor). */
+  "gm:town:undo": (payload: { slug: string }) => void;
+  /** Puts a group in a scene (chunk 4c), or takes it off the scene it's in (null). */
+  "gm:scene:table": (payload: { sceneId: string | null; track: GroupColor }) => void;
+  /** Links a scene to a place on the world map, or unlinks it (null). */
+  "gm:scene:link": (payload: { place: string; sceneId: string | null }) => void;
+  /** A player takes their group into the scene of the place it's at. */
+  "scene:enter": (payload: { sceneId: string }) => void;
+  /** The GM's seat only: a new, empty library arena, sent back as `gm:arena`. */
+  "gm:arena:new": (payload: { name: string; width: number; height: number }) => void;
+  /** The GM's seat only: open a library arena in the editor (`gm:arena`). */
+  "gm:arena:open": (payload: { arenaId: string }) => void;
+  /** The GM's seat only: save a map (live or library) into the library as a new arena. */
+  "gm:arena:save": (payload: { mapId: string; name?: string }) => void;
+  "gm:arena:delete": (payload: { arenaId: string }) => void;
+  /** The GM's seat only, AI helpers (Dungeons switch): a new library arena from a description, sent back as `gm:arena`. */
+  "gm:arena:ai:build": (payload: { brief: string; width: number; height: number }) => void;
+  /** The GM's seat only, AI helpers (Dungeons switch): furnish a map (live or library) from a description. */
+  "gm:arena:ai:dress": (payload: { mapId: string; brief: string }) => void;
+  /** The GM's seat only, AI helpers (Images switch): draw a new prop into the game's setting, sent back as `gm:prop`. */
+  "gm:arena:ai:prop": (payload: { noun: string; description: string; category: string; width: number; height: number }) => void;
+  /** The GM's seat only, a boss in the fight (chunk 2c): fire its next setback now, whatever its HP. */
+  "gm:boss:setback": (payload: { id: string }) => void;
+  /** The GM's seat only (chunk 3): who knows a codex entry, by character name. The list replaces the old one. */
+  "gm:codex:reveal": (payload: { key: string; players: string[] }) => void;
+  /** A player asks for their codex: `codex:entries` comes back. */
+  "codex:get": () => void;
+  /** The GM's seat only, on a boss's turn: ready one of its set pieces (it lands at the start of its next turn). */
+  "gm:creature:setpiece": (payload: { id: string; name: string }) => void;
+  /** The GM's seat only: a legendary action for after the current turn, instead of the one the engine would pick. */
+  "gm:creature:legendary": (payload: { id: string; option: LegendaryOption; targetId?: string }) => void;
   "roll:check": (payload: {
     campaignId: string;
     characterId: string;

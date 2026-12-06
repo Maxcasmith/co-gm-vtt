@@ -12,6 +12,7 @@ import { refreshLegendary } from '../combat/legendary.ts';
 import { resolveCreatureAttack, runEnemyAI } from '../combat/runtime/ai.ts';
 import { effectiveSpeedFor } from '../combat/runtime/statusEffects.ts';
 import { advanceTurn } from '../combat/runtime/lifecycle.ts';
+import { readyBattlefieldAction, restBattlefield, startBossTurn } from '../combat/battlefield.ts';
 import { logError } from '../logger.ts';
 
 // A co-GM game's creature turns, run by hand from the GM's seat (docs/CO-GM.md, chunk 2a). The lifecycle hands a
@@ -30,7 +31,12 @@ export function gmRunsCreature(cid: string, actor: Participant): boolean {
 
 const turnOf = (w: Waiting): GmCreatureTurn => {
   const creature = w.encounter.findCreature(w.actor.id);
-  return { id: w.actor.id, name: w.actor.name, movementLeftFt: w.movementLeftFt, actionUsed: w.actionUsed, swingsLeft: w.swingsLeft, recharging: creature ? [...creature.spentActions] : [] };
+  const setPieces = creature?.battlefieldActions.filter(a => !creature.hasLost(a.name)).map(a => ({ name: a.name, telegraph: a.telegraph })) ?? [];
+  const readied = creature?.battlefield.pending?.name;
+  return {
+    id: w.actor.id, name: w.actor.name, movementLeftFt: w.movementLeftFt, actionUsed: w.actionUsed, swingsLeft: w.swingsLeft, recharging: creature ? [...creature.spentActions] : [],
+    ...(setPieces.length ? { setPieces, setPieceRest: creature!.battlefield.cooldown } : {}), ...(readied ? { readied } : {}),
+  };
 };
 
 /** Every creature turn waiting on `cid`'s GM. A fight that ended however it ended (a victory, a flight, torn down)
@@ -61,13 +67,15 @@ function forget(cid: string, encounter: Encounter): void {
   tellGm(cid);
 }
 
-/** The lifecycle's hand-off: the creature's turn starts (its recharges roll, its legendary points come back, as the
- * engine's turn does), and waits on the GM. */
+/** The lifecycle's hand-off: the creature's turn starts (its recharges roll, its legendary points come back and a set
+ * piece readied last turn lands, as the engine's turn does), and waits on the GM. */
 export async function offerGmTurn(cid: string, encounter: Encounter, actor: Participant): Promise<void> {
   const creature = encounter.findCreature(actor.id);
   if (!creature || !positionsOf(cid, actor.id)[actor.id]) return advanceTurn(cid, encounter);
   creature.rechargeActions();
   refreshLegendary(creature);
+  await startBossTurn(cid, actor, creature);
+  if (encounter.ended || actor.isDown()) return;
   const movementLeftFt = Math.max(0, (await effectiveSpeedFor(cid, actor.id, creature.speed)) - actor.standUpCostFt);
   if (encounter.ended || encounter.currentActor !== actor) return;
   const forCid = waiting.get(cid) ?? new Map<string, Waiting>();
@@ -78,7 +86,10 @@ export async function offerGmTurn(cid: string, encounter: Encounter, actor: Part
 
 /** The GM ends the waiting turn in `encounter`. */
 export function endGmTurn(cid: string, encounter: Encounter): void {
-  if (!waitingTurn(cid, encounter)) return;
+  const w = waitingTurn(cid, encounter);
+  if (!w) return;
+  const creature = encounter.findCreature(w.actor.id);
+  if (creature) restBattlefield(creature);
   forget(cid, encounter);
   advanceTurn(cid, encounter);
 }
@@ -184,6 +195,20 @@ export async function gmAction(cid: string, id: unknown, actionId: unknown, targ
   w.swingsLeft = 0;
   if ('recharge' in action && action.recharge) creature.spentActions.add(action.id);
   await executeSpecialAction(cid, w.actor, action, target, ctxOf(cid, w).round);
+  settle(cid, w);
+}
+
+/** Readies one of its set pieces from where it stands (combat/battlefield.ts): free, one at a time, never while it
+ * rests from the last; it lands at the start of its next turn. */
+export async function gmReadySetPiece(cid: string, id: unknown, name: unknown): Promise<void> {
+  const w = turnFor(cid, id);
+  const creature = w.encounter.findCreature(w.actor.id)!;
+  const action = creature.battlefieldActions.find(a => a.name === name);
+  if (!action || creature.hasLost(action.name)) throw new GmRefusal("It hasn't got that set piece");
+  if (creature.battlefield.pending) throw new GmRefusal(`${creature.battlefield.pending.name} is already readied`);
+  const rest = creature.battlefield.cooldown;
+  if (rest > 0) throw new GmRefusal(`Its set pieces rest ${rest} more turn${rest === 1 ? '' : 's'}`);
+  if (!(await readyBattlefieldAction(cid, w.actor, creature, action, ctxOf(cid, w)))) throw new GmRefusal(`Nobody is in reach of ${action.name} from where it stands`);
   settle(cid, w);
 }
 

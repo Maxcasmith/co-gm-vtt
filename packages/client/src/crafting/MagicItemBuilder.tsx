@@ -2,15 +2,14 @@
 // palette of parts; centre, the item — its base (a potion: its duration), name and each part's settings; right, the live
 // rarity, cost and requirements (PointsPanel). Templates fill it with an official item to start from. Prepare sends the
 // design; the server rebuilds and checks it (api crafting.ts).
-import type { Character, ItemDesign, ItemBase, ItemPart, PotionDuration, RuneTag, Spell, WondrousForm } from 'shared';
+import type { ReactNode } from 'react';
+import type { ItemDesign, ItemBase, ItemPart, PotionDuration, RuneTag, Spell, WondrousForm } from 'shared';
 import { ITEM_DCS, ITEM_TEMPLATES, POTION_DURATIONS, POTION_DURATION_LABELS, POTION_TEMPLATES, RUNE_TRIGGERS, WONDROUS_FORM_GROUPS, WONDROUS_FORM_LABELS, designPartPoints, designTool, partAllowed, potionLasts } from 'shared';
-import { dispatch } from '../events.ts';
 import { Button } from '../components/Button/Button.tsx';
 import { Input } from '../components/Input/Input.tsx';
 import { Select } from '../components/Select/Select.tsx';
 import { ALCHEMY_PALETTE, PALETTE } from './magicPalette.ts';
 import { PartEditor } from './PartEditor.tsx';
-import { PointsPanel } from './PointsPanel.tsx';
 
 export const EMPTY_DESIGN: ItemDesign = { name: '', base: { kind: 'wondrous', form: 'ring' }, parts: [] };
 export const EMPTY_POTION: ItemDesign = { name: '', base: { kind: 'potion' }, parts: [], duration: '1h' };
@@ -27,7 +26,7 @@ function fitted(base: ItemBase, part: ItemPart): ItemPart {
   return { ...part, when: RUNE_TRIGGERS[base.tag][0]! }; // every rune kind has a trigger moment
 }
 
-export function MagicItemBuilder({ character, design, setDesign, spells, alchemy = false }: { character: Character; design: ItemDesign; setDesign: (d: ItemDesign) => void; spells: Spell[]; alchemy?: boolean }) {
+export function MagicItemBuilder({ side, design, setDesign, spells, alchemy = false }: { side: ReactNode; design: ItemDesign; setDesign: (d: ItemDesign) => void; spells: Spell[]; alchemy?: boolean }) {
   const patch = (p: Partial<ItemDesign>) => setDesign({ ...design, ...p });
   const charged = design.parts.some(p => p.kind === 'power' || p.kind === 'castSpell');
   const saves = design.parts.some(p => (p.kind === 'power' || p.kind === 'trigger' || p.kind === 'drink') && p.effect.save);
@@ -116,7 +115,7 @@ export function MagicItemBuilder({ character, design, setDesign, spells, alchemy
         {design.parts.length > 0 && <Button variant="ghost" size="sm" onClick={() => setDesign(alchemy ? EMPTY_POTION : EMPTY_DESIGN)}>Start over</Button>}
       </section>
 
-      <PointsPanel character={character} design={design} onPrepare={() => dispatch('vtt:craft:prepare', { characterId: character.id, design })} />
+      {side}
     </div>
   );
 }

@@ -22,6 +22,7 @@ import PartyOverlay from './PartyOverlay.tsx';
 import { allyPortrait, useAllies } from './allies.tsx';
 import ItemNotifications from './ItemNotifications.tsx';
 import QuestLog from './QuestLog.tsx';
+import CodexOverlay from './CodexOverlay.tsx';
 import CombatLogOverlay from './CombatLogOverlay.tsx';
 import CombatLogWidget from './CombatLogWidget.tsx';
 import NotesOverlay from './NotesOverlay.tsx';
@@ -35,6 +36,7 @@ import DowntimeOverlay from './DowntimeOverlay.tsx';
 import CraftingOverlay from './crafting/CraftingOverlay.tsx';
 import { RestChoicesOverlay } from './RestChoicesOverlay.tsx';
 import PollModal from './polls/PollModal.tsx';
+import SceneOffer from './scenes/SceneOffer.tsx';
 import TradePicker from './trade/TradePicker.tsx';
 import TradeModal from './trade/TradeModal.tsx';
 import CombatDock from './CombatDock.tsx';
@@ -256,6 +258,10 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const generationLockedRef = useRef(generationLocked);
   generationLockedRef.current = generationLocked;
   const [questLogOpen, setQuestLogOpen] = useState(false);
+  // A co-GM game's codex (chunk 3): only offered there, once the socket says it's one.
+  const [coGm, setCoGm] = useState(false);
+  const [codexOpen, setCodexOpen] = useState(false);
+  useEffect(() => on('vtt:coGm', () => setCoGm(true)), []);
   const [quests, setQuests] = useState<Quest[]>([]);
   const [questlines, setQuestlines] = useState<QuestlineSummary[]>([]);
   // Set when a dungeon crawl's story ends (game:complete) — the full page Congrats -> Scores screens.
@@ -634,6 +640,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       description: 'Turn your music on or off, or change its volume',
       onSelect: () => dispatch('vtt:jukebox:toggle', {}),
     },
+    ...(coGm ? [{ label: 'Codex', description: 'The people, places and lore the GM has told you about', onSelect: () => setCodexOpen(true) }] : []),
     {
       label: 'Quest Log',
       description: 'Active quests and story progress',
@@ -853,6 +860,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         canTrade={tradePartners.length > 0}
       />
       <JournalOverlay open={journalOpen} variant={journalVariant} onClose={() => setJournalOpen(false)} character={character} sessionActive={sessionActive} dead={selfDead} down={(playerHpState?.current ?? character.currentHp ?? 1) <= 0} dmThinking={dmThinking} dmTurns={dmTurns} typers={typers} liveSplitId={partyGroups ? activeSplit(partyGroups)?.id : undefined} combatActive={combatActive} />
+      <CodexOverlay open={codexOpen} onClose={() => setCodexOpen(false)} socketRef={socketRef} />
       <QuestLog open={questLogOpen} onClose={() => setQuestLogOpen(false)} quests={quests} questlines={questlines} act={act} onResolve={questId => socketRef.current?.emit('quest:resolve', { questId })} />
       <PartyOverlay open={partyOpen} onClose={() => setPartyOpen(false)} allies={allies} roster={Object.keys(partyCharacterIds)} portraitUrls={portraitUrls} dead={deadPlayerNames} self={character.name} tradePartners={tradePartners} tradeOff={tradeOff} />
       <CombatLogOverlay open={combatLogOpen} onClose={() => setCombatLogOpen(false)} showText={combatLogText} />
@@ -899,6 +907,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         <HudShortcuts items={paletteItems.filter(i => i.pinnable !== false)} settingsOpen={hudSettingsOpen} onSettingsClose={() => setHudSettingsOpen(false)} />
         <div className="hud-right-bottom">
           <PollModal characterId={liveCharacter.id} />
+          <SceneOffer />
           {!journalOpen && <ChatWidget />}
           <ItemNotifications items={itemNotifications} currency={currencyNotifications} quests={questNotifications} allies={allyNotices} errors={errorNotifications} />
         </div>

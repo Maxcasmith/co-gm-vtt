@@ -267,14 +267,29 @@ export async function endBossTurn(cid: string, actor: Participant, creature: Cre
   const action = nextAction(creature);
   if (!action) return;
   await moveIntoPosition(cid, actor, creature, action, ctx);
+  await readyBattlefieldAction(cid, actor, creature, action, ctx); // nobody to catch from here: it tries again next turn
+}
+
+/** Readies `action` from where it stands, aimed at whoever it catches most: its cells painted, its telling said. It
+ * lands at the start of its next turn (startBossTurn). False when nobody is in reach of it from here. */
+export async function readyBattlefieldAction(cid: string, actor: Participant, creature: Creature, action: BattlefieldAction, ctx: TacticalContext): Promise<boolean> {
+  const state = creature.battlefield;
   const aimed = aimCells(cid, actor, action, ctx);
-  if (!aimed) return; // nobody to catch from here — it tries again next turn
+  if (!aimed) return false;
   state.pending = { name: action.name, cells: aimed.cells, aim: aimed.aim };
   paint(cid, creature, aimed.cells);
   console.log(`[battlefield] ${creature.name} readies ${action.name} over ${aimed.cells.length} cells`);
   const telling = await tellingOf(cid, creature, action);
   state.pending.telling = telling; // what the landing carries on from
   await postChat(cid, { text: telling, senderName: 'Virtual DM', timestamp: Date.now() }, [actor.id]);
+  return true;
+}
+
+/** A boss turn that readied nothing counts toward its set pieces' rest — what endBossTurn does when it can't ready one
+ * yet; a co-GM game's GM-run turn ends through here. */
+export function restBattlefield(creature: Creature): void {
+  const state = creature.battlefield;
+  if (creature.battlefieldActions.length && !state.pending && state.cooldown > 0) state.cooldown--;
 }
 
 function settle(cid: string, creature: Creature, action: BattlefieldAction | undefined): void {

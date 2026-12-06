@@ -14,7 +14,7 @@ import { drawHazardCell } from './drawHazard.ts';
 import { drawSwing, grapplePose, lungeCells } from './drawSwing.ts';
 import { computeLighting, applyGroundLighting, tokenLightFilter } from './lighting.ts';
 import { buildGroundCache, resolveFloorSlice, type GroundCache } from './groundCache.ts';
-import { containFit, spriteBounds } from './spriteBounds.ts';
+import { drawPropSprite } from './drawProps.ts';
 import type { FloatEffect, FlashEffect, GrappleEffect, TokenSpecialEffect, SwingEffect, SenseCells, TokenDim, LightSourceCells } from './types.ts';
 
 // ponytail: debug-only perf overlay — draws aren't on a continuous rAF loop here (they fire per
@@ -234,7 +234,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
         // floors the building has.
         const slice = resolveFloorSlice(dungeon, tokenPositions?.[player]?.gx);
         let ground = groundCacheRef.current;
-        if (!ground || ground.dungeonId !== dungeon.id || ground.textureVersion !== textureVersion || ground.floorKey !== slice.floorKey) {
+        if (!ground || ground.dungeonId !== dungeon.id || ground.textureVersion !== textureVersion || ground.floorKey !== slice.floorKey || ground.layers !== dungeon.layers) {
           ground = buildGroundCache(dungeon, variantPicks, textureVersion, slice);
           groundCacheRef.current = ground;
           mark('ground-cache-REBUILD');
@@ -306,36 +306,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           if (entity.type === 'object' && !entity.followsId) {
             const propImg = entity.spriteSrc ? propImgCache.current?.[entity.spriteSrc] : undefined;
             if (propImg) {
-              // The sprite is drawn once in a fixed canonical orientation (PROP_ART_ORIENTATION:
-              // back at the top, use side facing down). Size and facing both come from the map:
-              // its visible content is fitted inside the footprint at its own aspect ratio (never
-              // stretched — see spriteBounds.ts), then turned. width/height are the footprint AFTER
-              // rotation, so a quarter-turned prop is fitted to its un-rotated box (h x w) and the
-              // turn lays it across the footprint.
-              const w = entity.width ?? 1;
-              const h = entity.height ?? 1;
-              const rotation = entity.rotation ?? 0;
-              const quarterTurn = rotation === 90 || rotation === 270;
-              const { sx, sy, sw, sh } = spriteBounds(propImg);
-              const fit = containFit(sw, sh, (quarterTurn ? h : w) * cellSz, (quarterTurn ? w : h) * cellSz);
-              ctx.save();
-              ctx.translate((entity.x + w / 2) * cellSz + panX, (entity.y + h / 2) * cellSz + panY);
-              ctx.rotate((rotation * Math.PI) / 180);
-              ctx.drawImage(propImg, sx, sy, sw, sh, -fit.w / 2, -fit.h / 2, fit.w, fit.h);
-              ctx.restore();
-              // On fire (Fire Bolt on a flammable prop): a flickering orange glow over its footprint.
-              if (entity.burning) {
-                const gx = (entity.x + w / 2) * cellSz + panX, gy = (entity.y + h / 2) * cellSz + panY;
-                const glowR = Math.max(w, h) * cellSz * 0.7;
-                const glow = ctx.createRadialGradient(gx, gy, 0, gx, gy, glowR);
-                glow.addColorStop(0, 'rgba(255,170,40,0.65)');
-                glow.addColorStop(1, 'rgba(255,90,0,0)');
-                ctx.save();
-                ctx.globalCompositeOperation = 'lighter';
-                ctx.fillStyle = glow;
-                ctx.fillRect(gx - glowR, gy - glowR, glowR * 2, glowR * 2);
-                ctx.restore();
-              }
+              drawPropSprite(ctx, entity, propImg, cellSz, panX, panY);
               continue;
             }
           }

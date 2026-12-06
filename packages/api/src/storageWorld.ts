@@ -6,10 +6,11 @@ import { Encounter } from './domain/encounter.ts';
 import { renderDungeonAscii } from './dungeon/index.ts';
 import { serialized } from './dungeon/creatureCatalogue.ts';
 import { logError } from './logger.ts';
+import { cachedMeta } from './coGm/gateCache.ts';
+import { safe, saveLibraryArena } from './storageArenas.ts';
 import { io, campaignRoom } from './state.ts';
 import { outsideMirror } from './storage/mirror.ts';
 import { getTextStore, getMediaStore } from './storage/index.ts';
-import { readPlotHooks, writePlotHooks } from './storageConfig.ts';
 import { listEntitySlugs, addEntityQuestId } from './storageEntities.ts';
 import { CAMPAIGNS_DIR, PREMADE_DIR, writeCampaignFile, mirrorUpdate, campaignDir, allCharacters, slugify } from './storage.ts';
 
@@ -186,6 +187,10 @@ export async function removePartyAlly(slug: string, allyId: string): Promise<voi
 // One file per dungeon (dungeons/<id>.json) — a campaign can have several loaded at once.
 export async function saveDungeon(slug: string, dungeon: Dungeon): Promise<void> {
   await writeCampaignFile(slug, `dungeons/${dungeon.id}.json`, JSON.stringify(dungeon, null, 2));
+  // A co-GM scene played on the table is the saved scene itself (coGm/scenes.ts): what happened there goes back to it.
+  if (cachedMeta(slug)?.mode === 'co-gm' && safe(dungeon.id) && (await readCampaignFile(slug, `gm-arenas/${dungeon.id}.json`)) !== null) {
+    await saveLibraryArena(slug, dungeon);
+  }
 }
 
 // Written once per generation (not on every entity-discover save) — a snapshot of the freshly
@@ -397,6 +402,11 @@ export async function upsertQuests(slug: string, input: Array<Quest | NewQuest>)
   })));
 }
 
+/** Removes a quest whatever its status (the GM's quest editor deletes one players never saw). */
+export async function deleteQuest(slug: string, id: string): Promise<void> {
+  await campaignWriteQueue(slug, `quest:${id}`)(() => Promise.all(QUEST_STATUSES.map(s => getTextStore().delete(questKey(slug, s, id)))));
+}
+
 // ── Questlines ─────────────────────────────────────────────────────────────────
 // One file per questline: questlines/<id>.json (docs/QUESTLINES.md). A dungeon's questlines live in its dungeon file.
 
@@ -418,6 +428,11 @@ export async function readQuestlines(slug: string, statuses?: readonly Questline
   const names = await getTextStore().list(path.join(campaignDir(slug), 'questlines'));
   const lines = await readQuestlinesById(slug, names.filter(n => n.endsWith('.json')).map(n => n.slice(0, -5)));
   return statuses ? lines.filter(l => statuses.includes(l.status)) : lines;
+}
+
+/** Removes a questline's file (not its quests). */
+export async function deleteQuestline(slug: string, id: string): Promise<void> {
+  await campaignWriteQueue(slug, `questline:${id}`)(() => getTextStore().delete(questlineKey(slug, id)));
 }
 
 /** Writes each questline whole, one at a time per id. */
@@ -526,12 +541,3 @@ export async function resolveLocationSlug(slug: string, name: string): Promise<s
   return byMap?.[0] ?? exact;
 }
 
-// Records that a pool hook has been committed to a campaign — checked at selection time so the
-// same hook is never picked for a campaign twice while (or after) it's already running there.
-export async function markPlotHookUsed(hookId: string, campaignId: string): Promise<void> {
-  const hooks = await readPlotHooks();
-  const hook = hooks.find(h => h.id === hookId);
-  if (!hook) return;
-  hook.usedIn.push({ campaignId, usedAt: new Date().toISOString() });
-  await writePlotHooks(hooks);
-}

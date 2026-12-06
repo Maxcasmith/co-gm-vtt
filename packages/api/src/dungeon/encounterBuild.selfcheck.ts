@@ -46,6 +46,7 @@ if (fighterWithAction) assert.ok(fighterWithAction.statBlock!.tactics?.some(m =>
 const mender = d.entities.find(e => e.statBlock?.name === 'Mender');
 if (mender) assert.ok(mender.statBlock!.actions?.some(a => a.kind === 'heal'), 'a healer has its heal free');
 assert.ok(placed.every(e => e.statBlock!.attacks.every(a => a.bonus !== 0)), 'to-hit is the engine\'s');
+assert.ok(enc.points && enc.points.spent > 0 && enc.points.spent <= enc.points.budget, `its purchase is kept, inside its purse: ${JSON.stringify(enc.points)}`);
 
 // A lone level 1 hero (10 HP): no bought attack crits them dead in one swing.
 const solo = dungeon();

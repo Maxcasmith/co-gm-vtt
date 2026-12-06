@@ -8,7 +8,21 @@ import { inArea, resolveAoeOrigin, nearestRingCell } from './canvas/aoe.ts';
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 
 /** What the GM's map hands the Canvas: the creature they may drag (its turn waits on them), and a token picked. */
-export interface GmPress { dragId?: string | null; onPick?: (tokenId: string) => void }
+export interface GmPress {
+  dragId?: string | null;
+  onPick?: (tokenId: string) => void;
+  /** The arena editor is open (docs/CO-GM.md, chunk 2b): a left press goes to it, where it landed in cells, with how to
+   * turn later pointer positions into cells for the drag. */
+  edit?: (at: { x: number; y: number }, toCell: (clientX: number, clientY: number) => { x: number; y: number }) => void;
+  /** Filled by the Canvas: where a map point (in cells) is on the page, and a cell's size on screen — the editor's
+   * preview draws with it. */
+  cameraRef?: { current: GmCamera | null };
+}
+
+export interface GmCamera {
+  toScreen: (p: { x: number; y: number }) => { x: number; y: number };
+  cellPx: () => number;
+}
 
 export function makePressAction({ elevations, partMenu, targetingRef, sessionActive, encounter, isMyTurnRef, aimsAtParts, enemyAt, dungeonPanRef, reachCells, setPartMenu, setPartHover, isPanningRef, panStartRef, dungeon, tokenPositions, dungeonZoomRef, allyAt, player, aoeMouseRef, movingIllusionRef, characterId, armStairsRecenter, connected, multiTargetsRef, setMultiTargetsPicked, deadCreatureIds, invisible, attackEnemy, reachableRef, speed, visibleCells, combatReachableRef, movementRemaining, moveCostMultiplier, dragRef, dragOffset, companions, gm }: {
   /** Height off the ground by participant id (combat:elevation:update) — height counts in range and areas. */
@@ -79,6 +93,18 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
       panStartRef.current = { mx: e.clientX, my: e.clientY, px: dungeonPanRef.current.x, py: dungeonPanRef.current.y };
       e.currentTarget.style.cursor = 'grabbing';
       e.preventDefault();
+      return;
+    }
+
+    // The GM's arena editor takes left presses, session on or off.
+    if (gm?.edit && e.button === 0) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const toCell = (clientX: number, clientY: number) => {
+        const cellSz = CELL * dungeonZoomRef.current;
+        return { x: (clientX - rect.left - dungeonPanRef.current.x) / cellSz, y: (clientY - rect.top - dungeonPanRef.current.y) / cellSz };
+      };
+      e.preventDefault();
+      gm.edit(toCell(e.clientX, e.clientY), toCell);
       return;
     }
 

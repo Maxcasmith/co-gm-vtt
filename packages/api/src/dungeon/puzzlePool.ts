@@ -2,7 +2,7 @@
 // (prompts.ts buildPlotHookNormalizePrompt). The template keeps only each layer's job — so the same puzzle can be
 // dressed for a swamp, a starship or a crypt, and nothing of the puzzle it came from reaches a generation prompt.
 import { PUZZLE_DIFFICULTY, PUZZLE_SHAPES, PUZZLE_STAKES, type PuzzleDifficulty, type PuzzleTemplate, type PuzzleTemplateLayer } from 'shared';
-import { getConfig, readPuzzleTemplates, writePuzzleTemplates } from '../storage.ts';
+import { getConfig, readCampaignFile, readPuzzleTemplates, writeCampaignFile, writePuzzleTemplates } from '../storage.ts';
 import { getFeatureProvider, getFeatureProviderOr } from '../providers/index.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
 
@@ -70,10 +70,25 @@ export async function normalizePuzzle(rawText: string): Promise<NormalizedPuzzle
   return parseNormalizedPuzzle(raw);
 }
 
+// A co-GM game's own copy (docs/CO-GM.md, chunk 5a), as plotHookPool.ts keeps the plot hooks: written the first time
+// its GM saves, in the game's folder, same shape. Until then — and always in a full-AI game — the shared pool.
+const GAME_FILE = 'puzzle-templates.json';
+
+export async function gamePuzzles(cid: string): Promise<PuzzleTemplate[]> {
+  const own = await readCampaignFile(cid, GAME_FILE);
+  return own === null ? readPuzzleTemplates() : JSON.parse(own) as PuzzleTemplate[];
+}
+
+export async function saveGamePuzzles(cid: string, all: PuzzleTemplate[]): Promise<void> {
+  await writeCampaignFile(cid, GAME_FILE, JSON.stringify(all, null, 2));
+}
+
+/** Records that a template has been used by a campaign — in the game's own copy when it has one, else the shared pool. */
 export async function markPuzzleUsed(templateId: string, campaignId: string): Promise<void> {
-  const all = await readPuzzleTemplates();
+  const own = (await readCampaignFile(campaignId, GAME_FILE)) !== null;
+  const all = own ? await gamePuzzles(campaignId) : await readPuzzleTemplates();
   const t = all.find(x => x.id === templateId);
   if (!t) return;
   t.usedIn.push({ campaignId, usedAt: new Date().toISOString() });
-  await writePuzzleTemplates(all);
+  await (own ? saveGamePuzzles(campaignId, all) : writePuzzleTemplates(all));
 }

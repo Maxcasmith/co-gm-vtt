@@ -11,7 +11,7 @@ is in `storage/backups/config-2026-10-19-before-model-routing.json`.
 
 | Workflow | Chain | Features |
 |---|---|---|
-| **Planning VDM** | gpt-6.1-sol (high) → deepseek-flash (high) | world/dungeon/story generation, synopsis, lore, quests, premise, backstories, encounters, `roomLayout`, `compendium`, `worldSeed` |
+| **Planning VDM** | gpt-6.1-sol (high) → deepseek-flash (high) | world/dungeon/story generation, synopsis, lore, quests, premise, backstories, encounters, `roomLayout`, `compendium`, `worldSeed`, `arenaBrief` (unassigned: dungeon generation's model) |
 | **Dungeon judgment** | deepseek-flash (high) → gpt-6.1-sol (medium) | `dungeonDirector`, `dungeonAdaptation` |
 | **DM narration** | deepseek-flash (medium) → gpt-6.1-sol (low) | `dmChatResponse` |
 | **Session wrap-up** | deepseek-flash (medium) → gpt-6-luna (medium) | `sessionRecap`, `dungeonEpilogue`, `improvisedResolution` |

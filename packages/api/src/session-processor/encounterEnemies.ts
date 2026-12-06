@@ -43,6 +43,19 @@ function toEncounterConcept(raw: RawEncounterEnemy, i: number): CreatureConcept 
   };
 }
 
+/** The ground fields of an arena's terrain, as asked for in a prompt's JSON (parsed by normalizeArenaTerrain). `source`
+ * is what the model reads the place from: the encounter call's transcript, or a GM's brief (coGm/arenaAi.ts). */
+export function arenaTerrainFields(source = 'the recent transcript', lightSource = 'the transcript'): string {
+  return `    "description": "string — 1-2 sentences naming what physically stands at this exact spot (furniture, vehicles, crates, trees, rubble), as a room description. The fight's scenery is furnished from this.",
+    "theme": "string — a short lowercase keyword for the art style/setting of the ground the party is fighting on, e.g. gothic_horror. Match the place ${source} says they actually are.",
+    "material": "string — short lowercase key (1-2 words, e.g. wood, cracked-asphalt, wet-stone) naming the floor/ground underfoot at this exact spot.",
+    "materialDescription": "string — vivid visual description of that ground's appearance (colour, wear, pattern) for an image generator.",
+    "materialCategory": "one of: ${MATERIAL_CATEGORIES.join('|')} — the coarse real-world material family that ground belongs to.",
+    "materialReuse": "boolean — omit this. A \"material\" key copied from the already-available list below reuses its art automatically; set false only to force different art under a key on that list.",
+    "exposure": "open|windowed|enclosed — how much sky this spot gets. open: under the open sky. windowed: indoors with windows or gaps to outside. enclosed: no daylight at all (underground, sealed, deep inside). The game lights open and windowed spots from the clock itself.",
+    "illumination": "number 0-1 — the light here WITHOUT daylight, from what ${lightSource} says lights it. 1.0 = lamps or torches everywhere, 0.7 = well lit with some unlit spots, 0.4 = one flickering light, 0.2 = moonlight or a faint glow, 0.0 = pitch black. Match what was narrated — a place described as dark is dark."`;
+}
+
 /** The arena floor an open-world fight is played on, authored by the same call that picks the
  * enemies — it's the only model call on that path and it already has the transcript describing
  * where the party actually is. `material.reuse` follows the genre tile map's reuse contract, same
@@ -99,14 +112,7 @@ export async function generateEncounterEnemies(
     }
   ],
   "terrain": {
-    "description": "string — 1-2 sentences naming what physically stands at this exact spot (furniture, vehicles, crates, trees, rubble), as a room description. The fight's scenery is furnished from this.",
-    "theme": "string — a short lowercase keyword for the art style/setting of the ground the party is fighting on, e.g. gothic_horror. Match the place the recent transcript says they actually are.",
-    "material": "string — short lowercase key (1-2 words, e.g. wood, cracked-asphalt, wet-stone) naming the floor/ground underfoot at this exact spot.",
-    "materialDescription": "string — vivid visual description of that ground's appearance (colour, wear, pattern) for an image generator.",
-    "materialCategory": "one of: ${MATERIAL_CATEGORIES.join('|')} — the coarse real-world material family that ground belongs to.",
-    "materialReuse": "boolean — omit this. A \"material\" key copied from the already-available list below reuses its art automatically; set false only to force different art under a key on that list.",
-    "exposure": "open|windowed|enclosed — how much sky this spot gets. open: under the open sky. windowed: indoors with windows or gaps to outside. enclosed: no daylight at all (underground, sealed, deep inside). The game lights open and windowed spots from the clock itself.",
-    "illumination": "number 0-1 — the light here WITHOUT daylight, from what the transcript says lights it. 1.0 = lamps or torches everywhere, 0.7 = well lit with some unlit spots, 0.4 = one flickering light, 0.2 = moonlight or a faint glow, 0.0 = pitch black. Match what was narrated — a place described as dark is dark."
+${arenaTerrainFields()}
   }
 }
 ${nemesisBlock}${combatantBlock}${genreBlock}
@@ -149,7 +155,7 @@ Return ONLY valid JSON, no markdown fences, no explanation.`;
 // Same conservative parsing the dungeon manifest uses: a terrain block missing the two fields that
 // actually drive art (theme + material key) is dropped entirely rather than half-applied, leaving
 // the arena exactly as it renders today. An unrecognised category falls back to 'stone'.
-function normalizeArenaTerrain(raw: unknown): ArenaTerrain | undefined {
+export function normalizeArenaTerrain(raw: unknown): ArenaTerrain | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const t = raw as Record<string, unknown>;
   const theme = typeof t.theme === 'string' ? t.theme.trim().toLowerCase() : '';

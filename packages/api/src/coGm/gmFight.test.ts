@@ -12,10 +12,13 @@ vi.mock('@/dungeon/creatureCatalogue.ts', async orig => ({ ...(await orig<object
 import express from 'express';
 import request from 'supertest';
 import { io as connect, type Socket } from 'socket.io-client';
-import { AI_GROUPS_OFF, PICKABLE_ROLES, type GmFightPick, type WorldMeta } from 'shared';
+import { AI_GROUPS_OFF, compileArena, PICKABLE_ROLES, type Dungeon, type GmFightPick, type WorldMeta } from 'shared';
 import { aria, bootFixture, idOf, shutdownFixture, sleep, SLUG } from '@/spells/fixture.ts';
 import { getCharacter, getWorldMeta, updateCharacter, writeWorldMeta } from '@/storage.ts';
-import { fightOf, httpServer, registerFight, unregisterFight } from '@/state.ts';
+import { fightDungeon, fightOf, httpServer, registerFight, unregisterFight } from '@/state.ts';
+import { saveLibraryArena } from '@/storageArenas.ts';
+import { deleteGmBoss, saveGmBoss } from '@/storageBosses.ts';
+import { deleteGmEncounter, saveGmEncounter } from '@/storageEncounters.ts';
 import { Encounter } from '@/domain/encounter.ts';
 import { stubAdapter } from '@/providers/stub.ts';
 import { gmRouter } from '@/coGm/gmRoutes.ts';
@@ -88,7 +91,42 @@ describe('gm:fight:start', () => {
     expect(ariasFight()!.enemies.find(p => p.name === 'Grave Walker')).toBeTruthy();
   });
 
+  it("starts a fight with a boss from the game's library, exactly as the GM saved it", async () => {
+    const tyrant = { id: 'tyrant', name: 'The Gutter Tyrant', hp: 140, ac: 16, cr: 7, speed: 30, isBoss: true, kitStage: 'built', stats: { str: 18, dex: 12, con: 16, int: 8, wis: 10, cha: 12 }, attacks: [{ name: 'Gnawing Bite', bonus: 7, damage: '2d8+4', damageType: 'Piercing', range: 5 }], multiattack: 2, legendaryActions: 2 };
+    await saveGmBoss(SLUG, { boss: tyrant as never, bought: {} as never, party: { kind: 'all' } });
+    try {
+      const gm = await start([{ bossId: 'tyrant', count: 1 }, { role: 'Brute', count: 1 }]);
+      expect(gm.refused).toEqual([]);
+      const boss = ariasFight()!.enemies.find(p => p.name === 'The Gutter Tyrant')!;
+      expect(boss.creature!.hp).toBe(140);
+      expect(boss.creature!.toStatBlock().ac).toBe(16);
+      expect(boss.creature!.toStatBlock().isBoss).toBe(true);
+      expect(boss.id).not.toBe('tyrant'); // a fresh one each fight
+      expect(stubCalls()).toBe(0);
+    } finally { await deleteGmBoss(SLUG, 'tyrant'); }
+  });
+
+  it('starts a saved encounter: every unit, one per body, fitted for the party — its look and portrait kept', async () => {
+    const raider = { id: 'r', name: 'Reed Raider', hp: 999, ac: 30, cr: 1, speed: 30, size: 'Medium', appearance: 'a mud-caked raider', portraitSrc: '/api/campaigns/x/gm/uploads/r.webp', stats: { str: 12, dex: 14, con: 12, int: 8, wis: 10, cha: 8 }, attacks: [{ name: 'Spear', bonus: 4, damage: '1d6+2', damageType: 'Piercing', range: 5 }] };
+    await saveGmEncounter(SLUG, { id: 'ford', name: 'Ambush at the ford', difficulty: 'high', party: { kind: 'all' }, units: [
+      { id: 'u1', count: 3, rank: 'minion', role: 'Infantry', base: raider as never, upgrades: { hp: 1, ac: 0, hit: 0, dmg: 0, actions: 0 } },
+    ] });
+    try {
+      const gm = await start([{ encounterId: 'ford', count: 1 }]);
+      expect(gm.refused).toEqual([]);
+      const raiders = ariasFight()!.enemies.filter(p => p.name.startsWith('Reed Raider'));
+      expect(raiders.map(r => r.name).sort()).toEqual(['Reed Raider 1', 'Reed Raider 2', 'Reed Raider 3']);
+      const sb = raiders[0]!.creature!.toStatBlock();
+      expect(sb.hp).toBeLessThan(999); // the engine's numbers, not the ones written
+      expect(sb.portraitSrc).toBe(raider.portraitSrc);
+      expect(stubCalls()).toBe(0);
+    } finally { await deleteGmEncounter(SLUG, 'ford'); }
+  });
+
   it.each<[string, unknown]>([
+    ['an encounter not saved', [{ encounterId: 'nowhere', count: 1 }]],
+    ['a boss not in the library', [{ bossId: 'nobody', count: 1 }]],
+    ['two of one boss', [{ bossId: 'nobody', count: 2 }]],
     ['no picks', []],
     ['an unknown template', [{ template: 'Undead/Medium/nobody', count: 1 }]],
     ['an unknown role', [{ role: 'Boss', count: 1 }]],
@@ -100,6 +138,36 @@ describe('gm:fight:start', () => {
   ])('refuses %s and starts nothing', async (_what, picks) => {
     const gm = await start(picks as GmFightPick[]);
     expect(gm.refused.length).toBe(1);
+    expect(ariasFight()).toBeUndefined();
+  });
+
+  it('starts on a saved arena: its layout, with everyone placed on its floor, clear of its solid props', async () => {
+    // A 12x8 arena whose middle is walled off: floor only in a ring round the edge, and a pillar on it.
+    const tiles: Record<string, { theme: string; material: string }> = {};
+    for (let gy = 0; gy < 8; gy++) for (let gx = 0; gx < 12; gx++) if (gx < 2 || gx > 9 || gy < 2 || gy > 5) tiles[`${gx},${gy}`] = { theme: 'crypt', material: 'stone' };
+    const pillar = { id: 'pillar', type: 'object', name: 'pillar', discovered: true, x: 0, y: 0, cover: 'total', layerId: 'base', transform: { x: 0, y: 0, w: 2, h: 2, rot: 0 } } as Dungeon['entities'][number];
+    await saveLibraryArena(SLUG, compileArena({ id: 'ring', name: 'The Ring', width: 12, height: 8, cells: [], rooms: [], entities: [pillar], layers: [{ id: 'base', name: 'Base', tiles }], arena: true } as Dungeon));
+    const gm = await gmSeat();
+    gm.s.emit('gm:fight:start', { picks: [{ role: 'Brute', count: 3 }], arenaId: 'ring' });
+    for (let t = 0; t < 3000 && !ariasFight() && !gm.refused.length; t += 100) await sleep(100);
+    await sleep(300);
+    expect(gm.refused).toEqual([]);
+    const arena = fightDungeon(SLUG, ariasFight()!)!;
+    expect(arena.name).toBe('The Ring');
+    expect(arena.id).not.toBe('ring'); // a fresh copy: the library one stays as it was
+    expect(arena.layers).toHaveLength(1);
+    for (const [who, pos] of Object.entries(arena.positions ?? {})) {
+      expect(arena.cells[pos.gy]?.[pos.gx], `${who} stands on floor`).toBe(1);
+      expect(pos.gx < 2 && pos.gy < 2, `${who} is not inside the pillar`).toBe(false);
+    }
+    expect(Object.keys(arena.positions ?? {})).toHaveLength(4); // Aria and three brutes
+  });
+
+  it('refuses an arena that isn\'t in the library', async () => {
+    const gm = await gmSeat();
+    gm.s.emit('gm:fight:start', { picks: [{ role: 'Brute', count: 1 }], arenaId: 'nope' });
+    await sleep(500);
+    expect(gm.refused.at(-1)).toMatch(/no such arena/i);
     expect(ariasFight()).toBeUndefined();
   });
 

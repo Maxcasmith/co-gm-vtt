@@ -244,21 +244,32 @@ export async function sceneFor(cid: string, manifest: SessionManifest, tracks: G
 export async function updateScene(cid: string, tracks: GroupColor[] | null, mutate: (scene: TrackScene) => void): Promise<void> {
   const manifest = await readManifest(cid) ?? emptyManifest();
   if (!tracks) {
+    const was = manifest.currentLocation;
     mutate(manifest);
     manifest.updatedAt = new Date().toISOString();
     await writeManifest(cid, manifest);
     await closeShops(cid);
+    if (manifest.currentLocation !== was) await offerScenes(cid, null);
     return;
   }
   const groups = await getPartyGroups(cid);
   groups.scenes ??= {};
-  for (const track of tracks) mutate(groups.scenes[track] ??= sceneOf(manifest));
+  const moved: GroupColor[] = [];
+  for (const track of tracks) {
+    const scene = groups.scenes[track] ??= sceneOf(manifest);
+    const was = scene.currentLocation;
+    mutate(scene);
+    if (scene.currentLocation !== was) moved.push(track);
+  }
   await savePartyGroups(cid, groups);
   await closeShops(cid);
+  if (moved.length) await offerScenes(cid, moved);
 }
 
 /** A group that moved out of a shop has it shut (shops/trade.ts). Loaded late: shops import this file. */
 const closeShops = async (cid: string) => (await import('@/shops/trade.ts')).closeLeftShops(cid);
+/** A co-GM group arriving somewhere is offered the scene there (coGm/sceneOffer.ts). Loaded late: it imports this file. */
+const offerScenes = async (cid: string, tracks: GroupColor[] | null) => (await import('@/coGm/sceneOffer.ts')).offerScenes(cid, tracks);
 
 /** On reunion, the track everyone ended up on is where the party now stands. Mutates `groups`. */
 export async function foldScenesOnReunion(cid: string, groups: PartyGroups, finalTrack: GroupColor): Promise<void> {

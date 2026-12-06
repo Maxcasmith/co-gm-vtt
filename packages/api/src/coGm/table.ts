@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { ABILITY_NAMES, GM_SENDER, SKILL_ABILITY, TRADES, tradeGoods, type CheckRequest, type Item } from 'shared';
+import { ABILITY_NAMES, GM_SENDER, SKILL_ABILITY, TRADES, itemFromDesign, tradeGoods, type CheckRequest, type Item } from 'shared';
 import { listCharacters } from '../storage.ts';
 import { postChat } from '../partyGroups.ts';
 import { applyEffects } from '../effects.ts';
 import { GmRefusal } from './refusal.ts';
+import { readGmMagicItem } from '../storageGmItems.ts';
 
 // The GM at the table (docs/CO-GM.md, chunk 2a): asking a player for a check — the GM then says how it went, there is
 // no DC — and handing out items and gold. No model call anywhere.
@@ -37,8 +38,11 @@ export async function gmCheck(cid: string, player: unknown, skill: unknown, type
     (to, tags) => to.emit('session:recap', { text, senderName: GM_SENDER, checkRequests, ...tags }));
 }
 
-export async function gmGive(cid: string, player: unknown, item: unknown, gold: unknown): Promise<void> {
-  if (item === undefined && gold === undefined) throw new GmRefusal('Pick an item or an amount of gold');
+/** Hands a player an item off the equipment list, a magic item from the game's library (`magicItemId`), and/or gold. */
+export async function gmGive(cid: string, player: unknown, item: unknown, gold: unknown, magicItemId?: unknown): Promise<void> {
+  if (item === undefined && gold === undefined && magicItemId === undefined) throw new GmRefusal('Pick an item or an amount of gold');
+  const magic = magicItemId === undefined ? null : typeof magicItemId === 'string' ? await readGmMagicItem(cid, magicItemId) : null;
+  if (magicItemId !== undefined && !magic) throw new GmRefusal("That magic item isn't in this game's library");
   if (gold !== undefined && (typeof gold !== 'number' || !Number.isInteger(gold) || gold < 1 || gold > MAX_GOLD)) {
     throw new GmRefusal(`Gold is a whole number from 1 to ${MAX_GOLD.toLocaleString()}`);
   }
@@ -48,6 +52,7 @@ export async function gmGive(cid: string, player: unknown, item: unknown, gold: 
   const name = await characterName(cid, player);
   await applyEffects(cid, [
     ...(stock ? [{ type: 'inventory_add' as const, player: name, items: [{ ...stock, id: randomUUID(), quantity: 1 }] }] : []),
+    ...(magic ? [{ type: 'inventory_add' as const, player: name, items: [itemFromDesign(magic.design, randomUUID())] }] : []),
     ...(typeof gold === 'number' ? [{ type: 'currency_add' as const, player: name, denom: 'gold' as const, amount: gold }] : []),
   ], 'all');
 }

@@ -1,7 +1,7 @@
 // The GM's view of a co-GM game: everything said at the table, the Tag VDM button, the AI switches, a line to speak
 // as the Game Master, and Start/End Session.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AI_GROUPS_OFF, type EnemyStatBlock } from 'shared';
 import { dispatch } from '../events.ts';
@@ -18,6 +18,10 @@ vi.mock('socket.io-client', () => ({ io: ioMock }));
 // The real map draws on a <canvas> jsdom hasn't got: a stand-in that keeps what the GM's page hands it.
 const map = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
 vi.mock('../Canvas.tsx', () => ({ default: (props: Record<string, unknown>) => { map.props = props; return null; } }));
+const worldCanvas = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
+vi.mock('./GmWorldCanvas.tsx', () => ({ default: (props: Record<string, unknown>) => { worldCanvas.props = props; return null; } }));
+const townCanvas = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
+vi.mock('./GmTownCanvas.tsx', () => ({ default: (props: Record<string, unknown>) => { townCanvas.props = props; return null; } }));
 
 import GmGamePage from './GmGamePage.tsx';
 import { AppMetaProvider } from '../AppMetaContext.tsx';
@@ -44,9 +48,16 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
     calls.push({ url, init });
     const body = url.endsWith('/api/config') ? { platform }
-      : url.endsWith('/party') ? [{ id: 'aria-id', name: 'Aria' }]
-      : url.endsWith('/gm/creatures') ? { templates: [], roles: ['Brute'] }
+      : url.endsWith('/party') ? [{ id: 'aria-id', name: 'Aria', level: 3 }]
       : url.endsWith('/gm/items') ? [{ id: 'rope', name: 'Rope' }]
+      : url.endsWith('/gm/world/lore') ? { Overview: 'A wet land.', 'Current State': '', Hooks: '', History: '', 'Trade Routes': '', Countdown: '' }
+      : url.includes('/gm/world/') ? []
+      : url.endsWith('/gm/codex') ? {}
+      : url.endsWith('/gm/magic-items') || url.endsWith('/api/spells') ? []
+      : url.endsWith('/gm/arenas') || url.endsWith('/gm/bosses') || url.endsWith('/gm/bosses/parties') ? []
+      : url.endsWith('/gm/encounters') ? [{ id: 'ambush', name: 'Ambush at the ford', difficulty: 'high', units: 3 }]
+      : url.includes('/gm/plot-hooks') ? { items: [], total: 0 }
+      : url.endsWith('/boards') ? [{ who: 'game', name: 'Opening', made: false, status: 'none', portrait: false }]
       : { ok: true, name: 'Ashen Vale' };
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
   }));
@@ -94,6 +105,118 @@ describe('GM view', () => {
     expect(sentOf('gm:tag')).toEqual([{ vdmTagged: true }]);
     serverSends('gm:state', { vdmTagged: true, ai: AI_GROUPS_OFF });
     expect(screen.getByRole('button', { name: 'Tag VDM Out' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('designs encounters in the main area, runs saved ones and shows the combat log beside it, not the chat', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('tab', { name: 'Encounter Design' }));
+    expect(screen.getByRole('region', { name: 'Encounter' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Run an encounter' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Combat log' })).toBeInTheDocument();
+    expect(screen.queryByText('Nothing said yet.')).toBeNull();
+  });
+
+  it("each tab's sidebar holds only that tab's tools", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.getByRole('region', { name: 'Request a check' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'World' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Run an encounter' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Encounter Design' }));
+    expect(screen.getByRole('region', { name: 'Run an encounter' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Request a check' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'World Map' }));
+    expect(screen.queryByRole('region', { name: 'Run an encounter' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'World' })).toBeInTheDocument();
+    expect(screen.queryByText('Nothing said yet.')).toBeNull();
+  });
+
+  it('has the world editors on the World Map tab, and sends who knows an entry to the table', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('tab', { name: 'World Map' }));
+    expect(screen.getByRole('region', { name: 'World' })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Lore' }));
+    await user.click((await screen.findAllByRole('button', { name: 'Aria knows it' }))[0]!);
+    expect(sentOf('gm:codex:reveal')).toEqual([{ key: 'lore/Overview', players: ['Aria'] }]);
+  });
+
+  it("has the magic item builder on its own tab, weighed against the party's level", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('tab', { name: 'Magic Items' }));
+    await user.click(await screen.findByRole('button', { name: 'New Magic Item' }));
+    await user.selectOptions(screen.getByLabelText('Start from a template'), 'Cloak of Protection');
+    expect(screen.queryByRole('status')).toBeNull(); // Uncommon suits level 3, the party's
+    expect(screen.queryByRole('region', { name: 'Request a check' })).toBeNull(); // no sidebar on this tab
+    await user.click(screen.getByRole('tab', { name: 'Table' }));
+    expect(screen.queryByRole('region', { name: 'Magic items' })).toBeNull();
+  });
+
+  it("has the catalog of the game's plot hooks and puzzles on its own tab", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.queryByRole('region', { name: 'Catalog' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Plot Hooks, Quests & Puzzles' }));
+    expect(screen.getByRole('region', { name: 'Catalog' })).toBeInTheDocument();
+  });
+
+  it('lists every storyboard in the game on its own tab', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.queryByRole('region', { name: 'Storyboards' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Storyboards' }));
+    expect(await screen.findByRole('button', { name: 'Opening (not made yet)' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Request a check' })).toBeNull(); // no sidebar on this tab
+    await user.click(screen.getByRole('tab', { name: 'Table' }));
+    expect(screen.queryByRole('region', { name: 'Storyboards' })).toBeNull();
+  });
+
+  it('opens the world map in place of the table, edits it with a click, and goes back', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('tab', { name: 'World Map' }));
+    expect(sentOf('gm:world:get')).toHaveLength(1);
+    expect(screen.getByRole('region', { name: 'World Map' })).toBeInTheDocument();
+    const world = { seed: 's', blank: true, painted: { '0,0': 'plains' }, roads: [], locations: {}, groupHexes: {} };
+    serverSends('gm:world', world);
+    expect(worldCanvas.props?.map).toEqual(world);
+    act(() => (worldCanvas.props!.onHex as (h: { q: number; r: number }) => void)({ q: 1, r: 0 }));
+    expect(sentOf('gm:world:edit')).toEqual([{ ops: [{ op: 'paint', hexes: [{ q: 1, r: 0 }], terrain: 'plains' }] }]);
+    await user.click(screen.getByRole('tab', { name: 'Table' }));
+    expect(screen.queryByRole('region', { name: 'World Map' })).toBeNull();
+  });
+
+  it('opens a town in place of the table, draws in it, and goes back', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('tab', { name: 'Town Map' }));
+    expect(sentOf('gm:world:get')).toHaveLength(1);
+    serverSends('gm:world', {
+      seed: 's', blank: true, painted: {}, roads: [], groupHexes: {}, towns: { blue: 'ferrytown' },
+      locations: { ferrytown: { name: 'Ferrytown', hex: { q: 0, r: 0 }, kind: 'settlement', known: false, revealed: false, aliases: [] } },
+    });
+    // The town a group is in opens by itself.
+    await waitFor(() => expect(sentOf('gm:town:get')).toEqual([{ slug: 'ferrytown' }]));
+    const town = { slug: 'ferrytown', name: 'Ferrytown', tier: 'town', seed: 's', radius: 170, hubs: [], streets: [], lanes: [], water: [], buildings: [], gates: [] };
+    serverSends('gm:town', { slug: 'ferrytown', town });
+    expect(townCanvas.props?.town).toEqual(town);
+    act(() => (townCanvas.props!.onOps as (ops: unknown[]) => void)([{ op: 'clear' }]));
+    expect(sentOf('gm:town:edit')).toEqual([{ slug: 'ferrytown', ops: [{ op: 'clear' }] }]);
+    expect(screen.getByRole('region', { name: 'Town editor' })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Table' }));
+    expect(screen.queryByRole('region', { name: 'Town editor' })).toBeNull();
+  });
+
+  it('shows the scene picker once the server sends the scenes, and takes a group onto one', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    serverSends('gm:scenes', { scenes: [{ id: 'crypt', name: 'Crypt' }], groups: { blue: { at: null, connected: [] } } });
+    const picker = screen.getByRole('region', { name: 'Scenes on the table' });
+    await user.selectOptions(within(picker).getByRole('combobox', { name: 'Scene for Blue' }), 'crypt');
+    await user.click(within(picker).getByRole('button', { name: 'Take Blue here' }));
+    expect(sentOf('gm:scene:table')).toEqual([{ track: 'blue', sceneId: 'crypt' }]);
   });
 
   it('flips an AI switch', async () => {
@@ -246,21 +369,30 @@ describe('GM view: running a fight', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Aria is out of reach of its Slam');
   });
 
+  it('the fight controls are on the Encounter Design tab, and a fight starting opens it', () => {
+    renderPage();
+    serverSends('combat:state', false);
+    expect(screen.queryByRole('region', { name: 'Run an encounter' })).toBeNull();
+    fightOn();
+    expect(screen.getByRole('tab', { name: 'Encounter Design' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('out of a fight the GM can start one; in a fight, end it', async () => {
     const user = userEvent.setup();
     renderPage();
     serverSends('combat:state', false);
-    const brute = await screen.findByRole('spinbutton', { name: 'Brute' });
-    await user.clear(brute); await user.type(brute, '2');
-    await user.click(screen.getByRole('button', { name: 'Start Fight' }));
-    expect(sentOf('gm:fight:start')).toEqual([{ picks: [{ role: 'Brute', count: 2 }] }]);
+    await user.click(screen.getByRole('tab', { name: 'Encounter Design' }));
+    await screen.findByRole('option', { name: 'Ambush at the ford (3 creatures)' });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Encounter' }), 'ambush');
+    await user.click(screen.getByRole('button', { name: 'Start Encounter' }));
+    expect(sentOf('gm:fight:start')).toEqual([{ picks: [{ encounterId: 'ambush', count: 1 }] }]);
     fightOn();
-    expect(screen.queryByRole('button', { name: 'Start Fight' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start Encounter' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Won' }));
     expect(sentOf('gm:fight:end')).toEqual([{ how: 'won' }]);
     serverSends('combat:state', false);
     expect(screen.queryByRole('heading', { name: 'Zombie' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Start Fight' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start Encounter' })).toBeInTheDocument();
   });
 
   it('awards XP, asks for a check and gives an item to the party it fetched', async () => {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '../components/Button/Button.tsx';
 
-export interface PartyMember { id: string; name: string }
+export interface PartyMember { id: string; name: string; level?: number }
 
 /** XP by hand, to whoever the GM ticks. */
 export default function AwardXp({ party, onAward }: { party: PartyMember[]; onAward: (characterIds: string[], amount: number) => void }) {

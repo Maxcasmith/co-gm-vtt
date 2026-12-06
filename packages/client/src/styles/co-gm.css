@@ -1,7 +1,17 @@
 /* The GM's view of a co-GM game (coGm/GmGamePage.tsx). */
 .gm-page { display: flex; flex-direction: column; height: 100vh; background: var(--bg); color: var(--text); }
-.gm-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
+.gm-header { display: flex; flex-direction: column; gap: 8px; padding: 12px 20px 0; border-bottom: 1px solid var(--border); }
+.gm-header-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .gm-title { margin: 0; font-size: 1.1rem; }
+/* Table | World Map | Town Map: underlined tabs sitting on the header's bottom border. */
+.gm-tabs { display: flex; gap: 4px; margin-bottom: -1px; }
+.gm-tab {
+  padding: 8px 16px; background: none; border: none; border-bottom: 2px solid transparent;
+  color: var(--text-muted); font-size: 14px; cursor: pointer;
+}
+.gm-tab:hover { color: var(--text); }
+.gm-tab[aria-selected='true'] { color: var(--text); border-bottom-color: var(--gold); }
+.gm-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 .gm-feed { flex: 1; min-height: 160px; overflow-y: auto; padding: 8px 0; display: flex; flex-direction: column; gap: 8px; }
 .gm-line { display: flex; gap: 8px; line-height: 1.4; }
 .gm-line-sender { color: var(--gold); font-weight: 600; white-space: nowrap; }
@@ -14,7 +24,8 @@
 .gm-say .modal-input { flex: 1; margin: 0; }
 .gm-tag--in { border-color: var(--cyan); color: var(--cyan); }
 .gm-switches { position: absolute; right: 20px; bottom: 72px; width: min(420px, calc(100vw - 40px)); max-height: 60vh; overflow-y: auto; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
-.gm-bar-wrap { position: relative; }
+/* Above the side panel (.gm-side, z-index 4): the AI switches open up over it. */
+.gm-bar-wrap { position: relative; z-index: 5; }
 
 /* The map and the GM's side panel (chunk 2a: running fights). */
 .gm-body { flex: 1; min-height: 0; display: flex; }
@@ -23,9 +34,45 @@
 .gm-map .canvas { width: 100%; height: 100%; }
 .gm-map .env-vfx-overlay, .gm-map .float-overlay { position: absolute; width: 100%; height: 100%; }
 .gm-map--empty { align-items: center; justify-content: center; }
+/* A tab whose main area is a panel, not a map (Combat's encounter builder, Storyboards): centred, with room to breathe. */
+.gm-pane { overflow-y: auto; padding: 20px 24px; align-items: flex-start; justify-content: center; }
+.gm-pane > .gm-panel { width: min(900px, 100%); }
+/* The Storyboards tab: a narrow list of boards, each edged by how far it has got (the lobby's StatusDot colours), and
+   the open board's builder filling the rest. */
+.gm-boards { flex: 1; min-width: 0; display: flex; }
+.gm-boards-list { flex: 0 0 180px; display: flex; flex-direction: column; gap: 4px; padding: 12px 8px; overflow-y: auto; border-right: 1px solid var(--border); background: var(--surface); }
+.gm-boards-item {
+  padding: 8px 10px; text-align: left; background: none; border: none; border-right: 4px solid transparent; border-radius: 4px 0 0 4px;
+  color: var(--text-muted); font-size: 14px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.gm-boards-item:hover { background: var(--surface-hover); color: var(--text); }
+.gm-boards-item[aria-current='true'] { background: var(--surface-hover); color: var(--text); }
+.gm-boards-item:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.gm-boards-item--none { border-right-color: #d9534f; }
+.gm-boards-item--draft { border-right-color: #e0b43c; }
+.gm-boards-item--done { border-right-color: #4caf6a; }
+.gm-boards-builder { flex: 1; min-width: 0; overflow-y: auto; padding: 16px 20px; }
+/* Encounter Design (coGm/EncounterDesign.tsx): the encounter on the left, the creature open on the right. */
+.gm-encounter-design { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(320px, 1.4fr); gap: 16px; width: min(1200px, 100%); align-items: start; }
+.gm-field { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 120px; font-size: 0.9em; }
+.gm-field .modal-input { margin: 0; }
+.gm-fieldset { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.gm-unit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.gm-unit-row { display: flex; width: 100%; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gm-unit-row[aria-current='true'] { border-color: var(--gold); }
+.gm-unit-count { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.gm-unit-editor { display: flex; flex-direction: column; gap: 8px; }
+.gm-monster-hits { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow-y: auto; }
+.gm-monster-hit { width: 100%; padding: 4px 6px; background: none; border: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gm-monster-hit:hover, .gm-monster-hit:focus-visible { background: var(--border); }
+/* The creature's token square (the character-creation portrait square, smaller). */
+.gm-token-drop { width: 120px; height: 120px; }
+.gm-combat-log .gm-feed { max-height: 320px; overflow-y: auto; }
 .gm-side { position: relative; z-index: 4; flex-shrink: 0; width: min(400px, 40vw); overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; border-left: 1px solid var(--border); background: var(--surface); }
 .gm-refusal { margin: 0; padding: 8px 12px; border: 1px solid var(--danger); border-radius: 6px; color: var(--danger); }
 .gm-panel { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+/* A tab whose whole sidebar is one panel (Town, World Map): the panel is the sidebar, no box inside it. */
+.gm-side-whole { flex: 1; padding: 0; border: none; border-radius: 0; }
 .gm-panel p { margin: 0; }
 .gm-panel-title { margin: 0; font-size: 1rem; }
 .gm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -40,3 +87,61 @@
 .gm-sheet-moves { display: flex; flex-wrap: wrap; gap: 6px; }
 .gm-move-detail { margin-left: 6px; color: var(--text-muted); font-size: 0.85em; }
 .gm-sheet-turn { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* The arena editor (chunk 2b: coGm/ArenaEditor.tsx). */
+.arena-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+/* A tool palette of square icon buttons, two to a row (the town editor's); each names itself in a tooltip. */
+.gm-icon-tools { display: grid; grid-template-columns: repeat(2, 40px); gap: 4px; }
+.gm-icon-tool { width: 40px; height: 40px; padding: 0; justify-content: center; font-size: 1.25em; line-height: 1; }
+.arena-library-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.arena-size.modal-input { width: 64px; flex: none; min-width: 0; }
+/* The drag in progress and the selected item's outline, over the map (coGm/ArenaPreview.tsx): page coordinates. */
+.arena-preview { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 3; }
+
+/* A boss's controls on the GM's seat (chunk 2c): its setbacks and the HP each fires at. */
+.gm-boss-setbacks {
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: 0.9em;
+}
+
+/* The boss builder (chunk 2c). */
+.gm-boss-builder, .gm-boss-draft, .gm-boss-pieces, .gm-boss-piece { display: flex; flex-direction: column; gap: 6px; }
+.gm-boss-library { list-style: none; margin: 0; padding: 0; }
+.gm-boss-piece { padding: 6px; border: 1px solid var(--border); border-radius: 6px; }
+.gm-boss-heading { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 1em; }
+.gm-boss-score { display: flex; gap: 12px; margin: 0; font-weight: 600; }
+.gm-boss-over { color: var(--danger); }
+.gm-boss-bricks { display: grid; gap: 2px; }
+.gm-boss-brick { display: grid; grid-template-columns: 1fr auto 2em auto 1.4fr; align-items: center; gap: 4px; }
+
+/* The world editors (chunk 3: coGm/WorldEditor.tsx). */
+.gm-world-list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+.gm-world-entry, .gm-world-form, .gm-world-lore { display: flex; flex-direction: column; gap: 8px; }
+.gm-world-lore { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+
+/* The GM's magic items (chunk 3b: coGm/GmItemBuilder.tsx): past what suits the party, then past the players' cap. */
+.gm-items .mib { min-width: 0; }
+.gm-item-warn { margin: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--gold); color: var(--gold); }
+.gm-item-warn--over { border-color: var(--danger); color: var(--danger); }
+
+/* The GM's world map (chunk 4a): sea past the drawn hexes, as the players' map; the editor's travel-event line. */
+.gm-world-canvas { background: #3d6f96; }
+.gm-world-canvas--land { background: #6f8f4e; }
+/* The GM's world and town maps: left button is the tool (pencil, tip at bottom-left), right-drag pans (grabbing hand). */
+.gm-world-canvas .world-map-canvas, .gm-world-canvas .world-map-canvas:active,
+.gm-town-canvas .world-map-canvas, .gm-town-canvas .world-map-canvas:active {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 21l1.5-5.5L16 4l4 4L8.5 19.5z' fill='%23f5e6b8' stroke='%23222' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M3 21l1.5-5.5 4 4z' fill='%23222'/%3E%3C/svg%3E") 3 21, crosshair;
+}
+.gm-world-canvas .world-map-canvas--panning, .gm-world-canvas .world-map-canvas--panning:active,
+.gm-town-canvas .world-map-canvas--panning, .gm-town-canvas .world-map-canvas--panning:active { cursor: grabbing; }
+/* The town's Select tool picks buildings: the plain arrow, not the pencil. */
+.gm-town-canvas .world-map-canvas--select, .gm-town-canvas .world-map-canvas--select:active { cursor: default; }
+.gm-town-canvas { background: #d8c8a0; }
+.gm-world-event { padding: 8px 12px; border: 1px solid var(--gold); border-radius: 6px; }
+
+/* The quest editor (QuestEditor.tsx): questlines on the left, the open one on the right. */
+.gm-quests { display: flex; gap: 12px; align-items: flex-start; }
+.gm-quest-list { display: flex; flex-direction: column; gap: 6px; min-width: 180px; }
+.gm-quest-form { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+.gm-quest-goals { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }

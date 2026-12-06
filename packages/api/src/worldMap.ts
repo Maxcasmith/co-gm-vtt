@@ -1,6 +1,8 @@
 import type { GroupColor, Hex, Landmass, LandTerrain, MapLocation, PlaceType, PoiMark, Terrain, TravelEvent, WaterHint, WorldInfo, WorldMapState } from 'shared';
+// Moved to shared (the GM's town editor faces a gate with it); kept here for this file's importers.
+export { compassHeading } from 'shared';
 import {
-  LAND_TERRAINS, MAX_MARCH_HOURS, continentAt, hexSpace, landTerrain, PERMANENT_GROUP_TRACKS, PLACE_TYPES, terrainHours, isSnowy, createTerrain, findRoute, hexDistance,
+  compassHeading, LAND_TERRAINS, MAX_MARCH_HOURS, continentAt, hexSpace, landTerrain, PERMANENT_GROUP_TRACKS, PLACE_TYPES, terrainHours, isSnowy, createTerrain, findRoute, hexDistance,
   hexEquals, hexKey, hexNeighbours, hexToPixel, hiddenAt, isConcealed, isWorldMapPoint, isPort, marchUsed, overtimeHours, pixelToHex, regionAt, trackTown,
   landmassOf, riversOf, routeHours, seededRandom, terrainAnchors, unrevealedAround,
 } from 'shared';
@@ -349,7 +351,7 @@ function buildRoads(seed: string, locations: Record<string, MapLocation>, gate?:
   const land = createTerrain({ seed, anchors: terrainAnchors({ seed, locations, groupHexes: {}, roads: [] }), roads: [], landmass });
   // A gated settlement's other neighbours count as water, so every route in or out uses the gate.
   const walled = new Set(gate ? hexNeighbours(gate.at).filter(h => !hexEquals(h, gate.via)).map(hexKey) : []);
-  const terrainAt = Object.assign((h: Hex): Terrain => walled.has(hexKey(h)) ? 'water' : land(h), { snowy: land.snowy, river: land.river, crosses: land.crosses });
+  const terrainAt = Object.assign((h: Hex): Terrain => walled.has(hexKey(h)) ? 'water' : land(h), { snowy: land.snowy, river: land.river, crosses: land.crosses, under: land.under });
   const anchorHexes = new Set(Object.values(locations).map(l => hexKey(l.hex)));
   const settlements = [...new Map(Object.values(locations).filter(l => l.kind === 'settlement').map(l => [hexKey(l.hex), l.hex])).values()];
   const roads = new Set<string>(gate ? [hexKey(gate.via)] : []);
@@ -380,7 +382,7 @@ function buildRoads(seed: string, locations: Record<string, MapLocation>, gate?:
 /** The landmass a map's terrain sits on — none for an old unbounded map (no `world`). */
 export const landmassFor = (map: Pick<WorldMapState, 'seed' | 'world'>) => map.world ? landmassOf(map.seed) : undefined;
 
-export const terrainFor = (map: WorldMapState) => createTerrain({ seed: map.seed, anchors: terrainAnchors(map), roads: map.roads, landmass: landmassFor(map) });
+export const terrainFor = (map: WorldMapState) => createTerrain({ seed: map.seed, anchors: terrainAnchors(map), roads: map.roads, landmass: landmassFor(map), painted: map.painted, blank: map.blank, climate: map.climate });
 
 /** Where a track's group stands. A track with no entry yet (added mid-split before anyone
  * travelled) is still where the party started out. */
@@ -546,12 +548,6 @@ export function forcedMarchExhaustion(names: string[], overtime: number, rand: (
   return gained;
 }
 
-const COMPASS = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'];
-
-/** Eight-way compass heading of a screen-space offset (north is up, so dy grows southward). */
-export function compassHeading(dx: number, dy: number): string {
-  return COMPASS[(Math.round(Math.atan2(-dy, dx) / (Math.PI / 4)) + 8) % 8]!;
-}
 
 /** Rough compass heading from one hex to another (north is up the map, negative r). */
 export function compassBearing(from: Hex, to: Hex): string {

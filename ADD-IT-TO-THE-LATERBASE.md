@@ -3915,6 +3915,10 @@ show repeated reset emails to one address, the admin login sees failed attempts 
 
 **Progress log:**
 - 2026-11-27: built with the forgot-password flow and the account-password admin login.
+- 2026-12-04: made worse. The co-GM lobby login (`POST /api/campaigns/:id/gm/login`, `api/src/coGm/gmLogin.ts`) checks
+  an account password too, with no limit: on SaaS anyone with a co-GM game's lobby link can guess its owner's password,
+  on desktop the license owner's. Its token, like a hero's, isn't re-checked when the password changes (a new GM login
+  replaces it). Same trigger: failed GM logins in the logs, or the first rate limiter built for sign-in covers it too.
 
 ### Level-2 spell loop: what's simplified for now (2026-11-29)
 
@@ -4067,3 +4071,214 @@ on a roll the GM called a fail.
 - 2026-12-03: built. The browser check found the GM seat's handlers ran untagged, so a won fight's aftermath and
   Auto's combat lines passed the co-GM gate as full AI (4 small model calls in the check). Fixed: the GM socket is
   scoped like a player's (`scopeSocketHandlers`), with tests.
+
+### Co-GM chunk 2b: the arena editor, what's simplified (2026-12-03)
+
+**What we accepted:**
+- **A turned prop's footprint is the rectangle round its cells** (`shared/src/arenaCompile.ts` `footprintOf`). A
+  prop turned off the quarter-turns blocks and covers a little more than its art does at the corners.
+- **Every map change goes to the GM in full.** `broadcastDungeon` sends the GM's room the whole map on each edit,
+  with players' copies sent separately. A big map edited stroke by stroke sends the whole map each time, to everyone.
+- **Dressing furnishes the map's first room only** (`coGm/arenaAi.ts` `dressMap`). Right for arenas (one room); a
+  generated dungeon's other rooms aren't dressed. The furnishing also keeps the room's centre clear (the party spawn
+  area `furnishArena` reserves).
+- **An arena from a brief is one open floor.** The model picks the ground, light and props; it lays out no inner
+  walls. The GM erases walls in by hand.
+- **The arena-from-a-brief prompt has had no local-model probe yet.** `experiments/arena-gen/brief-pool.ts` is
+  written; the local model was unreachable when it was built.
+- **Uploads are never cleaned up.** A deleted arena's images stay in the game's `uploads/` folder.
+
+**Why deferred:** each needs real GM use to show it matters; the editor works without them.
+
+**Trigger to revisit:** a GM sees a turned prop block a cell it doesn't touch; edits lag on large maps; a GM asks to
+dress a dungeon room other than the first, or for walls in a generated arena; the probe shows the brief call
+misreading sky, light or scenery; a game's uploads folder grows past a few hundred MB.
+
+**Progress log:**
+- 2026-12-03: built (steps 1–11 of the 2b blueprint), with tests.
+
+### Co-GM chunk 2c: the boss builder, what's simplified (2026-12-04)
+
+**What we accepted:**
+- **No portrait from the builder.** The Images helper for a GM boss wasn't built; it fights with no portrait.
+- **The brick prices shown go stale.** After buying or selling, each brick's "spent / next" is the last Price's
+  until the GM prices again (by design, Max: reprice only on click), so the row can read wrong for a moment.
+- **Deleting a boss asks nothing.** The library's ✕ deletes at once; there is no undo.
+- **A GM-queued legendary action it can't do falls back to the engine's pick** rather than telling the GM why.
+- **A GM boss's damage dice and numbers are only fitted at Price.** A boss saved without pricing keeps whatever the
+  GM typed (e.g. a blank boss's 10 HP).
+- **Recharge rolls twice on an Auto turn.** `offerGmTurn` rolls a creature's recharges and Auto's `runEnemyAI` rolls
+  them again (from 2a; 2c added the set-piece landing to `offerGmTurn`, which Auto then finds already landed).
+
+**Why deferred:** each needs real GM use to show it matters; the builder and the fight controls work without them.
+
+**Trigger to revisit:** GMs ask for boss art; a GM is confused by stale brick prices or loses a boss to a misclick;
+a GM reports a queued legendary action "not happening"; a recharge ability returns noticeably often on Auto turns.
+
+**Progress log:**
+- 2026-12-04: built (steps 1–11 of the 2c blueprint), with tests.
+- 2026-12-05: Encounter Design (see its entry) adds a token picture for every creature, bosses included (upload or
+  AI: Draw Token), so "No portrait from the builder" is mitigated. Bosses are now built inside an encounter; the
+  library is reached by "Start from a saved boss".
+### Co-GM Encounter Design: what's simplified (2026-12-05)
+
+**What we accepted:**
+- **Picking another creature drops the open one's unsaved edits.** The right column is a draft; there is no "unsaved
+  changes" prompt.
+- **Generate Whole Boss is one long request.** Six boss parts are written in a row inside one HTTP call, with only
+  "Working…" to show for it; on the local model that can take minutes.
+- **A GM unit's starting actions are priced as bought.** Full AI gives a role's kit actions free with the body
+  (`Option.free`); Encounter Design counts every written action as a bought one, so an AI-generated caster unit prices
+  a little above the same unit in a full-AI room.
+- **No live probe of the new prompts yet.** The encounter and creature prompts reuse the full-AI roster format
+  (`variantsFormat`) and were only run against the test stub.
+- **The boss library has no UI of its own.** Saved bosses load through "Start from a saved boss"; renaming or deleting
+  one needs the old routes.
+- **Deleting an encounter asks nothing.**
+
+**Why deferred:** each needs real GM use to show it matters; designing, pricing, saving and running encounters work
+without them.
+
+**Trigger to revisit:** a GM loses work switching creatures; Generate Whole Boss times out or feels stuck; a GM notices
+a generated unit priced over its purse; the local model writes unusable kinds for the GM prompts (run a probe first
+when touching them); a GM asks to manage saved bosses; a GM loses an encounter to a misclick.
+
+**Progress log:**
+- 2026-12-05: built, with tests.
+
+### Co-GM chunk 3: the world editors, the codex and GM magic items, what's simplified (2026-12-04)
+
+**What we accepted:**
+- **Faction membership is by name.** An NPC's faction line is the faction's name, as world gen writes it; renaming a
+  faction leaves its members pointing at the old name, and the delete check matches names, not slugs.
+- **A revealed entry that's later deleted stays in codex.json.** Players never see it (the codex skips entries that
+  don't exist), but the key is left behind.
+- **Moving an NPC re-renders their old and new place's profile** through the parser, which can reorder a VDM-made
+  place's DM-notes lines (none are lost).
+- **The codex is fetched whole** on every open and every reveal, to every connected player.
+- **The AI helpers' probe hasn't run.** `experiments/world-edit/helper-pool.ts` needs the local model, which was
+  unreachable (as for the arena probe).
+- **`GamePage.tsx` is at 990 lines** after the Codex entry: the next addition there must split it first.
+- **Deleting an entry or a magic item asks nothing**, as with bosses.
+
+**Why deferred:** each needs real GM use to show it matters; the editors and the codex work without them.
+
+**Trigger to revisit:** a GM renames a faction and its members drift; codex.json grows past a few hundred keys; a GM
+notices a place's notes reordered; a party of many players reports a slow codex; the local model is up (run the
+probe); anything new goes into GamePage.
+
+**Progress log:**
+- 2026-12-04: built (steps 1–11 of the chunk 3 blueprint), with tests.
+
+### Co-GM chunk 4a: the world map editor, what's simplified (2026-12-04)
+
+**What we accepted:**
+- **The temperature range doesn't reshape the land.** Seeded terrain (deserts, the snowy north) still comes from the
+  landmass's own heat; the range moves only the weather and the snow line. A GM wanting a frozen desert paints it.
+- **Painting is one click per stroke** (brush 1, 7 or 19 hexes), no drag-painting.
+- **A blank map's warmth runs north to south over its painted rows**, so painting a new northern island cools the rest.
+- **pinNear looks 6 hexes out** and refuses past that ("paint some first").
+- **Clear Map asks nothing**, like deleting a boss or an arena.
+- **Seeded land's continents have no names** (`world.continents` empty): the World overlay shows no labels.
+- **The probe (`world-edit/helper-pool.ts`, now with `places`) is not run yet**: the local model was down.
+- **Arena stairs (chunk 2b) never worked**: the editor stores a whole arena as `linkTo`, the runtime reads it as a stairs
+  id on the same map. 4c replaces them with paired stairs across maps.
+
+**Why deferred:** each needs real GM use to show it matters; the editor works without them.
+
+**Trigger to revisit:** a GM asks for terrain that follows the climate, or for drag-painting; a GM's island chain gets
+odd weather; the local model is up (run the probe); 4c (stairs).
+
+**Progress log:**
+- 2026-12-04: built (steps 1–7 of the 4a blueprint), with tests.
+
+### Co-GM chunk 4b: towns drawn by hand, what's simplified (2026-12-04)
+
+**What we accepted:**
+- **No street renaming.** The game names every street; a street whose two ends stay put keeps its name through edits,
+  one redrawn end to end gets a new one.
+- **No undo**, and **Clear Town asks nothing** (gates stay).
+- **Building indices shift on unbuild**: anything keyed by a building index outside the town file (a premise try being
+  shown) is dropped when the selection changes.
+- **A premise's slug isn't reserved between Roll and Accept**: Accept rolls again from the same seed, so it saves what
+  was shown, only the slug's number may differ.
+- **Lines can't be edited point by point**: erase and redraw.
+- **An accepted place's DM Notes still carry the full-AI "emit PLACE_NAME" line** (only read with the VDM tagged in).
+- **The decor cache keeps one entry per town** (was one per building count): a full-AI town redraws its decor once
+  when a building is claimed, as before.
+
+**Why deferred:** each needs a GM drawing real towns to show it matters.
+
+**Trigger to revisit:** a GM asks to name streets, undo, or edit a line's points; a premise saves something other than
+what was shown.
+
+**Progress log:**
+- 2026-12-04: built (steps 1–7 of the 4b blueprint), with tests.
+
+### Co-GM chunk 4c: scenes, what's simplified (2026-12-04)
+
+**What we accepted:**
+- **The GM's scene board re-reads every scene in the library** each time it's sent (`coGm/sceneBoard.ts`: after a
+  group moves, stairs are paired, the library changes). Fine for a handful of scenes; slow for hundreds.
+- **A library scene open in the GM's editor isn't refreshed** when stairs on another
+  scene pair with it: the far side's pair shows the next time the GM opens it.
+- **Someone standing on the far stairs** when a player lands there: they share the cell (same-scene stairs do the same).
+- **A player can't take stairs to another scene mid-fight**, and a fight on a scene is fought by whoever stands on it
+  — a group arriving by stairs during it isn't in it.
+- **No offer for a split-off group's new place**: a group made by stairs is on a scene, so it's offered nothing until
+  the GM takes it off.
+- **Two stairs can share a cell** in the editor; a player's click takes the first one there, so a paired stairs
+  under an unpaired one says "Those stairs don't lead anywhere."
+- **A scene with only offline players on it unloads** (`leftBehind` counts connected players), though their group is
+  still placed there. The GM's "Show Blue's scene" puts them back; nothing does it on its own when they reconnect.
+- **`GamePage.tsx` is at 992 lines** and `shared/src/types/events.ts` at ~975: the next addition to either needs a
+  split first (the 1000-line rule).
+
+**Why deferred:** each needs a GM running real scenes to show it matters.
+
+**Trigger to revisit:** a game with dozens of scenes feels slow to move groups; a GM asks to fight across scenes or for
+stairs mid-fight; either file needs another line.
+
+**Progress log:**
+- 2026-12-04: built (steps 1–7 of the 4c blueprint), with tests.
+- 2026-12-04: browser check (step 8). Fixed: stairs across scenes now save both scenes (the restart put the player
+  back on the old one or lost them); the standing Enter button was unclickable under the HUD's pointer-events. Added
+  the shared-cell stairs and offline-only scene items above.
+
+
+### Co-GM chunk 5a: the catalog's own pool copies (2026-12-04)
+
+**What we accepted:**
+- **A game's copy is a snapshot**: the GM's first save copies the shared plot hook / puzzle pool into the game, so
+  hooks or puzzles the admin adds to the shared pool later never reach that game.
+- **The copy holds every shared entry** (whole-file copy, same format), so a big shared pool is duplicated per game
+  that has a catalog.
+
+**Why deferred:** a co-GM game's GM writes their own; merging the shared pool in on read would need per-entry
+tracking.
+
+**Trigger to revisit:** a GM asks for new shared hooks/puzzles to show up in an existing game, or the shared pools grow
+large enough that per-game copies matter.
+
+**Progress log:**
+- 2026-12-04: built with tests.
+
+### Co-GM chunk 5b: the storyboard builder (2026-12-04)
+
+**What we accepted:**
+- **Pictures replaced or removed stay on disk**: a picture's file is never deleted when the board stops using it
+  (uploaded or redrawn). A board edited many times leaves its old pictures in the hero's or game's folder.
+- **Full-AI hand-made boards need the image feature on to play**: the first-session gate stays as it was for full-AI
+  games, so a player's hand-made board with only uploaded pictures doesn't play in a full-AI game where the admin has
+  storyboard images off.
+- **No per-player limit on AI presses**: Write and Draw are billed per press, but nothing caps how often a player
+  presses them.
+
+**Why deferred:** full-AI behaviour stays as it was, and orphan pictures are small next to a game's other assets.
+
+**Trigger to revisit:** game folders grow with unused `storyboard-*` files, a full-AI player reports their board not
+playing, or storyboard AI spend per game shows up as an outlier.
+
+**Progress log:**
+- 2026-12-04: built with tests.
+- 2026-12-04: old slideshow boards open as a film from their slides; their slides are kept on save. Layer fades and music added to the builder.

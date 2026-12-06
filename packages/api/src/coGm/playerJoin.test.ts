@@ -7,7 +7,7 @@ import request from 'supertest';
 import { io as connect, type Socket } from 'socket.io-client';
 import { AI_GROUPS_OFF } from 'shared';
 import { bootFixture, character, shutdownFixture, sleep } from '@/spells/fixture.ts';
-import { deleteCampaign, emptyManifest, getCharacter, writeManifest, writeWorldMeta } from '@/storage.ts';
+import { deleteCampaign, emptyManifest, getCharacter, writeCharacterImage, writeManifest, writeWorldMeta } from '@/storage.ts';
 import { httpServer } from '@/state.ts';
 import { campaignsRouter } from '@/routes/campaigns.ts';
 import { scopeCampaignRequest } from '@/requestScope.ts';
@@ -88,5 +88,17 @@ describe('a player at a new, empty co-GM game', () => {
     expect(seen.get('dm:thinking') ?? []).not.toContain(true); // a 'false' (clearing it) is harmless
     expect(stubCalls()).toBe(0);
     expect(errors).not.toHaveBeenCalled();
+  });
+  it('plays a hand-made storyboard at the first session, with every AI switch off (the storyboard builder, chunk 5b)', async () => {
+    const { token } = (await makeWren()).body as { token: string };
+    const film = { version: 2, kind: 'character', speaker: 'Wren', assets: [], shots: [] };
+    await writeCharacterImage(EMPTY, 'wren', 'storyboard.json', Buffer.from(JSON.stringify({ characterId: 'wren', slides: [], film: { ...film, shots: [{ id: 's1' }] }, generatedAt: 'now' })));
+    const { seen } = await join(token);
+    await startSession(EMPTY);
+    await sleep(1500);
+    const queue = seen.get('storyboard:queue')?.at(-1) as { entries: { characterId: string }[] } | undefined;
+    expect(queue?.entries.map(e => e.characterId)).toEqual(['wren']);
+    expect(seen.has('session:ready')).toBe(false); // the board's end lifts the intro
+    expect(stubCalls()).toBe(0);
   });
 });

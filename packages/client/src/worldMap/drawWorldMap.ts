@@ -19,6 +19,8 @@ const REGION_TINTS = ['rgba(201,168,76,0.10)', 'rgba(147,157,238,0.10)', 'rgba(7
 
 interface HexFacts {
   terrain: Terrain;
+  /** What colours the hex: its terrain, or for a road the ground the road runs over. */
+  ground: Terrain;
   /** Lies under snow (the climate's, never water). */
   snowy: boolean;
   region: string | null;
@@ -39,7 +41,7 @@ interface HexFacts {
  * part, so each hex is computed once. `terrainAt` is the map's own lookup, for routing. */
 export function createHexInfo(map: PlayerWorldMap): ((h: Hex) => HexFacts) & { terrainAt: TerrainAt } {
   const landmass = map.world ? landmassOf(map.seed) : undefined;
-  const terrainAt = createTerrain({ seed: map.seed, anchors: map.anchors, roads: map.roads, landmass });
+  const terrainAt = createTerrain({ seed: map.seed, anchors: map.anchors, roads: map.roads, landmass, painted: map.painted, blank: map.blank, climate: map.climate });
   // regionAt only reads `locations`; the player map carries the visible ones.
   const state = { seed: map.seed, locations: map.locations, groupHexes: map.groupHexes, roads: map.roads };
   const heights = new Map<string, number>();
@@ -49,6 +51,8 @@ export function createHexInfo(map: PlayerWorldMap): ((h: Hex) => HexFacts) & { t
     if (e === undefined) heights.set(k, e = landmass ? landmass.sample(h).elevation : GUESSED_ELEVATION[terrainAt(h)] ?? 0.2);
     return e;
   };
+  // A road laid over sea (a causeway) keeps the plain road colour, as before: no sea under a road.
+  const groundUnder = (h: Hex): Terrain => { const t = terrainAt.under(h); return t === 'water' ? 'plains' : t; };
   const cache = new Map<string, HexFacts>();
   return Object.assign((h: Hex) => {
     const k = hexKey(h);
@@ -58,7 +62,7 @@ export function createHexInfo(map: PlayerWorldMap): ((h: Hex) => HexFacts) & { t
       // someone pans far enough in one sitting for memory to matter.
       const terrain = terrainAt(h), elevation = elevationAt(h);
       info = {
-        terrain, snowy: terrainAt.snowy(h), region: regionAt(state, h), elevation,
+        terrain, ground: terrain === 'road' ? groundUnder(h) : terrain, snowy: terrainAt.snowy(h), region: regionAt(state, h), elevation,
         shore: terrain === 'water' && hexNeighbours(h).some(n => terrainAt(n) !== 'water'),
         // The light comes from the up-left (q, r−1); down-right is (q, r+1).
         shade: shadeStep(h, terrain, elevation, elevationAt({ q: h.q, r: h.r - 1 }), elevationAt({ q: h.q, r: h.r + 1 })),
@@ -159,8 +163,9 @@ export function drawWorldMap(d: DrawInput): void {
       const hex = { q, r: rr };
       const s = toScreen(cam, width, height, hexToPixel(hex, HEX));
       if (s.x < -r * 2 || s.x > width + r * 2 || s.y < -r * 2 || s.y > height + r * 2) continue;
-      const { terrain, snowy, region, elevation, shore, shade } = info(hex);
-      const colour = shore ? pal.shallows : snowy && terrain !== 'water' ? pal.snowy[terrain] : pal.fill[terrain];
+      const { terrain, ground, snowy, region, elevation, shore, shade } = info(hex);
+      // A road is drawn over the ground it crosses: the hex takes that ground's colour, the track goes on top.
+      const colour = shore ? pal.shallows : snowy && ground !== 'water' ? pal.snowy[ground] : pal.fill[ground];
       let p = byColour.get(colour);
       if (!p) byColour.set(colour, p = new Path2D());
       hexPath(p, s.x, s.y, r + 0.5); // +0.5 closes hairline seams between fills

@@ -4,7 +4,7 @@
 import assert from 'node:assert';
 import type { EncounterTier, EnemyRole, RosterVariant } from 'shared';
 import { poolFor, wardCut } from './bossBudget.ts';
-import { buyEncounter, checklist, groupNumbers, measureFight, roomTarget, TIER_BAND, type Option } from './encounterBudget.ts';
+import { buyEncounter, checklist, DIFFICULTY, encounterPurse, fightThreat, groupNumbers, measureFight, roomTarget, TIER_BAND, unitPurse, unitThreat, type Option } from './encounterBudget.ts';
 import { modelled } from './modelledParty.ts';
 
 type Tier = Exclude<EncounterTier, 'none'>;
@@ -44,6 +44,25 @@ for (const L of [3, 10, 17]) {
   const s = buyEncounter(t, pool, modelled(L), [soft], 'deadly', 4).groups[0]!, h = buyEncounter(t, pool, modelled(L), [hard], 'deadly', 4).groups[0]!;
   assert.ok(s.upgrades.ac <= h.upgrades.ac && s.upgrades.hp >= h.upgrades.hp, `L${L}: weights steer the bricks (soft ${JSON.stringify(s.upgrades)}, hard ${JSON.stringify(h.upgrades)})`);
 }
+
+// ── The purses: threat, in points of the party's pool ──
+const pool5 = poolFor(levels(4, 5));
+assert.ok(TIERS.every((t, i) => i === 0 || encounterPurse(pool5, t) > encounterPurse(pool5, TIERS[i - 1]!)), 'a harder fight has the bigger purse');
+assert.strictEqual(DIFFICULTY.high.mult, 1, 'Hard is the pool itself');
+assert.ok(a.spent <= a.budget && a.spent > 0, `a fight spends inside its purse (${a.spent} of ${a.budget})`);
+const as = (rank: RosterVariant['rank']) => ({ variant: { id: rank, rank, weights: { hp: 1, ac: 1, hit: 1, dmg: 1 } }, role: 'Infantry' as EnemyRole });
+assert.ok(unitPurse(as('heavy'), p4, pool5, 'high') > unitPurse(as('regular'), p4, pool5, 'high') && unitPurse(as('regular'), p4, pool5, 'deadly') > unitPurse(as('regular'), p4, pool5, 'high'), "a unit's purse grows with its rank and the difficulty");
+// A body with nothing bought fits its own purse — weak or strong template, any party size and level, Easy included —
+// and Hard leaves it room to grow.
+for (const size of [1, 2, 4, 6]) for (const L of [1, 5, 10, 20]) for (const rank of ['minion', 'regular', 'heavy'] as const) for (const w of [0.5, 1, 1.5]) {
+  const p = modelled(L, size), pool = poolFor(levels(size, L)), o = { variant: { id: rank, rank, weights: { hp: w, ac: w, hit: w, dmg: w } }, role: 'Infantry' as EnemyRole, ladder: 0 };
+  const plain = unitThreat(groupNumbers({ upgrades: { hp: 0, ac: 0, hit: 0, dmg: 0, actions: 0 } }, o, p), p, pool);
+  assert.ok(plain <= unitPurse(o, p, pool, 'low') && plain * 2 <= unitPurse(o, p, pool, 'high') + 1, `${size}×L${L} ${rank}: plain ${plain}, Easy ${unitPurse(o, p, pool, 'low')}, Hard ${unitPurse(o, p, pool, 'high')}`);
+}
+// Action economy: two of a kind threaten at least twice one, and a crowd far more than its count.
+const grunt = groupNumbers({ upgrades: { hp: 0, ac: 0, hit: 0, dmg: 0, actions: 0 } }, options[0]!, p4);
+const one = unitThreat(grunt, p4, pool5), two = fightThreat([{ numbers: grunt, count: 2 }], p4, pool5), crowd = fightThreat([{ numbers: grunt, count: 20 }], p4, pool5);
+assert.ok(two >= 2 * one && crowd > 20 * one * 3, `bodies compound (one ${one}, two ${two}, twenty ${crowd})`);
 
 // ── The checklist ──
 let total = 0, passed = 0;

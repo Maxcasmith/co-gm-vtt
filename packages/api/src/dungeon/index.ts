@@ -1,14 +1,14 @@
 import { randomUUID } from 'crypto';
 import type { AppConfig, Dungeon, DungeonEntity, DungeonMaterialSpec, DungeonRoom, DungeonQuestline, EnemyStatBlock, PendingSpawn, CampaignGenre, ClientToServerEvents, FactCondition, ServerToClientEvents, CrawlCombat, PuzzleDifficulty } from 'shared';
 import type { Socket } from 'socket.io';
-import { toDungeon, occupantsOf, PLAYER_SIGHT_RADIUS, type Audience } from '../state.ts';
+import { toDungeon, occupantsOf, PLAYER_SIGHT_RADIUS, gmRoom, io, type Audience } from '../state.ts';
 import { slugifyTheme, hasLineOfSight, closedDoorCells, daylightAt, findRoomAt, inRoom } from 'shared';
 import { getFeatureProviderOr, type StoryProviderAdapter } from '../providers/index.ts';
 import type { ArenaTerrain } from '../session-processor/imagePrompts.ts';
 import { fetchManifest, type ManifestEarly, type ManifestFact, type ManifestRoom, type ManifestThread, type OpeningQuest } from './manifest.ts';
 import { generateGrid, type DoorRect } from './generator.ts';
 import { generateBuildingLayout } from './buildingLayout.ts';
-import { collectPendingSpawns, pendingSpawnEntity, placeEntities, placeEncounterEntities } from './placer.ts';
+import { collectPendingSpawns, pendingSpawnEntity, placeEntities, placeEncounterEntities, standable } from './placer.ts';
 import { ensureTilesetSupport, type TilesetResolution } from './tilesets.ts';
 import { generateCreaturePortraits } from './creaturePortraits.ts';
 import { assignPropSpriteSrcs, generatePropSprites } from './props.ts';
@@ -327,17 +327,27 @@ export function renderDungeonAscii(dungeon: Dungeon): string {
 /** Sends `dungeon` to the players standing in it (or to `audience` — one reconnecting socket),
  * with its occupant list, so each client's entrance placement only places this dungeon's group. */
 export function broadcastDungeon(cid: string, dungeon: Dungeon, audience: Audience | Socket<ClientToServerEvents, ServerToClientEvents> = toDungeon(cid, dungeon.id)): void {
-  audience.emit('dungeon:loaded', { ...toClientDungeon(dungeon), occupants: occupantsOf(cid, dungeon.id) });
+  const occupants = occupantsOf(cid, dungeon.id);
+  // A co-GM game's GM seat sees everything on the map, hidden traps included (docs/CO-GM.md); players see what they've
+  // found. The GM sits in every player's room, so a broadcast skips it and it gets its own. No GM seat: no change.
+  const gm = gmRoom(cid);
+  if ('handshake' in audience) {
+    audience.emit('dungeon:loaded', { ...toClientDungeon(dungeon, audience.rooms.has(gm)), occupants });
+    return;
+  }
+  audience.except(gm).emit('dungeon:loaded', { ...toClientDungeon(dungeon), occupants });
+  io.to(gm).emit('dungeon:loaded', { ...toClientDungeon(dungeon, true), occupants });
 }
 
-export function toClientDungeon(dungeon: Dungeon): Dungeon {
+/** `everything`: the GM's seat — hidden entities too, still without the spoiler data the client never uses. */
+export function toClientDungeon(dungeon: Dungeon, everything = false): Dungeon {
   // Party-placed traps skip the discovered gate — you always know where your own trap is.
   // pendingSpawns, questlines, facts, the story, the phase and climax, the pacing, the roster, the documents' text, the puzzle and each room's fight and
   // phase are spoiler data (who's coming, what the story is) — never sent.
   const { pendingSpawns: _pendingSpawns, questlines: _questlines, facts: _facts, story: _story, phase: _phase, climax: _climax, pacing: _pacing, roster: _roster, documents: _documents, puzzle: _puzzle, ...visible } = dungeon;
   const rooms = dungeon.rooms.map(({ encounter: _encounter, phase: _roomPhase, ...room }) => room);
   // An illusion's DC is the caster's secret — only who has seen through it (and whether it can be moved) goes out.
-  const entities = dungeon.entities.filter(e => e.discovered || e.placedBy).map(e => e.illusion ? { ...e, illusion: { seenBy: e.illusion.seenBy, moveRangeFt: e.illusion.moveRangeFt } } : e);
+  const entities = dungeon.entities.filter(e => everything || e.discovered || e.placedBy).map(e => e.illusion ? { ...e, illusion: { seenBy: e.illusion.seenBy, moveRangeFt: e.illusion.moveRangeFt } } : e);
   return { ...visible, rooms, entities };
 }
 
@@ -401,7 +411,7 @@ export async function furnishArena(arena: Dungeon, terrain: ArenaTerrain, partyS
 export function placeArenaEnemies(arena: Dungeon, statBlocks: EnemyStatBlock[]): DungeonEntity[] {
   const room = arena.rooms[0];
   if (!room) return [];
-  const placed = placeEncounterEntities(room, statBlocks);
+  const placed = placeEncounterEntities(room, statBlocks, standable(arena));
   arena.entities = [...arena.entities.filter(e => e.type !== 'creature'), ...placed];
   const positions = arena.positions ??= {};
   for (const entity of placed) positions[entity.id] = { gx: entity.x, gy: entity.y };
