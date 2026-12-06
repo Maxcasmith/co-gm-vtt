@@ -7,6 +7,7 @@ import { readCodex } from './codex.ts';
 import { writeWorldPart } from './worldAi.ts';
 import { gmTown } from './townEdit.ts';
 import { premiseFor } from './townPremise.ts';
+import { listSettlements, saveSettlement } from './settlements.ts';
 
 // The world editors' HTTP side (docs/CO-GM.md, chunk 3): people, places and factions as entity files, and world.md's
 // lore sections. Only the GM.
@@ -45,6 +46,19 @@ export function registerWorldRoutes(router: Router): void {
     const cid = req.params.id ?? '';
     if (!(await gmOnly(cid, req, res, NOT_GM))) return;
     try { res.json(await writeWorldPart(cid, req.body ?? {})); } catch (err) { failed(res, 'ai', err); }
+  });
+
+  /** The settlements (Settlements tab): each place with a town map, or pinned as one; and a settlement saved — a new one
+   * with its blank town map, off the world map. */
+  router.get('/:id/gm/settlements', async (req, res) => {
+    const cid = req.params.id ?? '';
+    if (!(await gmOnly(cid, req, res, NOT_GM))) return;
+    res.json(await listSettlements(cid));
+  });
+  router.post('/:id/gm/settlements', async (req, res) => {
+    const cid = req.params.id ?? '';
+    if (!(await gmOnly(cid, req, res, NOT_GM))) return;
+    try { res.json({ slug: await saveSettlement(cid, req.body ?? {}) }); } catch (err) { failed(res, 'settlement', err); }
   });
 
   /** A building's premise (chunk 4b), try `n` — the GM rolls again with the next n, and accepts with a town op. */

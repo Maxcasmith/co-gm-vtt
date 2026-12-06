@@ -78,12 +78,11 @@ describe('people, places and factions', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Still linked from: quest Cross the river');
   });
 
-  it('switches to places and factions', async () => {
+  it('switches to factions; places are made in the Settlements tab, not here', async () => {
     const user = userEvent.setup();
     open();
-    await user.click(await screen.findByRole('tab', { name: 'Places' }));
-    expect(await screen.findByRole('button', { name: 'The Low Ferry' })).toBeTruthy();
-    await user.click(screen.getByRole('tab', { name: 'Factions' }));
+    expect(screen.queryByRole('tab', { name: 'Places' })).toBeNull();
+    await user.click(await screen.findByRole('tab', { name: 'Factions' }));
     expect(await screen.findByRole('button', { name: 'The Rope Guild' })).toBeTruthy();
   });
 });

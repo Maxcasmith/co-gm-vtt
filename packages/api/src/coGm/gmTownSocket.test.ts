@@ -71,6 +71,6 @@ describe('gm:town', () => {
     gm.emit('gm:town:edit', { slug: 'ferrytown', ops: [{ op: 'unbuild', at: 3 }] });
     gm.emit('gm:town:get', { slug: 'nowhere' });
     await sleep(500);
-    expect(refused.sort()).toEqual(['No such building', "nowhere isn't a town on the map"]);
+    expect(refused.sort()).toEqual(['No such building', "nowhere isn't a settlement"]);
   });
 });

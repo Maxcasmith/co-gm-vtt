@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { CLIMATE_BOUNDS, LAND_TERRAINS, hexDistance, hexKey, type Hex, type LocationKind, type PaintTerrain, type WorldMapState, type WorldOp } from 'shared';
-import { campaignWriteQueue, readWorldMap, writeWorldMap } from '../storageWorld.ts';
+import { campaignWriteQueue, readTownMap, readWorldMap, writeWorldMap } from '../storageWorld.ts';
 import { terrainFor } from '../worldMap.ts';
 import { readWorld } from './worldEntities.ts';
+import { readEntityMeta } from '../storageEntities.ts';
 import { GmRefusal } from './refusal.ts';
 
 const PAINTS = new Set<string>([...LAND_TERRAINS, 'beach', 'water']);
@@ -65,8 +66,19 @@ async function apply(cid: string, map: WorldMapState, op: WorldOp): Promise<void
       map.locations[op.slug] = {
         ...kept, name: place.form.name, hex: h!, kind: op.kind as LocationKind,
         ...(op.parent ? { parent: op.parent } : {}),
-        revealed: op.revealed ?? kept.revealed,
+        // A settlement pinned with no say takes what the GM chose for it in the Settlements tab.
+        revealed: op.revealed ?? (was ? kept.revealed : op.kind === 'settlement' ? !!(await readEntityMeta(cid, 'location', op.slug)).visible : kept.revealed),
       };
+      // A settlement drawn off the map brings its town's places with it: pinned inside it, hidden until found.
+      if (op.kind === 'settlement') {
+        // Moved: what's inside it goes along.
+        for (const l of Object.values(map.locations)) if (l.parent === op.slug) l.hex = h!;
+        for (const b of (await readTownMap(cid, op.slug))?.buildings ?? []) {
+          if (!b.place || map.locations[b.place]) continue;
+          const inside = await readWorld(cid, 'location', b.place);
+          if (inside) map.locations[b.place] = { name: inside.form.name, hex: h!, kind: 'site', parent: op.slug, known: false, revealed: false, aliases: [] };
+        }
+      }
       return;
     }
     case 'pinNear': {

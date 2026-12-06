@@ -1,7 +1,7 @@
 // The GM's town editor panel (docs/CO-GM.md, chunk 4b): pick a town, pick a tool, finish a line, put a place in the
 // picked building or roll it a premise and accept it, clear the town, and have the AI write places for it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TownMap, WorldMapState } from 'shared';
 import TownEditor from './TownEditor.tsx';
@@ -18,6 +18,9 @@ const TOWN: TownMap = {
   slug: 'ferrytown', name: 'Ferrytown', tier: 'town', seed: 's', radius: 170, hubs: [], streets: [], lanes: [], water: [],
   buildings: [{ x: 0, y: 0, w: 10, h: 8, a: 0 }], gates: [],
 };
+const SETTLEMENTS = [
+  { slug: 'ferrytown', name: 'Ferrytown', pinned: true }, { slug: 'old-mill', name: 'Old Mill', pinned: true }, { slug: 'ashford', name: 'Ashford', pinned: false },
+];
 const PLACES = [{ kind: 'location', slug: 'the-low-ferry', name: 'The Low Ferry' }, { kind: 'location', slug: 'ferrytown', name: 'Ferrytown' }];
 let calls: { url: string; method: string; body?: Record<string, unknown> }[] = [];
 beforeEach(() => {
@@ -26,7 +29,8 @@ beforeEach(() => {
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ url, method, body });
-    const json = url.endsWith('/gm/world/location') && method === 'GET' ? PLACES
+    const json = url.endsWith('/gm/settlements') ? (method === 'GET' ? SETTLEMENTS : { slug: 'brindle' })
+      : url.endsWith('/gm/world/location') && method === 'GET' ? PLACES
       : url.endsWith('/premise') ? { type: 'cafe', label: 'cafe', lifestyle: 'Wealthy', exterior: `a cafe (wealthy) — try ${String(body?.n)}` }
         : url.endsWith('/gm/world/location/ferrytown') ? { kind: 'location', slug: 'ferrytown', form: { name: 'Ferrytown', description: '', kind: 'town', in: '', people: [], dmNotes: '' }, notes: '' }
           : url.endsWith('/gm/world/ai') ? { forms: [{ name: 'Gull Inn', description: '', kind: 'inn', in: 'ferrytown', people: [], dmNotes: '' }] }
@@ -45,11 +49,36 @@ function setup(hand: Partial<TownHand> = {}, aiOn = false) {
 }
 
 describe('the town editor', () => {
-  it('lists the towns on the map, with the groups in them, and opens one', async () => {
+  it('lists the settlements, with the groups in them and those off the world map, and opens one', async () => {
     const { onPick } = setup();
-    expect(screen.getByRole('option', { name: 'Ferrytown (blue is here)' })).toBeTruthy();
-    await userEvent.selectOptions(screen.getByLabelText('Town'), 'old-mill');
-    expect(onPick).toHaveBeenCalledWith('old-mill');
+    expect(await screen.findByRole('option', { name: 'Ferrytown (blue is here)' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Ashford (not on the world map)' })).toBeTruthy();
+    await userEvent.selectOptions(screen.getByLabelText('Settlement'), 'ashford');
+    expect(onPick).toHaveBeenCalledWith('ashford');
+  });
+
+  it('makes a new settlement from its details, then opens it', async () => {
+    const user = userEvent.setup();
+    const { onPick } = setup();
+    await user.click(screen.getByRole('button', { name: 'New Settlement' }));
+    const form = screen.getByRole('region', { name: 'New settlement' });
+    // A settlement sits inside nothing, and its DM notes have their own pane.
+    expect(within(form).queryByLabelText('Inside')).toBeNull();
+    expect(within(form).queryByLabelText('DM notes')).toBeNull();
+    await user.type(within(form).getByLabelText('Name'), 'Brindle');
+    await user.click(within(form).getByLabelText('The party knows of it from the start'));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onPick).toHaveBeenCalledWith('brindle'));
+    expect(calls.find(c => c.url.endsWith('/gm/settlements') && c.method === 'POST')?.body).toMatchObject({ form: { name: 'Brindle', in: '', dmNotes: '' }, visible: true });
+  });
+
+  it("edits the open settlement's details", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByRole('button', { name: 'Edit Details' }));
+    expect(await screen.findByRole('region', { name: 'Settlement details' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.find(c => c.url.endsWith('/gm/settlements') && c.method === 'POST')?.body).toMatchObject({ slug: 'ferrytown', form: { name: 'Ferrytown' } }));
   });
 
   it('picks a tool, dropping any line half drawn', async () => {

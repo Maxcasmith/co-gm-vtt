@@ -26,3 +26,11 @@ export type TownOp =
   | { op: "premise"; at: number; n: number }
   /** Everything drawn gone but the gates. */
   | { op: "clear" };
+
+/** A settlement the GM has (docs/CO-GM.md, Settlements): a place with a town map, or one pinned as a settlement on the
+ * world map. Off the map until the GM pins it there. */
+export interface GmSettlement {
+  slug: string; name: string; pinned: boolean;
+  /** The party knows of it from the start: pinned, players see it on the world map. */
+  visible: boolean;
+}

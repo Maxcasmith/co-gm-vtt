@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { POI_MARKS, TOWN_LINES, type GmPlaceForm, type GmWorldEntity, type GmWorldListing, type GroupColor, type PoiMark, type TownMap, type TownOp, type WorldMapState } from 'shared';
+import { POI_MARKS, TOWN_LINES, type GmPlaceForm, type GmWorldEntity, type GmWorldListing, type PoiMark, type TownMap, type TownOp, type WorldMapState } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { Input } from '../components/Input/Input.tsx';
 import { Select } from '../components/Select/Select.tsx';
@@ -7,6 +7,7 @@ import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 import type { Platform } from '../AppMetaContext.tsx';
 import { gmFetch, gmPost } from './gmFetch.ts';
 import { finishLine, type TownHand, type TownTool } from './townPress.ts';
+import SettlementPicker from './SettlementPicker.tsx';
 
 interface Props {
   campaignId: string;
@@ -51,8 +52,6 @@ export default function TownEditor({ campaignId, platform, map, town, hand, setH
   // A premise belongs to the building it was rolled for.
   useEffect(() => setPremise(null), [hand.selected, town?.slug]);
 
-  const towns = Object.entries(map?.locations ?? {}).filter(([, l]) => l.kind === 'settlement');
-  const here = (slug: string) => Object.entries(map?.towns ?? {}).filter(([, s]) => s === slug).map(([t]) => t as GroupColor);
   const edit = (ops: TownOp[]) => { if (town && ops.length) send('gm:town:edit', { slug: town.slug, ops }); };
   const picked = town && hand.selected !== null ? town.town.buildings[hand.selected] : undefined;
   // Ctrl+Z (Cmd+Z) undoes the town's last edit; Delete (or Backspace) knocks down the picked building. Not while typing.
@@ -92,17 +91,10 @@ export default function TownEditor({ campaignId, platform, map, town, hand, setH
   });
 
   return (
-    <section className="gm-panel gm-side-whole gm-world-map" aria-label="Town editor">
-      <h2 className="gm-panel-title">Town</h2>
+    <section className="gm-panel gm-side-whole gm-world-map" aria-label="Settlement editor">
+      <h2 className="gm-panel-title">Settlement</h2>
       {error && <p className="gm-refusal" role="alert">{error}</p>}
-      <Select label="Town" value={town?.slug ?? ''} onChange={e => onPick(e.target.value)}>
-        <option value="">Pick a town</option>
-        {towns.map(([s, l]) => {
-          const groups = here(s);
-          return <option key={s} value={s}>{groups.length ? `${l.name} (${groups.join(', ')} ${groups.length > 1 ? 'are' : 'is'} here)` : l.name}</option>;
-        })}
-      </Select>
-      {!towns.length && <p className="gm-hint">Pin a settlement on the world map first.</p>}
+      <SettlementPicker campaignId={campaignId} platform={platform} map={map} open={town?.slug ?? ''} onPick={onPick} />
 
       {town && (
         <>

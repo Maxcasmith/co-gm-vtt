@@ -11,6 +11,7 @@ import GmBossControls from './GmBossControls.tsx';
 import WorldEditor from './WorldEditor.tsx';
 import GmItemBuilder from './GmItemBuilder.tsx';
 import GmCatalog from './GmCatalog.tsx';
+import SettlementNotes from './SettlementNotes.tsx';
 import GmStoryboards from './GmStoryboards.tsx';
 import GmWorldCanvas from './GmWorldCanvas.tsx';
 import WorldMapEditor from './WorldMapEditor.tsx';
@@ -42,7 +43,7 @@ type GmView = 'table' | 'combat' | 'world' | 'town' | 'storyboards' | 'catalog' 
 /** The header's tabs: what the big map on the left shows. Encounter Design builds fights; while one runs it is the
  * table's map with the fight controls beside it. */
 const VIEWS: { view: GmView; label: string }[] = [
-  { view: 'table', label: 'Table' }, { view: 'combat', label: 'Encounter Design' }, { view: 'world', label: 'World Map' }, { view: 'town', label: 'Town Map' },
+  { view: 'table', label: 'Table' }, { view: 'combat', label: 'Encounter Design' }, { view: 'world', label: 'World Map' }, { view: 'town', label: 'Settlements' },
   { view: 'storyboards', label: 'Storyboards' }, { view: 'catalog', label: 'Plot Hooks, Quests & Puzzles' }, { view: 'items', label: 'Magic Items' },
 ];
 /** Tabs whose main area is the whole job: no sidebar beside it. */
@@ -205,6 +206,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
             <TownEditor campaignId={campaignId} platform={platform} map={worldMap} town={town} hand={townHand} setHand={setHand} aiOn={aiOn('world')}
               send={send} onPick={pickTown} />
           )}
+          {view === 'town' && town && <SettlementNotes campaignId={campaignId} platform={platform} slug={town.slug} />}
           {view === 'world' && (
             <>
               <WorldMapEditor campaignId={campaignId} platform={platform} map={worldMap} editor={worldEditor} aiOn={aiOn('world')} tracks={tracks}

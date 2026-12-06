@@ -3,7 +3,8 @@
 // are named and the buildings numbered again (a street keeps its name), and each token is put back on the same ground
 // — on the nearest open cell if something was drawn on top of it.
 import { TOWN_LINES, POI_MARKS, pointInPolygon, townCellOf, townGrid, townPointOf, type TownBox, type TownLine, type TownMap, type TownOp, type TownPoint, type WorldMapState } from 'shared';
-import { readEntity, readTownMap, readWorldMap, updateTownMap, writeEntityPart } from '../storage.ts';
+import { listEntitySlugs, readEntity, readTownMap, readWorldMap, updateTownMap, writeEntityPart } from '../storage.ts';
+import { readWorld } from './worldEntities.ts';
 import { labelOf, renderProfile } from '../establishments/index.ts';
 import { rollPremise } from './townPremise.ts';
 import { blankTown, POI_SIZE, townGates, townTier } from '../townMap.ts';
@@ -12,13 +13,26 @@ import { forgetTownGrids, openCellNear } from '../townZones.ts';
 import { editWorldMap } from './worldMapEdit.ts';
 import { GmRefusal } from './refusal.ts';
 
-/** A co-GM town before anything is drawn in it. */
-export async function newTown(cid: string, map: WorldMapState, settlement: string): Promise<TownMap> {
+/** A co-GM town before anything is drawn in it. Off the world map (a settlement the GM made in the Settlements tab and
+ * hasn't pinned) it has no roads in, so no gates: the GM draws them. */
+export async function newTown(cid: string, map: WorldMapState | null, settlement: string): Promise<TownMap> {
+  const pinned = map?.locations[settlement];
+  const name = pinned?.name ?? (await readWorld(cid, 'location', settlement))?.form.name ?? settlement;
+  const md = await readEntity(cid, 'location', settlement);
   return blankTown({
-    slug: settlement, name: map.locations[settlement]!.name, seed: `${map.seed}:${settlement}`,
-    tier: townTier(map, settlement, await readEntity(cid, 'location', settlement)), gates: townGates(map, settlement),
+    slug: settlement, name, seed: `${map?.seed ?? cid}:${settlement}`,
+    tier: map ? townTier(map, settlement, md) : townTier({ locations: {} } as unknown as WorldMapState, settlement, md),
+    gates: map && pinned ? townGates(map, settlement) : [],
   });
 }
+
+/** A settlement: pinned as one on the world map, or (pinned or not) with a town map saved. */
+export async function isSettlement(cid: string, map: WorldMapState | null, slug: string): Promise<boolean> {
+  const at = map?.locations[slug];
+  if (at) return at.kind === 'settlement';
+  return typeof slug === 'string' && !!slug && (await readTownMap(cid, slug)) !== null;
+}
+const notSettlement = (map: WorldMapState | null, slug: string) => new GmRefusal(`${map?.locations[slug]?.name ?? slug} isn't a settlement`);
 
 const MAX_SIDE = 400;
 const num = (n: unknown) => typeof n === 'number' && Number.isFinite(n);
@@ -104,7 +118,9 @@ async function apply(cid: string, map: WorldMapState, t: TownMap, op: TownOp, pe
       let name = base;
       for (let k = 2; taken.has(name); k++) name = `${base} (${k})`;
       let slug = '';
-      for (let k = 1; !slug || map.locations[slug] || pending.made.some(m => m.slug === slug); k++) slug = `${t.slug}-${type.type}-${k}`;
+      // Places written before but never pinned (made in a town off the map) hold their slugs too.
+      const files = new Set(await listEntitySlugs(cid, 'location'));
+      for (let k = 1; !slug || map.locations[slug] || files.has(slug) || pending.made.some(m => m.slug === slug); k++) slug = `${t.slug}-${type.type}-${k}`;
       pending.made.push({ slug, name, md: renderProfile(est, name, t.slug) });
       pending.pins.push(slug);
       for (const o of t.buildings) if (o.place === slug) delete o.place;
@@ -145,8 +161,7 @@ function reseat(t: TownMap, before: TownMap): void {
 /** A settlement's town as the GM sees it: as drawn, or blank (not saved) before anything is. */
 export async function gmTown(cid: string, slug: string): Promise<TownMap> {
   const map = await readWorldMap(cid);
-  const at = map?.locations[slug];
-  if (!map || at?.kind !== 'settlement') throw new GmRefusal(`${at?.name ?? slug} isn't a town on the map`);
+  if (!(await isSettlement(cid, map, slug))) throw notSettlement(map, slug);
   return (await readTownMap(cid, slug)) ?? newTown(cid, map, slug);
 }
 
@@ -159,9 +174,12 @@ const undoStack = new Map<string, TownMap[]>();
 
 export async function editTown(cid: string, slug: string, ops: unknown): Promise<TownMap> {
   if (!Array.isArray(ops) || !ops.length) throw new GmRefusal('Nothing to change');
-  const map = await readWorldMap(cid);
-  const at = map?.locations[slug];
-  if (!map || at?.kind !== 'settlement') throw new GmRefusal(`${at?.name ?? slug} isn't a town on the map`);
+  const read = await readWorldMap(cid);
+  if (!(await isSettlement(cid, read, slug))) throw notSettlement(read, slug);
+  // Off the map there's no world map to pin anything on yet: places go in unpinned, and are pinned inside the
+  // settlement when it is (worldMapEdit.ts pin).
+  const map = read ?? ({ locations: {} } as unknown as WorldMapState);
+  const at = map.locations[slug];
   const pending: Pending = { pins: [], made: [] };
   const fresh = (await readTownMap(cid, slug)) === null ? await newTown(cid, map, slug) : null;
   const town = await updateTownMap(cid, slug, async current => {
@@ -178,7 +196,7 @@ export async function editTown(cid: string, slug: string, ops: unknown): Promise
   forgetTownGrids(cid, slug);
   // A place put in a building that was on no map is pinned inside the town, hidden until the party finds it.
   for (const m of pending.made) await writeEntityPart(cid, 'location', m.slug, 'profile', m.md);
-  if (pending.pins.length) await editWorldMap(cid, pending.pins.map(p => ({ op: 'pin', slug: p, hex: at.hex, kind: 'site', parent: slug })));
+  if (at && pending.pins.length) await editWorldMap(cid, pending.pins.map(p => ({ op: 'pin', slug: p, hex: at.hex, kind: 'site', parent: slug })));
   return town!;
 }
 

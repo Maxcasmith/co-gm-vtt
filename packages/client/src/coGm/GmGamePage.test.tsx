@@ -51,7 +51,8 @@ beforeEach(() => {
       : url.endsWith('/party') ? [{ id: 'aria-id', name: 'Aria', level: 3 }]
       : url.endsWith('/gm/items') ? [{ id: 'rope', name: 'Rope' }]
       : url.endsWith('/gm/world/lore') ? { Overview: 'A wet land.', 'Current State': '', Hooks: '', History: '', 'Trade Routes': '', Countdown: '' }
-      : url.includes('/gm/world/') ? []
+      : /\/gm\/world\/location\/[^/]+$/.test(url) ? { kind: 'location', slug: 'ferrytown', form: { name: 'Ferrytown', description: '', kind: '', in: '', people: [], dmNotes: '' }, notes: '' }
+      : url.includes('/gm/world/') || url.endsWith('/gm/settlements') ? []
       : url.endsWith('/gm/codex') ? {}
       : url.endsWith('/gm/magic-items') || url.endsWith('/api/spells') ? []
       : url.endsWith('/gm/arenas') || url.endsWith('/gm/bosses') || url.endsWith('/gm/bosses/parties') ? []
@@ -191,7 +192,7 @@ describe('GM view', () => {
   it('opens a town in place of the table, draws in it, and goes back', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole('tab', { name: 'Town Map' }));
+    await user.click(screen.getByRole('tab', { name: 'Settlements' }));
     expect(sentOf('gm:world:get')).toHaveLength(1);
     serverSends('gm:world', {
       seed: 's', blank: true, painted: {}, roads: [], groupHexes: {}, towns: { blue: 'ferrytown' },
@@ -204,9 +205,9 @@ describe('GM view', () => {
     expect(townCanvas.props?.town).toEqual(town);
     act(() => (townCanvas.props!.onOps as (ops: unknown[]) => void)([{ op: 'clear' }]));
     expect(sentOf('gm:town:edit')).toEqual([{ slug: 'ferrytown', ops: [{ op: 'clear' }] }]);
-    expect(screen.getByRole('region', { name: 'Town editor' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Settlement editor' })).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Table' }));
-    expect(screen.queryByRole('region', { name: 'Town editor' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Settlement editor' })).toBeNull();
   });
 
   it('shows the scene picker once the server sends the scenes, and takes a group onto one', async () => {

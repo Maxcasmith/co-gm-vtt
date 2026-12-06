@@ -19,7 +19,6 @@ interface Props {
 
 const TABS: { tab: WorldTab; label: string; one: string }[] = [
   { tab: 'npc', label: 'People', one: 'Person' },
-  { tab: 'location', label: 'Places', one: 'Place' },
   { tab: 'faction', label: 'Factions', one: 'Faction' },
   { tab: 'lore', label: 'Lore', one: '' },
 ];

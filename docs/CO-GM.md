@@ -316,10 +316,12 @@ place shown) with `WorldMapEditor` beside it. A click on a hex uses the tool in 
   places stay). The batch runs on a copy and is saved only if every change is allowed and no group stands in the sea.
   The GM gets the whole map as `gm:world` (also on `gm:world:get` and on every `broadcastWorldMap`); players get
   `map:state` as before. A place on the map can't be deleted from the world editor ("the world map" is a link).
-- **Panel** (`WorldMapEditor.tsx`): the tools are square icon buttons with tooltips, two to a row, as on the Town tab.
-  The GM pins only two kinds: Settlement, or Point of Interest (`site`). What's inside a settlement is its town map's
-  (Town tab) and never shows here: not in the Place picker (a place written as inside a settlement, or inside such a
-  place) and not in the list of what's on the map (shared `isWorldMapPoint`). The server still takes regions and
+- **Panel** (`WorldMapEditor.tsx`): the tools are square icon buttons with tooltips, two to a row, as on the
+  Settlements tab. Two tools pin: **Settlements** (picks from `GET /gm/settlements`, pins as `settlement`) and **Points
+  of Interest** (picks from the places that aren't settlements, pins as `site`); pick, then click a hex. "New Point of
+  Interest" (`NewPoi.tsx`) writes one by hand (the place form, minus Inside), saved and put in hand to pin. What's inside a
+  settlement is its town map's and never shows here: not in the Points of Interest picker (a place written as inside a
+  settlement, or inside such a place) and not in the list of what's on the map (shared `isWorldMapPoint`). The server still takes regions and
   parents (full-AI maps and the town editor's pins use them).
 - **Roads** are drawn over the ground they cross: a road hex takes the colour of the terrain under it (`TerrainAt.under`)
   with the track on top, on every map, players' too. A road over sea keeps the plain colour. Travel still reads the hex
@@ -337,8 +339,24 @@ place shown) with `WorldMapEditor` beside it. A click on a hex uses the tool in 
 
 ## Towns drawn by hand (chunk 4b)
 
-"Town" on the GM's seat shows a town in place of the table (`GmTownCanvas`: the players' drawing, every place named)
-with `TownEditor` beside it. It opens on the town a group is in; any settlement on the world map can be picked.
+"Settlements" on the GM's seat shows a town in place of the table (`GmTownCanvas`: the players' drawing, every place
+named) with `TownEditor` beside it. It opens on the town a group is in; any settlement can be picked.
+
+- **Settlements** (`coGm/settlements.ts`, `SettlementPicker.tsx`): a settlement is a place with a town map
+  (`town-maps/<slug>.json`), or one pinned as a settlement on the world map (older games, full AI). New Settlement
+  writes the place (the place form: name, description, …) and its blank town map, **off the world map**; the GM draws
+  it straight away and pins it later with the World Map's Settlements tool. Edit Details saves the open one's form; a
+  rename renames its town map and its pin. `GET/POST /gm/settlements` (`{ slug?, form, visible? }`); saving over a place
+  that isn't a settlement is refused. The details form asks neither Inside (a settlement sits inside nothing) nor DM
+  notes: those have their own sidebar pane (`SettlementNotes.tsx`). Each pane saves only its own fields over the form
+  as stored (`settlementSave.ts`). "The party knows of it from the start" (`visible`, entity `meta.json`) is the
+  settlement's own: pinned, it's what players see of its pin (`revealed`), and pinning it takes it (the World Map's
+  Settlements tool has no visibility box; Points of Interest keeps its own).
+- **World editor** (World Map tab's World section): People, Factions and Lore only — places are settlements (here) or
+  points of interest, never written there.
+- **Off the map** (`townEdit.ts` `isSettlement`, `newTown`): a town off the map has no gates to start (no roads reach
+  it; the GM draws them). Places put in its buildings (assign, premise) are written but pinned nowhere; pinning the
+  settlement (`worldMapEdit.ts` pin) pins each of them inside it, hidden, and moving it moves them along.
 
 - **Blank towns** (`townMap.ts` `blankTown`, `coGm/townEdit.ts` `newTown`): a co-GM town has no automatic layout. It
   starts with the gates where world roads reach its hex and nothing else, the first time the GM opens it (shown, not

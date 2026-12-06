@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
-import { DEFAULT_CLIMATE, LAND_TERRAINS, isWorldMapPoint, type GmWorldListing, type GroupColor, type PaintTerrain, type WorldMapState } from 'shared';
+import { DEFAULT_CLIMATE, LAND_TERRAINS, isWorldMapPoint, type GmSettlement, type GmWorldListing, type GroupColor, type PaintTerrain, type WorldMapState } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { Input } from '../components/Input/Input.tsx';
 import { Select } from '../components/Select/Select.tsx';
 import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 import type { Platform } from '../AppMetaContext.tsx';
 import { gmFetch } from './gmFetch.ts';
-import type { WorldMapEditorState, WorldPinKind, WorldTool } from './useWorldMapEditor.ts';
+import type { WorldMapEditorState, WorldTool } from './useWorldMapEditor.ts';
 import WorldMapAi from './WorldMapAi.tsx';
+import NewPoi from './NewPoi.tsx';
 
 interface Props {
   campaignId: string;
@@ -26,9 +27,9 @@ interface Props {
 
 const TOOLS: { tool: WorldTool; label: string; icon: string }[] = [
   { tool: 'paint', label: 'Paint', icon: '▦' }, { tool: 'erase', label: 'Erase', icon: '⌫' }, { tool: 'road', label: 'Road', icon: '═' },
-  { tool: 'unroad', label: 'Remove Road', icon: '╳' }, { tool: 'pin', label: 'Place', icon: '◉' }, { tool: 'party', label: 'Party', icon: '⚑' },
+  { tool: 'unroad', label: 'Remove Road', icon: '╳' }, { tool: 'settlement', label: 'Settlements', icon: '⌂' }, { tool: 'poi', label: 'Points of Interest', icon: '◉' },
+  { tool: 'party', label: 'Party', icon: '⚑' },
 ];
-const PIN_KINDS: { kind: WorldPinKind; label: string }[] = [{ kind: 'settlement', label: 'Settlement' }, { kind: 'site', label: 'Point of Interest' }];
 const KIND_LABEL: Record<string, string> = { settlement: 'Settlement', site: 'Point of Interest' };
 
 /** A place that belongs to a settlement's town map, not the world map: pinned inside one, or (not pinned yet) written
@@ -53,17 +54,22 @@ const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export default function WorldMapEditor({ campaignId, platform, map, editor, aiOn, tracks, scenes, send }: Props) {
   const { hand, set } = editor;
   const [places, setPlaces] = useState<GmWorldListing[]>([]);
+  const [settlements, setSettlements] = useState<GmSettlement[]>([]);
   const climate = map?.climate ?? DEFAULT_CLIMATE;
   const [cold, setCold] = useState(String(climate.coldC));
   const [hot, setHot] = useState(String(climate.hotC));
-  const refreshPlaces = () => gmFetch<GmWorldListing[]>(campaignId, 'world/location', platform).then(setPlaces, () => {});
+  const refreshPlaces = () => Promise.all([
+    gmFetch<GmWorldListing[]>(campaignId, 'world/location', platform).then(setPlaces, () => {}),
+    gmFetch<GmSettlement[]>(campaignId, 'settlements', platform).then(setSettlements, () => {}),
+  ]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void refreshPlaces(); }, [campaignId, platform]);
 
   const edit = (op: unknown) => send('gm:world:edit', { ops: [op] });
   // Settlements and points of interest only: what's inside a settlement is its town map's (Town tab).
   const pinned = Object.entries(map?.locations ?? {}).filter(([slug]) => map && isWorldMapPoint(map, slug));
-  const worldPlaces = places.filter(p => !inSettlement(map, places, p.slug));
+  // Points of interest: places that aren't settlements (Settlements tab) and aren't inside one.
+  const pois = places.filter(p => !settlements.some(s => s.slug === p.slug) && !inSettlement(map, places, p.slug));
   const events = tracks.flatMap(t => { const e = map?.events?.[t]; return e ? [{ t, e }] : []; });
 
   return (
@@ -92,23 +98,29 @@ export default function WorldMapEditor({ campaignId, platform, map, editor, aiOn
           </Select>
         </div>
       )}
-      {hand.tool === 'pin' && (
+      {(hand.tool === 'settlement' || hand.tool === 'poi') && (
         <div className="gm-row">
-          <Select label="Place" value={hand.place} onChange={e => set({ place: e.target.value })}>
-            <option value="">Pick a place</option>
-            {worldPlaces.map(p => <option key={p.slug} value={p.slug}>{p.name}</option>)}
-          </Select>
-          <Select label="Kind" value={hand.kind} onChange={e => set({ kind: e.target.value as WorldPinKind })}>
-            {PIN_KINDS.map(k => <option key={k.kind} value={k.kind}>{k.label}</option>)}
-          </Select>
-          <label className="gm-row"><input type="checkbox" checked={hand.revealed} onChange={e => set({ revealed: e.target.checked })} />Players can see it</label>
+          {hand.tool === 'settlement' ? (
+            <Select label="Settlement" value={hand.settlement} onChange={e => set({ settlement: e.target.value })}>
+              <option value="">Pick a settlement</option>
+              {settlements.map(p => <option key={p.slug} value={p.slug}>{p.pinned ? `${p.name} (on the map)` : p.name}</option>)}
+            </Select>
+          ) : (
+            <Select label="Point of interest" value={hand.poi} onChange={e => set({ poi: e.target.value })}>
+              <option value="">Pick a point of interest</option>
+              {pois.map(p => <option key={p.slug} value={p.slug}>{p.name}</option>)}
+            </Select>
+          )}
+          {hand.tool === 'poi' && <label className="gm-row"><input type="checkbox" checked={hand.revealed} onChange={e => set({ revealed: e.target.checked })} />Players can see it</label>}
         </div>
       )}
+      {hand.tool === 'poi' && <NewPoi campaignId={campaignId} platform={platform} onSaved={slug => { void refreshPlaces(); set({ poi: slug }); }} />}
       {hand.tool === 'party' && (
         <Select label="Group" value={hand.track} onChange={e => set({ track: e.target.value as GroupColor })}>
           {tracks.map(t => <option key={t} value={t}>{title(t)}</option>)}
         </Select>
       )}
+      {hand.tool === 'settlement' && !settlements.length && <p className="gm-hint">Make a settlement in the Settlements tab first.</p>}
       <p className="gm-hint">Click a hex on the map to use the tool.</p>
 
       {pinned.length > 0 && (
@@ -138,7 +150,7 @@ export default function WorldMapEditor({ campaignId, platform, map, editor, aiOn
         <Button size="sm" variant="outline" onClick={() => edit({ op: 'seed' })}>Seed Land</Button>
         <Button size="sm" variant="outline" color="danger" onClick={() => edit({ op: 'clear' })}>Clear Map</Button>
       </div>
-      {aiOn && <WorldMapAi campaignId={campaignId} platform={platform} map={map} send={send} onSaved={() => void refreshPlaces()} onPlace={slug => set({ tool: 'pin', place: slug })} />}
+      {aiOn && <WorldMapAi campaignId={campaignId} platform={platform} map={map} send={send} onSaved={() => void refreshPlaces()} onPlace={slug => set({ tool: 'poi', poi: slug })} />}
     </section>
   );
 }

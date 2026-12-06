@@ -21,16 +21,18 @@ interface Props {
   people: GmWorldListing[];
   factions: GmWorldListing[];
   onChange: (form: GmWorldForm) => void;
+  /** Fields shown elsewhere, or not asked here (a settlement's DM notes have their own pane; it sits inside nothing). */
+  hide?: string[];
 }
 
 /** One entry's fields, the lines of its profile (api worldProfiles.ts). */
-export default function WorldForm({ kind, slug, form, places, people, factions, onChange }: Props) {
+export default function WorldForm({ kind, slug, form, places, people, factions, onChange, hide = [] }: Props) {
   const values = form as unknown as Record<string, string>;
   const set = (key: string, value: string) => onChange({ ...form, [key]: value } as GmWorldForm);
   const factionList = `gm-world-factions-${slug || 'new'}`;
   return (
     <div className="gm-world-form">
-      {GM_WORLD_FIELDS[kind].map(key => {
+      {GM_WORLD_FIELDS[kind].filter(key => !hide.includes(key)).map(key => {
         const f = FIELD[key]!;
         if (f.place) {
           return (

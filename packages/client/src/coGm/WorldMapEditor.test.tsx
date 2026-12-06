@@ -1,7 +1,7 @@
 // The GM's world map editor (docs/CO-GM.md, chunk 4a): a click on a hex paints, erases, draws a road, pins a place or
 // moves the party, by the tool in hand; the panel sets the temperature, seeds land, clears, and asks the AI for places.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { WorldMapState } from 'shared';
 import { useWorldMapEditor } from './useWorldMapEditor.ts';
@@ -28,7 +28,8 @@ beforeEach(() => {
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ url, method, body });
-    const json = url.endsWith('/gm/world/location') && method === 'GET' ? PLACES
+    const json = url.endsWith('/gm/settlements') ? [{ slug: 'ashford', name: 'Ashford', pinned: false }, { slug: 'marrow-vale', name: 'Marrow Vale', pinned: true }]
+      : url.endsWith('/gm/world/location') && method === 'GET' ? PLACES
       : url.endsWith('/gm/world/location/marrow-vale') ? { kind: 'location', slug: 'marrow-vale', form: { name: 'Marrow Vale', description: 'Reeds.', kind: 'vale', in: '', people: [], dmNotes: '' }, notes: '' }
         : url.endsWith('/gm/world/ai') ? { forms: [{ name: 'Reedmouth', description: '', kind: 'village', in: 'marrow-vale', people: [], dmNotes: '' }, { name: 'Gull Rock', description: '', kind: 'rock', in: 'marrow-vale', people: [], dmNotes: '' }] }
           : url.endsWith('/gm/world/location') && method === 'POST' ? { slug: String(body?.form?.name).toLowerCase().replace(/ /g, '-') }
@@ -62,9 +63,12 @@ describe('a click on a hex', () => {
   it('pins the place in hand, and moves the party', () => {
     const send = vi.fn();
     const { result } = renderHook(() => useWorldMapEditor(send));
-    act(() => result.current.set({ tool: 'pin', place: 'the-low-ferry', kind: 'site', revealed: true }));
+    act(() => result.current.set({ tool: 'poi', poi: 'the-low-ferry', settlement: 'ashford', revealed: true }));
     act(() => result.current.onHex({ q: 1, r: 1 }));
     expect(send).toHaveBeenLastCalledWith('gm:world:edit', { ops: [{ op: 'pin', slug: 'the-low-ferry', hex: { q: 1, r: 1 }, kind: 'site', revealed: true }] });
+    act(() => result.current.set({ tool: 'settlement' }));
+    act(() => result.current.onHex({ q: 2, r: 1 }));
+    expect(send).toHaveBeenLastCalledWith('gm:world:edit', { ops: [{ op: 'pin', slug: 'ashford', hex: { q: 2, r: 1 }, kind: 'settlement' }] });
     act(() => result.current.set({ tool: 'party', track: 'blue' }));
     act(() => result.current.onHex({ q: 3, r: 1 }));
     expect(send).toHaveBeenLastCalledWith('gm:party:move', { track: 'blue', to: { hex: { q: 3, r: 1 } } });
@@ -82,9 +86,10 @@ describe('a click on a hex', () => {
   it('does nothing with a place tool and no place picked', () => {
     const send = vi.fn();
     const { result } = renderHook(() => useWorldMapEditor(send));
-    act(() => result.current.set({ tool: 'pin', place: '' }));
+    act(() => result.current.set({ tool: 'poi', poi: '' }));
     act(() => result.current.onHex({ q: 1, r: 1 }));
     expect(send).not.toHaveBeenCalled();
+    PLACES.pop();
   });
 
   it('a held sweep paints on, but never drags a pin or the party along', () => {
@@ -94,7 +99,7 @@ describe('a click on a hex', () => {
     act(() => result.current.onHex({ q: 4, r: 0 }, true));
     expect(send).toHaveBeenLastCalledWith('gm:world:edit', { ops: [{ op: 'paint', hexes: [{ q: 4, r: 0 }], terrain: 'hills' }] });
     send.mockClear();
-    act(() => result.current.set({ tool: 'pin', place: 'the-low-ferry' }));
+    act(() => result.current.set({ tool: 'poi', poi: 'the-low-ferry' }));
     act(() => result.current.onHex({ q: 1, r: 1 }, true));
     act(() => result.current.set({ tool: 'party', track: 'blue' }));
     act(() => result.current.onHex({ q: 3, r: 1 }, true));
@@ -138,18 +143,35 @@ describe('the panel', () => {
     return send;
   };
 
-  it('has the tools as icon buttons, and pins only settlements and points of interest — never what is inside a settlement', async () => {
+  it('has the tools as icon buttons: Settlements picks from the settlements, Points of Interest from the rest — never what is inside a settlement', async () => {
     const user = userEvent.setup();
     show();
-    expect(screen.getByRole('toolbar', { name: 'Tool' }).querySelectorAll('.gm-icon-tool')).toHaveLength(6);
-    await user.click(screen.getByRole('button', { name: 'Place' }));
-    await screen.findByRole('option', { name: 'The Low Ferry' });
-    const picker = screen.getByRole('combobox', { name: 'Place' });
-    expect([...picker.querySelectorAll('option')].map(o => o.textContent)).toEqual(['Pick a place', 'Marrow Vale', 'The Low Ferry']);
-    expect([...screen.getByLabelText('Kind').querySelectorAll('option')].map(o => o.textContent)).toEqual(['Settlement', 'Point of Interest']);
-    expect(screen.queryByLabelText('Inside')).toBeNull();
+    expect(screen.getByRole('toolbar', { name: 'Tool' }).querySelectorAll('.gm-icon-tool')).toHaveLength(7);
+    await user.click(screen.getByRole('button', { name: 'Settlements' }));
+    await screen.findByRole('option', { name: 'Ashford' });
+    const options = (name: string) => [...screen.getByRole('combobox', { name }).querySelectorAll('option')].map(o => o.textContent);
+    expect(options('Settlement')).toEqual(['Pick a settlement', 'Ashford', 'Marrow Vale (on the map)']);
+    await user.click(screen.getByRole('button', { name: 'Points of Interest' }));
+    expect(options('Point of interest')).toEqual(['Pick a point of interest', 'The Low Ferry']);
+    expect(screen.queryByLabelText('Kind')).toBeNull();
     expect(screen.getByRole('list', { name: 'On the map' })).toHaveTextContent('Marrow Vale (Settlement)');
     expect(screen.getByRole('list', { name: 'On the map' })).not.toHaveTextContent('Bell Post');
+  });
+
+  it('writes a new point of interest by hand, then puts it in hand to pin', async () => {
+    const user = userEvent.setup();
+    const send = show();
+    await user.click(screen.getByRole('button', { name: 'Points of Interest' }));
+    await user.click(screen.getByRole('button', { name: 'New Point of Interest' }));
+    const form = screen.getByRole('region', { name: 'New point of interest' });
+    expect(within(form).queryByLabelText('Inside')).toBeNull();
+    await user.type(within(form).getByLabelText('Name'), 'Gull Rock');
+    // The server lists it once it's saved.
+    PLACES.push({ kind: 'location', slug: 'gull-rock', name: 'Gull Rock' });
+    await user.click(within(form).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect((screen.getByRole('combobox', { name: 'Point of interest' }) as HTMLSelectElement).value).toBe('gull-rock'));
+    expect(calls.find(c => c.method === 'POST' && c.url.endsWith('/gm/world/location'))!.body).toMatchObject({ form: { name: 'Gull Rock', in: '' } });
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('links a scene to a place on the map, and unlinks it', async () => {

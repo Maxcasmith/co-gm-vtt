@@ -164,7 +164,7 @@ describe('what the GM is told no', () => {
   });
 
   it('refuses a place that is not a town', async () => {
-    expect(await refusal(editTown(SLUG, 'marrow-vale', [{ op: 'clear' }]))).toBe("Marrow Vale isn't a town on the map");
-    expect(await refusal(editTown(SLUG, 'old-mill', [{ op: 'clear' }]))).toBe("old-mill isn't a town on the map");
+    expect(await refusal(editTown(SLUG, 'marrow-vale', [{ op: 'clear' }]))).toBe("Marrow Vale isn't a settlement");
+    expect(await refusal(editTown(SLUG, 'old-mill', [{ op: 'clear' }]))).toBe("old-mill isn't a settlement");
   });
 });

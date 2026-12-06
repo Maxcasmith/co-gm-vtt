@@ -505,6 +505,12 @@ export async function readTownMap(slug: string, town: string): Promise<TownMap |
   return raw === null ? null : (JSON.parse(raw) as TownMap);
 }
 
+/** Every settlement with a town map saved, by slug. */
+export async function listTownMaps(slug: string): Promise<string[]> {
+  const names = await getTextStore().list(path.join(CAMPAIGNS_DIR, slug, 'town-maps')).catch(() => [] as string[]);
+  return names.filter(n => n.endsWith('.json')).map(n => n.slice(0, -5));
+}
+
 export async function updateTownMap(slug: string, town: string, mutate: (current: TownMap | null) => Promise<TownMap | null>): Promise<TownMap | null> {
   return campaignWriteQueue(slug, townMapFile(town))(async () => {
     const raw = await readCampaignFile(slug, townMapFile(town));

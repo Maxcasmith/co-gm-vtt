@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { hexDistance, hexKey, type GroupColor, type Hex, type LocationKind, type PaintTerrain, type WorldMapState } from 'shared';
 
-export type WorldTool = 'paint' | 'erase' | 'road' | 'unroad' | 'pin' | 'party';
+export type WorldTool = 'paint' | 'erase' | 'road' | 'unroad' | 'settlement' | 'poi' | 'party';
 /** What the GM pins on the world map: a settlement, or a point of interest (a `site`). A place inside a settlement is its
  * town map's, never the world map's. */
 export type WorldPinKind = Extract<LocationKind, 'settlement' | 'site'>;
@@ -12,14 +12,14 @@ export interface WorldHand {
   terrain: PaintTerrain;
   /** Paint/erase reach, in hexes round the one clicked: 0 is one hex. */
   brush: number;
-  /** The place the pin tool puts down ('' none picked), as a settlement or a point of interest, lit for the players or not. */
-  place: string;
-  kind: WorldPinKind;
+  /** What the Settlements and Points of Interest tools put down ('' none picked), lit for the players or not. */
+  settlement: string;
+  poi: string;
   revealed: boolean;
   track: GroupColor;
 }
 
-const START: WorldHand = { tool: 'paint', terrain: 'plains', brush: 0, place: '', kind: 'settlement', revealed: false, track: 'blue' };
+const START: WorldHand = { tool: 'paint', terrain: 'plains', brush: 0, settlement: '', poi: '', revealed: false, track: 'blue' };
 
 /** Every hex within `reach` of `h`. */
 function around(h: Hex, reach: number): Hex[] {
@@ -82,7 +82,7 @@ export function useWorldMapEditor(send: (event: 'gm:world:edit' | 'gm:party:move
   /** `dragged`: a sweep with the button held. Only the brush tools (paint, erase, roads) follow it; a pin or a party
    * goes where the press was. */
   const onHex = (hex: Hex, dragged = false) => {
-    if (dragged && (hand.tool === 'pin' || hand.tool === 'party')) return;
+    if (dragged && (hand.tool === 'settlement' || hand.tool === 'poi' || hand.tool === 'party')) return;
     switch (hand.tool) {
       case 'paint': case 'erase': {
         const hexes = around(hex, hand.brush);
@@ -92,9 +92,12 @@ export function useWorldMapEditor(send: (event: 'gm:world:edit' | 'gm:party:move
       case 'road': case 'unroad':
         remember([hex], dragged, true);
         return edit({ op: 'road', hexes: [hex], on: hand.tool === 'road' });
-      case 'pin':
-        if (!hand.place) return;
-        return edit({ op: 'pin', slug: hand.place, hex, kind: hand.kind, revealed: hand.revealed });
+      case 'settlement': case 'poi': {
+        const slug = hand.tool === 'settlement' ? hand.settlement : hand.poi;
+        if (!slug) return;
+        // A settlement's "party knows of it" is chosen in the Settlements tab; the server reads it there.
+        return edit(hand.tool === 'settlement' ? { op: 'pin', slug, hex, kind: 'settlement' } : { op: 'pin', slug, hex, kind: 'site', revealed: hand.revealed });
+      }
       case 'party': {
         const town = Object.entries(map?.locations ?? {}).find(([, l]) => l.kind === 'settlement' && hexKey(l.hex) === hexKey(hex))?.[0];
         return send('gm:party:move', { track: hand.track, to: town ? { place: town } : { hex } });
