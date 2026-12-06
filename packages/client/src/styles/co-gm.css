@@ -120,6 +120,17 @@
 .gm-world-entry, .gm-world-form, .gm-world-lore { display: flex; flex-direction: column; gap: 8px; }
 .gm-world-lore { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 
+/* The NPCs tab's grid (coGm/GmNpcs.tsx): a card a person, grouped by faction. */
+.gm-npcs { width: min(1100px, 100%); display: flex; flex-direction: column; gap: 16px; }
+.gm-npc-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.gm-npc-grid > li { position: relative; }
+.gm-npc-card { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: none; color: inherit; cursor: pointer; text-align: center; }
+.gm-npc-card[aria-pressed="true"] { border-color: var(--gold); }
+.gm-npc-face { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; background: var(--border); }
+.gm-npc-name { font-weight: 600; }
+.gm-npc-role { font-size: 0.85em; opacity: 0.75; }
+.gm-npc-delete { position: absolute; top: 4px; right: 4px; border: none; background: none; color: inherit; cursor: pointer; opacity: 0.6; }
+
 /* The GM's magic items (chunk 3b: coGm/GmItemBuilder.tsx): past what suits the party, then past the players' cap. */
 .gm-items .mib { min-width: 0; }
 .gm-item-warn { margin: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--gold); color: var(--gold); }

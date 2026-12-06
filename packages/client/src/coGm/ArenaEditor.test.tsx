@@ -64,17 +64,27 @@ const press = (from: { x: number; y: number }, to = from) => act(() => {
 async function openEditor(d = hall()) {
   render(<AppMetaProvider><GmGamePage campaignId="vale" /></AppMetaProvider>);
   serverSends('dungeon:loaded', d);
-  await userEvent.click(await screen.findByRole('button', { name: 'Edit Map' }));
+  await userEvent.click(await screen.findByRole('tab', { name: 'Scenes' }));
   return screen.getByRole('region', { name: 'Scene editor' });
 }
 const lastEdit = () => sentOf('gm:arena:edit').at(-1);
 
 describe('the arena editor', () => {
-  it('opens on the map the table is on, and closes again', async () => {
+  it('is its own tab, opening on the map the table is on; the Table has no editor', async () => {
     const panel = await openEditor();
     expect(within(panel).getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(within(panel).getByRole('button', { name: 'Done' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
     expect(screen.queryByRole('region', { name: 'Scene editor' })).not.toBeInTheDocument();
+    expect(map.props!.gm).toMatchObject({ edit: undefined });
+  });
+
+  it('with no map on the table, shows the scene library to start or open one', async () => {
+    render(<AppMetaProvider><GmGamePage campaignId="vale" /></AppMetaProvider>);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Scenes' }));
+    const library = screen.getByRole('region', { name: 'Scene library' });
+    expect(within(library).queryByRole('button', { name: 'Save Map as a Scene' })).toBeNull();
+    await userEvent.click(await within(library).findByRole('button', { name: 'Open The Pit' }));
+    expect(sentOf('gm:arena:open').at(-1)).toEqual({ arenaId: 'pit' });
   });
 
   it('paints the picked tile where the GM drags, on the picked layer', async () => {
@@ -182,7 +192,7 @@ describe('the arena editor', () => {
     await userEvent.click(within(panel).getByRole('button', { name: 'Erase' }));
     press({ x: 1.5, y: 1.5 });
     expect(lastEdit()?.mapId).toBe('pit2');
-    await userEvent.click(within(panel).getByRole('button', { name: 'Back to the Table' }));
+    await userEvent.click(within(panel).getByRole('button', { name: "Edit the Table's Map" }));
     expect((map.props!.dungeon as Dungeon).id).toBe('hall');
   });
 

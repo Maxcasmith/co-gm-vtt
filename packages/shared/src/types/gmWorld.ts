@@ -42,6 +42,10 @@ export interface GmWorldListing {
   kind: GmWorldKind; slug: string; name: string;
   /** A place's `in`: the slug of the place it sits inside, when it has one. */
   in?: string;
+  /** A person's role, faction and face (their portrait URL), for the NPCs tab's grid. */
+  role?: string;
+  faction?: string;
+  portrait?: string;
 }
 
 /** world.md's sections, in order (the world passes write them). */

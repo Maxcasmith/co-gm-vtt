@@ -152,7 +152,8 @@ Any map the GM has on screen (the table's, or a saved arena) can be edited live,
   - `gm:arena:ai:prop { noun, description, category, width, height }` (Images): draws the prop into the game's
     setting and sends it back as `gm:prop`, in the GM's hand to place.
   - Probe: `api/experiments/arena-gen/brief-pool.ts` (local model).
-- **Client** (`client/src/coGm/`): "Edit Map" opens `ArenaEditor` (tools, `ArenaPalette`, `ArenaItemPanel`,
+- **Client** (`client/src/coGm/`): the **Scenes** tab (beside Table) holds the editor — the Table tab only plays, with
+  its scene picker. Scenes shows the table's map, or the library scene open, and its sidebar is `ArenaEditor` (tools, `ArenaPalette`, `ArenaItemPanel`,
   `ArenaLayers`, lighting, `ArenaAiHelpers`, `ArenaLibrary`). Presses on the map go to `useArenaEditor`
   (`arenaPress.ts` gestures, `arenaGeometry.ts` maths); `ArenaPreview` draws the drag and the selection with the
   Canvas's camera (`GmPress.cameraRef`). Rendering: `canvas/drawProps.ts` (a transformed prop fills its box at any
@@ -250,8 +251,11 @@ while a fight runs it is the table's map with the fight controls beside it.
 
 ## The world editors and the codex (chunk 3a)
 
-The World Map tab's sidebar holds `WorldEditor`, below the map editor (`useWorldEditor`, `WorldForm`, `RevealPicker`): tabs for People, Places,
-Factions and Lore. No world-events editor (Max, 2026-12-04): triage or the GM's own narration covers events.
+The World Map tab's sidebar holds `WorldEditor`, below the map editor (`useWorldEditor`, `WorldForm`, `RevealPicker`,
+`WorldEntry`): tabs for Factions and Lore. People have their own **NPCs** tab (Max, 2026-12-06): the main area is a grid
+of cards (`GmNpcs`: face, name, role; grouped by faction, the unaffiliated last as Independent; ✕ deletes), and its
+sidebar (`NpcSidebar`) has New Person and the open person's form — the same `WorldEntry` the factions use. `listWorld`
+gives a person's `role`, `faction` and `portrait` for the grid. No world-events editor (Max, 2026-12-04): triage or the GM's own narration covers events.
 
 - **Same files as the Planning VDM** (`api/src/worldProfiles.ts`): one renderer per kind writes the profile the world
   passes always wrote (`worldGenCore.ts` `writeNpc`, `writeLocation`, the region's faction, and `routes/campaigns.ts`'s
@@ -352,7 +356,7 @@ named) with `TownEditor` beside it. It opens on the town a group is in; any sett
   as stored (`settlementSave.ts`). "The party knows of it from the start" (`visible`, entity `meta.json`) is the
   settlement's own: pinned, it's what players see of its pin (`revealed`), and pinning it takes it (the World Map's
   Settlements tool has no visibility box; Points of Interest keeps its own).
-- **World editor** (World Map tab's World section): People, Factions and Lore only — places are settlements (here) or
+- **World editor** (World Map tab's World section): Factions and Lore only (people are the NPCs tab's) — places are settlements (here) or
   points of interest, never written there.
 - **Off the map** (`townEdit.ts` `isSettlement`, `newTown`): a town off the map has no gates to start (no roads reach
   it; the GM draws them). Places put in its buildings (assign, premise) are written but pinned nowhere; pinning the

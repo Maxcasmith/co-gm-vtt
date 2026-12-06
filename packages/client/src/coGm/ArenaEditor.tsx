@@ -26,18 +26,15 @@ interface Props {
   offTable: boolean;
   library: Omit<ComponentProps<typeof ArenaLibrary>, 'arenas' | 'map' | 'offTable'>;
   ai: ComponentProps<typeof ArenaAiHelpers>;
-  onDone: () => void;
 }
 
-/** The scene editor's side panel (docs/CO-GM.md, chunks 2b and 4c). Presses on the map go to `editor.onPress` (GmMap). */
-export default function ArenaEditor({ campaignId, platform, map, editor, send, arenas, offTable, library, ai, onDone }: Props) {
+/** The scene editor's side panel, the Scenes tab's sidebar (docs/CO-GM.md, chunks 2b and 4c). Presses on the map go to
+ * `editor.onPress` (GmMap). */
+export default function ArenaEditor({ campaignId, platform, map, editor, send, arenas, offTable, library, ai }: Props) {
   const { state, set, selected } = editor;
   return (
     <section className="gm-panel arena-editor" aria-label="Scene editor">
-      <header className="gm-row">
-        <h2 className="gm-panel-title">Editing: {map.name}</h2>
-        <Button size="sm" variant="outline" onClick={onDone}>Done</Button>
-      </header>
+      <h2 className="gm-panel-title">Editing: {map.name}</h2>
       <div className="arena-tools" role="toolbar" aria-label="Tools">
         {TOOLS.map(t => (
           <Button key={t.tool} size="sm" variant={state.tool === t.tool ? 'fill' : 'outline'} aria-pressed={state.tool === t.tool} onClick={() => set({ tool: t.tool })}>{t.label}</Button>

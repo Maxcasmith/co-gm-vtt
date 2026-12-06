@@ -1,6 +1,6 @@
 import path from 'path';
 import { GM_WORLD_FIELDS, GM_WORLD_KINDS, LORE_SECTIONS, type GmFormOf, type GmWorldEntity, type GmWorldKind, type GmWorldListing, type LoreSection } from 'shared';
-import { entityDir, listEntitySlugs, readEntity, updateEntityMeta, updateEntityPart, writeEntityPart } from '../storageEntities.ts';
+import { entityDir, listEntitySlugs, readEntity, readEntityMeta, updateEntityMeta, updateEntityPart, writeEntityPart } from '../storageEntities.ts';
 import { npcPortrait } from '../npcPortrait.ts';
 import { readCampaignFile, readQuests, readWorldMap } from '../storageWorld.ts';
 import { getWorldMeta, updateCampaignFile } from '../storage.ts';
@@ -33,8 +33,12 @@ export async function listWorld(cid: string, kind: GmWorldKind): Promise<GmWorld
   const rows = await Promise.all(slugs.map(async slug => {
     const md = await readProfile(cid, kind, slug);
     if (md === null) return null;
-    const form = PARSE[kind](md) as { name: string; in?: string };
-    return { kind, slug, name: form.name || slug, ...(form.in ? { in: form.in } : {}) };
+    const form = PARSE[kind](md) as { name: string; in?: string; role?: string; faction?: string };
+    const portrait = kind === 'npc' ? (await readEntityMeta(cid, 'npc', slug)).portrait : undefined;
+    return {
+      kind, slug, name: form.name || slug, ...(form.in ? { in: form.in } : {}),
+      ...(form.role ? { role: form.role } : {}), ...(form.faction ? { faction: form.faction } : {}), ...(portrait ? { portrait } : {}),
+    };
   }));
   return rows.filter((r): r is GmWorldListing => !!r).sort((a, b) => a.name.localeCompare(b.name));
 }

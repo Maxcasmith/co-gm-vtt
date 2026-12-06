@@ -11,8 +11,8 @@ export type OpenEntry = Omit<GmWorldEntity, 'slug'> & { slug: string };
  * The world editors' state (docs/CO-GM.md, chunk 3): each kind's list, the entry open (a draft until Save), the lore,
  * who knows what (codex.json), and forms the AI wrote for a faction's people. The AI only ever fills the draft.
  */
-export function useWorldEditor(campaignId: string, platform: Platform, onReveal: (key: string, players: string[]) => void) {
-  const [tab, setTab] = useState<WorldTab>('npc');
+export function useWorldEditor(campaignId: string, platform: Platform, onReveal: (key: string, players: string[]) => void, start: WorldTab = 'faction') {
+  const [tab, setTab] = useState<WorldTab>(start);
   const [lists, setLists] = useState<Record<GmWorldKind, GmWorldListing[]>>({ npc: [], location: [], faction: [] });
   const [entry, setEntry] = useState<OpenEntry | null>(null);
   const [lore, setLore] = useState<Record<LoreSection, string> | null>(null);

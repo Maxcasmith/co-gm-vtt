@@ -12,6 +12,9 @@ import WorldEditor from './WorldEditor.tsx';
 import GmItemBuilder from './GmItemBuilder.tsx';
 import GmCatalog from './GmCatalog.tsx';
 import SettlementNotes from './SettlementNotes.tsx';
+import GmNpcs from './GmNpcs.tsx';
+import NpcSidebar from './NpcSidebar.tsx';
+import { useWorldEditor } from './useWorldEditor.ts';
 import GmStoryboards from './GmStoryboards.tsx';
 import GmWorldCanvas from './GmWorldCanvas.tsx';
 import WorldMapEditor from './WorldMapEditor.tsx';
@@ -31,7 +34,7 @@ import { useArenaEditor } from './useArenaEditor.ts';
 import ScenePicker from './ScenePicker.tsx';
 import ArenaEditor from './ArenaEditor.tsx';
 import ArenaPreview from './ArenaPreview.tsx';
-import type { LibraryArena } from './ArenaLibrary.tsx';
+import ArenaLibrary, { type LibraryArena } from './ArenaLibrary.tsx';
 import { gmFetch } from './gmFetch.ts';
 import { clearGmLogin, readGmToken } from './gmLogin.ts';
 import type { GmCamera } from '../canvasPress.ts';
@@ -39,12 +42,14 @@ import '../styles/co-gm.css';
 
 const API = `http://${window.location.hostname}:3001`;
 
-type GmView = 'table' | 'combat' | 'world' | 'town' | 'storyboards' | 'catalog' | 'items';
-/** The header's tabs: what the big map on the left shows. Encounter Design builds fights; while one runs it is the
- * table's map with the fight controls beside it. */
+type GmView = 'table' | 'scenes' | 'combat' | 'world' | 'town' | 'npcs' | 'storyboards' | 'catalog' | 'items';
+/** The header's tabs, most used first: what runs the session (the table, its fights, who the party meets, where they
+ * are), then prep (scenes, the story, loot). Encounter Design builds fights; while one runs it is the table's map with
+ * the fight controls beside it. */
 const VIEWS: { view: GmView; label: string }[] = [
-  { view: 'table', label: 'Table' }, { view: 'combat', label: 'Encounter Design' }, { view: 'world', label: 'World Map' }, { view: 'town', label: 'Settlements' },
-  { view: 'storyboards', label: 'Storyboards' }, { view: 'catalog', label: 'Plot Hooks, Quests & Puzzles' }, { view: 'items', label: 'Magic Items' },
+  { view: 'table', label: 'Table' }, { view: 'combat', label: 'Encounter Design' }, { view: 'npcs', label: 'NPCs' },
+  { view: 'town', label: 'Settlements' }, { view: 'world', label: 'World Map' }, { view: 'scenes', label: 'Scenes' },
+  { view: 'catalog', label: 'Plot Hooks, Quests & Puzzles' }, { view: 'storyboards', label: 'Storyboards' }, { view: 'items', label: 'Magic Items' },
 ];
 /** Tabs whose main area is the whole job: no sidebar beside it. */
 const NO_SIDEBAR: GmView[] = ['storyboards', 'catalog', 'items'];
@@ -63,8 +68,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   const [party, setParty] = useState<PartyMember[]>([]);
   const [target, setTarget] = useState<{ id: string; name: string } | null>(null);
   const { attach, ...fight } = useGmFight();
-  // The arena editor (chunk 2b): open or not, the library arena open in it (off the table), and the saved arenas.
-  const [editing, setEditing] = useState(false);
+  // The scene editor (chunk 2b, the Scenes tab): the library scene open in it (off the table), and the saved scenes.
   const [libraryArena, setLibraryArena] = useState<Dungeon | null>(null);
   const [arenas, setArenas] = useState<LibraryArena[]>([]);
   // Scenes (chunk 4c): every one, and where each group is.
@@ -135,6 +139,8 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
     socketRef.current?.emit(event, payload as never);
   };
   const worldEditor = useWorldMapEditor(send, worldMap);
+  // The NPCs tab: its grid and the sidebar's form share one editor, on people.
+  const npcs = useWorldEditor(campaignId, platform, (key, players) => send('gm:codex:reveal', { key, players }), 'npc');
   const tracks = [...new Set<GroupColor>([...PERMANENT_GROUP_TRACKS, ...Object.keys(worldMap?.groupHexes ?? {}) as GroupColor[]])];
   const openWorld = () => { setView('world'); send('gm:world:get'); };
   const openTown = () => { setView('town'); send('gm:world:get'); };
@@ -154,6 +160,13 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   };
   // A fight starting (the GM's, or one the story opened) brings up its controls.
   useEffect(() => { if (fight.inFight) setView('combat'); }, [fight.inFight]);
+  const library = {
+    onNew: (name: string, width: number, height: number) => send('gm:arena:new', { name, width, height }),
+    onOpen: (arenaId: string) => send('gm:arena:open', { arenaId }),
+    onDelete: (arenaId: string) => { send('gm:arena:delete', { arenaId }); if (libraryArena?.id === arenaId) setLibraryArena(null); },
+    onSave: (mapId: string, name: string) => send('gm:arena:save', { mapId, name }),
+    onBack: () => setLibraryArena(null),
+  };
   const turn = fight.inFight ? fight.turn : null;
   const block = turn ? fight.encounter?.find(e => e.id === turn.id) : undefined;
 
@@ -184,20 +197,26 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
         {view === 'world' ? <GmWorldCanvas map={worldMap} onHex={worldEditor.onHex} onUndo={worldEditor.undo} />
           : view === 'town' ? (town ? <GmTownCanvas town={town.town} map={worldMap} hand={townHand} setHand={setHand} onOps={editTown} /> : <div className="gm-map gm-town-canvas" />)
           : view === 'storyboards' ? <div className="gm-map"><GmStoryboards campaignId={campaignId} platform={platform} /></div>
-          : view === 'catalog' ? <div className="gm-map gm-pane"><GmCatalog campaignId={campaignId} platform={platform} aiOn={aiOn('world')} /></div>
+          : view === 'npcs' ? (
+            <div className="gm-map gm-pane">
+              <GmNpcs people={npcs.lists.npc} open={npcs.entry?.slug || null} onOpen={npcs.open} onDelete={slug => npcs.remove('npc', slug)} />
+            </div>
+          ) : view === 'catalog' ? <div className="gm-map gm-pane"><GmCatalog campaignId={campaignId} platform={platform} aiOn={aiOn('world')} /></div>
           : view === 'items' ? <div className="gm-map gm-pane"><GmItemBuilder campaignId={campaignId} platform={platform} partyLevel={Math.max(1, ...party.map(p => p.level ?? 1))} /></div>
           : view === 'combat' && !fight.inFight ? (
             // Out of a fight the tab's main area is the encounter designer.
             <div className="gm-map gm-pane gm-encounter">
               <EncounterDesign campaignId={campaignId} platform={platform} ai={{ dungeons: aiOn('dungeons'), images: aiOn('images') }} onSaved={() => setEncountersSaved(n => n + 1)} />
             </div>
-          ) : (
-          <>
-            <GmMap campaignId={campaignId} fight={fight} map={shown} offTable={!!libraryArena} onPick={pick}
-              edit={editing ? editor.onPress : undefined} cameraRef={cameraRef} />
-            {editing && <ArenaPreview cameraRef={cameraRef} preview={editor.preview} selected={editor.selected} />}
-          </>
-        )}
+          ) : view === 'scenes' ? (
+            // The scene in the editor: one from the library, else the table's own map.
+            shown ? (
+              <>
+                <GmMap campaignId={campaignId} fight={fight} map={shown} offTable={!!libraryArena} onPick={pick} edit={editor.onPress} cameraRef={cameraRef} />
+                <ArenaPreview cameraRef={cameraRef} preview={editor.preview} selected={editor.selected} />
+              </>
+            ) : <div className="gm-map" />
+          ) : <GmMap campaignId={campaignId} fight={fight} map={fight.dungeon} offTable={false} onPick={pick} cameraRef={cameraRef} />}
         {/* Each tab has its own sidebar: what that tab's work needs, nothing else. Storyboards and Magic Items need
             none: their whole job is the main area. */}
         {!NO_SIDEBAR.includes(view) && <aside className="gm-side">
@@ -207,6 +226,9 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
               send={send} onPick={pickTown} />
           )}
           {view === 'town' && town && <SettlementNotes campaignId={campaignId} platform={platform} slug={town.slug} />}
+          {view === 'npcs' && (
+            <NpcSidebar w={npcs} aiOn={aiOn('world')} players={party.map(p => p.name)} />
+          )}
           {view === 'world' && (
             <>
               <WorldMapEditor campaignId={campaignId} platform={platform} map={worldMap} editor={worldEditor} aiOn={aiOn('world')} tracks={tracks}
@@ -215,31 +237,20 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
                 onReveal={(key, players) => send('gm:codex:reveal', { key, players })} />
             </>
           )}
-          {view === 'table' && (
-            <>
-              {editing && shown ? (
+          {view === 'scenes' && (shown ? (
                 <ArenaEditor
                   campaignId={campaignId} platform={platform} map={shown} editor={editor} arenas={arenas} offTable={!!libraryArena}
                   send={ops => send('gm:arena:edit', { mapId: shown.id, ops })}
-                  library={{
-                    onNew: (name, width, height) => send('gm:arena:new', { name, width, height }),
-                    onOpen: arenaId => send('gm:arena:open', { arenaId }),
-                    onDelete: arenaId => { send('gm:arena:delete', { arenaId }); if (libraryArena?.id === arenaId) setLibraryArena(null); },
-                    onSave: (mapId, name) => send('gm:arena:save', { mapId, name }),
-                    onBack: () => setLibraryArena(null),
-                  }}
+                  library={library}
                   ai={{
                     dungeonsOn: aiOn('dungeons'), imagesOn: aiOn('images'),
                     onBuild: (brief, width, height) => send('gm:arena:ai:build', { brief, width, height }),
                     onDress: brief => send('gm:arena:ai:dress', { mapId: shown.id, brief }),
                     onDrawProp: prop => send('gm:arena:ai:prop', prop),
                   }}
-                  onDone={() => { setEditing(false); setLibraryArena(null); }}
                 />
-              ) : shown && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit Map</Button>}
-              {scenes && <ScenePicker board={scenes} send={send} />}
-            </>
-          )}
+              ) : <ArenaLibrary arenas={arenas} offTable={false} {...library} />)}
+          {view === 'table' && scenes && <ScenePicker board={scenes} send={send} />}
           {view === 'combat' && (fight.inFight ? (
             <>
               {turn && (

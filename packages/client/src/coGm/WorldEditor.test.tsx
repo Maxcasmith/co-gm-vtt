@@ -5,6 +5,9 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { GmNpcForm } from 'shared';
 import WorldEditor from './WorldEditor.tsx';
+import GmNpcs from './GmNpcs.tsx';
+import NpcSidebar from './NpcSidebar.tsx';
+import { useWorldEditor } from './useWorldEditor.ts';
 
 const odile: GmNpcForm = {
   name: 'Odile Varn', role: 'Ferry keeper', race: 'Human', gender: 'Female', occupation: 'Ferrywoman', foundAt: 'the-low-ferry',
@@ -21,7 +24,10 @@ const reply = (url: string, method: string, body?: Record<string, unknown>): [nu
   if (url.endsWith('/gm/world/lore')) return [200, method === 'PUT' ? { ok: true } : { Overview: 'A wet land.', 'Current State': '', Hooks: '', History: '', 'Trade Routes': '', Countdown: '' }];
   if (url.endsWith('/gm/codex')) return [200, { 'npc/odile-varn': ['Bex'] }];
   if (method === 'POST') return [200, { slug: (body as { slug?: string }).slug || 'new-slug' }];
-  if (url.endsWith('/gm/world/npc')) return [200, [{ kind: 'npc', slug: 'odile-varn', name: 'Odile Varn' }]];
+  if (url.endsWith('/gm/world/npc')) return [200, [
+    { kind: 'npc', slug: 'odile-varn', name: 'Odile Varn' },
+    { kind: 'npc', slug: 'hale-morrow', name: 'Hale Morrow', role: 'Toll collector', faction: 'The Rope Guild', portrait: '/faces/hale.png' },
+  ]];
   if (url.endsWith('/gm/world/location')) return [200, [{ kind: 'location', slug: 'the-low-ferry', name: 'The Low Ferry' }]];
   if (url.endsWith('/gm/world/faction')) return [200, [{ kind: 'faction', slug: 'the-rope-guild', name: 'The Rope Guild' }]];
   if (url.endsWith('/gm/world/npc/odile-varn')) return [200, { kind: 'npc', slug: 'odile-varn', form: odile, notes: 'Hums.' }];
@@ -42,12 +48,41 @@ afterEach(() => vi.unstubAllGlobals());
 
 const onReveal = vi.fn();
 const open = (aiOn = false) => render(<WorldEditor campaignId="vale" platform="web" aiOn={aiOn} players={['Aria', 'Bex']} onReveal={onReveal} />);
+/** The NPCs tab as the game page lays it out: the grid, and the sidebar's form. */
+function Npcs({ aiOn }: { aiOn: boolean }) {
+  const w = useWorldEditor('vale', 'web', onReveal, 'npc');
+  return (
+    <>
+      <GmNpcs people={w.lists.npc} open={w.entry?.slug || null} onOpen={w.open} onDelete={slug => w.remove('npc', slug)} />
+      <NpcSidebar w={w} aiOn={aiOn} players={['Aria', 'Bex']} />
+    </>
+  );
+}
+const openNpcs = (aiOn = false) => render(<Npcs aiOn={aiOn} />);
 const posted = (path: string) => calls.filter(c => c.method === 'POST' && c.url.endsWith(path));
 
-describe('people, places and factions', () => {
+describe('the NPCs tab', () => {
+  it('shows every person as a card, grouped by faction, the unaffiliated last', async () => {
+    openNpcs();
+    const guild = await screen.findByRole('region', { name: 'The Rope Guild' });
+    expect(within(guild).getByRole('button', { name: /^Hale Morrow/ })).toHaveTextContent('Toll collector');
+    expect(guild.querySelector('img')).toHaveAttribute('src', '/faces/hale.png');
+    const groups = screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent);
+    expect(groups).toEqual(['The Rope Guild', 'Independent']);
+  });
+
+  it('is not in the World section any more', async () => {
+    open();
+    await screen.findByRole('tab', { name: 'Factions' });
+    expect(screen.queryByRole('tab', { name: 'People' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New Person' })).toBeNull();
+  });
+});
+
+describe('people and factions', () => {
   it("writes a new NPC: no Save until it has a name, and it posts every field", async () => {
     const user = userEvent.setup();
-    open();
+    openNpcs();
     await user.click(await screen.findByRole('button', { name: 'New Person' }));
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     await user.type(screen.getByLabelText('Name'), 'Hale Morrow');
@@ -60,8 +95,8 @@ describe('people, places and factions', () => {
 
   it('opens one, edits it and saves over it, with its notes', async () => {
     const user = userEvent.setup();
-    open();
-    await user.click(await screen.findByRole('button', { name: 'Odile Varn' }));
+    openNpcs();
+    await user.click(await screen.findByRole('button', { name: /^Odile Varn/ }));
     const role = await screen.findByLabelText('Role');
     await user.clear(role);
     await user.type(role, 'Toll keeper');
@@ -73,30 +108,28 @@ describe('people, places and factions', () => {
   it("shows why a delete was refused", async () => {
     refuseDelete = true;
     const user = userEvent.setup();
-    open();
+    openNpcs();
     await user.click(await screen.findByRole('button', { name: 'Delete Odile Varn' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Still linked from: quest Cross the river');
   });
 
-  it('switches to factions; places are made in the Settlements tab, not here', async () => {
-    const user = userEvent.setup();
+  it('opens on factions; places are made in the Settlements tab, not here', async () => {
     open();
     expect(screen.queryByRole('tab', { name: 'Places' })).toBeNull();
-    await user.click(await screen.findByRole('tab', { name: 'Factions' }));
     expect(await screen.findByRole('button', { name: 'The Rope Guild' })).toBeTruthy();
   });
 });
 
 describe('the AI helpers', () => {
   it('are not offered with World Building off', async () => {
-    open(false);
+    openNpcs(false);
     await userEvent.setup().click(await screen.findByRole('button', { name: 'New Person' }));
     expect(screen.queryByRole('button', { name: /^AI:/ })).toBeNull();
   });
 
   it("write an entry from the GM's idea into the form, unsaved", async () => {
     const user = userEvent.setup();
-    open(true);
+    openNpcs(true);
     await user.click(await screen.findByRole('button', { name: 'New Person' }));
     await user.type(screen.getByLabelText('Idea for the AI'), 'a toll collector');
     await user.click(screen.getByRole('button', { name: 'AI: Write It' }));
@@ -108,7 +141,6 @@ describe('the AI helpers', () => {
   it("write a faction's people, each saved on its own", async () => {
     const user = userEvent.setup();
     open(true);
-    await user.click(await screen.findByRole('tab', { name: 'Factions' }));
     await user.click(await screen.findByRole('button', { name: 'The Rope Guild' }));
     await user.click(await screen.findByRole('button', { name: 'AI: Write Its People' }));
     const people = await screen.findByRole('region', { name: 'Its people' });
@@ -122,8 +154,8 @@ describe('the AI helpers', () => {
 describe('who knows it', () => {
   it('shows who knows the open entry and changes it', async () => {
     const user = userEvent.setup();
-    open();
-    await user.click(await screen.findByRole('button', { name: 'Odile Varn' }));
+    openNpcs();
+    await user.click(await screen.findByRole('button', { name: /^Odile Varn/ }));
     const aria = await screen.findByRole('button', { name: 'Aria knows it' });
     expect(aria).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: 'Bex knows it' })).toHaveAttribute('aria-pressed', 'true');

@@ -25,7 +25,7 @@ describe('saving and reading', () => {
     expect(slug).toBe('odile-varn');
     expect(await readEntity(SLUG, 'npc', slug, ['profile'])).toContain('**Role:** Ferry keeper | **Race:** Human');
     expect(await readWorld(SLUG, 'npc', slug)).toEqual({ kind: 'npc', slug, form: npc(), notes: '## Observed\n- Hums at work.' });
-    expect(await listWorld(SLUG, 'npc')).toEqual([{ kind: 'npc', slug, name: 'Odile Varn' }]);
+    expect(await listWorld(SLUG, 'npc')).toMatchObject([{ kind: 'npc', slug, name: 'Odile Varn', role: 'Ferry keeper', faction: 'Independent', portrait: expect.stringContaining('/api/npc-faces/') }]);
   });
 
   it('gives a second of the same name its own slug, and saves over a slug it is given', async () => {

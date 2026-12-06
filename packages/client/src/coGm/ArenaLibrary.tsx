@@ -6,8 +6,8 @@ export interface LibraryArena { id: string; name: string; width: number; height:
 
 interface Props {
   arenas: LibraryArena[];
-  /** The map in the editor. */
-  map: Dungeon;
+  /** The map in the editor; none when there's nothing to edit (no scene open, the table on none). */
+  map?: Dungeon | null;
   /** Editing a library arena, off the table. */
   offTable: boolean;
   onNew: (name: string, width: number, height: number) => void;
@@ -26,7 +26,7 @@ export default function ArenaLibrary({ arenas, map, offTable, onNew, onOpen, onD
   return (
     <section className="gm-panel arena-library" aria-label="Scene library">
       <h3 className="gm-panel-title">Scenes</h3>
-      {offTable && <Button size="sm" variant="outline" onClick={onBack}>Back to the Table</Button>}
+      {offTable && <Button size="sm" variant="outline" onClick={onBack}>Edit the Table&apos;s Map</Button>}
       <ul className="arena-library-list">
         {arenas.map(a => (
           <li key={a.id} className="gm-row">
@@ -36,7 +36,7 @@ export default function ArenaLibrary({ arenas, map, offTable, onNew, onOpen, onD
           </li>
         ))}
       </ul>
-      <Button size="sm" variant="outline" onClick={() => onSave(map.id, map.name)}>Save Map as a Scene</Button>
+      {map && <Button size="sm" variant="outline" onClick={() => onSave(map.id, map.name)}>Save Map as a Scene</Button>}
       <div className="gm-row">
         <input className="modal-input" aria-label="New scene name" value={name} onChange={e => setName(e.target.value)} />
         <input type="number" min={1} max={100} className="modal-input arena-size" aria-label="Width" value={width} onChange={e => setWidth(Number(e.target.value) || 1)} />

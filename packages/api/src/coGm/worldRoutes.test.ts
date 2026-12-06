@@ -33,7 +33,7 @@ describe('people, places and factions', () => {
     const saved = await gm().post(url('npc')).send({ form: npc, notes: 'Hums.' });
     expect(saved.status).toBe(200);
     expect(saved.body).toEqual({ slug: 'odile-varn' });
-    expect((await gm().get(url('npc'))).body).toEqual([{ kind: 'npc', slug: 'odile-varn', name: 'Odile Varn' }]);
+    expect((await gm().get(url('npc'))).body).toMatchObject([{ kind: 'npc', slug: 'odile-varn', name: 'Odile Varn', role: 'Ferry keeper' }]);
     expect((await gm().get(url('npc/odile-varn'))).body).toMatchObject({ form: { secret: 'Smuggles letters.' }, notes: 'Hums.' });
     expect((await gm().delete(url('npc/odile-varn'))).status).toBe(200);
     expect((await gm().get(url('npc/odile-varn'))).status).toBe(404);
