@@ -4,6 +4,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import type { GmTree as Tree } from 'shared';
 import GmTree from './GmTree.tsx';
+import { createItem, deleteItem, renameItem } from './gmTreeActions.ts';
+
+// Each kind's own requests are gmTreeActions' (tested through the seat): here, only that the tree calls them.
+vi.mock('./gmTreeActions.ts', () => ({ createItem: vi.fn(async () => 'ash-court'), renameItem: vi.fn(async () => {}), deleteItem: vi.fn(async () => {}) }));
+const actions = { campaignId: 'vale', platform: 'web' as const, send: vi.fn() };
 
 let tree: Tree;
 let posts: Record<string, unknown>[] = [];
@@ -34,7 +39,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const show = (onOpen = vi.fn(), onFolder = vi.fn(), version = 0) => render(<GmTree campaignId="vale" platform="web" version={version} onOpen={onOpen} onFolder={onFolder} />);
+const show = (onOpen = vi.fn(), onFolder = vi.fn(), version = 0, onChanged = vi.fn()) =>
+  render(<GmTree campaignId="vale" platform="web" version={version} onOpen={onOpen} onFolder={onFolder} actions={actions} onChanged={onChanged} />);
 const row = (name: RegExp | string) => screen.getByRole('treeitem', { name });
 
 describe('the folder tree', () => {
@@ -113,7 +119,66 @@ describe('the folder tree', () => {
     await user.clear(screen.getByRole('searchbox'));
     await user.click(within(row('Act 1')).getByText('Act 1'));
     tree = { ...tree, items: [...tree.items, { key: 'npc/hale', kind: 'npc', id: 'hale', name: 'Hale', folder: 'NPCs' }] };
-    rerender(<GmTree campaignId="vale" platform="web" version={1} onOpen={vi.fn()} onFolder={vi.fn()} />);
+    rerender(<GmTree campaignId="vale" platform="web" version={1} onOpen={vi.fn()} onFolder={vi.fn()} actions={actions} onChanged={vi.fn()} />);
     await waitFor(() => expect(posts).toEqual([{ op: 'move', key: 'npc/hale', to: 'Act 1' }]));
+  });
+
+  it('right-click a folder: create in it, new folder, rename, delete', async () => {
+    const user = userEvent.setup();
+    show();
+    fireEvent.contextMenu(within(await screen.findByRole('treeitem', { name: 'Act 1' })).getByText('Act 1'));
+    const menu = screen.getByRole('menu', { name: 'Act 1' });
+    expect(within(menu).getAllByRole('button').map(b => b.textContent)).toEqual(['Create…', 'New Folder', 'Rename', 'Delete Folder']);
+    await user.click(within(menu).getByRole('button', { name: 'Rename' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Rename Act 1' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    fireEvent.contextMenu(within(row('Act 1')).getByText('Act 1'));
+    await user.click(within(screen.getByRole('menu')).getByRole('button', { name: 'Delete Folder' }));
+    await waitFor(() => expect(posts).toEqual([{ op: 'rmdir', path: 'Act 1' }]));
+  });
+
+  it('Create makes any kind by name, files it in the folder right-clicked and opens it', async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn(), onChanged = vi.fn();
+    show(onOpen, vi.fn(), 0, onChanged);
+    fireEvent.contextMenu(within(await screen.findByRole('treeitem', { name: 'Act 1' })).getByText('Act 1'));
+    await user.click(within(screen.getByRole('menu')).getByRole('button', { name: 'Create…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Create' });
+    expect(within(dialog).getAllByRole('option').map(o => o.textContent)).toEqual(['Scene', 'NPC', 'Faction', 'Settlement', 'Point of Interest', 'Encounter']);
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Type' }), 'Faction');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'The Ash Court{Enter}');
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith({ key: 'faction/ash-court', kind: 'faction', id: 'ash-court', name: 'The Ash Court' }));
+    expect(createItem).toHaveBeenCalledWith(actions, 'faction', 'The Ash Court');
+    expect(posts).toEqual([{ op: 'move', key: 'faction/ash-court', to: 'Act 1' }]);
+    expect(onChanged).toHaveBeenCalledWith('faction');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('right-click an item: open, rename it in place, delete it once asked', async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn(), onChanged = vi.fn();
+    show(onOpen, vi.fn(), 0, onChanged);
+    fireEvent.contextMenu(within(await screen.findByRole('treeitem', { name: 'Ambush, Encounter' })).getByText('Ambush'));
+    const menu = screen.getByRole('menu', { name: 'Ambush' });
+    expect(within(menu).getAllByRole('button').map(b => b.textContent)).toEqual(['Open', 'Create…', 'New Folder', 'Rename', 'Delete']);
+    await user.click(within(menu).getByRole('button', { name: 'Rename' }));
+    const input = screen.getByRole('textbox', { name: 'Rename Ambush' });
+    await user.clear(input);
+    await user.type(input, 'Ambush at Dusk{Enter}');
+    await waitFor(() => expect(renameItem).toHaveBeenCalledWith(actions, expect.objectContaining({ key: 'encounter/ambush' }), 'Ambush at Dusk'));
+    expect(onChanged).toHaveBeenCalledWith('encounter');
+    fireEvent.contextMenu(within(row('Ambush, Encounter')).getByText('Ambush'));
+    await user.click(within(screen.getByRole('menu')).getByRole('button', { name: 'Delete' }));
+    expect(deleteItem).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete Ambush' })).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(deleteItem).toHaveBeenCalledWith(actions, expect.objectContaining({ key: 'encounter/ambush' })));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('right-click the empty space: create at the top, or a new folder', async () => {
+    show();
+    fireEvent.contextMenu(await screen.findByRole('tree'));
+    expect(within(screen.getByRole('menu', { name: 'Folders' })).getAllByRole('button').map(b => b.textContent)).toEqual(['Create…', 'New Folder']);
   });
 });

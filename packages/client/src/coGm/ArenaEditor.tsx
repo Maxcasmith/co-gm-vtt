@@ -1,6 +1,7 @@
 import { useEffect, type ComponentProps } from 'react';
 import type { ArenaOp, Dungeon } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 import type { Platform } from '../AppMetaContext.tsx';
 import type { ArenaTool } from './arenaPress.ts';
 import { quarterTurn } from './arenaGeometry.ts';
@@ -11,10 +12,12 @@ import ArenaItemPanel from './ArenaItemPanel.tsx';
 import ArenaLibrary, { type LibraryArena } from './ArenaLibrary.tsx';
 import ArenaAiHelpers from './ArenaAiHelpers.tsx';
 
-const TOOLS: { tool: ArenaTool; label: string }[] = [
-  { tool: 'select', label: 'Select' }, { tool: 'paint', label: 'Paint' }, { tool: 'erase', label: 'Erase' }, { tool: 'prop', label: 'Prop' },
-  { tool: 'image', label: 'Image' }, { tool: 'light', label: 'Light' }, { tool: 'door', label: 'Door' }, { tool: 'trap', label: 'Trap' },
-  { tool: 'loot', label: 'Loot' }, { tool: 'stairs', label: 'Stairs' },
+/** Each tool as a square icon, as the World Map's: its name is its tooltip and accessible name. */
+const TOOLS: { tool: ArenaTool; label: string; icon: string }[] = [
+  { tool: 'select', label: 'Select', icon: '↖' }, { tool: 'paint', label: 'Paint', icon: '▦' }, { tool: 'erase', label: 'Erase', icon: '⌫' },
+  { tool: 'prop', label: 'Prop', icon: '⚱' }, { tool: 'image', label: 'Image', icon: '▣' }, { tool: 'light', label: 'Light', icon: '☀' },
+  { tool: 'door', label: 'Door', icon: '▯' }, { tool: 'trap', label: 'Trap', icon: '⚠' }, { tool: 'loot', label: 'Loot', icon: '◆' },
+  { tool: 'stairs', label: 'Stairs', icon: '☰' },
 ];
 
 interface Props {
@@ -56,9 +59,10 @@ export default function ArenaEditor({ campaignId, platform, map, editor, send, o
   return (
     <section className="gm-panel arena-editor" aria-label="Scene editor">
       <h2 className="gm-panel-title">Editing: {map.name}</h2>
-      <div className="arena-tools" role="toolbar" aria-label="Tools">
+      <div className="gm-icon-tools" role="toolbar" aria-label="Tools">
         {TOOLS.map(t => (
-          <Button key={t.tool} size="sm" variant={state.tool === t.tool ? 'fill' : 'outline'} aria-pressed={state.tool === t.tool} onClick={() => set({ tool: t.tool })}>{t.label}</Button>
+          <Tooltip as={Button} key={t.tool} text={t.label} aria-label={t.label} size="sm" variant={state.tool === t.tool ? 'fill' : 'outline'} className="gm-icon-tool"
+            aria-pressed={state.tool === t.tool} onClick={() => set({ tool: t.tool })}><span aria-hidden="true">{t.icon}</span></Tooltip>
         ))}
       </div>
       {!map.width && <p className="gm-hint">An empty scene: pick a tile and paint anywhere on the map. It grows as you draw, and trims back as you erase.</p>}

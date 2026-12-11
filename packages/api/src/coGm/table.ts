@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ABILITY_NAMES, GM_SENDER, SKILL_ABILITY, TRADES, itemFromDesign, tradeGoods, type CheckRequest, type Item } from 'shared';
+import { ABILITY_NAMES, DENOMINATIONS, GM_SENDER, SKILL_ABILITY, TRADES, itemFromDesign, tradeGoods, type CheckRequest, type CurrencyDenomination, type Item } from 'shared';
 import { listCharacters } from '../storage.ts';
 import { postChat } from '../partyGroups.ts';
 import { applyEffects } from '../effects.ts';
@@ -7,10 +7,10 @@ import { GmRefusal } from './refusal.ts';
 import { readGmMagicItem } from '../storageGmItems.ts';
 
 // The GM at the table (docs/CO-GM.md, chunk 2a): asking a player for a check — the GM then says how it went, there is
-// no DC — and handing out items and gold. No model call anywhere.
+// no DC — and handing out items and coins. No model call anywhere.
 
 const ABILITIES = Object.values(ABILITY_NAMES);
-const MAX_GOLD = 1_000_000;
+const MAX_COINS = 1_000_000;
 
 /** Everything the GM can hand out: the shops' full stock, one line per name. */
 export function giveableItems(): Item[] {
@@ -39,13 +39,21 @@ export async function gmCheck(cid: string, player: unknown, skill: unknown, type
 }
 
 /** Hands a player an item off the equipment list, a magic item from the game's library (`magicItemId`), and/or gold. */
-export async function gmGive(cid: string, player: unknown, item: unknown, gold: unknown, magicItemId?: unknown): Promise<void> {
-  if (item === undefined && gold === undefined && magicItemId === undefined) throw new GmRefusal('Pick an item or an amount of gold');
+/** Coins as sent: each denomination named a whole number from 1 up; anything else is refused. */
+function readCoins(coins: unknown): [CurrencyDenomination, number][] {
+  if (coins === undefined) return [];
+  const entries = coins && typeof coins === 'object' && !Array.isArray(coins) ? Object.entries(coins) : null;
+  const bad = !entries?.length || entries.some(([d, n]) => !DENOMINATIONS.includes(d as CurrencyDenomination)
+    || typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > MAX_COINS);
+  if (bad) throw new GmRefusal(`Coins are whole numbers from 1 to ${MAX_COINS.toLocaleString()} of ${DENOMINATIONS.join(', ')}`);
+  return entries as [CurrencyDenomination, number][];
+}
+
+export async function gmGive(cid: string, player: unknown, item: unknown, coins: unknown, magicItemId?: unknown): Promise<void> {
+  if (item === undefined && coins === undefined && magicItemId === undefined) throw new GmRefusal('Pick an item or some coins');
+  const purse = readCoins(coins);
   const magic = magicItemId === undefined ? null : typeof magicItemId === 'string' ? await readGmMagicItem(cid, magicItemId) : null;
   if (magicItemId !== undefined && !magic) throw new GmRefusal("That magic item isn't in this game's library");
-  if (gold !== undefined && (typeof gold !== 'number' || !Number.isInteger(gold) || gold < 1 || gold > MAX_GOLD)) {
-    throw new GmRefusal(`Gold is a whole number from 1 to ${MAX_GOLD.toLocaleString()}`);
-  }
   const wanted = typeof item === 'string' ? item.trim().toLowerCase() : '';
   const stock = item === undefined ? undefined : giveableItems().find(i => i.name.toLowerCase() === wanted);
   if (item !== undefined && !stock) throw new GmRefusal("That item isn't on the list");
@@ -53,6 +61,6 @@ export async function gmGive(cid: string, player: unknown, item: unknown, gold: 
   await applyEffects(cid, [
     ...(stock ? [{ type: 'inventory_add' as const, player: name, items: [{ ...stock, id: randomUUID(), quantity: 1 }] }] : []),
     ...(magic ? [{ type: 'inventory_add' as const, player: name, items: [itemFromDesign(magic.design, randomUUID())] }] : []),
-    ...(typeof gold === 'number' ? [{ type: 'currency_add' as const, player: name, denom: 'gold' as const, amount: gold }] : []),
+    ...purse.map(([denom, amount]) => ({ type: 'currency_add' as const, player: name, denom, amount })),
   ], 'all');
 }

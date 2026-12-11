@@ -20,7 +20,7 @@ interface Props {
   setHand: (patch: Partial<TownHand>) => void;
   /** World Building is on (or the VDM tagged in): the AI may write places. */
   aiOn: boolean;
-  send: (event: 'gm:town:edit' | 'gm:town:undo', payload: unknown) => void;
+  send: (event: 'gm:town:edit' | 'gm:town:undo' | 'gm:town:resident', payload: unknown) => void;
   onPick: (slug: string) => void;
   /** A settlement saved: the folder tree fetches again. */
   onSaved?: () => void;
@@ -43,6 +43,8 @@ interface Premise { exterior: string }
  */
 export default function TownEditor({ campaignId, platform, map, town, hand, setHand, aiOn, send, onPick, onSaved }: Props) {
   const [places, setPlaces] = useState<GmWorldListing[]>([]);
+  const [people, setPeople] = useState<GmWorldListing[]>([]);
+  const [adding, setAdding] = useState('');
   const [premise, setPremise] = useState<{ n: number; shown: Premise } | null>(null);
   const [drafts, setDrafts] = useState<GmPlaceForm[]>([]);
   const [busy, setBusy] = useState(false);
@@ -51,6 +53,8 @@ export default function TownEditor({ campaignId, platform, map, town, hand, setH
   // Read again whenever the town comes back changed: an accepted premise is a new place.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void refreshPlaces(); }, [campaignId, platform, town?.slug, town?.town.rev]);
+  // The game's people, read again on every gm:town (a placing always sends one back, changed or not).
+  useEffect(() => { void gmFetch<GmWorldListing[]>(campaignId, 'world/npc', platform).then(setPeople, () => {}); }, [campaignId, platform, town]);
   // A premise belongs to the building it was rolled for.
   useEffect(() => setPremise(null), [hand.selected, town?.slug]);
 
@@ -133,6 +137,37 @@ export default function TownEditor({ campaignId, platform, map, town, hand, setH
                 {premise && <Button size="sm" disabled={busy} onClick={() => { edit([{ op: 'premise', at: hand.selected!, n: premise.n }]); setPremise(null); }}>Accept</Button>}
               </div>
               {premise && <p className="gm-hint">{premise.shown.exterior}</p>}
+              {/* Its people (Max, 2026-12-11): placing one here is their Found at; a plain house becomes a place for it. */}
+              <section className="gm-town-people" aria-label="People here">
+                <h3 className="gm-panel-title">People here</h3>
+                {(() => {
+                  const here = picked.place ? people.filter(p => p.foundAt === picked.place) : [];
+                  const resident = (npc: string, isHere: boolean) => send('gm:town:resident', { slug: town!.slug, at: hand.selected, npc, here: isHere });
+                  return (
+                    <>
+                      {here.length ? (
+                        <ul className="gm-world-list">
+                          {here.map(p => (
+                            <li key={p.slug} className="gm-row">
+                              <span className="gm-pick-name">{p.role ? `${p.name}, ${p.role}` : p.name}</span>
+                              <Button size="sm" variant="ghost" aria-label={`Take ${p.name} out`} onClick={() => resident(p.slug, false)}>✕</Button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <p className="gm-hint">No one here yet.</p>}
+                      <div className="gm-row">
+                        <Select label="Add a person" value={adding} onChange={e => setAdding(e.target.value)}>
+                          <option value="">Pick someone</option>
+                          {people.filter(p => !here.includes(p)).map(p => (
+                            <option key={p.slug} value={p.slug}>{p.foundAt ? `${p.name} (moves here)` : p.name}</option>
+                          ))}
+                        </Select>
+                        <Button size="sm" disabled={!adding} onClick={() => { resident(adding, true); setAdding(''); }}>Add</Button>
+                      </div>
+                    </>
+                  );
+                })()}
+              </section>
             </div>
           )}
 

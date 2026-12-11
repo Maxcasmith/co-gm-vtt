@@ -7,9 +7,8 @@ import RunEncounter from './RunEncounter.tsx';
 import GmCreatureSheet from './GmCreatureSheet.tsx';
 import GmBossControls from './GmBossControls.tsx';
 import GmFightEnd from './GmFightEnd.tsx';
-import AwardXp from './AwardXp.tsx';
+import Rewards from './Rewards.tsx';
 import RequestCheck from './RequestCheck.tsx';
-import GiveItem from './GiveItem.tsx';
 
 let calls: { url: string; init?: RequestInit }[] = [];
 const reply = (url: string) => {
@@ -188,30 +187,6 @@ describe('GmFightEnd', () => {
   });
 });
 
-describe('AwardXp', () => {
-  it('gives the ticked characters the amount', async () => {
-    const user = userEvent.setup();
-    const onAward = vi.fn();
-    render(<AwardXp party={party} onAward={onAward} />);
-    const give = screen.getByRole('button', { name: 'Award XP' });
-    expect(give).toBeDisabled();
-    await user.click(screen.getByRole('checkbox', { name: 'Aria' }));
-    await user.type(screen.getByRole('spinbutton', { name: 'XP' }), '150');
-    await user.click(give);
-    expect(onAward).toHaveBeenCalledWith(['aria-id'], 150);
-  });
-
-  it('ticks everyone at once', async () => {
-    const user = userEvent.setup();
-    const onAward = vi.fn();
-    render(<AwardXp party={party} onAward={onAward} />);
-    await user.click(screen.getByRole('button', { name: 'Everyone' }));
-    await user.type(screen.getByRole('spinbutton', { name: 'XP' }), '50');
-    await user.click(screen.getByRole('button', { name: 'Award XP' }));
-    expect(onAward).toHaveBeenCalledWith(['aria-id', 'bex-id'], 50);
-  });
-});
-
 describe('RequestCheck', () => {
   it('asks a player for a skill check', async () => {
     const user = userEvent.setup();
@@ -236,49 +211,62 @@ describe('RequestCheck', () => {
   });
 });
 
-describe('GiveItem', () => {
-  it("hands a player a magic item from the game's library", async () => {
+describe('Rewards', () => {
+  const rewards = (onGive = vi.fn(), onAward = vi.fn(), platform: 'web' | 'desktop' = 'web') =>
+    render(<Rewards campaignId="ashen-vale" platform={platform} party={party} onGive={onGive} onAward={onAward} />);
+
+  it('gives XP to the hero picked, or to everyone', async () => {
+    const user = userEvent.setup();
+    const onAward = vi.fn();
+    rewards(vi.fn(), onAward);
+    const give = screen.getByRole('button', { name: 'Give' });
+    expect(give).toBeDisabled();
+    await user.type(screen.getByRole('spinbutton', { name: 'XP' }), '50');
+    await user.click(give);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'To' }), 'Aria');
+    await user.type(screen.getByRole('spinbutton', { name: 'XP' }), '150');
+    await user.click(give);
+    expect(onAward.mock.calls).toEqual([[['aria-id', 'bex-id'], 50], [['aria-id'], 150]]);
+  });
+
+  it('gives coins of every denomination, one gift each to everyone', async () => {
     const user = userEvent.setup();
     const onGive = vi.fn();
-    render(<GiveItem campaignId="ashen-vale" platform="web" party={party} onGive={onGive} />);
-    await waitFor(() => expect(screen.getByRole('option', { name: 'Ring of the Five Winds' })).toBeInTheDocument());
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Item' }), 'Ring of the Five Winds');
+    rewards(onGive, vi.fn(), 'desktop');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Reward' }), 'Currency');
+    expect(screen.queryByRole('spinbutton', { name: 'XP' })).toBeNull();
+    await user.type(screen.getByRole('spinbutton', { name: 'platinum' }), '2');
+    await user.type(screen.getByRole('spinbutton', { name: 'bronze' }), '30');
     await user.click(screen.getByRole('button', { name: 'Give' }));
-    expect(onGive).toHaveBeenCalledWith({ player: 'Aria', magicItemId: 'ring' });
+    expect(onGive.mock.calls).toEqual([[{ player: 'Aria', coins: { platinum: 2, bronze: 30 } }], [{ player: 'Bex', coins: { platinum: 2, bronze: 30 } }]]);
+  });
+
+  it("finds an item by name, off the list or from the game's magic items", async () => {
+    const user = userEvent.setup();
+    const onGive = vi.fn();
+    rewards(onGive);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'To' }), 'Aria');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Reward' }), 'Item');
+    await waitFor(() => expect(document.querySelector('datalist option[value="Ring of the Five Winds"]')).not.toBeNull());
+    expect(calls.find(c => c.url.endsWith('/api/campaigns/ashen-vale/gm/items'))?.init?.credentials).toBe('include');
+    const search = screen.getByRole('combobox', { name: 'Item' });
+    await user.type(search, 'shortb');
+    expect(screen.getByRole('button', { name: 'Give' })).toBeDisabled(); // not a name yet
+    await user.type(search, 'ow');
+    await user.click(screen.getByRole('button', { name: 'Give' }));
+    await user.type(search, 'ring of the five winds');
+    await user.click(screen.getByRole('button', { name: 'Give' }));
+    expect(onGive.mock.calls).toEqual([[{ player: 'Aria', item: 'Shortbow' }], [{ player: 'Aria', magicItemId: 'ring' }]]);
   });
 
   it('picks up magic items saved after it opened', async () => {
     const user = userEvent.setup();
-    render(<GiveItem campaignId="ashen-vale" platform="web" party={party} onGive={() => {}} />);
-    await waitFor(() => expect(screen.getByRole('option', { name: 'Ring of the Five Winds' })).toBeInTheDocument());
+    rewards();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Reward' }), 'Item');
+    await waitFor(() => expect(document.querySelector('datalist option[value="Ring of the Five Winds"]')).not.toBeNull());
     const later = { id: 'cloak', name: 'Cloak of Protection', points: 4 };
     vi.mocked(fetch).mockImplementation(url => Promise.resolve(new Response(JSON.stringify(String(url).endsWith('/gm/magic-items') ? [later] : []), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     await user.click(screen.getByRole('combobox', { name: 'Item' }));
-    expect(await screen.findByRole('option', { name: 'Cloak of Protection' })).toBeInTheDocument();
-  });
-
-  it('hands a player an item off the list', async () => {
-    const user = userEvent.setup();
-    const onGive = vi.fn();
-    render(<GiveItem campaignId="ashen-vale" platform="web" party={party} onGive={onGive} />);
-    await waitFor(() => expect(screen.getByRole('option', { name: 'Shortbow' })).toBeInTheDocument());
-    expect(calls.find(c => c.url.endsWith('/api/campaigns/ashen-vale/gm/items'))?.init?.credentials).toBe('include');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Item' }), 'Shortbow');
-    await user.click(screen.getByRole('button', { name: 'Give' }));
-    expect(onGive).toHaveBeenCalledWith({ player: 'Aria', item: 'Shortbow' });
-  });
-
-  it('hands a player gold', async () => {
-    const user = userEvent.setup();
-    const onGive = vi.fn();
-    render(<GiveItem campaignId="ashen-vale" platform="desktop" party={party} onGive={onGive} />);
-    await user.type(screen.getByRole('spinbutton', { name: 'Gold' }), '25');
-    await user.click(screen.getByRole('button', { name: 'Give' }));
-    expect(onGive).toHaveBeenCalledWith({ player: 'Aria', gold: 25 });
-  });
-
-  it('gives nothing when nothing is picked', () => {
-    render(<GiveItem campaignId="ashen-vale" platform="desktop" party={party} onGive={() => {}} />);
-    expect(screen.getByRole('button', { name: 'Give' })).toBeDisabled();
+    await waitFor(() => expect(document.querySelector('datalist option[value="Cloak of Protection"]')).not.toBeNull());
   });
 });

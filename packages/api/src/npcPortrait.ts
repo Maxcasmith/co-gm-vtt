@@ -17,15 +17,24 @@ export const profileRace = (md: string): string => md.match(/\*\*(?:Race|Species
  * match, so "Half-Orc" is an Orc), a lineage the words name if any set has it, else any of that species' sets. Undefined
  * when the words name no species with faces. */
 export function choosePortrait(map: NpcFaceMap, race: string, gender: NpcFaceGender, slug: string): string | undefined {
-  const words = race.toLowerCase();
-  const species = [...SPECIES].sort((a, b) => b.length - a.length).find(s => new RegExp(`\\b${s.toLowerCase()}\\b`).test(words));
-  const sets = species ? map[species]?.[gender] ?? [] : [];
-  if (!species || !sets.length) return undefined;
-  const named = sets.filter(s => s.subspecies && words.includes(s.subspecies.toLowerCase()));
-  const pool = (named.length ? named : sets).flatMap(s => s.faces.map(f => faceUrl(species, gender, s.id, f)));
+  const pool = facesFor(map, race, gender);
   let h = 0;
   for (const ch of slug) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return pool.length ? pool[h % pool.length] : undefined;
+}
+
+/** Every face for `race` and `gender` (both genders when unknown): the species the words name (the longest match, so
+ * "Half-Orc" is an Orc), a lineage's sets first if the words name one. The GM's face picker (gm/faces) and
+ * choosePortrait. Empty when the words name no species with faces. */
+export function facesFor(map: NpcFaceMap, race: string, gender?: NpcFaceGender): string[] {
+  const words = race.toLowerCase();
+  const species = [...SPECIES].sort((a, b) => b.length - a.length).find(s => new RegExp(`\\b${s.toLowerCase()}\\b`).test(words));
+  if (!species) return [];
+  return (gender ? [gender] : (['Female', 'Male'] as const)).flatMap(g => {
+    const sets = map[species]?.[g] ?? [];
+    const named = sets.filter(s => s.subspecies && words.includes(s.subspecies.toLowerCase()));
+    return (named.length ? named : sets).flatMap(s => s.faces.map(f => faceUrl(species, g, s.id, f)));
+  });
 }
 
 /** `slug`'s portrait, picked and saved the first time their file gives a species and a gender. Never throws. */

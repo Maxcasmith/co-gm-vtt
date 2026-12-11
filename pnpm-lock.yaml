@@ -108,6 +108,9 @@ importers:
       cannon-es:
         specifier: ^0.20.0
         version: 0.20.0
+      dockview-react:
+        specifier: ^8.11.1
+        version: 8.11.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       react:
         specifier: ^19.2.0
         version: 19.2.7
@@ -2158,6 +2161,18 @@ packages:
 
   dezalgo@1.0.4:
     resolution: {integrity: sha512-rXSP0bf+5n0Qonsb+SVVfNfIsimO4HEtmnIpPHY8Q1UCzKlQrDMfdobr8nJOOsRgWCyMRqeSBQzmWUMq7zvVig==}
+
+  dockview-core@8.11.1:
+    resolution: {integrity: sha512-i/SeMMke/i08MdFO9DvQNR06dZNGBIzP/V3oKw8lhxaZDltjUkv97ch6RKSmMbIb54X4Dr3Edotcc+p+nUwfZw==}
+
+  dockview-react@8.11.1:
+    resolution: {integrity: sha512-52BlHgJ9KadQ33pQhHiM/lZDmPbSjNi/m8icpGr6Sr1UOtwUwcLQeLtVbz4bfFHaymTNn8Tn3o33XagNmGfIgg==}
+    peerDependencies:
+      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+      react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+
+  dockview@8.11.1:
+    resolution: {integrity: sha512-a5taS1AWXiyuqMzrzwouwW3nn6GIxUjnfNGKm2YLhQ+t+3k6Zb0S1lnEngwfWYX2wwctI5z0FT77/YxyuCArGA==}
 
   dom-accessibility-api@0.5.16:
     resolution: {integrity: sha512-X7BJ2yElsnOJ30pZF4uIIDfBEVgF4XEBxL9Bxhy6dnrm5hkzqmsWHGTiHqRiITNhMyFLyAiWndIJP7Z1NTteDg==}
@@ -5227,7 +5242,7 @@ snapshots:
       sirv: 3.0.2
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.1
-      vitest: 4.1.11(@types/node@22.20.0)(@vitest/ui@4.1.11)(jsdom@27.4.0(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.0)(esbuild@0.28.1)(tsx@4.22.4))
+      vitest: 4.1.11(@types/node@24.13.2)(@vitest/ui@4.1.11)(jsdom@27.4.0(@noble/hashes@1.8.0))(vite@6.4.3(@types/node@24.13.2)(lightningcss@1.33.0)(tsx@4.22.4))
 
   '@vitest/utils@4.1.11':
     dependencies:
@@ -5505,6 +5520,18 @@ snapshots:
     dependencies:
       asap: 2.0.6
       wrappy: 1.0.2
+
+  dockview-core@8.11.1: {}
+
+  dockview-react@8.11.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7):
+    dependencies:
+      dockview: 8.11.1
+      react: 19.2.7
+      react-dom: 19.2.7(react@19.2.7)
+
+  dockview@8.11.1:
+    dependencies:
+      dockview-core: 8.11.1
 
   dom-accessibility-api@0.5.16: {}
 

@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { CombatLogEntries, useCombatLogEntries } from '../combatLogEntries.tsx';
+import type { CombatLogPayload } from '../events.ts';
+import { CombatLogEntries } from '../combatLogEntries.tsx';
 
-/** The Encounter Design tab's combat log: the fight's attacks, spells and rolls, as the players' log shows them (the
- * table's chat stays on the Table tab). */
-export default function GmCombatLog() {
-  const entries = useCombatLogEntries(true);
+/** The Combat Log window: the fight's attacks, spells and rolls, as the players' log shows them. The page collects
+ * them (`useCombatLogEntries`), so a hidden window loses none. */
+export default function GmCombatLog({ entries }: { entries: CombatLogPayload[] }) {
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => { if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [entries]);
   return (

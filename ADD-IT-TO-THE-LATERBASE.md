@@ -4299,3 +4299,35 @@ or send item changes over the GM socket instead of refetching.
 
 **Progress log:**
 - 2026-12-11: built with tests.
+
+### Co-GM windows: up to three maps drawing at once (2026-12-11)
+
+**What we accepted:** the GM seat's windows (docs/CO-GM.md, Windows) let the Game, World Map and Settlements windows
+show side by side, so up to three map canvases draw at once (the table's 3D/2D map, the world hex map, the town map).
+Hidden windows draw nothing, but nothing caps the visible ones, and the table map's canvas code keeps module-level
+caches (lighting, VFX masks) that assume one map at a time. Only one table map (`GmMap`) is ever mounted, so the caches
+aren't shared today.
+
+**Why deferred:** the world and town canvases are light 2D; a GM who lays out three maps chose to.
+
+**Trigger to revisit:** frame rate drops with several map windows up, or a second `GmMap` window is wanted (e.g. a
+scene editor beside the live table) — that needs the module-level canvas caches made per-map first.
+
+**Progress log:**
+- 2026-12-11: built with tests.
+
+
+### Co-GM folders: a settlement deleted from the tree leaves its town map (2026-12-11)
+
+**What we accepted:** the folder tree's right-click Delete (docs/CO-GM.md, Folders) removes a settlement as its place
+entity (`DELETE world/location/:slug`). Its drawn town map (`listTownMaps`) stays on disk: unlisted, since a settlement
+needs its place to show, but never cleaned up. There's no settlement delete route.
+
+**Why deferred:** a town map is small, and a GM deleting settlements is rare; a proper delete would also unpin it from
+the world map and drop its grids.
+
+**Trigger to revisit:** town maps piling up in a game's storage, or a settlement re-made with the same slug picking up
+the old drawn map — then add a settlement delete that removes the town map and its pin.
+
+**Progress log:**
+- 2026-12-11: accepted with the folder tree's right-click menu.

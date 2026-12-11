@@ -15,6 +15,7 @@ import { gmFireSetback, gmQueueLegendary } from '../coGm/bossControls.ts';
 import { revealCodex } from '../coGm/codex.ts';
 import { editWorldMap } from '../coGm/worldMapEdit.ts';
 import { moveParty } from '../coGm/partyMove.ts';
+import { townResident } from '../coGm/townResidents.ts';
 import { editTown, gmTown, undoTown } from '../coGm/townEdit.ts';
 import { broadcastWorldMap } from './worldMap.ts';
 import { getWorldMeta, readChatLog, readWorldMap, updateWorldMeta } from '../storage.ts';
@@ -73,14 +74,19 @@ export function registerGmSeat(socket: Socket, cid: string): void {
   socket.on('gm:fight:end', ({ how } = {} as never) => attempt('fight:end', () => endGmFight(cid, how)));
   socket.on('gm:xp', ({ characterIds, amount } = {} as never) => attempt('xp', () => giveXp(cid, characterIds, amount)));
   socket.on('gm:check', ({ player, skill, type } = {} as never) => attempt('check', () => gmCheck(cid, player, skill, type)));
-  socket.on('gm:give', ({ player, item, gold, magicItemId } = {} as never) => attempt('give', () => gmGive(cid, player, item, gold, magicItemId)));
+  socket.on('gm:give', ({ player, item, coins, magicItemId } = {} as never) => attempt('give', () => gmGive(cid, player, item, coins, magicItemId)));
   // The arena editor (chunk 2b): a live map's edits reach the table through dungeon:loaded; a library arena's only this seat.
   const showArena = (arena: Dungeon | null) => socket.emit('gm:arena', arena);
   // Stairs paired or unpaired change which scenes connect (chunk 4c).
   const pairs = (ops: unknown) => Array.isArray(ops) && ops.some((o: { op?: string }) => o?.op === 'linkStairs' || o?.op === 'unlinkStairs' || o?.op === 'remove');
-  socket.on('gm:arena:edit', ({ mapId, ops } = {} as never) => attempt('arena:edit', async () => { await editArena(cid, mapId, ops, showArena); if (pairs(ops)) showScenes(cid); }));
-  socket.on('gm:arena:undo', ({ mapId } = {} as never) => attempt('arena:undo', () => undoArena(cid, mapId, showArena)));
   const showList = async () => { socket.emit('gm:arenas', await listLibraryArenas(cid)); showScenes(cid); };
+  // A rename alone (the folder tree's) doesn't put that arena in the editor, and the library's names change with it.
+  const renameOnly = (ops: unknown) => Array.isArray(ops) && ops.length > 0 && ops.every((o: { op?: string }) => o?.op === 'rename');
+  socket.on('gm:arena:edit', ({ mapId, ops } = {} as never) => attempt('arena:edit', async () => {
+    await editArena(cid, mapId, ops, renameOnly(ops) ? () => {} : showArena);
+    if (renameOnly(ops)) await showList(); else if (pairs(ops)) showScenes(cid);
+  }));
+  socket.on('gm:arena:undo', ({ mapId } = {} as never) => attempt('arena:undo', () => undoArena(cid, mapId, showArena)));
   socket.on('gm:arena:new', ({ name } = {} as never) => attempt('arena:new', async () => { showArena(await newArena(cid, name)); await showList(); }));
   socket.on('gm:arena:open', ({ arenaId } = {} as never) => attempt('arena:open', async () => { showArena(await openLibraryArena(cid, arenaId)); }));
   socket.on('gm:arena:save', ({ mapId, name } = {} as never) => attempt('arena:save', async () => { await saveArenaCopy(cid, mapId, name); await showList(); }));
@@ -111,6 +117,11 @@ export function registerGmSeat(socket: Socket, cid: string): void {
   }));
   socket.on('gm:town:undo', ({ slug } = {} as never) => attempt('town:undo', async () => {
     io.to(gmRoom(cid)).emit('gm:town', { slug, town: await undoTown(cid, slug) });
+    await broadcastWorldMap(cid);
+  }));
+  // Always sent back, changed or not: the editor reads the town's people again on it.
+  socket.on('gm:town:resident', ({ slug, at, npc, here } = {} as never) => attempt('town:resident', async () => {
+    io.to(gmRoom(cid)).emit('gm:town', { slug, town: await townResident(cid, slug, at, npc, here) });
     await broadcastWorldMap(cid);
   }));
   socket.on('gm:party:move', ({ track, to } = {} as never) => attempt('party:move', async () => {

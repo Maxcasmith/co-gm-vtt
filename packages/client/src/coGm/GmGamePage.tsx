@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import type { DockviewApi } from 'dockview-react';
 import { io, type Socket } from 'socket.io-client';
-import { GM_SENDER, PERMANENT_GROUP_TRACKS, isWorldMapPoint, type GmTreeItem, type ChatPayload, type ClientToServerEvents, type Dungeon, type GmPaletteProp, type GmScenes, type GmState, type GroupColor, type TownMap, type WorldMapState } from 'shared';
+import { GM_SENDER, PERMANENT_GROUP_TRACKS, isWorldMapPoint, type GmTreeItem, type GmTreeKind, type ChatPayload, type ClientToServerEvents, type Dungeon, type GmPaletteProp, type GmScenes, type GmState, type GroupColor, type TownMap, type WorldMapState } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { useAppMeta } from '../AppMetaContext.tsx';
 import { setSessionRunning } from '../sessionControl.ts';
@@ -13,24 +14,26 @@ import GmItemBuilder from './GmItemBuilder.tsx';
 import GmCatalog from './GmCatalog.tsx';
 import SettlementNotes from './SettlementNotes.tsx';
 import GmNpcs from './GmNpcs.tsx';
-import NpcSidebar from './NpcSidebar.tsx';
+import GmNpcsAi from './GmNpcsAi.tsx';
 import { useWorldEditor } from './useWorldEditor.ts';
 import { useEncounterDesign } from './useEncounterDesign.ts';
-import GmStoryboards from './GmStoryboards.tsx';
+import { useGmStoryboards } from './GmStoryboards.tsx';
 import GmWorldCanvas from './GmWorldCanvas.tsx';
 import WorldMapEditor from './WorldMapEditor.tsx';
 import { useWorldMapEditor } from './useWorldMapEditor.ts';
 import GmTownCanvas from './GmTownCanvas.tsx';
 import GmTree from './GmTree.tsx';
+import GmDock, { type GmWindowBody } from './GmDock.tsx';
+import { openWindow, type GmWindowId } from './gmWindows.ts';
 import TownEditor from './TownEditor.tsx';
 import { TOWN_START, type TownHand } from './townPress.ts';
 import GmFightEnd from './GmFightEnd.tsx';
 import EncounterDesign from './EncounterDesign.tsx';
 import RunEncounter from './RunEncounter.tsx';
 import GmCombatLog from './GmCombatLog.tsx';
-import AwardXp, { type PartyMember } from './AwardXp.tsx';
+import { useCombatLogEntries } from '../combatLogEntries.tsx';
+import Rewards, { type PartyMember } from './Rewards.tsx';
 import RequestCheck from './RequestCheck.tsx';
-import GiveItem from './GiveItem.tsx';
 import { useGmFight } from './useGmFight.ts';
 import { useArenaEditor } from './useArenaEditor.ts';
 import { loadRuntimeTilesets } from '../dungeonThemes.ts';
@@ -44,20 +47,6 @@ import type { GmCamera } from '../canvasPress.ts';
 import '../styles/co-gm.css';
 
 const API = `http://${window.location.hostname}:3001`;
-
-type GmView = 'table' | 'scenes' | 'combat' | 'world' | 'town' | 'npcs' | 'storyboards' | 'catalog' | 'items';
-/** The header's tabs, most used first: what runs the session (the table, its fights, who the party meets, where they
- * are), then prep (scenes, the story, loot). Encounter Design builds fights; while one runs it is the table's map with
- * the fight controls beside it. */
-const VIEWS: { view: GmView; label: string }[] = [
-  { view: 'table', label: 'Table' }, { view: 'combat', label: 'Encounter Design' }, { view: 'npcs', label: 'NPCs and Factions' },
-  { view: 'town', label: 'Settlements' }, { view: 'world', label: 'World Map' }, { view: 'scenes', label: 'Scenes' },
-  { view: 'catalog', label: 'Plot Hooks, Quests & Puzzles' }, { view: 'storyboards', label: 'Storyboards' }, { view: 'items', label: 'Magic Items' },
-];
-/** Tabs whose sidebar starts with the folder tree: the ones that work on what's in it. */
-const TREE_VIEWS: GmView[] = ['scenes', 'npcs', 'town', 'world', 'combat'];
-/** Tabs whose main area is the whole job: no sidebar beside it. */
-const NO_SIDEBAR: GmView[] = ['storyboards', 'catalog', 'items'];
 
 type Line = Pick<ChatPayload, 'text' | 'senderName' | 'timestamp'>;
 
@@ -82,10 +71,13 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   const [scenes, setScenes] = useState<GmScenes | null>(null);
   // Bumped when an encounter is saved or deleted: the sidebar's Run an Encounter fetches the list again.
   const [encountersSaved, setEncountersSaved] = useState(0);
-  // The magic item builder (chunk 3b): open or not.
-  // The world map (chunk 4a) or a town (chunk 4b): shown in place of the table while its editor is open, and the map
-  // and the open town as last sent.
-  const [view, setView] = useState<GmView>('table');
+  // The windows (docs/CO-GM.md, Windows): the dock, and which are showing (the front tab of each stack).
+  const dockRef = useRef<DockviewApi | null>(null);
+  const [showing, setShowing] = useState<GmWindowId[]>([]);
+  const pickRef = useRef<(id: GmWindowId) => void>(() => {});
+  // Up front, and picked: the Context window shows its tools even if it was already showing.
+  const show = (id: GmWindowId) => { if (dockRef.current) openWindow(dockRef.current, id); pickRef.current(id); };
+  // The world map (chunk 4a) and the open town (chunk 4b), as last sent.
   const [worldMap, setWorldMap] = useState<WorldMapState | null>(null);
   const [town, setTown] = useState<{ slug: string; town: TownMap } | null>(null);
   const [townHand, setTownHand] = useState<TownHand>(TOWN_START);
@@ -149,6 +141,9 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   // The NPCs tab: its grid and the sidebar's form share one editor, on people.
   const reveal = (key: string, players: string[]) => send('gm:codex:reveal', { key, players });
   const npcs = useWorldEditor(campaignId, platform, reveal, 'npc');
+  // A person placed in a settlement's building (gm:town back): the NPC grid and form read their Found at again.
+  const refreshNpcs = npcs.refresh;
+  useEffect(() => { if (town) void refreshNpcs('npc'); }, [town, refreshNpcs]);
   // The factions (NPCs and Factions) and the lore (World Map) editors, held here so the folder tree can open a faction,
   // and the world map's Factions layer reads the factions as last saved.
   const factionEd = useWorldEditor(campaignId, platform, reveal, 'faction');
@@ -156,27 +151,38 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   const factions = factionEd.lists.faction;
   // Encounter Design's state, held here so the folder tree can open an encounter in it.
   const encounterDesign = useEncounterDesign(campaignId, platform);
+  // The fight's log, kept here: the Combat Log window is drawn only while it's showing.
+  const combatLog = useCombatLogEntries(true);
+  const storyboards = useGmStoryboards({ campaignId, platform });
   const tracks = [...new Set<GroupColor>([...PERMANENT_GROUP_TRACKS, ...Object.keys(worldMap?.groupHexes ?? {}) as GroupColor[]])];
-  const openWorld = () => { setView('world'); send('gm:world:get'); };
-  const openTown = () => { setView('town'); send('gm:world:get'); };
+  // The world map is asked for whenever its window or the Settlements' comes up.
+  const mapShowing = showing.includes('world') || showing.includes('town');
+  useEffect(() => { if (mapShowing) send('gm:world:get'); }, [mapShowing]); // eslint-disable-line react-hooks/exhaustive-deps
   // A town asked for by the GM (or the folder tree): the Settlements tab then doesn't open on the party's own.
   const townAsked = useRef(false);
   const pickTown = (slug: string) => { townAsked.current = !!slug; setTownHand(h => ({ ...h, selected: null, draft: [] })); if (slug) send('gm:town:get', { slug }); };
   const setHand = (patch: Partial<TownHand>) => setTownHand(h => ({ ...h, ...patch }));
   const editTown = (ops: unknown[]) => town && send('gm:town:edit', { slug: town.slug, ops });
-  // The Town view opens on the town a group is in, once the map says which.
+  // The Settlements window opens on the town a group is in, once the map says which.
   const partyTown = Object.values(worldMap?.towns ?? {})[0];
+  const townShowing = showing.includes('town');
   useEffect(() => {
-    if (view === 'town' && !town && partyTown && !townAsked.current) pickTown(partyTown);
+    if (townShowing && !town && partyTown && !townAsked.current) pickTown(partyTown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, partyTown]);
+  }, [townShowing, partyTown]);
   /** A token clicked on the map is the target: a player's token is keyed by name there, their fighter by id. */
   const pick = (key: string) => {
     const entry = fight.order.find(e => e.id === key || (e.isPlayer && e.name === key));
     if (entry) setTarget({ id: entry.id, name: entry.name });
   };
-  // A fight starting (the GM's, or one the story opened) brings up its controls.
-  useEffect(() => { if (fight.inFight) setView('combat'); }, [fight.inFight]);
+  // A fight starting (the GM's, or one the story opened) brings up its controls in the Context window, with the Game's
+  // map up front (stacked with Encounter Design, the map would be hidden behind it).
+  useEffect(() => {
+    if (!fight.inFight) return;
+    show('combat');
+    show('game');
+    pickRef.current('combat');
+  }, [fight.inFight]); // eslint-disable-line react-hooks/exhaustive-deps
   const library = {
     onNew: (name: string) => send('gm:arena:new', { name }),
     onOpen: (arenaId: string) => send('gm:arena:open', { arenaId }),
@@ -190,23 +196,154 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   const bumpTree = () => setTreeBump(n => n + 1);
   useEffect(bumpTree, [arenas, encountersSaved, npcs.lists.npc, factions]);
   const [npcFolder, setNpcFolder] = useState<{ path: string; keys: string[] } | null>(null);
-  /** An item clicked in the tree: its tab, and it open there. */
+  /** An item clicked in the tree: its window up front, and it open there. */
+  /** The folder tree made, renamed or deleted one: the lists that show that kind read again. A scene's come back over
+   * the socket (gm:arenas), which bumps the tree itself. */
+  const treeChanged = (kind: GmTreeKind) => {
+    if (kind === 'npc') void npcs.refresh('npc');
+    if (kind === 'faction') void factionEd.refresh('faction');
+    if (kind === 'poi' || kind === 'settlement') void npcs.refresh('location');
+    if (kind === 'encounter') setEncountersSaved(n => n + 1);
+    if (kind !== 'scene') bumpTree();
+  };
   const openItem = (item: GmTreeItem) => {
     switch (item.kind) {
-      case 'scene': setView('scenes'); library.onOpen(item.id); return;
-      case 'npc': setView('npcs'); void npcs.open(item.id); return;
-      case 'faction': setView('npcs'); void factionEd.open(item.id); return;
-      case 'settlement': openTown(); pickTown(item.id); return;
+      case 'scene': show('scenes'); library.onOpen(item.id); return;
+      case 'npc': show('npcs'); void npcs.open(item.id); return;
+      case 'faction': show('npcs'); void factionEd.open(item.id); return;
+      case 'settlement': show('town'); pickTown(item.id); return;
       case 'poi':
-        openWorld();
+        show('world');
         // On the map: picked with Select. Not yet: in hand to pin.
         worldEditor.set(worldMap && isWorldMapPoint(worldMap, item.id) ? { layer: 'world', tool: 'select', selected: item.id, group: '' } : { layer: 'world', tool: 'poi', poi: item.id });
         return;
-      case 'encounter': setView('combat'); void encounterDesign.load(item.id); return;
+      case 'encounter': show('combat'); void encounterDesign.load(item.id); return;
     }
   };
   const turn = fight.inFight ? fight.turn : null;
   const block = turn ? fight.encounter?.find(e => e.id === turn.id) : undefined;
+
+  // The scene editor draws on the Game's map while the Scenes window is up: a library scene there, else the table's.
+  const editing = showing.includes('scenes');
+  // The map the scene editor works on: drawn in the Game window when it's showing, else in the Scenes window itself
+  // (stacked behind the Scenes tab, the Game can't show it). Only one is drawn: they share the camera.
+  const editMap = shown ? (
+    <>
+      <GmMap campaignId={campaignId} fight={fight} map={shown} offTable={!!libraryArena} onPick={pick} edit={editor.onPress} pen={editor.state.tool !== 'select'} cameraRef={cameraRef} />
+      <ArenaPreview cameraRef={cameraRef} preview={editor.preview} selected={editor.selected} />
+    </>
+  ) : <div className="gm-map" />;
+  const players = party.map(p => p.name);
+  const bodies: Partial<Record<GmWindowId, GmWindowBody>> = {
+    game: {
+      main: editing ? editMap : <GmMap campaignId={campaignId} fight={fight} map={fight.dungeon} offTable={false} onPick={pick} cameraRef={cameraRef} />,
+      // Its tools: the scene picker (the chat, rewards and logs have windows; checks are asked from the bar).
+      tools: scenes ? <ScenePicker board={scenes} send={send} /> : undefined,
+    },
+    adventure: {
+      tools: (
+        <section className="gm-panel gm-adventure-log" aria-label="Adventure log">
+          <div className="gm-feed" aria-live="polite">
+            {lines.length === 0 && <p className="gm-empty">Nothing said yet.</p>}
+            {lines.map((l, i) => (
+              <div key={`${l.timestamp}-${i}`} className={`gm-line ${l.senderName === GM_SENDER ? 'gm-line--gm' : ''}`}>
+                <span className="gm-line-sender">{l.senderName}</span>
+                <span className="gm-line-text">{l.text}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ),
+    },
+    rewards: {
+      tools: <Rewards campaignId={campaignId} platform={platform} party={party} onGive={gift => send('gm:give', gift)}
+        onAward={(characterIds, amount) => send('gm:xp', { characterIds, amount })} />,
+    },
+    combatlog: { tools: <GmCombatLog entries={combatLog} /> },
+    folders: {
+      tools: <GmTree campaignId={campaignId} platform={platform} version={treeBump} onOpen={openItem} onFolder={setNpcFolder}
+        actions={{ campaignId, platform, send }} onChanged={treeChanged} />,
+    },
+    combat: fight.inFight ? {
+      tools: (
+        <>
+          {turn && (
+            <GmCreatureSheet
+              turn={turn} block={block} target={target}
+              onAttack={attack => target && send('gm:creature:attack', { id: turn.id, attack, targetId: target.id })}
+              onAction={actionId => target && send('gm:creature:action', { id: turn.id, actionId, targetId: target.id })}
+              onReady={name => send('gm:creature:setpiece', { id: turn.id, name })}
+              onAuto={() => send('gm:creature:auto', { id: turn.id })}
+              onEnd={() => send('gm:turn:end')}
+            />
+          )}
+          {fight.encounter?.filter(e => e.isBoss && (e.setbacks?.length || e.legendaryActions)).map(boss => (
+            <GmBossControls
+              key={boss.id} boss={boss} target={target}
+              onSetback={() => send('gm:boss:setback', { id: boss.id })}
+              onLegendary={(option, targetId) => send('gm:creature:legendary', { id: boss.id, option, targetId })}
+            />
+          ))}
+          <GmFightEnd onEnd={how => send('gm:fight:end', { how })} />
+        </>
+      ),
+    } : {
+      mainClass: 'gm-pane gm-encounter',
+      main: <EncounterDesign campaignId={campaignId} platform={platform} d={encounterDesign} ai={{ dungeons: aiOn('dungeons'), images: aiOn('images') }} onSaved={() => setEncountersSaved(n => n + 1)} />,
+      tools: (
+        <>
+          <RunEncounter key={encountersSaved} campaignId={campaignId} platform={platform} arenas={arenas}
+            onStart={(encounterId, arenaId) => send('gm:fight:start', { picks: [{ encounterId, count: 1 }], ...(arenaId ? { arenaId } : {}) })} />
+        </>
+      ),
+    },
+    npcs: {
+      // The grids and the open one's form in the window itself; its AI tools in Context (Max, 2026-12-11).
+      main: <GmNpcs npcs={npcs} factions={factionEd} people={npcFolder ? npcs.lists.npc.filter(p => npcFolder.keys.includes(`npc/${p.slug}`)) : npcs.lists.npc}
+        folder={npcFolder?.path ?? null} onAll={() => setNpcFolder(null)} players={players} />,
+      tools: <GmNpcsAi npcs={npcs} factions={factionEd} worldOn={aiOn('world')} imagesOn={aiOn('images')} />,
+    },
+    town: {
+      main: town ? <GmTownCanvas town={town.town} map={worldMap} hand={townHand} setHand={setHand} onOps={editTown} /> : <div className="gm-map gm-town-canvas" />,
+      tools: (
+        <>
+          <TownEditor campaignId={campaignId} platform={platform} map={worldMap} town={town} hand={townHand} setHand={setHand} aiOn={aiOn('world')}
+            send={send} onPick={pickTown} onSaved={bumpTree} />
+          {town && <SettlementNotes campaignId={campaignId} platform={platform} slug={town.slug} />}
+        </>
+      ),
+    },
+    world: {
+      main: <GmWorldCanvas map={worldMap} onHex={worldEditor.onHex} onUndo={worldEditor.undo} onRelease={worldEditor.onRelease} picked={worldEditor.picked} selecting={worldEditor.hand.tool === 'select'} layer={worldEditor.hand.layer} onLayer={worldEditor.setLayer} factions={factions} />,
+      tools: (
+        <>
+          <WorldMapEditor campaignId={campaignId} platform={platform} map={worldMap} editor={worldEditor} aiOn={aiOn('world')} tracks={tracks}
+            scenes={scenes?.scenes ?? arenas} factions={factions} onPlacesSaved={bumpTree} send={send} />
+          <WorldEditor w={loreEd} players={players} />
+        </>
+      ),
+    },
+    scenes: {
+      main: showing.includes('game') ? undefined : editMap,
+      tools: shown ? (
+        <ArenaEditor
+          campaignId={campaignId} platform={platform} map={shown} editor={editor} arenas={arenas} offTable={!!libraryArena}
+          send={ops => send('gm:arena:edit', { mapId: shown.id, ops })}
+          onUndo={() => send('gm:arena:undo', { mapId: shown.id })}
+          library={library}
+          ai={{
+            dungeonsOn: aiOn('dungeons'), imagesOn: aiOn('images'),
+            onBuild: (brief, width, height) => send('gm:arena:ai:build', { brief, width, height }),
+            onDress: brief => send('gm:arena:ai:dress', { mapId: shown.id, brief }),
+            onDrawProp: prop => send('gm:arena:ai:prop', prop),
+          }}
+        />
+      ) : <ArenaLibrary offTable={false} {...library} />,
+    },
+    catalog: { mainClass: 'gm-pane', main: <GmCatalog campaignId={campaignId} platform={platform} aiOn={aiOn('world')} /> },
+    storyboards: { main: storyboards.builder, tools: storyboards.list },
+    items: { mainClass: 'gm-pane', main: <GmItemBuilder campaignId={campaignId} platform={platform} partyLevel={Math.max(1, ...party.map(p => p.level ?? 1))} /> },
+  };
 
   if (refused) {
     return (
@@ -224,126 +361,9 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
           <h1 className="gm-title">GM Seat</h1>
           <Button variant="outline" color="secondary" navigate={`/${campaignId}/lobby`}>&larr; Lobby</Button>
         </div>
-        <div className="gm-tabs" role="tablist" aria-label="Map shown">
-          {VIEWS.map(v => (
-            <button key={v.view} type="button" role="tab" className="gm-tab" aria-selected={view === v.view}
-              onClick={() => (v.view === 'world' ? openWorld() : v.view === 'town' ? openTown() : setView(v.view))}>{v.label}</button>
-          ))}
-        </div>
+        {fight.refusal && <p className="gm-refusal" role="alert">{fight.refusal}</p>}
       </header>
-      <div className="gm-body">
-        {view === 'world' ? (
-          <GmWorldCanvas map={worldMap} onHex={worldEditor.onHex} onUndo={worldEditor.undo} onRelease={worldEditor.onRelease} picked={worldEditor.picked} selecting={worldEditor.hand.tool === 'select'} layer={worldEditor.hand.layer} onLayer={worldEditor.setLayer} factions={factions} />
-        )
-          : view === 'town' ? (town ? <GmTownCanvas town={town.town} map={worldMap} hand={townHand} setHand={setHand} onOps={editTown} /> : <div className="gm-map gm-town-canvas" />)
-          : view === 'storyboards' ? <div className="gm-map"><GmStoryboards campaignId={campaignId} platform={platform} /></div>
-          : view === 'npcs' ? (
-            <div className="gm-map gm-pane">
-              <GmNpcs people={npcFolder ? npcs.lists.npc.filter(p => npcFolder.keys.includes(`npc/${p.slug}`)) : npcs.lists.npc} folder={npcFolder?.path ?? null} onAll={() => setNpcFolder(null)} open={npcs.entry?.slug || null} onOpen={npcs.open} onDelete={slug => npcs.remove('npc', slug)} />
-            </div>
-          ) : view === 'catalog' ? <div className="gm-map gm-pane"><GmCatalog campaignId={campaignId} platform={platform} aiOn={aiOn('world')} /></div>
-          : view === 'items' ? <div className="gm-map gm-pane"><GmItemBuilder campaignId={campaignId} platform={platform} partyLevel={Math.max(1, ...party.map(p => p.level ?? 1))} /></div>
-          : view === 'combat' && !fight.inFight ? (
-            // Out of a fight the tab's main area is the encounter designer.
-            <div className="gm-map gm-pane gm-encounter">
-              <EncounterDesign campaignId={campaignId} platform={platform} d={encounterDesign} ai={{ dungeons: aiOn('dungeons'), images: aiOn('images') }} onSaved={() => setEncountersSaved(n => n + 1)} />
-            </div>
-          ) : view === 'scenes' ? (
-            // The scene in the editor: one from the library, else the table's own map.
-            shown ? (
-              <>
-                <GmMap campaignId={campaignId} fight={fight} map={shown} offTable={!!libraryArena} onPick={pick} edit={editor.onPress} pen={editor.state.tool !== 'select'} cameraRef={cameraRef} />
-                <ArenaPreview cameraRef={cameraRef} preview={editor.preview} selected={editor.selected} />
-              </>
-            ) : <div className="gm-map" />
-          ) : <GmMap campaignId={campaignId} fight={fight} map={fight.dungeon} offTable={false} onPick={pick} cameraRef={cameraRef} />}
-        {/* Each tab has its own sidebar: what that tab's work needs, nothing else. Storyboards and Magic Items need
-            none: their whole job is the main area. */}
-        {!NO_SIDEBAR.includes(view) && <aside className="gm-side">
-          {fight.refusal && <p className="gm-refusal" role="alert">{fight.refusal}</p>}
-          {TREE_VIEWS.includes(view) && !(view === 'combat' && fight.inFight) && (
-            <GmTree campaignId={campaignId} platform={platform} version={treeBump} onOpen={openItem} onFolder={setNpcFolder} />
-          )}
-          {view === 'town' && (
-            <TownEditor campaignId={campaignId} platform={platform} map={worldMap} town={town} hand={townHand} setHand={setHand} aiOn={aiOn('world')}
-              send={send} onPick={pickTown} onSaved={bumpTree} />
-          )}
-          {view === 'town' && town && <SettlementNotes campaignId={campaignId} platform={platform} slug={town.slug} />}
-          {view === 'npcs' && (
-            <>
-              <NpcSidebar w={npcs} aiOn={aiOn('world')} players={party.map(p => p.name)} />
-              <WorldEditor w={factionEd} aiOn={aiOn('world')} players={party.map(p => p.name)} />
-            </>
-          )}
-          {view === 'world' && (
-            <>
-              <WorldMapEditor campaignId={campaignId} platform={platform} map={worldMap} editor={worldEditor} aiOn={aiOn('world')} tracks={tracks}
-                scenes={scenes?.scenes ?? arenas} factions={factions} onPlacesSaved={bumpTree} send={send} />
-              <WorldEditor w={loreEd} aiOn={aiOn('world')} players={party.map(p => p.name)} />
-            </>
-          )}
-          {view === 'scenes' && (shown ? (
-                <ArenaEditor
-                  campaignId={campaignId} platform={platform} map={shown} editor={editor} arenas={arenas} offTable={!!libraryArena}
-                  send={ops => send('gm:arena:edit', { mapId: shown.id, ops })}
-                  onUndo={() => send('gm:arena:undo', { mapId: shown.id })}
-                  library={library}
-                  ai={{
-                    dungeonsOn: aiOn('dungeons'), imagesOn: aiOn('images'),
-                    onBuild: (brief, width, height) => send('gm:arena:ai:build', { brief, width, height }),
-                    onDress: brief => send('gm:arena:ai:dress', { mapId: shown.id, brief }),
-                    onDrawProp: prop => send('gm:arena:ai:prop', prop),
-                  }}
-                />
-              ) : <ArenaLibrary offTable={false} {...library} />)}
-          {view === 'table' && scenes && <ScenePicker board={scenes} send={send} />}
-          {view === 'combat' && (fight.inFight ? (
-            <>
-              {turn && (
-                <GmCreatureSheet
-                  turn={turn} block={block} target={target}
-                  onAttack={attack => target && send('gm:creature:attack', { id: turn.id, attack, targetId: target.id })}
-                  onAction={actionId => target && send('gm:creature:action', { id: turn.id, actionId, targetId: target.id })}
-                  onReady={name => send('gm:creature:setpiece', { id: turn.id, name })}
-                  onAuto={() => send('gm:creature:auto', { id: turn.id })}
-                  onEnd={() => send('gm:turn:end')}
-                />
-              )}
-              {fight.encounter?.filter(e => e.isBoss && (e.setbacks?.length || e.legendaryActions)).map(boss => (
-                <GmBossControls
-                  key={boss.id} boss={boss} target={target}
-                  onSetback={() => send('gm:boss:setback', { id: boss.id })}
-                  onLegendary={(option, targetId) => send('gm:creature:legendary', { id: boss.id, option, targetId })}
-                />
-              ))}
-              <GmFightEnd onEnd={how => send('gm:fight:end', { how })} />
-            </>
-          ) : (
-            <RunEncounter key={encountersSaved} campaignId={campaignId} platform={platform} arenas={arenas}
-              onStart={(encounterId, arenaId) => send('gm:fight:start', { picks: [{ encounterId, count: 1 }], ...(arenaId ? { arenaId } : {}) })} />
-          ))}
-          {/* The fight's rolls; the table's chat stays on the Table tab. */}
-          {view === 'combat' && <GmCombatLog />}
-          {view === 'table' && (
-            <div className="gm-feed" aria-live="polite">
-              {lines.length === 0 && <p className="gm-empty">Nothing said yet.</p>}
-              {lines.map((l, i) => (
-                <div key={`${l.timestamp}-${i}`} className={`gm-line ${l.senderName === GM_SENDER ? 'gm-line--gm' : ''}`}>
-                  <span className="gm-line-sender">{l.senderName}</span>
-                  <span className="gm-line-text">{l.text}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {view === 'table' && (
-            <>
-              <RequestCheck party={party} onRequest={req => send('gm:check', req)} />
-              <GiveItem campaignId={campaignId} platform={platform} party={party} onGive={gift => send('gm:give', gift)} />
-              <AwardXp party={party} onAward={(characterIds, amount) => send('gm:xp', { characterIds, amount })} />
-            </>
-          )}
-        </aside>}
-      </div>
+      <GmDock campaignId={campaignId} bodies={bodies} onApi={(api, pick) => { dockRef.current = api; pickRef.current = pick; }} onShowing={setShowing} />
       <GmBar
         state={state}
         sessionRunning={sessionRunning}
@@ -351,6 +371,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
         onSwitch={(group, on) => send('gm:ai', { group, on })}
         onSay={text => send('gm:say', { text })}
         onSession={running => void setSessionRunning(campaignId, running, platform)}
+        check={<RequestCheck party={party} onRequest={req => send('gm:check', req)} />}
       />
     </div>
   );

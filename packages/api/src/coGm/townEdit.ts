@@ -6,6 +6,7 @@ import { TOWN_LINES, POI_MARKS, pointInPolygon, townCellOf, townGrid, townPointO
 import { listEntitySlugs, readEntity, readTownMap, readWorldMap, updateTownMap, writeEntityPart } from '../storage.ts';
 import { readWorld } from './worldEntities.ts';
 import { labelOf, renderProfile } from '../establishments/index.ts';
+import { renderPlaceProfile } from '../worldProfiles.ts';
 import { rollPremise } from './townPremise.ts';
 import { blankTown, POI_SIZE, townGates, townTier } from '../townMap.ts';
 import { nameTown } from '../townAddresses.ts';
@@ -124,6 +125,23 @@ async function apply(cid: string, map: WorldMapState, t: TownMap, op: TownOp, pe
       pending.made.push({ slug, name, md: renderProfile(est, name, t.slug) });
       pending.pins.push(slug);
       for (const o of t.buildings) if (o.place === slug) delete o.place;
+      b.place = slug;
+      return;
+    }
+    case 'house': {
+      // A plain house made a place of its own, named by its address, so people can be placed in it (townResidents.ts).
+      const b = building(t, op.at);
+      if (b.place) return;
+      const way = b.way !== undefined ? t.ways?.[b.way] : undefined;
+      const base = way && b.no !== undefined ? `${b.no} ${way.name}` : 'House';
+      const taken = new Set([...Object.values(map.locations).map(l => l.name), ...pending.made.map(m => m.name)]);
+      let name = base;
+      for (let k = 2; taken.has(name); k++) name = `${base} (${k})`;
+      const files = new Set(await listEntitySlugs(cid, 'location'));
+      let slug = '';
+      for (let k = 1; !slug || map.locations[slug] || files.has(slug) || pending.made.some(m => m.slug === slug); k++) slug = `${t.slug}-house-${k}`;
+      pending.made.push({ slug, name, md: renderPlaceProfile({ name, description: '', kind: 'house', in: t.slug, people: [], dmNotes: '' }) });
+      pending.pins.push(slug);
       b.place = slug;
       return;
     }

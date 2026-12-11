@@ -24,6 +24,9 @@ export type TownOp =
   | { op: "assign"; at: number; place: string | null }
   /** Try `n` of building `at`'s rolled premise (gm/town/:slug/premise), accepted: made a place and put in it. */
   | { op: "premise"; at: number; n: number }
+  /** Building `at` made a home of its own: a place named by its address ("3 Mill Street"), put in it. Its people are
+   * placed there with gm:town:resident. */
+  | { op: "house"; at: number }
   /** Everything drawn gone but the gates. */
   | { op: "clear" };
 

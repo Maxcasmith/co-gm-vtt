@@ -1,0 +1,43 @@
+/* The GM seat's windows (coGm/GmDock.tsx): dockview's abyss theme in the seat's own colours. */
+.gm-page .dockview-theme-abyss {
+  --dv-group-view-background-color: var(--bg);
+  --dv-tabs-and-actions-container-background-color: var(--surface);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--bg);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--surface);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--bg);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--surface);
+  --dv-tab-divider-color: var(--border);
+  --dv-separator-border: var(--border);
+  --dv-activegroup-visiblepanel-tab-color: var(--gold);
+  --dv-paneview-active-outline-color: var(--gold);
+  --dv-drag-over-background-color: rgba(201, 168, 76, 0.25);
+  --dv-active-sash-color: var(--gold);
+}
+.gm-dock { flex: 1; min-height: 0; }
+/* A tall stack's tabs (GmDock fitTabs): a list down its left side, read level — dockview turns them sideways. */
+.gm-page .dv-groupview-header-vertical { width: 150px; }
+.gm-page .dv-groupview-header-vertical .dv-tab { writing-mode: horizontal-tb; width: 100%; height: auto; padding: 6px 8px; }
+.gm-page .dv-groupview-header-vertical .dv-default-tab { justify-content: space-between; }
+.gm-dock-bar { display: flex; align-items: center; gap: 8px; padding: 4px 20px; }
+.gm-windows-menu { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; }
+
+/* One window: its main area (a map, a grid, a designer) and its tools beside it; the tools go below when it's narrow. */
+.gm-window { height: 100%; container-type: inline-size; background: var(--bg); }
+.gm-window-body { height: 100%; display: flex; overflow: hidden; }
+.gm-window-main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; overflow: hidden; }
+.gm-window-main.gm-pane { overflow-y: auto; }
+.gm-window-tools {
+  width: min(400px, 45%); flex-shrink: 0; overflow-y: auto; padding: 12px 16px;
+  display: flex; flex-direction: column; gap: 12px; border-left: 1px solid var(--border); background: var(--surface);
+}
+.gm-window-tools:only-child { width: 100%; border-left: none; }
+@container (max-width: 640px) {
+  /* Only a main area with tools under it (a window of its own) stacks: a lone main area fills its window. */
+  .gm-window-body:has(> .gm-window-main):has(> .gm-window-tools) { flex-direction: column; overflow-y: auto; }
+  .gm-window-body:has(> .gm-window-tools) > .gm-window-main { flex: none; height: max(320px, 60cqw); }
+  /* Only below a main area: the body scrolls then. A window that's all tools (Context, Rewards) scrolls its tools. */
+  .gm-window-body:has(> .gm-window-main) > .gm-window-tools { width: auto; overflow-y: visible; border-left: none; border-top: 1px solid var(--border); }
+}
+/* The Context window: whose tools these are. */
+.gm-context-title { margin: 0; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.gm-window-note { margin: auto; padding: 16px; }

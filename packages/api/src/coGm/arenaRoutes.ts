@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import { propSizeXY, type CampaignGenre, type GmPaletteProp, type PropCatalogueEntry, type PropCategory } from 'shared';
 import { gmOnly } from './owner.ts';
 import { readPropCatalogue } from '../storageConfig.ts';
-import { listLibraryArenas, listUploads, readLibraryArena, readUpload, writeUpload } from '../storageArenas.ts';
+import { listLibraryArenas, listUploads, readLibraryArena, readUpload, uploadUrl, writeUpload } from '../storageArenas.ts';
 import { logError } from '../logger.ts';
 import { propSpriteUrl } from '../dungeon/propCatalogue.ts';
 
@@ -13,7 +13,6 @@ import { propSpriteUrl } from '../dungeon/propCatalogue.ts';
 /** Largest image the GM can upload. */
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const UPLOAD_FORMATS = new Set(['png', 'jpeg', 'webp']);
-export const uploadUrl = (cid: string, file: string) => `/api/campaigns/${cid}/gm/uploads/${file}`;
 
 /** A catalogued prop as the editor's palette shows it. */
 export function paletteEntry(genre: CampaignGenre, category: PropCategory, noun: string, entry: PropCatalogueEntry): GmPaletteProp {

@@ -1,11 +1,11 @@
-import type { GmTree, GmTreeItem } from 'shared';
+import type { GmTree } from 'shared';
 
 /** A row's id in the tree: a folder by its path, an item by its key. */
 export const folderId = (path: string) => `f:${path}`;
 
 export type TreeNode =
   | { type: 'folder'; id: string; path: string; name: string; children: TreeNode[] }
-  | { type: 'item'; id: string; item: GmTreeItem };
+  | { type: 'item'; id: string; item: GmTree['items'][number] };
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
 const sorted = (nodes: TreeNode[]) => nodes.sort((a, b) =>

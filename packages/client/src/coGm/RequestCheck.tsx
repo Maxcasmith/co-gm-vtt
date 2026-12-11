@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ABILITY_NAMES, SKILL_ABILITY, type CheckRequest } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
-import type { PartyMember } from './AwardXp.tsx';
+import type { PartyMember } from './Rewards.tsx';
 
 const ABILITIES = Object.values(ABILITY_NAMES);
 const SKILLS = Object.keys(SKILL_ABILITY).sort();

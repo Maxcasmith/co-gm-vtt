@@ -8,7 +8,7 @@ import { checkEncounter, partyMeasureFor, priceEncounter } from './encounterPric
 import { writeEncounter, writeUnit } from './encounterAi.ts';
 import { creatureOptions } from './fight.ts';
 import { GmRefusal } from './refusal.ts';
-import { uploadUrl } from './arenaRoutes.ts';
+import { uploadUrl } from '../storageArenas.ts';
 import { deleteGmEncounter, listGmEncounters, readGmEncounter, saveGmEncounter } from '../storageEncounters.ts';
 import { safe, writeUpload } from '../storageArenas.ts';
 import { CAMPAIGNS_DIR, getConfig, getWorldMeta, listCharacters } from '../storage.ts';

@@ -8,7 +8,8 @@ import { GmRefusal } from './refusal.ts';
 import { listWorld, readLore, worldKind } from './worldEntities.ts';
 
 // The world editors' AI helpers (docs/CO-GM.md, chunk 3), behind World Building (the Planning VDM's feature
-// worldGeneration): a whole entry from the GM's idea, the open entry's empty fields, or three of a faction's people.
+// worldGeneration): a whole entry from the GM's idea, the open entry's empty fields or one field again, three of a
+// faction's people, three people from an idea, or a faction that stands against the open one.
 // What comes back is forms for the GM to change and save — nothing is written here. Links the model makes to places
 // that don't exist are dropped, never invented.
 
@@ -41,7 +42,7 @@ const SHAPE: Record<GmWorldKind, Record<string, string>> = {
 const REFS: Partial<Record<string, true>> = { foundAt: true, in: true, region: true, seat: true };
 
 /** `slug`: the saved place the `places` part writes inside. */
-export interface WorldAiAsk { kind?: unknown; part?: unknown; idea?: unknown; form?: unknown; slug?: unknown }
+export interface WorldAiAsk { kind?: unknown; part?: unknown; idea?: unknown; form?: unknown; slug?: unknown; field?: unknown }
 
 function ideaOf(idea: unknown, needed: boolean): string {
   if ((idea === undefined || idea === null || idea === '') && !needed) return '';
@@ -76,24 +77,27 @@ const asJson = (kind: GmWorldKind) => JSON.stringify(SHAPE[kind], null, 1);
 export interface WorldContext { overview: string; places: { slug: string; name: string }[]; factions: string[]; people: string[] }
 
 /** The helper's prompt: stable text first, the world next, the GM's own words last (cache order). */
-export function worldPrompt(kind: GmWorldKind, part: GmWorldAiPart, world: WorldContext, mine: GmWorldForm | null, idea: string): string {
+export function worldPrompt(kind: GmWorldKind, part: GmWorldAiPart, world: WorldContext, mine: GmWorldForm | null, idea: string, field = ''): string {
   const { places, factions, people } = world;
-  const target = part === 'factionNpcs' ? 'npc' : kind;
+  const target = part === 'factionNpcs' || part === 'people' ? 'npc' : kind;
   const task = part === 'whole' ? `Write one ${kind === 'location' ? 'place' : kind === 'npc' ? 'person' : 'faction'} from the GM's idea, as this JSON:`
     : part === 'fill' ? 'Fill in the empty fields of the GM\'s entry below. Keep every field the GM already wrote as it is, and fit the new ones to it. Answer with the whole entry as this JSON:'
-      : part === 'places' ? `Write ${PLACES} places that lie inside the GM's place below, each a different sort of place, as {"places": [ ... ]} where each one is this JSON:`
-        : `Write ${MEMBERS} members of the GM's faction below, each different in role and temper, as {"npcs": [ ... ]} where each one is this JSON:`;
+      : part === 'field' ? `Write the GM's entry below a new "${field}", different from the one it has, that fits the rest of it. Answer as {"${field}": "..."}, where it is:`
+        : part === 'places' ? `Write ${PLACES} places that lie inside the GM's place below, each a different sort of place, as {"places": [ ... ]} where each one is this JSON:`
+          : part === 'people' ? `Write ${MEMBERS} people from the GM's idea, each different in role and temper, as {"npcs": [ ... ]} where each one is this JSON:`
+            : part === 'rival' ? 'Write one new faction that stands against the GM\'s faction below: it wants what that one wants, or works to stop it. Give it its own name, goals and methods, as this JSON:'
+              : `Write ${MEMBERS} members of the GM's faction below, each different in role and temper, as {"npcs": [ ... ]} where each one is this JSON:`;
   return [
     'You help a human game master build their tabletop world. Answer with JSON only, no other text.',
     'Write plainly and concretely. Stay consistent with the world below and contradict nothing in it.',
     task,
-    asJson(target),
+    part === 'field' ? JSON.stringify({ [field]: SHAPE[kind][field] }) : asJson(target),
     '',
     `The world: ${(world.overview || 'Not written yet.').slice(0, MAX_OVERVIEW)}`,
     `Places (slug: name): ${places.map(p => `${p.slug}: ${p.name}`).join('; ') || 'none yet'}`,
     `Factions: ${factions.join('; ') || 'none yet'}`,
     `People already in it (give new ones other names): ${people.join('; ') || 'none yet'}`,
-    ...(mine ? ['', `The GM's ${part === 'factionNpcs' ? 'faction' : part === 'places' ? 'place' : 'entry'}: ${JSON.stringify(mine)}`] : []),
+    ...(mine ? ['', `The GM's ${part === 'factionNpcs' || part === 'rival' ? 'faction' : part === 'places' ? 'place' : 'entry'}: ${JSON.stringify(mine)}`] : []),
     ...(idea ? ['', `The GM's idea: ${idea}`] : []),
   ].join('\n');
 
@@ -105,28 +109,32 @@ export async function writeWorldPart(cid: string, ask: WorldAiAsk): Promise<{ fo
   const part = GM_WORLD_AI_PARTS.find(p => p === ask.part);
   if (!part) throw new GmRefusal('Pick what to write');
   const kind = worldKind(ask.kind);
-  if (part === 'factionNpcs' && kind !== 'faction') throw new GmRefusal('Pick a faction to write its people');
+  if ((part === 'factionNpcs' || part === 'rival') && kind !== 'faction') throw new GmRefusal('Pick a faction first');
+  if (part === 'people' && kind !== 'npc') throw new GmRefusal('People are written as NPCs');
+  const field = part === 'field' ? ask.field : '';
+  if (part === 'field' && !(typeof field === 'string' && field in SHAPE[kind])) throw new GmRefusal('Pick a field to write again');
   const inside = part === 'places' ? ask.slug : undefined;
-  const idea = ideaOf(ask.idea, part === 'whole');
-  const mine = part === 'whole' ? null : openForm(kind, ask.form);
+  const fresh = part === 'whole' || part === 'people';
+  const idea = ideaOf(ask.idea, fresh);
+  const mine = fresh ? null : openForm(kind, ask.form);
 
   const [places, factions, people, lore] = await Promise.all([listWorld(cid, 'location'), listWorld(cid, 'faction'), listWorld(cid, 'npc'), readLore(cid)]);
   const slugs = new Set(places.map(p => p.slug));
   if (part === 'places' && (kind !== 'location' || typeof inside !== 'string' || !slugs.has(inside))) throw new GmRefusal('Pick a place to fill');
-  const prompt = worldPrompt(kind, part, { overview: lore.Overview, places, factions: factions.map(f => f.name), people: people.map(p => p.name) }, mine, idea);
+  const prompt = worldPrompt(kind, part, { overview: lore.Overview, places, factions: factions.map(f => f.name), people: people.map(p => p.name) }, mine, idea, field as string);
 
   const adapter = getFeatureProvider(await getConfig(), 'worldGeneration');
   return withUsageTags({ campaign: cid }, async () => {
-    if (part === 'factionNpcs') {
-      const faction = mine as GmFormOf['faction'];
-      const got = await focused('gm-world-faction-npcs', adapter, () => {}, prompt, raw => {
+    if (part === 'factionNpcs' || part === 'people') {
+      const faction = mine as GmFormOf['faction'] | null;
+      const got = await focused(part === 'people' ? 'gm-world-people' : 'gm-world-faction-npcs', adapter, () => {}, prompt, raw => {
         const list = (raw as { npcs?: unknown })?.npcs;
         if (!Array.isArray(list)) return 'Answer with {"npcs": [ ... ]}.';
         const forms = list.slice(0, MEMBERS).map(n => modelForm('npc', n, slugs)).filter((f): f is GmFormOf['npc'] => typeof f !== 'string');
         return forms.length ? forms : 'Give each one a name.';
       });
       if (!got) throw new GmRefusal(NOTHING);
-      return { forms: got.map(f => ({ ...f, faction: faction.name })) };
+      return { forms: faction ? got.map(f => ({ ...f, faction: faction.name })) : got };
     }
     if (part === 'places') {
       const got = await focused('gm-world-places', adapter, () => {}, prompt, raw => {
@@ -138,9 +146,21 @@ export async function writeWorldPart(cid: string, ask: WorldAiAsk): Promise<{ fo
       if (!got) throw new GmRefusal(NOTHING);
       return { forms: got.map(f => ({ ...f, in: inside as string })) };
     }
+    if (part === 'field') {
+      const key = field as string;
+      const got = await focused('gm-world-field', adapter, () => {}, prompt, raw => {
+        const v = (raw as Record<string, unknown> | null)?.[key];
+        if (typeof v !== 'string' || !v.trim()) return `Answer with {"${key}": "..."}.`;
+        // A link to a place that doesn't exist is dropped, never invented.
+        // Wrapped: a bare string back is read as the retry message.
+        return REFS[key] && !slugs.has(v.trim()) ? 'Use one of the listed place slugs.' : { text: v.trim().slice(0, MAX_FIELD) };
+      });
+      if (!got) throw new GmRefusal(NOTHING);
+      return { forms: [{ ...mine, [key]: got.text } as GmWorldForm] };
+    }
     const got = await focused(`gm-world-${part}`, adapter, () => {}, prompt, raw => modelForm(kind, part === 'fill' ? { name: (mine as { name: string }).name || undefined, ...(raw as object) } : raw, slugs));
     if (!got) throw new GmRefusal(NOTHING);
-    if (!mine) return { forms: [got] };
+    if (!mine || part === 'rival') return { forms: [got] };
     // The GM's own words always win: only what they left empty is filled.
     const kept = Object.fromEntries(Object.entries(mine).map(([k, v]) => [k, typeof v === 'string' && !v.trim() ? (got as unknown as Record<string, unknown>)[k] ?? v : v]));
     return { forms: [kept as unknown as GmWorldForm] };

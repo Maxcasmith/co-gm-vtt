@@ -21,6 +21,11 @@ const TOWN: TownMap = {
 const SETTLEMENTS = [
   { slug: 'ferrytown', name: 'Ferrytown', pinned: true }, { slug: 'old-mill', name: 'Old Mill', pinned: true }, { slug: 'ashford', name: 'Ashford', pinned: false },
 ];
+const PEOPLE = [
+  { kind: 'npc', slug: 'odile-varn', name: 'Odile Varn', role: 'Ferry keeper', foundAt: 'the-low-ferry' },
+  { kind: 'npc', slug: 'hale-morrow', name: 'Hale Morrow' },
+  { kind: 'npc', slug: 'bry-tallow', name: 'Bry Tallow', foundAt: 'old-mill' },
+];
 const PLACES = [{ kind: 'location', slug: 'the-low-ferry', name: 'The Low Ferry' }, { kind: 'location', slug: 'ferrytown', name: 'Ferrytown' }];
 let calls: { url: string; method: string; body?: Record<string, unknown> }[] = [];
 beforeEach(() => {
@@ -31,6 +36,7 @@ beforeEach(() => {
     calls.push({ url, method, body });
     const json = url.endsWith('/gm/settlements') ? (method === 'GET' ? SETTLEMENTS : { slug: 'brindle' })
       : url.endsWith('/gm/world/location') && method === 'GET' ? PLACES
+      : url.endsWith('/gm/world/npc') && method === 'GET' ? PEOPLE
       : url.endsWith('/premise') ? { type: 'cafe', label: 'cafe', lifestyle: 'Wealthy', exterior: `a cafe (wealthy) — try ${String(body?.n)}` }
         : url.endsWith('/gm/world/location/ferrytown') ? { kind: 'location', slug: 'ferrytown', form: { name: 'Ferrytown', description: '', kind: 'town', in: '', people: [], dmNotes: '' }, notes: '' }
           : url.endsWith('/gm/world/ai') ? { forms: [{ name: 'Gull Inn', description: '', kind: 'inn', in: 'ferrytown', people: [], dmNotes: '' }] }
@@ -95,6 +101,34 @@ describe('the town editor', () => {
     await waitFor(() => expect(screen.getByRole('option', { name: 'The Low Ferry' })).toBeTruthy());
     await userEvent.selectOptions(screen.getByLabelText('Place in it'), 'the-low-ferry');
     expect(send).toHaveBeenCalledWith('gm:town:edit', { slug: 'ferrytown', ops: [{ op: 'assign', at: 0, place: 'the-low-ferry' }] });
+  });
+
+  it("lists the picked building's people, and places someone in it or takes them out", async () => {
+    const user = userEvent.setup();
+    const send = vi.fn();
+    render(<TownEditor campaignId="c" platform="web" map={MAP} town={{ slug: 'ferrytown', town: { ...TOWN, buildings: [{ ...TOWN.buildings[0]!, place: 'the-low-ferry' }] } }}
+      hand={{ ...TOWN_START, selected: 0 }} setHand={vi.fn()} aiOn={false} send={send} onPick={vi.fn()} />);
+    const here = screen.getByRole('region', { name: 'People here' });
+    expect(await within(here).findByText('Odile Varn, Ferry keeper')).toBeInTheDocument();
+    expect(within(here).getAllByRole('listitem').map(li => li.textContent)).toEqual(['Odile Varn, Ferry keeper✕']);
+    await user.click(within(here).getByRole('button', { name: 'Take Odile Varn out' }));
+    expect(send).toHaveBeenLastCalledWith('gm:town:resident', { slug: 'ferrytown', at: 0, npc: 'odile-varn', here: false });
+    // Someone found elsewhere moves here; anyone can be added.
+    expect(within(here).getByRole('option', { name: 'Bry Tallow (moves here)' })).toBeInTheDocument();
+    await user.selectOptions(within(here).getByLabelText('Add a person'), 'hale-morrow');
+    await user.click(within(here).getByRole('button', { name: 'Add' }));
+    expect(send).toHaveBeenLastCalledWith('gm:town:resident', { slug: 'ferrytown', at: 0, npc: 'hale-morrow', here: true });
+  });
+
+  it("lets a plain house take people too (the server makes it a place)", async () => {
+    const user = userEvent.setup();
+    const { send } = setup({ selected: 0 });
+    const here = screen.getByRole('region', { name: 'People here' });
+    expect(within(here).getByText('No one here yet.')).toBeInTheDocument();
+    await waitFor(() => expect(within(here).getByRole('option', { name: 'Hale Morrow' })).toBeTruthy());
+    await user.selectOptions(within(here).getByLabelText('Add a person'), 'hale-morrow');
+    await user.click(within(here).getByRole('button', { name: 'Add' }));
+    expect(send).toHaveBeenLastCalledWith('gm:town:resident', { slug: 'ferrytown', at: 0, npc: 'hale-morrow', here: true });
   });
 
   it('rolls a premise, rolls again, and accepts the one shown', async () => {

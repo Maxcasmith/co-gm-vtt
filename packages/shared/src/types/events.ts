@@ -1,4 +1,5 @@
 import type { AiGroup, GmState } from "./aiGroups.ts";
+import type { Coins } from "./characterTraits.ts";
 import type { GmCreatureTurn, GmFightEnd, GmFightPick } from "./coGmFight.ts";
 import type { LegendaryOption } from "./gmBoss.ts";
 import type { CodexEntry } from "./gmWorld.ts";
@@ -628,8 +629,8 @@ export interface ClientToServerEvents {
   "gm:xp": (payload: { characterIds: string[]; amount: number }) => void;
   /** The GM's seat only: ask a player for a check (a skill, or an ability for a save). The GM says how it went. */
   "gm:check": (payload: { player: string; skill: string; type: "check" | "save" }) => void;
-  /** The GM's seat only: hand a player an item (by name) and/or gold. */
-  "gm:give": (payload: { player: string; item?: string; magicItemId?: string; gold?: number }) => void;
+  /** The GM's seat only: hand a player an item (by name) and/or coins of any denomination. */
+  "gm:give": (payload: { player: string; item?: string; magicItemId?: string; coins?: Coins }) => void;
   /** The GM's seat only: change an arena — the live map with this id, else the library arena (docs/CO-GM.md). */
   "gm:arena:edit": (payload: { mapId: string; ops: ArenaOp[] }) => void;
   "gm:world:get": () => void;
@@ -639,6 +640,8 @@ export interface ClientToServerEvents {
   "gm:town:edit": (payload: { slug: string; ops: TownOp[] }) => void;
   /** Undoes the town's last edit (Ctrl+Z in the town editor). */
   "gm:town:undo": (payload: { slug: string }) => void;
+  /** An NPC placed in building `at` of the town (their Found at, its place — made for a plain house), or taken out. */
+  "gm:town:resident": (payload: { slug: string; at: number; npc: string; here: boolean }) => void;
   /** Puts a group in a scene (chunk 4c), or takes it off the scene it's in (null). */
   "gm:scene:table": (payload: { sceneId: string | null; track: GroupColor }) => void;
   /** Links a scene to a place on the world map, or unlinks it (null). */

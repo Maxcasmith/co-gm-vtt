@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { BoardStatus } from 'shared';
 import type { Platform } from '../AppMetaContext.tsx';
 import BoardBuilder from '../storyboard/BoardBuilder.tsx';
@@ -14,10 +14,11 @@ interface Props {
 const GAME = 'game';
 const STATUS_TEXT: Record<BoardStatus, string> = { none: 'not made yet', draft: 'draft', done: 'done' };
 
-/** The GM's storyboards (docs/CO-GM.md, chunk 5b), the GM seat's Storyboards tab: a narrow list of the game's opening
- * board and every hero's, each edged by how far it has got (red nothing saved, yellow draft, green plays), and the open
- * board's builder filling the rest. What's saved plays at the first session, as a generated board would. */
-export default function GmStoryboards({ campaignId, platform }: Props) {
+/** The GM's storyboards (docs/CO-GM.md, chunk 5b), the GM seat's Storyboards window: the list of the game's opening
+ * board and every hero's, each edged by how far it has got (red nothing saved, yellow draft, green plays) — the window's
+ * tools, shown in the Context window — and the open board's builder, the window itself. What's saved plays at the first
+ * session, as a generated board would. */
+export function useGmStoryboards({ campaignId, platform }: Props): { list: ReactNode; builder: ReactNode } {
   const [boards, setBoards] = useState<BoardListing[] | null>(null);
   const [open, setOpen] = useState<BoardListing | null>(null);
   const [error, setError] = useState('');
@@ -33,8 +34,8 @@ export default function GmStoryboards({ campaignId, platform }: Props) {
   useEffect(() => { void refresh(); }, [refresh]);
 
   const game = open?.who === GAME;
-  return (
-    <div className="gm-boards">
+  return {
+    list: (
       <nav className="gm-boards-list" aria-label="Storyboards">
         {error && <p className="gm-refusal" role="alert">{error}</p>}
         {boards?.map(b => (
@@ -42,6 +43,8 @@ export default function GmStoryboards({ campaignId, platform }: Props) {
             aria-label={`${b.name} (${STATUS_TEXT[b.status]})`} onClick={() => setOpen(b)}>{b.name}</button>
         ))}
       </nav>
+    ),
+    builder: (
       <div className="gm-boards-builder">
         {open && call ? (
           <BoardBuilder key={open.who} title={game ? 'The opening storyboard' : `${open.name}'s storyboard`} kind={game ? 'campaign' : 'character'}
@@ -50,6 +53,6 @@ export default function GmStoryboards({ campaignId, platform }: Props) {
               headers={gmHeaders(campaignId)} credentials={platform === 'web' ? 'include' : 'omit'} value={open.music} onChange={music => setOpen({ ...open, music })} />} />
         ) : <p className="gm-empty">Pick a storyboard. What plays at the first session: the game's opening, then each hero's backstory.</p>}
       </div>
-    </div>
-  );
+    ),
+  };
 }

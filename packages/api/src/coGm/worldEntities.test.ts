@@ -24,7 +24,7 @@ describe('saving and reading', () => {
     const slug = await saveWorld(SLUG, 'npc', { form: npc(), notes: '## Observed\n- Hums at work.' });
     expect(slug).toBe('odile-varn');
     expect(await readEntity(SLUG, 'npc', slug, ['profile'])).toContain('**Role:** Ferry keeper | **Race:** Human');
-    expect(await readWorld(SLUG, 'npc', slug)).toEqual({ kind: 'npc', slug, form: npc(), notes: '## Observed\n- Hums at work.' });
+    expect(await readWorld(SLUG, 'npc', slug)).toEqual({ kind: 'npc', slug, form: { ...npc(), portrait: expect.stringContaining('/api/npc-faces/') }, notes: '## Observed\n- Hums at work.' });
     expect(await listWorld(SLUG, 'npc')).toMatchObject([{ kind: 'npc', slug, name: 'Odile Varn', role: 'Ferry keeper', faction: 'Independent', portrait: expect.stringContaining('/api/npc-faces/') }]);
   });
 
@@ -35,12 +35,15 @@ describe('saving and reading', () => {
     expect((await readWorld(SLUG, 'npc', 'odile-varn'))!.form.role).toBe('Toll keeper');
   });
 
-  it("puts an NPC in their place's People here, and moves them when they move", async () => {
+  it("puts an NPC in their place's People here, and moves them when they're placed elsewhere", async () => {
     await saveWorld(SLUG, 'location', { form: place() });
     await saveWorld(SLUG, 'location', { form: place({ name: 'The Mill' }) });
     await saveWorld(SLUG, 'npc', { form: npc({ foundAt: 'the-low-ferry' }) });
     expect((await readWorld(SLUG, 'location', 'the-low-ferry'))!.form).toMatchObject({ people: ['odile-varn'] });
+    // Saved from the form, Found at stays: only placing them (a settlement's building) moves them.
     await saveWorld(SLUG, 'npc', { slug: 'odile-varn', form: npc({ foundAt: 'the-mill' }) });
+    expect((await readWorld(SLUG, 'npc', 'odile-varn'))!.form.foundAt).toBe('the-low-ferry');
+    await saveWorld(SLUG, 'npc', { slug: 'odile-varn', form: npc({ foundAt: 'the-mill' }) }, { placing: true });
     expect((await readWorld(SLUG, 'location', 'the-low-ferry'))!.form).toMatchObject({ people: [] });
     expect((await readWorld(SLUG, 'location', 'the-mill'))!.form).toMatchObject({ people: ['odile-varn'] });
   });
@@ -52,6 +55,19 @@ describe('saving and reading', () => {
     await saveWorld(SLUG, 'faction', { slug, form: faction() });
     expect((await readWorld(SLUG, 'faction', slug))!.form).toEqual(faction());
     await expect(saveWorld(SLUG, 'faction', { form: faction({ colour: 'red' }) })).rejects.toThrow('Pick a colour');
+  });
+
+  it("keeps an uploaded picture through a race change, refuses one from off-site, and drops it for a face again", async () => {
+    const pic = `/api/campaigns/${SLUG}/gm/uploads/0f8fad5b-d9cb-469f-a165-70867728950e.webp`;
+    const slug = await saveWorld(SLUG, 'npc', { form: npc({ portrait: pic }) });
+    expect((await readWorld(SLUG, 'npc', slug))!.form.portrait).toBe(pic);
+    expect((await listWorld(SLUG, 'npc')).find(p => p.slug === slug)).toMatchObject({ portrait: pic });
+    await saveWorld(SLUG, 'npc', { slug, form: npc({ race: 'Dwarf' }) });
+    expect((await readWorld(SLUG, 'npc', slug))!.form.portrait).toBe(pic);
+    await saveWorld(SLUG, 'npc', { slug, form: npc({ portrait: '' }) });
+    expect((await readWorld(SLUG, 'npc', slug))!.form.portrait).not.toBe(pic);
+    await expect(saveWorld(SLUG, 'npc', { slug, form: npc({ portrait: 'https://evil.example/x.png' }) })).rejects.toThrow('Upload the picture first');
+    await expect(saveWorld(SLUG, 'npc', { slug, form: npc({ portrait: '/api/campaigns/other/gm/uploads/0f8fad5b-d9cb-469f-a165-70867728950e.webp' }) })).rejects.toThrow('Upload the picture first');
   });
 
   it('refuses a missing name, a place that does not exist, and text that is too long', async () => {

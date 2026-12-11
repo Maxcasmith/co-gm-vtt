@@ -24,6 +24,7 @@ const townCanvas = vi.hoisted(() => ({ props: null as null | Record<string, unkn
 vi.mock('./GmTownCanvas.tsx', () => ({ default: (props: Record<string, unknown>) => { townCanvas.props = props; return null; } }));
 
 import GmGamePage from './GmGamePage.tsx';
+import { alerts, openTab, region, statuses } from './gmDockTesting.ts';
 import { AppMetaProvider } from '../AppMetaContext.tsx';
 
 const fakeSocket = {
@@ -123,38 +124,43 @@ describe('GM view', () => {
     expect(screen.getByRole('button', { name: 'Tag VDM Out' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('designs encounters in the main area, runs saved ones and shows the combat log beside it, not the chat', async () => {
+  it('designs encounters in the main area and runs saved ones; the chat, rewards and combat log have windows of their own', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole('tab', { name: 'Encounter Design' }));
+    const inWindow = (id: string) => document.querySelector<HTMLElement>(`[data-window="${id}"]`)!;
+    await openTab(user, 'Encounter Design');
     expect(screen.getByRole('region', { name: 'Encounter' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Run an encounter' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Combat log' })).toBeInTheDocument();
-    expect(screen.queryByText('Nothing said yet.')).toBeNull();
+    expect(within(inWindow('combat')).queryByRole('region', { name: 'Combat log' })).toBeNull();
+    expect(within(inWindow('adventure')).getByText('Nothing said yet.')).toBeInTheDocument();
+    await openTab(user, 'Combat Log');
+    expect(within(inWindow('combatlog')).getByText('Nothing rolled yet.')).toBeInTheDocument();
+    await openTab(user, 'Rewards');
+    expect(within(inWindow('rewards')).getByRole('region', { name: 'Rewards' })).toBeInTheDocument();
+    // Windows of their own: the Context window (behind Rewards) keeps the editor's tools.
+    await openTab(user, 'Context');
+    expect(within(inWindow('context')).getByRole('region', { name: 'Run an encounter' })).toBeInTheDocument();
   });
 
   it("each tab's sidebar holds only that tab's tools", async () => {
     const user = userEvent.setup();
     renderPage();
-    expect(screen.getByRole('region', { name: 'Request a check' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Lore' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Run an encounter' })).toBeNull();
-    await user.click(screen.getByRole('tab', { name: 'Encounter Design' }));
+    await openTab(user, 'Encounter Design');
     expect(screen.getByRole('region', { name: 'Run an encounter' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Request a check' })).toBeNull();
-    await user.click(screen.getByRole('tab', { name: 'World Map' }));
+    await openTab(user, 'World Map');
     expect(screen.queryByRole('region', { name: 'Run an encounter' })).toBeNull();
     expect(screen.getByRole('region', { name: 'Lore' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Factions' })).toBeNull();
-    expect(screen.queryByText('Nothing said yet.')).toBeNull();
-    await user.click(screen.getByRole('tab', { name: 'NPCs and Factions' }));
+    await openTab(user, 'NPCs and Factions');
     expect(screen.getByRole('region', { name: 'Factions' })).toBeInTheDocument();
   });
 
   it('has the lore on the World Map tab, and sends who knows an entry to the table', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole('tab', { name: 'World Map' }));
+    await openTab(user, 'World Map');
     await user.click((await screen.findAllByRole('button', { name: 'Aria knows it' }))[0]!);
     expect(sentOf('gm:codex:reveal')).toEqual([{ key: 'lore/Overview', players: ['Aria'] }]);
   });
@@ -162,67 +168,101 @@ describe('GM view', () => {
   it("has the magic item builder on its own tab, weighed against the party's level", async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole('tab', { name: 'Magic Items' }));
+    await openTab(user, 'Magic Items');
     await user.click(await screen.findByRole('button', { name: 'New Magic Item' }));
     await user.selectOptions(screen.getByLabelText('Start from a template'), 'Cloak of Protection');
-    expect(screen.queryByRole('status')).toBeNull(); // Uncommon suits level 3, the party's
-    expect(screen.queryByRole('region', { name: 'Request a check' })).toBeNull(); // no sidebar on this tab
-    await user.click(screen.getByRole('tab', { name: 'Table' }));
+    expect(statuses()).toEqual([]); // Uncommon suits level 3, the party's
+    expect(screen.queryByRole('region', { name: 'Rewards' })).toBeNull(); // no sidebar on this tab
+    await openTab(user, 'Scenes'); // the tab beside it in its stack
     expect(screen.queryByRole('region', { name: 'Magic items' })).toBeNull();
   });
 
   it("has the catalog of the game's plot hooks and puzzles on its own tab", async () => {
     const user = userEvent.setup();
     renderPage();
-    expect(screen.queryByRole('region', { name: 'Catalog' })).toBeNull();
-    await user.click(screen.getByRole('tab', { name: 'Plot Hooks, Quests & Puzzles' }));
-    expect(screen.getByRole('region', { name: 'Catalog' })).toBeInTheDocument();
+    expect(region('Catalog')).toBeNull();
+    await openTab(user, 'Plot Hooks, Quests & Puzzles');
+    expect(region('Catalog')).toBeInTheDocument();
   });
 
-  it('lists every storyboard in the game on its own tab', async () => {
+  it('has the storyboard builder on its own tab, and the list of every storyboard in the Context window', async () => {
     const user = userEvent.setup();
     renderPage();
-    expect(screen.queryByRole('region', { name: 'Storyboards' })).toBeNull();
-    await user.click(screen.getByRole('tab', { name: 'Storyboards' }));
-    expect(await screen.findByRole('button', { name: 'Opening (not made yet)' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Request a check' })).toBeNull(); // no sidebar on this tab
-    await user.click(screen.getByRole('tab', { name: 'Table' }));
-    expect(screen.queryByRole('region', { name: 'Storyboards' })).toBeNull();
+    expect(region('Storyboards')).toBeNull();
+    await openTab(user, 'Storyboards');
+    const context = document.querySelector<HTMLElement>('[data-window="context"]')!;
+    expect(await within(context).findByRole('button', { name: 'Opening (not made yet)' })).toBeInTheDocument();
+    expect(within(document.querySelector<HTMLElement>('[data-window="storyboards"]')!).queryByRole('navigation', { name: 'Storyboards' })).toBeNull();
+    await openTab(user, 'Game');
+    expect(region('Storyboards')).toBeNull();
   });
 
   it('opens the world map in place of the table, edits it with a click, and goes back', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole('tab', { name: 'World Map' }));
-    expect(sentOf('gm:world:get')).toHaveLength(1);
-    expect(screen.getByRole('region', { name: 'World Map' })).toBeInTheDocument();
+    await openTab(user, 'World Map');
+    await waitFor(() => expect(sentOf('gm:world:get')).toHaveLength(1));
+    expect(region('World Map')).toBeInTheDocument();
     const world = { seed: 's', blank: true, painted: { '0,0': 'plains' }, roads: [], locations: {}, groupHexes: {} };
     serverSends('gm:world', world);
     expect(worldCanvas.props?.map).toEqual(world);
     act(() => (worldCanvas.props!.onHex as (h: { q: number; r: number }) => void)({ q: 1, r: 0 }));
     expect(sentOf('gm:world:edit')).toEqual([{ ops: [{ op: 'paint', hexes: [{ q: 1, r: 0 }], terrain: 'plains' }] }]);
-    await user.click(screen.getByRole('tab', { name: 'Table' }));
-    expect(screen.queryByRole('region', { name: 'World Map' })).toBeNull();
+    await openTab(user, 'Game');
+    expect(region('World Map')).toBeNull();
   });
 
   it("puts a faction's colour on the world map once it's saved", async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole('tab', { name: 'World Map' }));
+    await openTab(user, 'World Map');
     await waitFor(() => expect(worldCanvas.props?.factions).toEqual([{ kind: 'faction', slug: 'the-rope-guild', name: 'The Rope Guild' }]));
-    await user.click(screen.getByRole('tab', { name: 'NPCs and Factions' }));
+    await openTab(user, 'NPCs and Factions');
     await user.click(within(await screen.findByRole('treeitem', { name: 'The Rope Guild, Faction' })).getByText('The Rope Guild'));
     fireEvent.change(await screen.findByLabelText('Map colour'), { target: { value: '#123456' } });
-    await user.click(within(screen.getByRole('region', { name: 'Factions' })).getByRole('button', { name: 'Save' }));
-    await user.click(screen.getByRole('tab', { name: 'World Map' }));
+    await user.click(within(screen.getByRole('region', { name: 'Faction' })).getByRole('button', { name: 'Save' }));
+    await openTab(user, 'World Map');
     await waitFor(() => expect(worldCanvas.props?.factions).toEqual([{ kind: 'faction', slug: 'the-rope-guild', name: 'The Rope Guild', colour: '#123456' }]));
   });
 
-  it('has the folder tree on the tabs that work on what is in it, and opens each item in its own tab', async () => {
+  it('reopens a closed window from the Windows menu, and Reset Layout brings back the default', async () => {
     const user = userEvent.setup();
     renderPage();
-    expect(screen.queryByRole('tree')).toBeNull(); // not on the Table
-    await user.click(screen.getByRole('tab', { name: 'World Map' }));
+    const tabs = () => screen.getAllByRole('tab').map(t => t.getAttribute('aria-label'));
+    expect(tabs()).toHaveLength(14);
+    await user.click(within(screen.getByRole('tab', { name: 'Magic Items' })).getByRole('button'));
+    expect(tabs()).not.toContain('Magic Items');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Open a window' }), 'Magic Items');
+    expect(screen.getByRole('tab', { name: 'Magic Items' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(within(screen.getByRole('tab', { name: 'Scenes' })).getByRole('button'));
+    await user.click(screen.getByRole('button', { name: 'Reset Layout' }));
+    expect(tabs()).toHaveLength(14);
+    expect(screen.getByRole('tab', { name: 'Game' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it("shows the picked tab's tools in the Context window, as the old sidebar did, and nowhere else even once it's closed", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const inWindow = (id: string, name: string) => document.querySelector(`[data-window="${id}"]`)!.querySelector(`[aria-label="${name}"]`);
+    // The Game's to start with (the scene picker, once there are scenes); the Game keeps its map.
+    await waitFor(() => expect(document.querySelector('[data-window="context"] .gm-context-title')).toHaveTextContent('Game'));
+    await openTab(user, 'World Map');
+    await waitFor(() => expect(inWindow('context', 'Lore')).not.toBeNull());
+    expect(inWindow('world', 'Lore')).toBeNull();
+    expect(document.querySelector('[data-window="context"] .gm-context-title')).toHaveTextContent('World Map');
+    // NPCs and Factions has its forms in itself, its AI tools in Context (here off: it says so).
+    await openTab(user, 'NPCs and Factions');
+    await waitFor(() => expect(within(document.querySelector<HTMLElement>('[data-window="context"]')!).getByText(/The AI is off for World Building and Images/)).toBeInTheDocument());
+    expect(inWindow('npcs', 'Factions')).not.toBeNull();
+    await openTab(user, 'World Map');
+    await user.click(within(screen.getByRole('tab', { name: 'Context' })).getByRole('button'));
+    await waitFor(() => expect(screen.queryByRole('tab', { name: 'Context' })).toBeNull());
+    expect(inWindow('world', 'Lore')).toBeNull();
+  });
+
+  it('has the folder tree in its own window, and opens each item in its own window', async () => {
+    const user = userEvent.setup();
+    renderPage();
     const item = async (name: string) => user.click(within(await screen.findByRole('treeitem', { name: new RegExp(`^${name},`) })).getByText(name));
     await item('Ferrytown');
     expect(screen.getByRole('tab', { name: 'Settlements' })).toHaveAttribute('aria-selected', 'true');
@@ -238,9 +278,9 @@ describe('GM view', () => {
     expect(screen.getByRole('tab', { name: 'NPCs and Factions' })).toHaveAttribute('aria-selected', 'true');
     await waitFor(() => expect(calls.some(c => c.url.endsWith('/gm/world/npc/odile-varn'))).toBe(true));
     // The folder clicked last: the grid shows its people only, till Show Everyone.
-    expect(screen.getByRole('heading', { name: 'In Act 1' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'NPCs in Act 1' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show Everyone' }));
-    expect(screen.queryByRole('heading', { name: 'In Act 1' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'NPCs in Act 1' })).toBeNull();
     await item('Crypt');
     expect(screen.getByRole('tab', { name: 'Scenes' })).toHaveAttribute('aria-selected', 'true');
     expect(sentOf('gm:arena:open')).toEqual([{ arenaId: 'crypt' }]);
@@ -249,8 +289,8 @@ describe('GM view', () => {
   it('opens a town in place of the table, draws in it, and goes back', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole('tab', { name: 'Settlements' }));
-    expect(sentOf('gm:world:get')).toHaveLength(1);
+    await openTab(user, 'Settlements');
+    await waitFor(() => expect(sentOf('gm:world:get')).toHaveLength(1));
     serverSends('gm:world', {
       seed: 's', blank: true, painted: {}, roads: [], groupHexes: {}, towns: { blue: 'ferrytown' },
       locations: { ferrytown: { name: 'Ferrytown', hex: { q: 0, r: 0 }, kind: 'settlement', known: false, revealed: false, aliases: [] } },
@@ -263,7 +303,7 @@ describe('GM view', () => {
     act(() => (townCanvas.props!.onOps as (ops: unknown[]) => void)([{ op: 'clear' }]));
     expect(sentOf('gm:town:edit')).toEqual([{ slug: 'ferrytown', ops: [{ op: 'clear' }] }]);
     expect(screen.getByRole('region', { name: 'Settlement editor' })).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'Table' }));
+    await openTab(user, 'Game');
     expect(screen.queryByRole('region', { name: 'Settlement editor' })).toBeNull();
   });
 
@@ -389,7 +429,7 @@ describe('GM view: running a fight', () => {
     renderPage();
     fightOn();
     act(() => gmProp().onPick!('Aria'));
-    expect(screen.getByText('Target: Aria')).toBeInTheDocument();
+    expect(await screen.findByText('Target: Aria')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Slam/ }));
     expect(sentOf('gm:creature:attack')).toEqual([{ id: 'z1', attack: 0, targetId: 'aria-id' }]);
   });
@@ -406,7 +446,7 @@ describe('GM view: running a fight', () => {
     const user = userEvent.setup();
     renderPage();
     fightOn();
-    await user.click(screen.getByRole('button', { name: 'Auto' }));
+    await user.click(await screen.findByRole('button', { name: 'Auto' }));
     await user.click(screen.getByRole('button', { name: 'End Turn' }));
     expect(sentOf('gm:creature:auto')).toEqual([{ id: 'z1' }]);
     expect(sentOf('gm:turn:end')).toHaveLength(1);
@@ -424,45 +464,55 @@ describe('GM view: running a fight', () => {
     renderPage();
     fightOn();
     serverSends('gm:refused', { reason: 'Aria is out of reach of its Slam' });
-    expect(screen.getByRole('alert')).toHaveTextContent('Aria is out of reach of its Slam');
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).toHaveTextContent('Aria is out of reach of its Slam');
   });
 
-  it('the fight controls are on the Encounter Design tab, and a fight starting opens it', () => {
+  it("a fight starting puts the Game's map up front and the fight's controls in the Context window", async () => {
     renderPage();
     serverSends('combat:state', false);
     expect(screen.queryByRole('region', { name: 'Run an encounter' })).toBeNull();
     fightOn();
-    expect(screen.getByRole('tab', { name: 'Encounter Design' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Game' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(document.querySelector('[data-window="context"] .gm-context-title')).toHaveTextContent('Encounter Design'));
   });
 
   it('out of a fight the GM can start one; in a fight, end it', async () => {
     const user = userEvent.setup();
     renderPage();
     serverSends('combat:state', false);
-    await user.click(screen.getByRole('tab', { name: 'Encounter Design' }));
+    await openTab(user, 'Encounter Design');
     await screen.findByRole('option', { name: 'Ambush at the ford (3 creatures)' });
     await user.selectOptions(screen.getByRole('combobox', { name: 'Encounter' }), 'ambush');
     await user.click(screen.getByRole('button', { name: 'Start Encounter' }));
     expect(sentOf('gm:fight:start')).toEqual([{ picks: [{ encounterId: 'ambush', count: 1 }] }]);
     fightOn();
+    await user.click(await screen.findByRole('button', { name: 'Won' }));
     expect(screen.queryByRole('button', { name: 'Start Encounter' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Won' }));
     expect(sentOf('gm:fight:end')).toEqual([{ how: 'won' }]);
     serverSends('combat:state', false);
+    expect(await screen.findByRole('button', { name: 'Start Encounter' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Zombie' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Start Encounter' })).toBeInTheDocument();
   });
 
   it('awards XP, asks for a check and gives an item to the party it fetched', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole('checkbox', { name: 'Aria' }));
+    await openTab(user, 'Rewards');
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'To' }), 'Aria');
     await user.type(screen.getByRole('spinbutton', { name: 'XP' }), '100');
-    await user.click(screen.getByRole('button', { name: 'Award XP' }));
+    await user.click(screen.getByRole('button', { name: 'Give' }));
     expect(sentOf('gm:xp')).toEqual([{ characterIds: ['aria-id'], amount: 100 }]);
+    // Asked from the bar: Request Check opens the form over the windows, and closes it again.
+    expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Request Check' }));
     await user.click(screen.getByRole('button', { name: 'Ask' }));
     expect(sentOf('gm:check')).toEqual([{ player: 'Aria', skill: 'Perception', type: 'check' }]);
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Item' }), 'Rope');
+    await user.click(screen.getByRole('button', { name: 'Request Check' }));
+    expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Reward' }), 'Item');
+    await waitFor(() => expect(document.querySelector('datalist option[value="Rope"]')).not.toBeNull());
+    await user.type(screen.getByRole('combobox', { name: 'Item' }), 'Rope');
     await user.click(screen.getByRole('button', { name: 'Give' }));
     expect(sentOf('gm:give')).toEqual([{ player: 'Aria', item: 'Rope' }]);
   });

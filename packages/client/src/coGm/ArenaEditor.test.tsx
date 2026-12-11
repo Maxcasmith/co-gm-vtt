@@ -12,6 +12,7 @@ const map = vi.hoisted(() => ({ props: null as null | Record<string, unknown> })
 vi.mock('../Canvas.tsx', () => ({ default: (props: Record<string, unknown>) => { map.props = props; return null; } }));
 
 import GmGamePage from './GmGamePage.tsx';
+import { openTab } from './gmDockTesting.ts';
 import { AppMetaProvider } from '../AppMetaContext.tsx';
 
 const fakeSocket = {
@@ -38,7 +39,7 @@ beforeEach(() => {
     if (init?.method === 'POST') posts.push({ url, body: JSON.parse(String(init.body)) });
     const body = url.endsWith('/api/config') ? { platform: 'desktop' }
       : url.endsWith('/party') ? []
-      : url.endsWith('/gm/items') ? []
+      : url.endsWith('/gm/items') || url.endsWith('/boards') ? []
       : url.endsWith('/api/tilesets/manifest') ? { crypt: { stone: ['/api/tilesets/crypt/stone/a.png'], moss: ['/api/tilesets/crypt/moss/a.png'] } }
       : url.endsWith('/gm/palette') ? { props: [{ setting: 'fantasy', tone: 'standard', category: 'containers', noun: 'iron-crate', url: '/api/props/fantasy/standard/iron-crate/sprite_01.png', sizeXY: [1, 1], cover: 'half' }] }
       : url.endsWith('/gm/bosses') || url.endsWith('/gm/bosses/parties') ? []
@@ -65,23 +66,25 @@ const press = (from: { x: number; y: number }, to = from) => act(() => {
 async function openEditor(d = hall()) {
   render(<AppMetaProvider><GmGamePage campaignId="vale" /></AppMetaProvider>);
   serverSends('dungeon:loaded', d);
-  await userEvent.click(await screen.findByRole('tab', { name: 'Scenes' }));
+  await screen.findByRole('tab', { name: 'Scenes' });
+  await openTab(userEvent, 'Scenes');
   return screen.getByRole('region', { name: 'Scene editor' });
 }
 const lastEdit = () => sentOf('gm:arena:edit').at(-1);
 
 describe('the arena editor', () => {
-  it('is its own tab, opening on the map the table is on; the Table has no editor', async () => {
+  it("is its own tab, editing the Game's map while it's showing", async () => {
     const panel = await openEditor();
     expect(within(panel).getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
+    await openTab(userEvent, 'Game'); // Scenes behind it, in the same stack
     expect(screen.queryByRole('region', { name: 'Scene editor' })).not.toBeInTheDocument();
     expect(map.props!.gm).toMatchObject({ edit: undefined });
   });
 
   it('with no map on the table, shows the scene library to start one, and the folder tree to open one', async () => {
     render(<AppMetaProvider><GmGamePage campaignId="vale" /></AppMetaProvider>);
-    await userEvent.click(await screen.findByRole('tab', { name: 'Scenes' }));
+    await screen.findByRole('tab', { name: 'Scenes' });
+    await openTab(userEvent, 'Scenes');
     const library = screen.getByRole('region', { name: 'Scene library' });
     expect(within(library).queryByRole('button', { name: 'Save Map as a Scene' })).toBeNull();
     await userEvent.click(within(await screen.findByRole('treeitem', { name: 'The Pit, Scene' })).getByText('The Pit'));
@@ -288,7 +291,7 @@ describe('the AI helpers', () => {
 describe('starting a fight', () => {
   it('can start a saved encounter on a saved arena', async () => {
     render(<AppMetaProvider><GmGamePage campaignId="vale" /></AppMetaProvider>);
-    await userEvent.click(screen.getByRole('tab', { name: 'Encounter Design' }));
+    await openTab(userEvent, 'Encounter Design');
     const run = await screen.findByRole('region', { name: 'Run an encounter' });
     await within(run).findByRole('option', { name: 'Ambush at the ford (3 creatures)' });
     await within(run).findByRole('option', { name: 'The Pit' });

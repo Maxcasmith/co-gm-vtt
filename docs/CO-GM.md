@@ -103,8 +103,8 @@ as it was, because tagging never writes the switches.
   (a "Game Master" line with `checkRequests` and no DC; the player's roll reaches the GM as `roll:result` and the GM says
   how it went; with a human GM at the table, `gateCache.ts` `humanGmAtTable`, `rollDcs.ts` infers no DC for a check or
   save that didn't name one, so no roll reads "success" or "failure" on its own),
-  `gm:give { player, item?, gold? }` (an item off the shops' full list, `GET /gm/items`, or gold, through
-  `applyEffects`).
+  `gm:give { player, item?, coins? }` (an item off the shops' full list, `GET /gm/items`, or `coins` — any of
+  platinum, gold, electrum, silver, bronze, each a whole number — through `applyEffects`).
 - **An API restart** drops the running session and the in-memory fight state. A fight brought back from its save has
   no turn order until its players rejoin (older behaviour, not 2a's); calling it off still reaches every player by
   name (`pendingPlayerNames`).
@@ -152,9 +152,12 @@ Any map the GM has on screen (the table's, or a saved arena) can be edited live,
   - `gm:arena:ai:prop { noun, description, category, width, height }` (Images): draws the prop into the game's
     setting and sends it back as `gm:prop`, in the GM's hand to place.
   - Probe: `api/experiments/arena-gen/brief-pool.ts` (local model).
-- **Client** (`client/src/coGm/`): the **Scenes** tab (beside Table) holds the editor — the Table tab only plays, with
-  its scene picker. Scenes shows the table's map, or the library scene open, and its sidebar is `ArenaEditor` (tools, `ArenaPalette`, `ArenaItemPanel`,
-  `ArenaLayers`, lighting, `ArenaAiHelpers`, `ArenaLibrary`). Presses on the map go to `useArenaEditor`
+- **Client** (`client/src/coGm/`): the **Scenes** window holds the editor's tools — the Table window only plays, with
+  its scene picker. While Scenes is showing, the Game window's map is the one edited (the table's, or the library scene
+  open) (see Windows below); the Scenes window is `ArenaEditor` (tools, `ArenaPalette`, `ArenaItemPanel`,
+  `ArenaLayers`, lighting, `ArenaAiHelpers`, `ArenaLibrary`). Its tools are the World Map's square icon buttons with
+  tooltips (`gm-icon-tools`, five to a row, shrinking in a narrow window); each layer row is its name, a gap, then
+  icon utilities with tooltips (hide 👁/◌, lock 🔓/🔒, raise, lower, remove) a little apart (Max, 2026-12-11). Presses on the map go to `useArenaEditor`
   (`arenaPress.ts` gestures, `arenaGeometry.ts` maths); `ArenaPreview` draws the drag and the selection with the
   Canvas's camera (`GmPress.cameraRef`). Rendering: `canvas/drawProps.ts` (a transformed prop fills its box at any
   angle), `canvas/groundCache.ts` `layeredTile`.
@@ -261,12 +264,37 @@ while a fight runs it is the table's map with the fight controls beside it.
 
 ## The world editors and the codex (chunk 3a)
 
-`WorldEditor` (`useWorldEditor`, `WorldForm`, `RevealPicker`, `WorldEntry`) shows one section, by its `tab` prop:
-Factions sits in the **NPCs and Factions** tab's sidebar, below the person's form (Max, 2026-12-11); Lore in the World
-Map tab's, below the map editor. People have their own **NPCs** tab (Max, 2026-12-06): the main area is a grid
-of cards (`GmNpcs`: face, name, role; grouped by faction, the unaffiliated last as Independent; ✕ deletes), and its
-sidebar (`NpcSidebar`) has New Person and the open person's form — the same `WorldEntry` the factions use. `listWorld`
-gives a person's `role`, `faction` and `portrait` for the grid. No world-events editor (Max, 2026-12-04): triage or the GM's own narration covers events.
+`WorldEditor` (`useWorldEditor`, `RevealPicker`) is the lore, in the World Map tab's tools below the map editor. People
+and factions share the **NPCs and Factions** window (`GmNpcs`, Max 2026-12-11), the forms in the window itself: two columns, the left split into a large **NPCs** row (a card each: face, name, role; grouped by faction, the
+unaffiliated last as Independent; ✕ deletes; New Person) over a small **Factions** row (a card each in its map colour;
+✕ deletes; New Faction), and on the right the form (`WorldEntry`, `WorldForm`) of whichever was opened last — here or
+from the folder tree. Narrow, the rows stack over the form. A person's Race (the SRD species), Gender (Male, Female) and Faction
+(Independent or one of the game's) are selects (`WorldForm`); a stored value matches its choice whatever its case, and
+one not on the list stays a choice. The tie to another faction is prose.
+
+A person's **picture** sits at the top of their form: click or drop an image, crop it (`ImageCropModal`), and it goes up
+with the game's uploads (`gm/uploads`) onto the form, saved with the person into their `meta.json` `portrait` — the
+same field the face sets fill. `saveWorld` takes only a face-set URL or this game's own upload URL; an uploaded picture
+stays through a race or gender change (a face is picked again), and `""` drops it for a face (Remove Picture). **Pick a
+Face** lists the face sets' faces for their race and gender (`GET /gm/faces?race&gender`, `facesFor` in
+`npcPortrait.ts`: the species the words name, a named lineage's sets first, both genders when unset); a click puts one
+on the form. Grid and form load pictures from the API host (`API`).
+
+**Found at is where the GM places them** (Max, 2026-12-11): the form shows it, greyed, never picked. A person saved over
+keeps the Found at they have (`saveWorld`); only placing them moves it (`placing`). The Settlements tab's picked building
+has **People here** (`TownEditor`): its people, ✕ to take one out (found nowhere), and Add a person (one found
+elsewhere moves). `gm:town:resident { slug, at, npc, here }` (`townResidents.ts`) — a plain house with no place is made
+one first by the `house` town op, named by its address ("3 Mill Street"; "House" off any street), kind house, inside the
+town, pinned with it. The GM always gets `gm:town` back, and the editor and the NPC grid read the people again on it
+(`GmWorldListing.foundAt`). A new person written by hand starts found nowhere.
+
+The window's **AI tools** are its Context tools (`GmNpcsAi`, Max 2026-12-11), behind World Building (Draw Picture behind
+Images): from an idea, Write a Person, Write Three People, Write a Faction; for the open person or faction, Fill Empty
+Fields and Write It Again (one picked field, the rest kept); a person's Draw Picture (`encounters/portrait`, from their
+gender, race, occupation and role); a faction's Write Its People and Write a Rival (a new faction against it, opened as
+a new draft). Written people list under Written people, each saved on its own. Nothing is saved till the GM saves it;
+what the AI writes brings its form forward. Server parts: `GM_WORLD_AI_PARTS` `field`, `people`, `rival` (`worldAi.ts`). `listWorld` gives a person's `role`, `faction` and
+`portrait` for the grid, a faction's `colour`. No world-events editor (Max, 2026-12-04): triage or the GM's own narration covers events.
 
 - **Same files as the Planning VDM** (`api/src/worldProfiles.ts`): one renderer per kind writes the profile the world
   passes always wrote (`worldGenCore.ts` `writeNpc`, `writeLocation`, the region's faction, and `routes/campaigns.ts`'s
@@ -306,8 +334,8 @@ level (`RARITY_LEVEL`), red past the players' 30-point cap ("Beyond Legendary").
 
 - Library (`storageGmItems.ts`, `gm-items/<id>.json`; `coGm/itemRoutes.ts`, GM only): `GET|POST /gm/magic-items`,
   `GET|DELETE /gm/magic-items/:id`. A design is cleaned by the players' reader (`readDesign`), so it plays the same.
-- Giving: `gm:give { player, magicItemId }` builds it with `itemFromDesign` (charges full); Give lists the library under
-  "Magic items".
+- Giving: `gm:give { player, magicItemId }` builds it with `itemFromDesign` (charges full); the Rewards window's item
+  search lists the library's names too (a magic item wins a name both lists have).
 
 ## The world map editor (chunk 4a)
 
@@ -333,7 +361,7 @@ place shown) with `WorldMapEditor` beside it. A click on a hex uses the tool in 
   places stay). The batch runs on a copy and is saved only if every change is allowed and no group stands in the sea.
   The GM gets the whole map as `gm:world` (also on `gm:world:get` and on every `broadcastWorldMap`); players get
   `map:state` as before. A place on the map can't be deleted from the world editor ("the world map" is a link).
-- **Panel** (`WorldMapEditor.tsx`): the tools are square icon buttons with tooltips, two to a row, as on the
+- **Panel** (`WorldMapEditor.tsx`): the tools are square icon buttons with tooltips, five to a row (Max, 2026-12-11), as on the
   Settlements tab. Two tools pin: **Settlements** (picks from `GET /gm/settlements`, pins as `settlement`) and **Points
   of Interest** (picks from the places that aren't settlements, pins as `site`); pick, then click a hex. "New Point of
   Interest" (`NewPoi.tsx`) writes one by hand (the place form, minus Inside), saved and put in hand to pin. What's inside a
@@ -398,7 +426,7 @@ named) with `TownEditor` beside it. It opens on the town a group is in; any sett
 - **Edits** (`coGm/townEdit.ts`, `gm:town:edit { slug, ops }`, shared `TownOp`): building (new, or moved, resized,
   turned), unbuild, line / unline (street, lane, wall, water; water needs three points), gate / ungate, poi (well,
   bell, shrine, other), assign (one of the GM's places into a building, pinned inside the town if it's on no map;
-  a place in another building moves), premise (below), clear (all but the gates). The batch is saved only if every
+  a place in another building moves), house (a plain house made a place, for People here), premise (below), clear (all but the gates). The batch is saved only if every
   change is allowed. Ctrl+Z in the editor sends `gm:town:undo { slug }` (`undoTown`): the town file as it stood before
   its last saved edit, up to 50 back, kept in memory only (a restart forgets them; places an edit made stay made).
   Delete (or Backspace) on a picked building sends unbuild. Then the streets are named and the buildings numbered again (a street whose ends didn't move keeps
@@ -533,11 +561,59 @@ routes). What's saved plays at the first session, as a generated board would.
   `boardOps.ts`; the calls are in `boardApi.ts`. Entry points: Edit Storyboard on the hero's sheet
   (`characterSheet/InfoTab.tsx`, only the hero's own login) and the GM seat's Storyboards tab (`coGm/GmStoryboards.tsx`).
 
+## Windows (Max, 2026-12-11)
+
+The GM seat has no tabs across the top: every part is a window (`coGm/GmDock.tsx`, `gmWindows.ts`, on dockview —
+`dockview-react`), arranged by the GM. Drag a tab to a window's edge to split it, onto its middle to stack the two (a
+stack is a tab strip), or out of a stack. A stack whose tabs overflow a row on top, taller than it's
+wide and at least 400px wide (side tabs take 150px), lists its tabs down its left side (`fitTabs`, `setHeaderPosition`,
+text kept level by `gm-dock.css`); otherwise tabs stay on top, past the edge in dockview's overflow chip. Close a window with its tab's ✕; the **Windows…** menu above the dock opens any window (or brings
+it up front), and **Reset Layout** puts back the default (Max's, 2026-12-11): the Game and every editor stacked on the left
+at most of the width, Folders over Context (Rewards behind it) in the middle, Adventure Log (Combat Log behind it) on the
+right. With the Game stacked behind the Scenes tab, the Scenes window draws the map it edits itself; a fight starting
+brings the Game's map up front and puts the fight's controls in Context. The layout is kept in this browser per game (`localStorage` `gm-layout:<campaign>`, saved on
+each change; one that won't load, or names a window the seat no longer has, is dropped for the default).
+
+- **The windows** (`GM_WINDOWS`): **Game** (the table's map — while the Scenes window is showing, the map the scene
+  editor works on — and as its tools the scene picker; there's no Table window), **Adventure Log** (the table's chat),
+  **Rewards** (`Rewards.tsx`, Max 2026-12-11: To — a hero or Everyone, one gift each; Reward — XP, Currency (every
+  denomination) or Item (a search over the shops' list and the game's magic items); Give), **Combat Log** (the fight's rolls — the page collects them, so a hidden window misses
+  none), **Folders**, **Encounter Design**
+  (out of a fight the designer with Run an Encounter and the combat log beside it; in one the creature sheet, boss
+  controls, End Fight and the log — a fight starting brings it up front), **NPCs and Factions**, **Settlements** (the
+  town map and its editor and notes), **World Map** (the map and its editor, and the lore), **Scenes**, **Plot Hooks,
+  Quests & Puzzles**, **Storyboards** (the open board's builder; the list of boards is its tools), **Magic Items**, and
+  **Context**. A window of its own (Folders, the logs, Rewards) lays its tools in itself, below its main area when the
+  window is narrow (a container query).
+- **Context** (Max, 2026-12-11): the seat's old right sidebar as its own window, moved wherever the GM likes. It
+  shows the tools of the tab picked last — Game (scene picker), Scenes (the scene editor), Encounter
+  Design, NPCs and Factions (its AI tools), Settlements, World Map, Storyboards; one with none says so — named at its top. Picked means its tab
+  clicked, a stack's front tab changing, or the page opening it (`show`: a folder item, a fight starting); a click
+  inside a window (a press on its map) isn't a pick. Folders, Adventure Log, Rewards and Combat Log are windows of their
+  own (`NOT_FOLLOWED`): Context never follows them.
+- **New windows reach old saves**: a save lists the windows the seat had (`known`); one added since is opened once on
+  load, and closing it after sticks. A tab's tools show only in Context
+  (Max, 2026-12-11), never in the tab — not even with Context closed (a tools-only window says where they are). A
+  followed tab gone from view hands Context to another showing one. The Folders keep their own tree.
+  Each window's body is a `GmWindowBody` (`main`, `tools`). A layout saved before Context existed gets it added once
+  (the save is marked `context: true` after); closing it after that sticks.
+- **Request Check** (Max, 2026-12-11): a button beside Say in the GM bar (`GmBar`, `check` prop) opens the Request a
+  Check form over the windows, as AI Switches does; one of the two popups is open at a time.
+- **Showing**: dockview keeps a hidden tab's React tree, so `GmWindow` draws a body only while its tab is the front one:
+  a window behind another fetches nothing and draws no map. The page knows which windows are showing (each stack's front
+  one): the world map is asked for when the World Map or Settlements window comes up, the party's town opens when
+  Settlements does.
+- **Delete on a tab**: dockview closes a focused tab on Delete/Backspace, so a tab clicked with the mouse lets go of
+  the focus — Delete then reaches the editors (the scene's picked item, the world map's).
+- **Tests**: `src/test/setup.ts` gives jsdom a `ResizeObserver`, a `localStorage` and a `PointerEvent` (dockview's tabs
+  switch on a primary-button pointerdown). `gmDockTesting.ts`: `openTab` clicks a tab and waits for its body; `region`,
+  `statuses` and `alerts` skip dockview's own (each stack is a region named for its front window; it announces layout
+  changes in status/alert regions).
+
 ## Folders (Max, 2026-12-11)
 
 One folder tree (`coGm/GmTree.tsx`, `gmTreeModel.ts`) over the game's scenes, NPCs, factions, settlements, points of
-interest and encounters, at the top of the sidebar on Scenes, NPCs and Factions, Settlements, World Map and Encounter
-Design (not during a fight). A folder can hold any kind. Folders are labels only: nothing moves on disk.
+interest and encounters, in its own Folders window (see Windows below). A folder can hold any kind. Folders are labels only: nothing moves on disk.
 
 - **Storage** (`api coGm/gmFolders.ts`): `gm-folders.json` — `folders` (every path, "Act 1/Ashford", empty ones too) and
   `placed` (item key `<kind>/<id>` to its folder, '' the top) and `defaults` (each kind's folder). Every game starts with
@@ -556,7 +632,16 @@ Design (not during a fight). A folder can hold any kind. Folders are labels only
   Drag items and folders onto a folder, onto an item (its folder) or the empty space (the top). Which folders are open
   is kept in this browser (`localStorage` `gm-tree-open:<campaign>`). Something made while a folder is picked is filed
   there on the tree's next fetch; anything else new (the AI's, in play) starts in its kind's folder.
-- **Opening** (`GmGamePage` `openItem`): a scene in Scenes (`gm:arena:open`), a person or faction in NPCs and Factions,
+- **Right-click** (Max, 2026-12-11; `GmTreeMenu.tsx`): on a folder — Create…, New Folder, Rename, Delete Folder; on an
+  item — Open, Create…, New Folder, Rename (in place, as a folder's), Delete (the thing itself, asked first: it can't be
+  undone); on the empty space — Create…, New Folder. F2 and Delete do the same on a picked item. **Create…** opens a
+  modal: any kind the tree lists, by name, made blank in the folder right-clicked (an item's: its folder) and opened in
+  its window to fill in. `gmTreeActions.ts` does each kind through the request its own editor uses: NPCs, factions and
+  points of interest `world/<kind>`, settlements `settlements`, encounters `encounters`, scenes `gm:arena:new` /
+  `gm:arena:edit` (a lone `rename` op doesn't put the arena in the editor, and sends the library again) /
+  `gm:arena:delete`. A rename is the stored entry with only its name changed; a place's rename reaches its world-map pin
+  (`saveWorld`). A settlement deleted from the tree goes as its place entity; its drawn town map stays on disk, unlisted.
+- **Opening** (`GmGamePage` `openItem`): the item's window brought up front (opened if closed), and the item in it — a scene in Scenes (`gm:arena:open`), a person or faction in NPCs and Factions,
   a settlement in Settlements, a point of interest on the World Map (Select on it, or the Points of Interest tool holding
   it when it isn't on the map), an encounter in Encounter Design. The faction and lore editors and Encounter Design's
   state are held by the page for this (`WorldEditor` takes `w`, `EncounterDesign` takes `d`).

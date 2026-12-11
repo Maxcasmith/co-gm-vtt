@@ -2,7 +2,13 @@
 // down the side with how far each has got, and the one picked open in the storyboard builder beside it.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import GmStoryboards from './GmStoryboards.tsx';
+import { useGmStoryboards } from './GmStoryboards.tsx';
+
+/** Both parts, as the seat lays them: the list (the Context window) and the builder (the Storyboards window). */
+function GmStoryboards(props: { campaignId: string; platform: 'desktop' }) {
+  const { list, builder } = useGmStoryboards(props);
+  return <>{list}{builder}</>;
+}
 
 const opened: { title: string; kind: string; hasPortrait?: boolean; music?: unknown; call?: unknown; onSaved?: () => void }[] = [];
 vi.mock('../storyboard/BoardBuilder.tsx', () => ({

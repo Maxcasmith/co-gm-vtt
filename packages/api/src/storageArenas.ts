@@ -6,6 +6,9 @@ import { campaignDir, writeCampaignFile } from './storage.ts';
 import { readCampaignFile } from './storageWorld.ts';
 import { getMediaStore, getTextStore } from './storage/index.ts';
 
+/** Where the table loads a GM upload (served by coGm/arenaRoutes.ts). */
+export const uploadUrl = (cid: string, file: string) => `/api/campaigns/${cid}/gm/uploads/${file}`;
+
 const LIBRARY = 'gm-arenas';
 const UPLOADS = 'uploads';
 

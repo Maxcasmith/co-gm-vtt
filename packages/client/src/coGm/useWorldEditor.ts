@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { blankWorldForm, type CodexReveals, type GmWorldAiPart, type GmWorldEntity, type GmWorldForm, type GmWorldKind, type GmWorldListing, type LoreSection } from 'shared';
+import { blankWorldForm, type CodexReveals, type GmUpload, type GmNpcForm, type GmWorldAiPart, type GmWorldEntity, type GmWorldForm, type GmWorldKind, type GmWorldListing, type LoreSection } from 'shared';
 import type { Platform } from '../AppMetaContext.tsx';
 import { gmFetch, gmPost } from './gmFetch.ts';
 
@@ -41,10 +41,17 @@ export function useWorldEditor(campaignId: string, platform: Platform, onReveal:
 
   return {
     tab, lists, entry, lore, codex, members, busy, error,
+    /** Reads one kind's list again (the folder tree made, renamed or deleted one). */
+    refresh,
     setTab: (t: WorldTab) => { setTab(t); setEntry(null); setMembers([]); setError(null); },
     newEntry: () => kind && (setEntry({ kind, slug: '', form: blankWorldForm(kind), notes: '' }), setMembers([])),
     open: (slug: string) => kind && run('open', async () => { setEntry(await gmFetch<GmWorldEntity>(campaignId, `world/${kind}/${slug}`, platform)); setMembers([]); }),
     edit: (form: GmWorldForm) => setEntry(e => e && { ...e, form }),
+    /** A person's picture (cropped, base64): kept with the game's uploads, on the form till it's saved. */
+    uploadPortrait: (base64image: string) => run('picture', async () => {
+      const made = await gmPost<GmUpload>(campaignId, 'uploads', { base64image }, platform);
+      setEntry(e => e && { ...e, form: { ...(e.form as GmNpcForm), portrait: made.url } });
+    }),
     setNotes: (notes: string) => setEntry(e => e && { ...e, notes }),
     save: () => entry && run('save', async () => {
       const { slug } = await gmPost<{ slug: string }>(campaignId, `world/${entry.kind}`, { ...(entry.slug ? { slug: entry.slug } : {}), form: entry.form, notes: entry.notes }, platform);
@@ -56,12 +63,33 @@ export function useWorldEditor(campaignId: string, platform: Platform, onReveal:
       if (entry?.slug === slug) setEntry(null);
       await refresh(k);
     }),
-    /** One AI helper: the whole entry or its empty fields go into the draft; a faction's people come back as forms. */
-    ai: (part: GmWorldAiPart, idea: string) => entry && run('ai', async () => {
-      const { forms } = await gmPost<{ forms: GmWorldForm[] }>(campaignId, 'world/ai', { kind: entry.kind, part, ...(idea.trim() ? { idea } : {}), ...(part === 'whole' ? {} : { form: entry.form }) }, platform);
-      if (part === 'factionNpcs') setMembers(forms);
-      // The AI writes the profile; a faction's chosen colour isn't part of it, so it stays.
-      else if (forms[0]) setEntry(e => e && { ...e, form: { ...forms[0]!, ...('colour' in e.form && e.form.colour ? { colour: e.form.colour } : {}) } as GmWorldForm });
+    /** One AI helper (docs/CO-GM.md, NPCs): a whole one from an idea, or a rival faction, opens as a new draft; the open
+     * one's empty fields, or one `field` again, go into its draft; a group of people come back as forms to save each. */
+    ai: (part: GmWorldAiPart, idea: string, field?: string) => {
+      const k = entry?.kind ?? kind;
+      const fresh = part === 'whole' || part === 'people';
+      if (!k || (!fresh && !entry)) return;
+      return run('ai', async () => {
+        const body = { kind: k, part, ...(idea.trim() ? { idea } : {}), ...(fresh ? {} : { form: entry!.form }), ...(field ? { field } : {}) };
+        const { forms } = await gmPost<{ forms: GmWorldForm[] }>(campaignId, 'world/ai', body, platform);
+        if (part === 'factionNpcs' || part === 'people') { setMembers(forms); return; }
+        if (!forms[0]) return;
+        if (part === 'whole' || part === 'rival') { setEntry({ kind: k, slug: '', form: forms[0], notes: '' }); setMembers([]); return; }
+        // The AI writes the profile; a faction's colour and a person's picture aren't part of it, so they stay.
+        setEntry(e => e && { ...e, form: { ...e.form, ...forms[0]! } as GmWorldForm });
+      });
+    },
+    /** The face sets' faces for the open person's race and gender (both when unset): Pick a Face. */
+    faces: () => {
+      const f = entry?.form as GmNpcForm | undefined;
+      return gmFetch<string[]>(campaignId, `faces?${new URLSearchParams({ race: f?.race ?? '', gender: f?.gender ?? '' })}`, platform);
+    },
+    /** The open person's picture drawn by the AI (the Images switch) from their name and look, on the form till saved. */
+    drawPortrait: () => entry?.kind === 'npc' && run('picture', async () => {
+      const f = entry.form as GmNpcForm;
+      const appearance = [[f.gender, f.race, f.occupation].filter(Boolean).join(' '), f.role].filter(Boolean).join(', ');
+      const { url } = await gmPost<{ url: string }>(campaignId, 'encounters/portrait', { name: f.name, appearance, isBoss: false }, platform);
+      setEntry(e => e && { ...e, form: { ...(e.form as GmNpcForm), portrait: url } });
     }),
     saveMember: (form: GmWorldForm) => run('save', async () => {
       await gmPost(campaignId, 'world/npc', { form }, platform);

@@ -1,5 +1,5 @@
 // The GM at the table: asking a player for a check (the GM then says how it went — no DC), and handing out items and
-// gold. Over real sockets on the spell fixture; no model call anywhere.
+// coins. Over real sockets on the spell fixture; no model call anywhere.
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
@@ -107,7 +107,7 @@ describe('gm:check', () => {
 });
 
 describe('gm:give', () => {
-  beforeEach(() => updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, gold: 0, inventory: (c.inventory ?? []).filter(i => i.name !== 'Shortbow' && i.name !== 'Wand of Sparks') })));
+  beforeEach(() => updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, gold: 0, silver: 0, inventory: (c.inventory ?? []).filter(i => i.name !== 'Shortbow' && i.name !== 'Wand of Sparks') })));
   const gold = async () => currencyAmount((await getCharacter(SLUG, idOf('Aria')))!, 'gold');
 
   it('hands the player a real item from the equipment list, with no model call', async () => {
@@ -135,19 +135,22 @@ describe('gm:give', () => {
     await deleteGmMagicItem(SLUG, 'wand-1');
   });
 
-  it('hands the player gold', async () => {
+  it('hands the player coins of any denomination', async () => {
     const gm = await gmSeat();
-    gm.s.emit('gm:give', { player: 'Aria', gold: 25 });
+    gm.s.emit('gm:give', { player: 'Aria', coins: { gold: 25, silver: 4 } });
     await sleep(800);
     expect(await gold()).toBe(25);
+    expect(currencyAmount((await getCharacter(SLUG, idOf('Aria')))!, 'silver')).toBe(4);
   });
 
   it.each<[string, unknown]>([
     ['nothing', { player: 'Aria' }],
-    ['a player not in this game', { player: 'Nobody', gold: 5 }],
+    ['a player not in this game', { player: 'Nobody', coins: { gold: 5 } }],
     ['an item that isn\'t on the list', { player: 'Aria', item: 'Vorpal Spoon' }],
-    ['negative gold', { player: 'Aria', gold: -5 }],
-    ['fractional gold', { player: 'Aria', gold: 1.5 }],
+    ['negative gold', { player: 'Aria', coins: { gold: -5 } }],
+    ['fractional gold', { player: 'Aria', coins: { gold: 1.5 } }],
+    ['a coin that isn\'t one', { player: 'Aria', coins: { doubloon: 5 } }],
+    ['no coins at all', { player: 'Aria', coins: {} }],
   ])('refuses %s', async (_what, payload) => {
     const gm = await gmSeat();
     gm.s.emit('gm:give', payload as never);
@@ -157,7 +160,7 @@ describe('gm:give', () => {
   });
 
   it('none of it is something a player socket can do', async () => {
-    aria.emit('gm:give' as never, { player: 'Aria', gold: 500 } as never);
+    aria.emit('gm:give' as never, { player: 'Aria', coins: { gold: 500 } } as never);
     aria.emit('gm:check' as never, { player: 'Aria', skill: 'Perception', type: 'check' } as never);
     await sleep(600);
     expect(await gold()).toBe(0);

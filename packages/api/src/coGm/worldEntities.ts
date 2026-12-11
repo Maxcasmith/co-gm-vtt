@@ -2,7 +2,9 @@ import path from 'path';
 import { GM_WORLD_FIELDS, GM_WORLD_KINDS, LORE_SECTIONS, type GmFormOf, type GmWorldEntity, type GmWorldKind, type GmWorldListing, type LoreSection } from 'shared';
 import { entityDir, listEntitySlugs, readEntity, readEntityMeta, updateEntityMeta, updateEntityPart, writeEntityPart } from '../storageEntities.ts';
 import { npcPortrait } from '../npcPortrait.ts';
-import { readCampaignFile, readQuests, readWorldMap } from '../storageWorld.ts';
+import { isFaceUrl } from '../npcFaces.ts';
+import { uploadUrl } from '../storageArenas.ts';
+import { readCampaignFile, readQuests, readWorldMap, updateWorldMap } from '../storageWorld.ts';
 import { getWorldMeta, updateCampaignFile } from '../storage.ts';
 import { getTextStore } from '../storage/index.ts';
 import { toSlug } from '../combat/dice.ts';
@@ -33,13 +35,14 @@ export async function listWorld(cid: string, kind: GmWorldKind): Promise<GmWorld
   const rows = await Promise.all(slugs.map(async slug => {
     const md = await readProfile(cid, kind, slug);
     if (md === null) return null;
-    const form = PARSE[kind](md) as { name: string; in?: string; role?: string; faction?: string };
+    const form = PARSE[kind](md) as { name: string; in?: string; role?: string; faction?: string; foundAt?: string };
     const meta = kind === 'location' ? {} : await readEntityMeta(cid, kind, slug);
     const portrait = kind === 'npc' ? meta.portrait : undefined;
     const colour = kind === 'faction' ? meta.colour : undefined;
     return {
       kind, slug, name: form.name || slug, ...(form.in ? { in: form.in } : {}),
       ...(form.role ? { role: form.role } : {}), ...(form.faction ? { faction: form.faction } : {}), ...(portrait ? { portrait } : {}),
+      ...(kind === 'npc' && form.foundAt ? { foundAt: form.foundAt } : {}),
       ...(colour ? { colour } : {}),
     };
   }));
@@ -50,8 +53,10 @@ export async function readWorld<K extends GmWorldKind>(cid: string, kind: K, slu
   if (!(await listEntitySlugs(cid, kind).catch(() => [] as string[])).includes(slug)) return null;
   const md = await readProfile(cid, kind, slug);
   if (md === null) return null;
-  const colour = kind === 'faction' ? (await readEntityMeta(cid, kind, slug)).colour : undefined;
-  return { kind, slug, form: { ...PARSE[kind](md), ...(colour ? { colour } : {}) }, notes: (await getTextStore().get(profileKey(cid, kind, slug, 'notes'))) ?? '' };
+  const meta = kind === 'location' ? {} : await readEntityMeta(cid, kind, slug);
+  const colour = kind === 'faction' ? meta.colour : undefined;
+  const portrait = kind === 'npc' ? meta.portrait : undefined;
+  return { kind, slug, form: { ...PARSE[kind](md), ...(colour ? { colour } : {}), ...(portrait ? { portrait } : {}) }, notes: (await getTextStore().get(profileKey(cid, kind, slug, 'notes'))) ?? '' };
 }
 
 /** The form as sent, checked field by field: every field text, none too long, a name. */
@@ -88,11 +93,16 @@ async function setPresent(cid: string, place: string, npc: string, here: boolean
 
 export interface WorldSave { slug?: unknown; form?: unknown; notes?: unknown }
 
-/** Writes the entity — new, or over `slug` — and returns its slug. */
-export async function saveWorld(cid: string, kind: GmWorldKind, save: WorldSave): Promise<string> {
+/** Writes the entity — new, or over `slug` — and returns its slug. A person saved over keeps the Found at they have:
+ * only `placing` (a settlement's building, townResidents.ts) moves them (Max, 2026-12-11). */
+export async function saveWorld(cid: string, kind: GmWorldKind, save: WorldSave, { placing = false } = {}): Promise<string> {
   const form = formOf(kind, save.form);
   const colour = kind === 'faction' ? (save.form as { colour?: unknown } | null)?.colour : undefined;
   if (colour !== undefined && colour !== '' && !(typeof colour === 'string' && /^#[0-9a-f]{6}$/i.test(colour))) throw new GmRefusal('Pick a colour');
+  // An NPC's picture: one of the face sets, or an image uploaded to this game (arenaRoutes.ts) — never a URL off-site.
+  const portrait = kind === 'npc' ? (save.form as { portrait?: unknown } | null)?.portrait : undefined;
+  const uploaded = (src: string) => src.startsWith(uploadUrl(cid, '')) && /^[0-9a-f-]{36}\.webp$/.test(src.slice(uploadUrl(cid, '').length));
+  if (portrait !== undefined && portrait !== '' && !(typeof portrait === 'string' && (isFaceUrl(portrait) || uploaded(portrait)))) throw new GmRefusal('Upload the picture first');
   if (save.notes !== undefined && (typeof save.notes !== 'string' || save.notes.length > MAX_NOTES)) throw new GmRefusal(`Keep the notes to ${MAX_NOTES} characters`);
   const places = new Set(await listEntitySlugs(cid, 'location').catch(() => [] as string[]));
   const refs = kind === 'npc' ? [(form as GmFormOf['npc']).foundAt] : kind === 'faction' ? [(form as GmFormOf['faction']).region, (form as GmFormOf['faction']).seat] : [(form as GmFormOf['location']).in];
@@ -109,7 +119,10 @@ export async function saveWorld(cid: string, kind: GmWorldKind, save: WorldSave)
     const prev = typeof save.slug === 'string' ? await readWorld(cid, kind, save.slug) : null;
     if (!prev) throw new GmRefusal('No such entry to save over');
     slug = prev.slug;
-    if (kind === 'npc') { old = prev as GmWorldEntity<'npc'>; was = old.form.foundAt; }
+    if (kind === 'npc') {
+      old = prev as GmWorldEntity<'npc'>; was = old.form.foundAt;
+      if (!placing) (form as GmFormOf['npc']).foundAt = was;
+    }
   }
   await writeEntityPart(cid, kind, slug, 'profile', RENDER[kind](form));
   if (typeof save.notes === 'string') await writeEntityPart(cid, kind, slug, 'notes', save.notes);
@@ -117,11 +130,20 @@ export async function saveWorld(cid: string, kind: GmWorldKind, save: WorldSave)
   if (kind === 'npc') {
     // Their face from the face sets, as world gen gives one (npcPortrait.ts) — picked again when race or gender changed.
     const n = form as GmFormOf['npc'];
-    if (old && (old.form.race !== n.race || old.form.gender !== n.gender)) await updateEntityMeta(cid, 'npc', slug, m => { delete m.portrait; });
+    // An uploaded picture stays: the GM chose it. A face is picked again when race or gender changed, or the upload went.
+    if (typeof portrait === 'string' && portrait) await updateEntityMeta(cid, 'npc', slug, m => { m.portrait = portrait; });
+    else if (portrait === '' || (old && !uploaded(old.form.portrait ?? '') && (old.form.race !== n.race || old.form.gender !== n.gender))) {
+      await updateEntityMeta(cid, 'npc', slug, m => { delete m.portrait; });
+    }
     await npcPortrait(cid, slug);
     const now = n.foundAt;
     if (was && was !== now) await setPresent(cid, was, slug, false);
     if (now) await setPresent(cid, now, slug, true);
+  }
+  // A place on the world map keeps its own copy of the name: renamed here, renamed there too.
+  if (kind === 'location' && (await readWorldMap(cid))?.locations[slug]?.name !== undefined) {
+    const name = form.name;
+    await updateWorldMap(cid, map => { const pin = map.locations[slug]; if (pin && pin.name !== name) pin.name = name; });
   }
   return slug;
 }

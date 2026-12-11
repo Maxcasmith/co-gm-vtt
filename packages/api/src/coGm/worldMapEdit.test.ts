@@ -57,6 +57,9 @@ describe('places', () => {
     ]);
     const map = (await readWorldMap(SLUG))!;
     expect(map.locations['the-low-ferry']).toEqual({ name: 'The Low Ferry', hex: hex(0, 0), kind: 'settlement', parent: 'marrow-vale', known: false, revealed: true, aliases: [] });
+    // Renamed, the pin keeps up.
+    await saveWorld(SLUG, 'location', { slug: 'the-low-ferry', form: place({ name: 'The High Ferry' }) });
+    expect((await readWorldMap(SLUG))!.locations['the-low-ferry']!.name).toBe('The High Ferry');
     await editWorldMap(SLUG, [{ op: 'unpin', slug: 'the-low-ferry' }]);
     expect((await readWorldMap(SLUG))!.locations['the-low-ferry']).toBeUndefined();
   });

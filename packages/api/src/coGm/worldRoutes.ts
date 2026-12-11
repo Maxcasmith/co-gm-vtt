@@ -6,6 +6,8 @@ import { logError } from '../logger.ts';
 import { readCodex } from './codex.ts';
 import { writeWorldPart } from './worldAi.ts';
 import { gmTown } from './townEdit.ts';
+import { facesFor } from '../npcPortrait.ts';
+import { isFaceGender, readFaceMap } from '../npcFaces.ts';
 import { premiseFor } from './townPremise.ts';
 import { listSettlements, saveSettlement } from './settlements.ts';
 import { editFolders, listTree } from './gmFolders.ts';
@@ -55,6 +57,15 @@ export function registerWorldRoutes(router: Router): void {
   });
 
   /** One AI helper (World Building): forms back for the GM to change and save. Before /:kind, which would take "ai". */
+  /** The face sets' faces for a person's race and gender (both when unknown): the NPC form's Pick a Face. */
+  router.get('/:id/gm/faces', async (req, res) => {
+    const cid = req.params.id ?? '';
+    if (!(await gmOnly(cid, req, res, NOT_GM))) return;
+    const race = typeof req.query.race === 'string' ? req.query.race.slice(0, 120) : '';
+    const g = typeof req.query.gender === 'string' ? req.query.gender.charAt(0).toUpperCase() + req.query.gender.slice(1).toLowerCase() : '';
+    try { res.json(facesFor(await readFaceMap(), race, isFaceGender(g) ? g : undefined)); } catch (err) { failed(res, 'faces', err); }
+  });
+
   router.post('/:id/gm/world/ai', async (req, res) => {
     const cid = req.params.id ?? '';
     if (!(await gmOnly(cid, req, res, NOT_GM))) return;

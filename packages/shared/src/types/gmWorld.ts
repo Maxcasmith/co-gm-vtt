@@ -12,6 +12,9 @@ export interface GmNpcForm {
   personality: string; motivation: string; secret: string; faction: string; crossFactionTie: string;
   /** Profile lines the form has no field for (added in play: a missive, another place), kept verbatim. */
   extra: string;
+  /** Their picture: a face from the face sets (npcPortrait.ts) or one the GM uploaded (gm/uploads). Kept in the entity's
+   * meta.json, not the profile. Unset on save keeps it; "" drops an upload for a face again. */
+  portrait?: string | undefined;
 }
 /** A faction's profile: its region and seat are location slugs. */
 export interface GmFactionForm {
@@ -49,6 +52,8 @@ export interface GmWorldListing {
   role?: string;
   faction?: string;
   portrait?: string;
+  /** A person's Found at: the place they're placed in (a settlement's building, in its town editor). */
+  foundAt?: string;
   /** A faction's chosen colour (GmFactionForm.colour). */
   colour?: string;
 }
@@ -66,7 +71,9 @@ export type CodexReveals = Partial<Record<CodexKey, string[]>>;
 
 /** The world editors' AI helpers: a whole entry from the GM's idea, the empty fields of the open one, a faction's people. */
 /** `places`: a few places inside a saved place (the world map's settlements in a region, sites near a town). */
-export const GM_WORLD_AI_PARTS = ["whole", "fill", "factionNpcs", "places"] as const;
+/** whole: one from an idea; fill: the open one's empty fields; field: one field of it again; factionNpcs: a faction's people;
+ * people: a group from an idea; rival: a faction against the open one; places: places inside a place. */
+export const GM_WORLD_AI_PARTS = ["whole", "fill", "field", "factionNpcs", "people", "rival", "places"] as const;
 export type GmWorldAiPart = (typeof GM_WORLD_AI_PARTS)[number];
 
 // ── The GM's magic items (chunk 3b): designs built from parts like the players' (types/magicItems.ts), kept in the

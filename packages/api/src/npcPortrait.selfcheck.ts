@@ -4,7 +4,7 @@
 import assert from 'node:assert';
 import type { NpcFaceMap } from 'shared';
 import { deleteCampaign, readEntityMeta, writeEntityPart } from '@/storage.ts';
-import { choosePortrait, npcPortrait, profileRace } from './npcPortrait.ts';
+import { choosePortrait, facesFor, npcPortrait, profileRace } from './npcPortrait.ts';
 
 const faces: NpcFaceMap = {
   Human: { Male: [{ id: 'h1', createdAt: 0, faces: ['face_01.jpg', 'face_02.jpg'] }] },
@@ -21,6 +21,11 @@ assert.ok(choosePortrait(faces, 'Elf', 'Female', 'x')?.includes('/Elf/Female/'),
 assert.strictEqual(choosePortrait(faces, 'Human', 'Female', 'x'), undefined, 'no set for that gender');
 assert.strictEqual(choosePortrait(faces, 'Kenku', 'Male', 'x'), undefined, 'a species with no faces');
 assert.strictEqual(choosePortrait(faces, '', 'Male', 'x'), undefined, 'no race written');
+// The GM's face picker: every face of the species, a named lineage's only, both genders when none is given.
+assert.deepStrictEqual(facesFor(faces, 'human', 'Male').length, 2, "both of a human man's faces");
+assert.deepStrictEqual(facesFor(faces, 'drow elf'), ['/api/npc-faces/Elf/Female/e1/face_01.jpg'], 'the lineage, no gender given');
+assert.strictEqual(facesFor(faces, 'Elf').length, 2, 'every Elf set');
+assert.deepStrictEqual(facesFor(faces, 'Kenku'), [], 'a species with no faces');
 
 const SLUG = '__selfcheck-npc-portrait__';
 try {
