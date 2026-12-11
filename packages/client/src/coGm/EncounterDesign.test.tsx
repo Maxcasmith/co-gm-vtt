@@ -10,6 +10,7 @@ vi.mock('../character-creation/ImageCropModal.tsx', () => ({
   default: ({ file, onConfirm }: { file: File | null; onConfirm: (b: string) => void }) => (file ? <button type="button" onClick={() => onConfirm('Y3JvcHBlZA==')}>Use Crop</button> : null),
 }));
 import EncounterDesign from './EncounterDesign.tsx';
+import { useEncounterDesign } from './useEncounterDesign.ts';
 import { SEARCH_PAUSE_MS } from './MonsterSearch.tsx';
 
 const zero = Object.fromEntries(BOSS_BRICKS.map(b => [b, 0]));
@@ -66,7 +67,12 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const open = (ai = { dungeons: false, images: false }, onSaved = () => {}) => render(<EncounterDesign campaignId="vale" platform="web" ai={ai} onSaved={onSaved} />);
+/** Encounter Design as the game page holds it: the page owns its state. */
+function Design({ ai, onSaved }: { ai: { dungeons: boolean; images: boolean }; onSaved: () => void }) {
+  const d = useEncounterDesign('vale', 'web');
+  return <EncounterDesign campaignId="vale" platform="web" d={d} ai={ai} onSaved={onSaved} />;
+}
+const open = (ai = { dungeons: false, images: false }, onSaved = () => {}) => render(<Design ai={ai} onSaved={onSaved} />);
 const posted = (path: string) => calls.filter(c => c.method === 'POST' && c.url.endsWith(path));
 const left = () => screen.getByRole('region', { name: 'Encounter' });
 const right = () => screen.getByRole('region', { name: 'Creature' });

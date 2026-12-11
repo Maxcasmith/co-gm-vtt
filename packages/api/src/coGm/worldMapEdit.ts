@@ -12,6 +12,8 @@ const KINDS = new Set<string>(['region', 'settlement', 'site']);
 const NEAR = 6;
 /** Most hexes one change may touch — a big brush stroke, not a whole continent at once. */
 const MAX_HEXES = 5000;
+/** Unpinned places kept for repin (Ctrl+Z). */
+const UNPINNED_KEPT = 20;
 
 /** A new game's map: blank (sea everywhere until painted), nobody placed yet. */
 const blankMap = (): WorldMapState => ({ seed: randomUUID(), blank: true, painted: {}, locations: {}, groupHexes: {}, roads: [] });
@@ -102,11 +104,33 @@ async function apply(cid: string, map: WorldMapState, op: WorldOp): Promise<void
       }
       return;
     }
-    case 'unpin':
-      if (!map.locations[op.slug]) throw new GmRefusal(`${op.slug} isn't on the map`);
+    case 'unpin': {
+      const location = map.locations[op.slug];
+      if (!location) throw new GmRefusal(`${op.slug} isn't on the map`);
       delete map.locations[op.slug];
-      for (const l of Object.values(map.locations)) if (l.parent === op.slug) delete l.parent;
+      const children = Object.entries(map.locations).filter(([, l]) => l.parent === op.slug).map(([slug]) => slug);
+      for (const c of children) delete map.locations[c]!.parent;
+      map.unpinned = [...(map.unpinned ?? []).filter(u => u.slug !== op.slug), { slug: op.slug, location, children }].slice(-UNPINNED_KEPT);
       return;
+    }
+    case 'repin': {
+      const kept = map.unpinned?.find(u => u.slug === op.slug);
+      if (!kept) throw new GmRefusal(`${op.slug} can't be put back`);
+      if (map.locations[op.slug]) throw new GmRefusal(`${op.slug} is already on the map`);
+      if (terrainFor(map)(kept.location.hex) === 'water') throw new GmRefusal('That hex is sea now');
+      map.locations[op.slug] = kept.location;
+      // Back inside it: what was, and still stands on the map on its own.
+      for (const c of kept.children) { const l = map.locations[c]; if (l && !l.parent) l.parent = op.slug; }
+      map.unpinned = map.unpinned!.filter(u => u !== kept);
+      return;
+    }
+    case 'faction': {
+      const hexes = hexesOf(op.hexes);
+      if (op.faction !== null && !(typeof op.faction === 'string' && await readWorld(cid, 'faction', op.faction))) throw new GmRefusal(`No such faction: ${op.faction}`);
+      const held = (map.factions ??= {});
+      for (const h of hexes) if (op.faction) held[hexKey(h)] = op.faction; else delete held[hexKey(h)];
+      return;
+    }
     case 'climate': {
       const { coldC, hotC } = op.climate ?? {};
       if (typeof coldC !== 'number' || typeof hotC !== 'number' || !Number.isFinite(coldC) || !Number.isFinite(hotC)) throw new GmRefusal('Give a coldest and a warmest');

@@ -299,6 +299,8 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           // Doors are drawn later, in their own passive-awareness pass (see below) — a flat
           // radius, not the wall-blocked fog polygon every other marker here uses.
           if (entity.type === 'door') continue;
+          // The GM's seat draws every stairs with its own icon, in that pass too.
+          if (entity.type === 'stairs' && !player) continue;
           // Decorative props (not Tenser's Floating Disk, which also uses type 'object' but always
           // sets followsId and has no sprite) — drawn at their authored footprint, anchored at their
           // top-left cell, same convention DungeonRoom uses. Falls back to the plain dot below while
@@ -646,13 +648,18 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
         // Doors — passive-awareness radius around the player's own token (see DOOR_AWARENESS_RADIUS),
         // not the strict wall-blocked fog polygon every other marker uses above. Drawn on top of
         // fog so a door within range never gets swallowed by it regardless of the exact sight-ray geometry.
-        if (dungeon && playerPos) {
+        // The GM's seat (no player of its own) sees every door and stairs.
+        const near = (entity: { x: number; y: number; width?: number | undefined; height?: number | undefined }) => {
+          if (!playerPos) return !player;
+          const w = entity.width ?? 1, h = entity.height ?? 1;
+          const dx = Math.max(entity.x - playerPos.gx, 0, playerPos.gx - (entity.x + w - 1));
+          const dy = Math.max(entity.y - playerPos.gy, 0, playerPos.gy - (entity.y + h - 1));
+          return Math.max(dx, dy) <= DOOR_AWARENESS_RADIUS;
+        };
+        if (dungeon && (playerPos || !player)) {
           for (const entity of dungeon.entities) {
-            if (entity.type !== 'door') continue;
+            if (entity.type !== 'door' || !near(entity)) continue;
             const w = entity.width ?? 1, h = entity.height ?? 1;
-            const dx = Math.max(entity.x - playerPos.gx, 0, playerPos.gx - (entity.x + w - 1));
-            const dy = Math.max(entity.y - playerPos.gy, 0, playerPos.gy - (entity.y + h - 1));
-            if (Math.max(dx, dy) > DOOR_AWARENESS_RADIUS) continue;
             // True center of the footprint, not a cell-snapped position — a 1x2 doorway's center
             // sits half a cell into its span, same math Canvas.tsx's click hit-test uses.
             const cx = (entity.x + w / 2) * cellSz + panX;
@@ -660,11 +667,8 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             drawDoorMarker(ctx, cx, cy, DOOR_BUTTON_R * zoom, entity.doorState, hoveredTokenKey === entity.id, entity.name, (entity.transparency ?? 0) > 0, zoom);
           }
           for (const entity of dungeon.entities) {
-            if (entity.type !== 'stairs') continue;
+            if (entity.type !== 'stairs' || !near(entity)) continue;
             const w = entity.width ?? 1, h = entity.height ?? 1;
-            const dx = Math.max(entity.x - playerPos.gx, 0, playerPos.gx - (entity.x + w - 1));
-            const dy = Math.max(entity.y - playerPos.gy, 0, playerPos.gy - (entity.y + h - 1));
-            if (Math.max(dx, dy) > DOOR_AWARENESS_RADIUS) continue;
             const cx = (entity.x + w / 2) * cellSz + panX;
             const cy = (entity.y + h / 2) * cellSz + panY;
             drawStairsMarker(ctx, cx, cy, DOOR_BUTTON_R * zoom, hoveredTokenKey === entity.id);

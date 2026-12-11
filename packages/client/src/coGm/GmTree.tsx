@@ -1,0 +1,212 @@
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import type { GmFolderOp, GmTree as Tree, GmTreeItem, GmTreeKind } from 'shared';
+import { Button } from '../components/Button/Button.tsx';
+import type { Platform } from '../AppMetaContext.tsx';
+import { gmFetch, gmPost } from './gmFetch.ts';
+import { buildTree, folderId, visibleRows, type TreeNode } from './gmTreeModel.ts';
+
+interface Props {
+  campaignId: string;
+  platform: Platform;
+  /** Bumped whenever the page hears of an item made or deleted: the tree fetches again. */
+  version: number;
+  /** An item clicked (or Enter on it): the page takes it to its tab and opens it there. */
+  onOpen: (item: GmTreeItem) => void;
+  /** The folder last clicked, and the keys of every item in it or a folder inside it — sent again as the tree changes
+   * (the NPC grid shows those people); null once that folder's gone. */
+  onFolder?: (folder: { path: string; keys: string[] } | null) => void;
+}
+
+const KIND: Record<GmTreeKind, { icon: string; label: string }> = {
+  scene: { icon: '▦', label: 'Scene' }, npc: { icon: '☺', label: 'NPC' }, faction: { icon: '⚑', label: 'Faction' },
+  settlement: { icon: '⌂', label: 'Settlement' }, poi: { icon: '◉', label: 'Point of Interest' }, encounter: { icon: '⚔', label: 'Encounter' },
+};
+const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
+const join = (parent: string, name: string) => (parent ? `${parent}/${name}` : name);
+const under = (p: string, folder: string) => p === folder || p.startsWith(`${folder}/`);
+const openKey = (campaignId: string) => `gm-tree-open:${campaignId}`;
+
+function readOpen(campaignId: string): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(openKey(campaignId)) ?? '[]') as string[]); } catch { return new Set(); }
+}
+
+/**
+ * The GM's folder tree (docs/CO-GM.md, Folders): every scene, NPC, faction, settlement, point of interest and encounter
+ * in the game, in folders the GM makes — labels only, nothing moves on disk. Click (or Enter) opens an item in its tab;
+ * arrows move, Right/Left open and close, F2 or a double-click renames a folder, Delete drops it (what's in it goes up a
+ * level); drag items and folders onto a folder, or onto the empty space for the top. Which folders are open is kept in
+ * this browser.
+ */
+export default function GmTree({ campaignId, platform, version, onOpen, onFolder }: Props) {
+  const [tree, setTree] = useState<Tree | null>(null);
+  const [selected, setSelected] = useState('');
+  const [open, setOpen] = useState(() => readOpen(campaignId));
+  const [query, setQuery] = useState('');
+  const [renaming, setRenaming] = useState<{ path: string; name: string } | null>(null);
+  const [dragOver, setDragOver] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const rows = useRef(new Map<string, HTMLLIElement>());
+  const seen = useRef<Set<string> | null>(null);
+
+  const [shownFolder, setShownFolder] = useState<string | null>(null);
+  useEffect(() => {
+    if (!tree) return;
+    onFolder?.(shownFolder === null ? null : { path: shownFolder, keys: tree.items.filter(i => under(i.folder, shownFolder)).map(i => i.key) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownFolder, tree]);
+  const nodes = useMemo(() => (tree ? buildTree(tree, query) : []), [tree, query]);
+  const shown = useMemo(() => visibleRows(nodes, open, !!query.trim()), [nodes, open, query]);
+  const items = useMemo(() => new Map((tree?.items ?? []).map(i => [i.key, i])), [tree]);
+  /** The folder new things go in: the one picked, or the picked item's. */
+  const here = selected.startsWith('f:') ? selected.slice(2) : items.get(selected)?.folder ?? '';
+  const hereRef = useRef(here);
+  hereRef.current = here;
+
+  const change = (op: GmFolderOp) => gmPost<Tree>(campaignId, 'tree', op, platform).then(t => { setTree(t); setError(null); return t; }, (err: Error) => { setError(err.message); return null; });
+
+  useEffect(() => {
+    void gmFetch<Tree>(campaignId, 'tree', platform).then(async t => {
+      // Made since the last look, with a folder picked: filed there (a new item otherwise shows in its kind's folder).
+      const fresh = seen.current && hereRef.current ? t.items.filter(i => !seen.current!.has(i.key) && i.folder !== hereRef.current) : [];
+      seen.current = new Set(t.items.map(i => i.key));
+      let latest: Tree | null = t;
+      for (const i of fresh) latest = await gmPost<Tree>(campaignId, 'tree', { op: 'move', key: i.key, to: hereRef.current }, platform).catch(() => latest);
+      setTree(latest);
+    }, (err: Error) => setError(err.message));
+  }, [campaignId, platform, version]);
+
+  const setOpenSaved = (next: Set<string>) => {
+    setOpen(next);
+    try { localStorage.setItem(openKey(campaignId), JSON.stringify([...next])); } catch { /* storage blocked: open for this visit only */ }
+  };
+  const toggle = (path: string, to = !open.has(path)) => {
+    const next = new Set(open);
+    if (to) next.add(path); else next.delete(path);
+    setOpenSaved(next);
+  };
+  const pick = (id: string, focus = false) => {
+    setSelected(id);
+    if (focus) rows.current.get(id)?.focus();
+  };
+
+  const activate = (node: TreeNode) => {
+    pick(node.id);
+    if (node.type === 'item') onOpen(node.item);
+    else { toggle(node.path); setShownFolder(node.path); }
+  };
+
+  const newFolder = async () => {
+    const parent = here;
+    const taken = new Set(tree?.folders ?? []);
+    let name = 'New Folder';
+    for (let n = 2; taken.has(join(parent, name)); n++) name = `New Folder ${n}`;
+    const made = await change({ op: 'mkdir', path: join(parent, name) });
+    if (!made) return;
+    if (parent) toggle(parent, true);
+    pick(folderId(join(parent, name)));
+    setRenaming({ path: join(parent, name), name });
+  };
+  const rename = async () => {
+    if (!renaming) return;
+    const { path, name } = renaming;
+    setRenaming(null);
+    const to = join(parentOf(path), name.trim());
+    if (!name.trim() || to === path) return;
+    if (await change({ op: 'rename', from: path, to })) {
+      setOpenSaved(new Set([...open].map(p => (under(p, path) ? to + p.slice(path.length) : p))));
+      if (shownFolder !== null && under(shownFolder, path)) setShownFolder(to + shownFolder.slice(path.length));
+      pick(folderId(to));
+    }
+  };
+  const remove = async (path: string) => {
+    if (!(await change({ op: 'rmdir', path }))) return;
+    pick(path.includes('/') ? folderId(parentOf(path)) : '');
+    if (shownFolder !== null && under(shownFolder, path)) setShownFolder(null);
+  };
+
+  /** Something dropped on the folder `to` ('' the top). */
+  const drop = (e: DragEvent, to: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOver(null);
+    const id = e.dataTransfer.getData('text/plain');
+    if (id.startsWith('f:')) {
+      const from = id.slice(2), dest = join(to, from.slice(from.lastIndexOf('/') + 1));
+      if (dest !== from && !under(to, from)) void change({ op: 'rename', from, to: dest }).then(t => { if (t && to) toggle(to, true); });
+    } else if (items.has(id) && items.get(id)!.folder !== to) void change({ op: 'move', key: id, to }).then(t => { if (t && to) toggle(to, true); });
+  };
+  const dropOn = (to: string, id: string) => ({
+    onDragOver: (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); setDragOver(id); },
+    onDragLeave: () => setDragOver(d => (d === id ? null : d)),
+    onDrop: (e: DragEvent) => drop(e, to),
+  });
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (renaming) return;
+    const at = shown.findIndex(r => r.node.id === selected);
+    const row = shown[at];
+    const go = (i: number) => { const r = shown[Math.max(0, Math.min(shown.length - 1, i))]; if (r) pick(r.node.id, true); };
+    const keys: Record<string, () => void> = {
+      ArrowDown: () => go(at + 1),
+      ArrowUp: () => go(at < 0 ? 0 : at - 1),
+      Home: () => go(0),
+      End: () => go(shown.length - 1),
+      ArrowRight: () => { if (row?.node.type === 'folder') { if (open.has(row.node.path) || query.trim()) go(at + 1); else toggle(row.node.path, true); } },
+      ArrowLeft: () => {
+        if (!row) return;
+        if (row.node.type === 'folder' && open.has(row.node.path) && !query.trim()) return toggle(row.node.path, false);
+        const parent = row.node.type === 'folder' ? parentOf(row.node.path) : row.node.item.folder;
+        if (parent) pick(folderId(parent), true);
+      },
+      Enter: () => { if (row) activate(row.node); },
+      F2: () => { if (row?.node.type === 'folder') setRenaming({ path: row.node.path, name: row.node.name }); },
+      Delete: () => { if (row?.node.type === 'folder') void remove(row.node.path); },
+    };
+    const run = keys[e.key];
+    if (!run) return;
+    e.preventDefault();
+    run();
+  };
+
+  const render = (list: TreeNode[], depth: number) => list.map(node => {
+    const isFolder = node.type === 'folder';
+    const expanded = isFolder && (open.has(node.path) || !!query.trim());
+    const name = isFolder ? node.name : node.item.name;
+    const dropTo = isFolder ? node.path : node.item.folder;
+    return (
+      <li key={node.id} role="treeitem" aria-label={isFolder ? name : `${name}, ${KIND[node.item.kind].label}`} aria-level={depth + 1}
+        aria-selected={selected === node.id} aria-expanded={isFolder ? expanded : undefined} tabIndex={selected === node.id || (!selected && depth === 0 && node === nodes[0]) ? 0 : -1}
+        ref={el => { if (el) rows.current.set(node.id, el); else rows.current.delete(node.id); }} className="gm-tree-node">
+        <div className={`gm-tree-row${selected === node.id ? ' gm-tree-row--selected' : ''}${dragOver === node.id ? ' gm-tree-row--drop' : ''}`}
+          draggable={!renaming} onDragStart={e => { e.stopPropagation(); e.dataTransfer.setData('text/plain', node.id); e.dataTransfer.effectAllowed = 'move'; }}
+          {...dropOn(dropTo, node.id)}
+          onClick={() => activate(node)} onDoubleClick={() => isFolder && setRenaming({ path: node.path, name: node.name })}>
+          <span className="gm-tree-icon" aria-hidden="true">{isFolder ? (expanded ? '▾' : '▸') : KIND[node.item.kind].icon}</span>
+          {isFolder && renaming?.path === node.path ? (
+            <input className="modal-input gm-tree-rename" aria-label={`Rename ${node.name}`} autoFocus value={renaming.name}
+              onChange={e => setRenaming({ path: node.path, name: e.target.value })} onClick={e => e.stopPropagation()}
+              onBlur={() => void rename()} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') void rename(); if (e.key === 'Escape') setRenaming(null); }} />
+          ) : <span className="gm-tree-name">{name}</span>}
+        </div>
+        {expanded && node.children.length > 0 && <ul role="group" className="gm-tree-group">{render(node.children, depth + 1)}</ul>}
+      </li>
+    );
+  });
+
+  const folderPicked = selected.startsWith('f:') ? selected.slice(2) : null;
+  return (
+    <section className="gm-panel gm-tree" aria-label="Folders">
+      <div className="gm-row">
+        <Button size="sm" variant="outline" onClick={() => void newFolder()}>New Folder</Button>
+        <Button size="sm" variant="ghost" disabled={!folderPicked} onClick={() => folderPicked && setRenaming({ path: folderPicked, name: folderPicked.slice(folderPicked.lastIndexOf('/') + 1) })}>Rename</Button>
+        <Button size="sm" variant="ghost" color="danger" disabled={!folderPicked} onClick={() => folderPicked && void remove(folderPicked)}>Delete Folder</Button>
+      </div>
+      <input className="modal-input" type="search" aria-label="Search the folders" placeholder="Search" value={query} onChange={e => setQuery(e.target.value)} />
+      {error && <p className="gm-refusal" role="alert">{error}</p>}
+      <ul role="tree" aria-label="Folders and items" className={`gm-tree-root${dragOver === '' ? ' gm-tree-root--drop' : ''}`} onKeyDown={onKeyDown} {...dropOn('', '')}>
+        {render(nodes, 0)}
+      </ul>
+      {tree && !nodes.length && <p className="gm-hint">{query.trim() ? 'Nothing matches.' : 'Nothing here yet.'}</p>}
+    </section>
+  );
+}

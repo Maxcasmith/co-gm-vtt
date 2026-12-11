@@ -1,10 +1,11 @@
 // The world editors (docs/CO-GM.md, chunk 3): the GM writes people, places, factions and lore by hand or with the AI,
 // and picks which players know each one (their codex).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { GmNpcForm } from 'shared';
 import WorldEditor from './WorldEditor.tsx';
+import { factionColour } from './drawFactions.ts';
 import GmNpcs from './GmNpcs.tsx';
 import NpcSidebar from './NpcSidebar.tsx';
 import { useWorldEditor } from './useWorldEditor.ts';
@@ -47,13 +48,24 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const onReveal = vi.fn();
-const open = (aiOn = false) => render(<WorldEditor campaignId="vale" platform="web" aiOn={aiOn} players={['Aria', 'Bex']} onReveal={onReveal} />);
+/** A World section as the game page holds it: the page owns the editor. */
+function Section({ aiOn, tab }: { aiOn: boolean; tab: 'faction' | 'lore' }) {
+  const w = useWorldEditor('vale', 'web', onReveal, tab);
+  return (
+    <>
+      {/* The folder tree's part: open a faction. */}
+      {w.lists.faction.map(f => <button key={f.slug} type="button" onClick={() => void w.open(f.slug)}>{f.name}</button>)}
+      <WorldEditor w={w} aiOn={aiOn} players={['Aria', 'Bex']} />
+    </>
+  );
+}
+const open = (aiOn = false, tab: 'faction' | 'lore' = 'faction') => render(<Section aiOn={aiOn} tab={tab} />);
 /** The NPCs tab as the game page lays it out: the grid, and the sidebar's form. */
 function Npcs({ aiOn }: { aiOn: boolean }) {
   const w = useWorldEditor('vale', 'web', onReveal, 'npc');
   return (
     <>
-      <GmNpcs people={w.lists.npc} open={w.entry?.slug || null} onOpen={w.open} onDelete={slug => w.remove('npc', slug)} />
+      <GmNpcs people={w.lists.npc} folder={null} onAll={() => {}} open={w.entry?.slug || null} onOpen={w.open} onDelete={slug => w.remove('npc', slug)} />
       <NpcSidebar w={w} aiOn={aiOn} players={['Aria', 'Bex']} />
     </>
   );
@@ -71,9 +83,9 @@ describe('the NPCs tab', () => {
     expect(groups).toEqual(['The Rope Guild', 'Independent']);
   });
 
-  it('is not in the World section any more', async () => {
+  it('is not in the Factions section', async () => {
     open();
-    await screen.findByRole('tab', { name: 'Factions' });
+    await screen.findByRole('region', { name: 'Factions' });
     expect(screen.queryByRole('tab', { name: 'People' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'New Person' })).toBeNull();
   });
@@ -116,7 +128,23 @@ describe('people and factions', () => {
   it('opens on factions; places are made in the Settlements tab, not here', async () => {
     open();
     expect(screen.queryByRole('tab', { name: 'Places' })).toBeNull();
-    expect(await screen.findByRole('button', { name: 'The Rope Guild' })).toBeTruthy();
+    await screen.findByRole('button', { name: 'The Rope Guild' });
+    // No list of its own: the folder tree opens one.
+    expect(within(screen.getByRole('region', { name: 'Factions' })).queryByRole('list')).toBeNull();
+    expect(screen.getByRole('button', { name: 'New Faction' })).toBeTruthy();
+  });
+});
+
+describe('a faction', () => {
+  it('picks its own map colour, saved with it', async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'The Rope Guild' }));
+    const colour = await screen.findByLabelText('Map colour');
+    expect(colour).toHaveValue(factionColour('the-rope-guild'));
+    fireEvent.change(colour, { target: { value: '#123456' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posted('/gm/world/faction')[0]!.body).toMatchObject({ slug: 'the-rope-guild', form: { name: 'The Rope Guild', colour: '#123456' } }));
   });
 });
 
@@ -168,8 +196,7 @@ describe('who knows it', () => {
 describe('lore', () => {
   it('writes a section', async () => {
     const user = userEvent.setup();
-    open();
-    await user.click(await screen.findByRole('tab', { name: 'Lore' }));
+    open(false, 'lore');
     const overview = await screen.findByLabelText('Overview');
     await waitFor(() => expect((overview as HTMLTextAreaElement).value).toBe('A wet land.'));
     await user.type(overview, ' Reeds everywhere.');

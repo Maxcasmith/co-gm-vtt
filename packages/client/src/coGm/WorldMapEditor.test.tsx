@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import type { WorldMapState } from 'shared';
 import { useWorldMapEditor } from './useWorldMapEditor.ts';
 import WorldMapEditor from './WorldMapEditor.tsx';
+import { factionColour } from './drawFactions.ts';
 
 const MAP: WorldMapState = {
   seed: 's', blank: true, painted: { '0,0': 'plains' }, roads: [], groupHexes: { blue: { q: 0, r: 0 } },
@@ -133,11 +134,184 @@ describe('a click on a hex', () => {
   });
 });
 
+describe('the Select tool', () => {
+  const MAPPED = { ...MAP, groupHexes: { blue: { q: 2, r: 2 } }, locations: { ...MAP.locations, ferry: { name: 'The Low Ferry', hex: { q: 0, r: 0 }, kind: 'site' as const, known: false, revealed: true, aliases: [] } } };
+
+  it('picks the settlement on a hex before a point of interest, and nothing on an empty one', () => {
+    const { result } = renderHook(() => useWorldMapEditor(vi.fn(), MAPPED));
+    act(() => result.current.set({ tool: 'select' }));
+    act(() => result.current.onHex({ q: 0, r: 0 }));
+    expect(result.current.hand.selected).toBe('marrow-vale');
+    expect(result.current.picked).toEqual({ q: 0, r: 0 });
+    act(() => result.current.onHex({ q: 5, r: 5 }));
+    expect(result.current.hand.selected).toBe('');
+    expect(result.current.picked).toBeNull();
+  });
+
+  it('drags the picked place and moves it where it is let go, once', () => {
+    const send = vi.fn();
+    const { result } = renderHook(() => useWorldMapEditor(send, MAPPED));
+    act(() => result.current.set({ tool: 'select' }));
+    act(() => result.current.onHex({ q: 0, r: 0 }));
+    act(() => result.current.onHex({ q: 1, r: 0 }, true));
+    act(() => result.current.onHex({ q: 2, r: 0 }, true));
+    expect(result.current.picked).toEqual({ q: 2, r: 0 });
+    expect(send).not.toHaveBeenCalled();
+    act(() => result.current.onRelease());
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenLastCalledWith('gm:world:edit', { ops: [{ op: 'pin', slug: 'marrow-vale', hex: { q: 2, r: 0 }, kind: 'settlement' }] });
+    // A click without a drag moves nothing.
+    act(() => result.current.onHex({ q: 0, r: 0 }));
+    act(() => result.current.onRelease());
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("drags a group's marker, into a town when dropped on one; a click again picks what's under it", () => {
+    const send = vi.fn();
+    const { result } = renderHook(() => useWorldMapEditor(send, { ...MAPPED, groupHexes: { blue: { q: 0, r: 0 } } }));
+    act(() => result.current.set({ tool: 'select' }));
+    act(() => result.current.onHex({ q: 0, r: 0 }));
+    act(() => result.current.onRelease());
+    expect(result.current.hand).toMatchObject({ group: 'blue', selected: '' });
+    // Pressed on the picked group and dragged: the group goes, the pick stays.
+    act(() => result.current.onHex({ q: 0, r: 0 }));
+    act(() => result.current.onHex({ q: 3, r: 1 }, true));
+    expect(result.current.picked).toEqual({ q: 3, r: 1 });
+    act(() => result.current.onRelease());
+    expect(send).toHaveBeenLastCalledWith('gm:party:move', { track: 'blue', to: { hex: { q: 3, r: 1 } } });
+    expect(result.current.hand.group).toBe('blue');
+    // Clicked without a drag: the settlement under it, then its point of interest, then round again.
+    act(() => result.current.onHex({ q: 0, r: 0 }));
+    act(() => result.current.onRelease());
+    expect(result.current.hand).toMatchObject({ group: '', selected: 'marrow-vale' });
+    act(() => result.current.onHex({ q: 0, r: 0 }));
+    act(() => result.current.onRelease());
+    expect(result.current.hand.selected).toBe('ferry');
+    act(() => result.current.onHex({ q: 0, r: 0 }));
+    act(() => result.current.onRelease());
+    expect(result.current.hand.group).toBe('blue');
+  });
+
+  it('drops a group on a settlement into its town', () => {
+    const send = vi.fn();
+    const { result } = renderHook(() => useWorldMapEditor(send, MAPPED));
+    act(() => result.current.set({ tool: 'select' }));
+    act(() => result.current.onHex({ q: 2, r: 2 }));
+    act(() => result.current.onHex({ q: 0, r: 0 }, true));
+    act(() => result.current.onRelease());
+    expect(send).toHaveBeenLastCalledWith('gm:party:move', { track: 'blue', to: { place: 'marrow-vale' } });
+  });
+
+  it('undoes group moves: back onto its hex, back into its town', () => {
+    const send = vi.fn();
+    const { result } = renderHook(() => useWorldMapEditor(send, { ...MAPPED, towns: { blue: 'marrow-vale' }, groupHexes: { blue: { q: 0, r: 0 } } }));
+    act(() => result.current.leaveTown('blue'));
+    act(() => result.current.set({ tool: 'party', track: 'blue' }));
+    act(() => result.current.onHex({ q: 4, r: 4 }));
+    act(() => result.current.undo());
+    expect(send).toHaveBeenLastCalledWith('gm:party:move', { track: 'blue', to: { place: 'marrow-vale' } });
+    act(() => result.current.undo());
+    expect(send).toHaveBeenLastCalledWith('gm:party:move', { track: 'blue', to: { place: 'marrow-vale' } });
+    send.mockClear();
+    const out = renderHook(() => useWorldMapEditor(send, MAPPED));
+    act(() => out.result.current.set({ tool: 'select' }));
+    act(() => out.result.current.onHex({ q: 2, r: 2 }));
+    act(() => out.result.current.onHex({ q: 3, r: 3 }, true));
+    act(() => out.result.current.onRelease());
+    act(() => out.result.current.undo());
+    expect(send).toHaveBeenLastCalledWith('gm:party:move', { track: 'blue', to: { hex: { q: 2, r: 2 } } });
+  });
+
+  it('undoes a move and a delete with the brush strokes, newest first', () => {
+    const send = vi.fn();
+    const { result } = renderHook(() => useWorldMapEditor(send, MAPPED));
+    act(() => result.current.set({ tool: 'paint', terrain: 'hills', brush: 0 }));
+    act(() => result.current.onHex({ q: 3, r: 3 }));
+    act(() => result.current.set({ tool: 'select' }));
+    act(() => result.current.onHex({ q: 0, r: 0 }));
+    act(() => result.current.onHex({ q: 1, r: 0 }, true));
+    act(() => result.current.onRelease());
+    act(() => result.current.unpin('ferry'));
+    expect(send).toHaveBeenLastCalledWith('gm:world:edit', { ops: [{ op: 'unpin', slug: 'ferry' }] });
+    act(() => result.current.undo());
+    expect(send).toHaveBeenLastCalledWith('gm:world:edit', { ops: [{ op: 'repin', slug: 'ferry' }] });
+    act(() => result.current.undo());
+    expect(send).toHaveBeenLastCalledWith('gm:world:edit', { ops: [{ op: 'pin', slug: 'marrow-vale', hex: { q: 0, r: 0 }, kind: 'settlement' }] });
+    act(() => result.current.undo());
+    expect(send).toHaveBeenLastCalledWith('gm:world:edit', { ops: [{ op: 'erase', hexes: [{ q: 3, r: 3 }] }] });
+  });
+
+  it('shows the picked place in the panel, and Delete takes it off the map', async () => {
+    const user = userEvent.setup();
+    const send = vi.fn();
+    function Harness() {
+      const editor = useWorldMapEditor(send, MAPPED);
+      return (
+        <>
+          <button type="button" onClick={() => editor.onHex({ q: 0, r: 0 })}>Click the hex</button>
+          <WorldMapEditor campaignId="vale" platform="web" map={MAPPED} editor={editor} aiOn={false} tracks={['blue']} scenes={[]} factions={[]} send={send} />
+        </>
+      );
+    }
+    render(<Harness />);
+    await user.click(screen.getByRole('button', { name: 'Select' }));
+    await user.click(screen.getByRole('button', { name: 'Click the hex' }));
+    expect(screen.getByRole('combobox', { name: 'Scene at Marrow Vale' })).toBeInTheDocument();
+    await user.keyboard('{Delete}');
+    expect(send).toHaveBeenLastCalledWith('gm:world:edit', { ops: [{ op: 'unpin', slug: 'marrow-vale' }] });
+    expect(screen.queryByRole('combobox', { name: 'Scene at Marrow Vale' })).toBeNull();
+  });
+});
+
+describe('the Factions layer', () => {
+  it("paints and erases a faction's territory with the brush, and undoes the stroke", () => {
+    const send = vi.fn();
+    const map = { ...MAP, factions: { '0,0': 'old-crown' } };
+    const { result } = renderHook(() => useWorldMapEditor(send, map));
+    act(() => result.current.setLayer('faction'));
+    expect(result.current.hand.tool).toBe('faction');
+    act(() => result.current.onHex({ q: 0, r: 0 }));
+    expect(send).not.toHaveBeenCalled(); // no faction picked
+    act(() => result.current.set({ faction: 'rope-guild', brush: 0 }));
+    act(() => result.current.onHex({ q: 0, r: 0 }));
+    act(() => result.current.onHex({ q: 1, r: 0 }, true));
+    expect(send).toHaveBeenLastCalledWith('gm:world:edit', { ops: [{ op: 'faction', hexes: [{ q: 1, r: 0 }], faction: 'rope-guild' }] });
+    act(() => result.current.undo());
+    expect(send).toHaveBeenLastCalledWith('gm:world:edit', { ops: [
+      { op: 'faction', hexes: [{ q: 0, r: 0 }], faction: 'old-crown' },
+      { op: 'faction', hexes: [{ q: 1, r: 0 }], faction: null },
+    ] });
+    act(() => result.current.set({ tool: 'unfaction' }));
+    act(() => result.current.onHex({ q: 2, r: 0 }));
+    expect(send).toHaveBeenLastCalledWith('gm:world:edit', { ops: [{ op: 'faction', hexes: [{ q: 2, r: 0 }], faction: null }] });
+  });
+
+  it("swaps the panel's tools for the faction brush, picking from the GM's factions", () => {
+    function Harness() {
+      const editor = useWorldMapEditor(vi.fn());
+      return (
+        <>
+          <button type="button" onClick={() => editor.setLayer('faction')}>Factions</button>
+          <WorldMapEditor campaignId="vale" platform="web" map={MAP} editor={editor} aiOn={false} tracks={['blue']} scenes={[]} factions={[{ slug: 'rope-guild', name: 'The Rope Guild' }]} send={vi.fn()} />
+        </>
+      );
+    }
+    render(<Harness />);
+    act(() => screen.getByRole('button', { name: 'Factions' }).click());
+    const tools = within(screen.getByRole('toolbar', { name: 'Tool' })).getAllByRole('button').map(b => b.getAttribute('aria-label'));
+    expect(tools).toEqual(['Paint Faction', 'Erase Faction']);
+    const pick = within(screen.getByRole('group', { name: 'Faction' })).getByRole('button', { name: 'The Rope Guild' });
+    expect(pick.querySelector('circle')).toHaveAttribute('fill', factionColour('rope-guild'));
+    act(() => pick.click());
+    expect(pick).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
 describe('the panel', () => {
   const show = (send = vi.fn(), aiOn = false, map: WorldMapState | null = MAP) => {
     function Harness() {
       const editor = useWorldMapEditor(send);
-      return <WorldMapEditor campaignId="vale" platform="web" map={map} editor={editor} aiOn={aiOn} tracks={['blue']} scenes={[{ id: 'crypt', name: 'Crypt' }]} send={send} />;
+      return <WorldMapEditor campaignId="vale" platform="web" map={map} editor={editor} aiOn={aiOn} tracks={['blue']} scenes={[{ id: 'crypt', name: 'Crypt' }]} factions={[{ slug: 'rope-guild', name: 'The Rope Guild' }]} send={send} />;
     }
     render(<Harness />);
     return send;
@@ -146,7 +320,7 @@ describe('the panel', () => {
   it('has the tools as icon buttons: Settlements picks from the settlements, Points of Interest from the rest — never what is inside a settlement', async () => {
     const user = userEvent.setup();
     show();
-    expect(screen.getByRole('toolbar', { name: 'Tool' }).querySelectorAll('.gm-icon-tool')).toHaveLength(7);
+    expect(screen.getByRole('toolbar', { name: 'Tool' }).querySelectorAll('.gm-icon-tool')).toHaveLength(8);
     await user.click(screen.getByRole('button', { name: 'Settlements' }));
     await screen.findByRole('option', { name: 'Ashford' });
     const options = (name: string) => [...screen.getByRole('combobox', { name }).querySelectorAll('option')].map(o => o.textContent);
@@ -154,8 +328,6 @@ describe('the panel', () => {
     await user.click(screen.getByRole('button', { name: 'Points of Interest' }));
     expect(options('Point of interest')).toEqual(['Pick a point of interest', 'The Low Ferry']);
     expect(screen.queryByLabelText('Kind')).toBeNull();
-    expect(screen.getByRole('list', { name: 'On the map' })).toHaveTextContent('Marrow Vale (Settlement)');
-    expect(screen.getByRole('list', { name: 'On the map' })).not.toHaveTextContent('Bell Post');
   });
 
   it('writes a new point of interest by hand, then puts it in hand to pin', async () => {
@@ -174,9 +346,13 @@ describe('the panel', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('links a scene to a place on the map, and unlinks it', async () => {
+  it('links a scene to the place in hand once it is on the map, and unlinks it', async () => {
     const user = userEvent.setup();
     const send = show();
+    await user.click(screen.getByRole('button', { name: 'Settlements' }));
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Settlement' }), 'ashford');
+    expect(screen.queryByRole('combobox', { name: /^Scene at/ })).toBeNull(); // not on the map yet
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Settlement' }), 'marrow-vale');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Scene at Marrow Vale' }), 'crypt');
     expect(send).toHaveBeenLastCalledWith('gm:scene:link', { place: 'marrow-vale', sceneId: 'crypt' });
     await user.selectOptions(screen.getByRole('combobox', { name: 'Scene at Marrow Vale' }), '');
@@ -204,7 +380,9 @@ describe('the panel', () => {
   it('lifts a place off the map and moves the party out of town', async () => {
     const user = userEvent.setup();
     const send = show(vi.fn(), false, { ...MAP, towns: { blue: 'marrow-vale' } });
-    await user.click(await screen.findByRole('button', { name: 'Take Marrow Vale off the map' }));
+    await user.click(screen.getByRole('button', { name: 'Settlements' }));
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Settlement' }), 'marrow-vale');
+    await user.click(screen.getByRole('button', { name: 'Take Marrow Vale off the map' }));
     expect(send).toHaveBeenLastCalledWith('gm:world:edit', { ops: [{ op: 'unpin', slug: 'marrow-vale' }] });
     await user.click(screen.getByRole('button', { name: 'Blue leaves town' }));
     expect(send).toHaveBeenLastCalledWith('gm:party:move', { track: 'blue', to: { out: true } });

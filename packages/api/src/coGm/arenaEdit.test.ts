@@ -82,7 +82,7 @@ describe('tiles on the live map', () => {
   it('refuses cells off the map and edits on a locked layer', async () => {
     const gm = await gmSeat();
     await edit(gm, [{ op: 'layer:add', id: 'x', name: 'x' }]);
-    await edit(gm, [{ op: 'erase', layerId: base(), cells: [{ gx: 99, gy: 0 }] }]);
+    await edit(gm, [{ op: 'erase', layerId: base(), cells: [{ gx: 999, gy: 0 }] }]);
     expect(gm.refused.at(-1)).toMatch(/off the map/i);
     await edit(gm, [{ op: 'layer:update', id: base(), locked: true }]);
     await edit(gm, [{ op: 'erase', layerId: base(), cells: [{ gx: 8, gy: 8 }] }]);
@@ -122,6 +122,18 @@ describe('items', () => {
     expect(dungeon.entities.find(e => e.id === 'crate')).toMatchObject({ x: 8, y: 3, width: 2, height: 1 });
     await edit(gm, [{ op: 'remove', id: 'crate' }]);
     expect(dungeon.entities.some(e => e.id === 'crate')).toBe(false);
+  });
+
+  it('undoes the last edits one at a time (Ctrl+Z), for the players too', async () => {
+    const gm = await gmSeat();
+    await edit(gm, [crate()]);
+    await edit(gm, [{ op: 'update', id: 'crate', patch: { transform: { x: 8.5, y: 2.5, w: 1, h: 2, rot: 90 } } }]);
+    gm.s.emit('gm:arena:undo', { mapId: dungeon.id }); await sleep(400);
+    expect(dungeon.entities.find(e => e.id === 'crate')).toMatchObject({ x: 5, y: 2 });
+    gm.s.emit('gm:arena:undo', { mapId: dungeon.id }); await sleep(400);
+    expect(dungeon.entities.some(e => e.id === 'crate')).toBe(false);
+    expect(lastPlayerMap()?.entities.some(e => e.id === 'crate')).toBe(false);
+    expect(gm.refused).toEqual([]);
   });
 
   it('refuses a solid prop on someone; a flat one (a rug) can lie under them', async () => {
@@ -171,16 +183,38 @@ describe('light', () => {
   });
 });
 
+describe('a scene sized by what is drawn', () => {
+  it('grows as the GM paints past any edge, shifting what is on it, and trims empty edges on erase', async () => {
+    const gm = await gmSeat();
+    gm.s.emit('gm:arena:new', { name: 'Sprawl' });
+    await sleep(400);
+    const made = gm.library.at(-1)!;
+    const layerId = made.layers![0]!.id;
+    const tile = { theme: 'crypt', material: 'stone' };
+    await edit(gm, [{ op: 'paint', layerId, cells: [{ gx: 0, gy: 0 }], tile }], made.id);
+    await edit(gm, [{ op: 'light:add', light: { gx: 0, gy: 0, rangeFt: 20 } }], made.id);
+    await edit(gm, [{ op: 'paint', layerId, cells: [{ gx: -2, gy: -1 }], tile }], made.id);
+    expect(gm.refused).toEqual([]);
+    const grown = gm.library.at(-1)!;
+    expect(grown).toMatchObject({ width: 3, height: 2, shifted: { x: 2, y: 1 } });
+    expect(Object.keys(grown.layers![0]!.tiles).sort()).toEqual(['0,0', '2,1']);
+    expect(grown.pointLights).toEqual([{ gx: 2, gy: 1, rangeFt: 20 }]);
+    await edit(gm, [{ op: 'light:remove', index: 0 } as ArenaOp, { op: 'erase', layerId, cells: [{ gx: 0, gy: 0 }] }], made.id);
+    expect(gm.library.at(-1)).toMatchObject({ width: 1, height: 1, shifted: { x: 0, y: 0 } });
+    expect(gm.refused).toEqual([]);
+  });
+});
+
 describe('the arena library', () => {
   it('a new arena is the GM\'s to edit alone: saved on each edit, never sent to the players', async () => {
     const gm = await gmSeat();
-    gm.s.emit('gm:arena:new', { name: 'Bone Pit', width: 8, height: 6 });
+    gm.s.emit('gm:arena:new', { name: 'Bone Pit' });
     await sleep(400);
     const made = gm.library.at(-1)!;
-    expect(made).toMatchObject({ name: 'Bone Pit', width: 8, height: 6 });
+    expect(made).toMatchObject({ name: 'Bone Pit', width: 0, height: 0 });
     expect(made.layers).toHaveLength(1);
     await edit(gm, [{ op: 'paint', layerId: made.layers![0]!.id, cells: [{ gx: 0, gy: 0 }, { gx: 1, gy: 0 }], tile: { theme: 'crypt', material: 'stone' } }], made.id);
-    expect(gm.library.at(-1)?.cells[0]).toEqual([1, 1, 0, 0, 0, 0, 0, 0]);
+    expect(gm.library.at(-1)?.cells).toEqual([[1, 1]]);
     expect((await readLibraryArena(SLUG, made.id))?.cells[0]![1]).toBe(1);
     expect(playerMaps.some(d => d.id === made.id)).toBe(false);
     gm.s.emit('gm:arena:open', { arenaId: made.id });
@@ -208,8 +242,13 @@ describe('the arena library', () => {
     const gm = await gmSeat();
     await edit(gm, [{ op: 'rename', name: 'x' }], 'no-such-map');
     expect(gm.refused.at(-1)).toMatch(/no such map/i);
-    gm.s.emit('gm:arena:new', { name: 'Huge', width: 500, height: 5 });
+    gm.s.emit('gm:arena:new', { name: 'Huge' });
     await sleep(300);
+    const made = gm.library.at(-1)!;
+    const paint = (gx: number) => edit(gm, [{ op: 'paint', layerId: made.layers![0]!.id, cells: [{ gx, gy: 0 }], tile: { theme: 'crypt', material: 'stone' } }], made.id);
+    await paint(0); await paint(99);
+    expect(gm.library.at(-1)?.width).toBe(100);
+    await paint(100);
     expect(gm.refused.at(-1)).toMatch(/100/);
   });
 });

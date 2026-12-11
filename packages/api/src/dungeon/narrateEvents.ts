@@ -41,7 +41,10 @@ export const onPartySide = (entity: DungeonEntity) => !!entity.surrendered || is
 /** How a creature stands toward the party, for the narrators: room text only runs outside a fight, so a
  * hostile one in the room is one whose aggro hasn't reached the party yet. */
 export const creatureStance = (entity: DungeonEntity) =>
-  entity.surrendered ? 'has surrendered' : onPartySide(entity) ? 'not hostile' : "hostile, but hasn't noticed the party yet";
+  entity.surrendered ? 'has surrendered' : onPartySide(entity) ? 'not hostile'
+    // One that has spoken to the party (hailed it) knows they're here: it watches, holding off while it talks.
+    : entity.hailedBy ? 'wary, watching the party, holding off for now'
+    : "hostile, but hasn't noticed the party yet";
 
 /** Rendering a room: at most two spotlights — whoever's here (one on the party's side first), then the details the
  * story flagged (`DungeonRoom.spotlight`); `rest` is everything else to light, `others` the creatures past two. */

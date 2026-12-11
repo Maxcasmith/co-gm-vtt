@@ -95,7 +95,7 @@ export const hexAtScreen = (cam: Camera, w: number, h: number, sx: number, sy: n
 
 // Pointy-top corner directions — hexPath runs a few times per hex per frame, so no trig in it.
 const CORNERS = Array.from({ length: 6 }, (_, i) => [Math.cos((Math.PI / 180) * (60 * i - 30)), Math.sin((Math.PI / 180) * (60 * i - 30))] as const);
-function hexPath(path: Path2D, cx: number, cy: number, r: number): void {
+export function hexPath(path: Path2D, cx: number, cy: number, r: number): void {
   path.moveTo(cx + r * CORNERS[0]![0], cy + r * CORNERS[0]![1]);
   for (let i = 1; i < 6; i++) path.lineTo(cx + r * CORNERS[i]![0], cy + r * CORNERS[i]![1]);
   path.closePath();

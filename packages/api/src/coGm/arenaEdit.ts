@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { BASE_LAYER, compileArena, MAX_ARENA_SIDE, propCover, tileKey, type ArenaCell, type ArenaLayer, type ArenaOp, type Dungeon, type DungeonEntity } from 'shared';
-import { dungeonById } from '../state.ts';
+import { dungeonById, fightDungeon, fightsIn } from '../state.ts';
+import { fitArena } from './arenaFit.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
 import { saveDungeon } from '../storage.ts';
 import { deleteLibraryArena, readLibraryArena, saveLibraryArena } from '../storageArenas.ts';
@@ -66,7 +67,8 @@ function layerOf(d: Dungeon, id: string, editing = true): ArenaLayer {
 function cellsOf(d: Dungeon, cells: unknown): ArenaCell[] {
   if (!Array.isArray(cells) || cells.length > MAX_CELLS) throw new GmRefusal('Too many cells at once');
   for (const c of cells as ArenaCell[]) {
-    if (!c || !Number.isInteger(c.gx) || !Number.isInteger(c.gy) || c.gx < 0 || c.gy < 0 || c.gx >= d.width || c.gy >= d.height) throw new GmRefusal('That cell is off the map');
+    // Past an edge is fine: the scene grows to reach it (arenaFit.ts), up to its largest.
+    if (!c || !Number.isInteger(c.gx) || !Number.isInteger(c.gy) || c.gx < -MAX_ARENA_SIDE || c.gy < -MAX_ARENA_SIDE || c.gx >= d.width + MAX_ARENA_SIDE || c.gy >= d.height + MAX_ARENA_SIDE) throw new GmRefusal('That cell is off the map');
   }
   return cells as ArenaCell[];
 }
@@ -232,6 +234,10 @@ function applyAll(cid: string, d: Dungeon, ops: unknown, others: Maps = new Map(
   ensureLayers(d);
   const maps: Maps = new Map([...others, [d.id, d]]);
   for (const op of ops as ArenaOp[]) applyOp(cid, d, op, maps);
+  // Painting and erasing size the scene to its tiles; other edits leave a map's size as it is.
+  if ((ops as ArenaOp[]).some(op => op.op === 'paint' || op.op === 'erase')) {
+    fitArena(d, fightsIn(cid).some(f => !f.ended && fightDungeon(cid, f)?.id === d.id));
+  }
   compileArena(d);
   checkStanding(d);
   return d;
@@ -276,23 +282,50 @@ async function savePartners(cid: string, others: Maps): Promise<void> {
 
 /** The GM's edit. A live map changes in place (the registry holds it) and goes to the table; a library arena is
  * saved and sent back to the GM. Stairs paired across scenes change on the far scene too. */
+/** The GM's Ctrl+Z: each map's last edits, newest last, as the map stood before each. Only that map comes back — stairs
+ * paired onto another map stay paired there. shortcut: in memory, and a live map's play since the edit (a door opened,
+ * loot taken) is undone with it; keep editor-only fields apart if that bites mid-session. */
+const UNDO_DEPTH = 50;
+const undoStack = new Map<string, Dungeon[]>();
+const remember = (cid: string, map: Dungeon) => {
+  const key = `${cid}/${map.id}`;
+  undoStack.set(key, [...undoStack.get(key) ?? [], structuredClone(map)].slice(-UNDO_DEPTH));
+};
+
+/** Puts `next` in as the map: the live one in place (every player sees it), else the library copy. */
+async function put(cid: string, live: Dungeon | undefined, next: Dungeon, toGm: (arena: Dungeon) => void): Promise<void> {
+  if (live) {
+    for (const key of Object.keys(live) as (keyof Dungeon)[]) if (!(key in next)) delete live[key];
+    Object.assign(live, next);
+    await saveDungeon(cid, live);
+    broadcastDungeon(cid, live);
+  } else {
+    await saveLibraryArena(cid, next);
+    toGm(next);
+  }
+}
+
 export async function editArena(cid: string, mapId: unknown, ops: unknown, toGm: (arena: Dungeon) => void): Promise<void> {
   if (typeof mapId !== 'string') throw new GmRefusal('No such map');
   const live = dungeonById(cid, mapId);
   const base = live ?? await readLibraryArena(cid, mapId);
   if (!base) throw new GmRefusal('No such map');
   const others = await loadPartners(cid, base, ops);
-  if (live) {
-    const next = applyAll(cid, structuredClone(live), ops, others);
-    for (const key of Object.keys(live) as (keyof Dungeon)[]) if (!(key in next)) delete live[key];
-    Object.assign(live, next);
-    await saveDungeon(cid, live);
-    broadcastDungeon(cid, live);
-  } else {
-    await saveLibraryArena(cid, applyAll(cid, base, ops, others));
-    toGm(base);
-  }
+  // Kept only once the whole batch applied: a refused edit leaves nothing to undo.
+  const next = applyAll(cid, structuredClone(base), ops, others);
+  remember(cid, base);
+  await put(cid, live, next, toGm);
   await savePartners(cid, others);
+}
+
+/** Undoes the map's last edit (the GM's Ctrl+Z). */
+export async function undoArena(cid: string, mapId: unknown, toGm: (arena: Dungeon) => void): Promise<void> {
+  if (typeof mapId !== 'string') throw new GmRefusal('No such map');
+  const back = undoStack.get(`${cid}/${mapId}`)?.pop();
+  if (!back) throw new GmRefusal('Nothing to undo');
+  const live = dungeonById(cid, mapId);
+  if (!live && !(await readLibraryArena(cid, mapId))) throw new GmRefusal('No such map');
+  await put(cid, live, back, toGm);
 }
 
 export function checkArenaSize(width: unknown, height: unknown): asserts width is number {
@@ -302,15 +335,18 @@ export function checkArenaSize(width: unknown, height: unknown): asserts width i
 }
 
 /** An empty arena, not yet saved: one layer, no floor. */
+const emptyArena = (name: unknown, width: number, height: number): Dungeon => compileArena({ id: randomUUID(), name: text(name, 'The arena'),
+  width, height, cells: [], rooms: [], entities: [], layers: [{ id: BASE_LAYER, name: 'Base', tiles: {} }], arena: true } as Dungeon);
+
+/** An empty arena of a set size (the AI builder draws into it). */
 export function blankArena(name: unknown, width: unknown, height: unknown): Dungeon {
   checkArenaSize(width, height);
-  return compileArena({ id: randomUUID(), name: text(name, 'The arena'), width, height: height as number, cells: [], rooms: [], entities: [],
-    layers: [{ id: BASE_LAYER, name: 'Base', tiles: {} }], arena: true } as Dungeon);
+  return emptyArena(name, width, height as number);
 }
 
-/** A new, empty library arena. */
-export async function newArena(cid: string, name: unknown, width: unknown, height: unknown): Promise<Dungeon> {
-  const arena = blankArena(name, width, height);
+/** A new, empty library scene: 0×0, it grows as the GM paints (arenaFit.ts). */
+export async function newArena(cid: string, name: unknown): Promise<Dungeon> {
+  const arena = emptyArena(name, 0, 0);
   await saveLibraryArena(cid, arena);
   return arena;
 }

@@ -1,7 +1,8 @@
-import { GM_WORLD_FIELDS, type GmPlaceForm, type GmWorldForm, type GmWorldKind, type GmWorldListing } from 'shared';
+import { GM_WORLD_FIELDS, type GmFactionForm, type GmPlaceForm, type GmWorldForm, type GmWorldKind, type GmWorldListing } from 'shared';
 import { Input } from '../components/Input/Input.tsx';
 import { Select } from '../components/Select/Select.tsx';
 import { Textarea } from '../components/Textarea/Textarea.tsx';
+import { factionColour } from './drawFactions.ts';
 
 /** How each field shows: its label, and whether it's prose or a pick of the game's places. */
 const FIELD: Record<string, { label: string; long?: boolean; place?: boolean }> = {
@@ -45,6 +46,10 @@ export default function WorldForm({ kind, slug, form, places, people, factions, 
         if (f.long) return <Textarea key={key} label={f.label} rows={2} value={values[key]} onChange={e => set(key, e.target.value)} />;
         return <Input key={key} label={f.label} value={values[key]} list={key === 'faction' ? factionList : undefined} maxLength={key === 'name' ? 120 : undefined} onChange={e => set(key, e.target.value)} />;
       })}
+      {/* shortcut: a new faction shows the '' slug's default until saved, then its own slug's; pin it here to keep one. */}
+      {kind === 'faction' && (
+        <Input label="Map colour" type="color" className="gm-colour-input" value={factionColour(slug, (form as GmFactionForm).colour)} onChange={e => set('colour', e.target.value)} />
+      )}
       {kind === 'npc' && <datalist id={factionList}>{['Independent', ...factions.map(f => f.name)].map(n => <option key={n} value={n} />)}</datalist>}
       {kind === 'location' && (form as GmPlaceForm).people.length > 0 && (
         <p className="gm-hint">{`People here: ${(form as GmPlaceForm).people.map(s => people.find(p => p.slug === s)?.name ?? s).join(', ')}`}</p>

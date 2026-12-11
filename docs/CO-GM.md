@@ -158,6 +158,16 @@ Any map the GM has on screen (the table's, or a saved arena) can be edited live,
   (`arenaPress.ts` gestures, `arenaGeometry.ts` maths); `ArenaPreview` draws the drag and the selection with the
   Canvas's camera (`GmPress.cameraRef`). Rendering: `canvas/drawProps.ts` (a transformed prop fills its box at any
   angle), `canvas/groundCache.ts` `layeredTile`.
+- **No set size** (`arenaFit.ts` `fitArena`, Max 2026-12-06): New Scene makes a 0×0 scene. A paint or erase batch sizes the
+  map to what's on it (tiles, items, lights, hazards, tokens), up to 100 a side: painting past an edge grows it, an
+  erase that empties an edge trims it. Growing left or up (or trimming the left or top edge) shifts everything on the
+  map; `Dungeon.shifted` adds the shifts up and every Canvas showing the map moves its camera by the change
+  (`useCanvasPointerControls`), so nothing moves on screen. During a fight on that map the left and top edges hold
+  still — painting that way is refused, and they aren't trimmed — since combat keeps cells of its own. Other tools
+  (lights, doors…) still need a cell on the map. The AI builder keeps its size.
+- **Undo** (`arenaEdit.ts` `undoArena`, `gm:arena:undo { mapId }`): Ctrl+Z in the Scenes tab puts the map back as it
+  stood before its last edit, up to 50 deep, kept in memory per map like the town map's. A live map's play since that
+  edit (a door opened) goes back with it.
 
 ## The boss builder (chunk 2c)
 
@@ -251,8 +261,9 @@ while a fight runs it is the table's map with the fight controls beside it.
 
 ## The world editors and the codex (chunk 3a)
 
-The World Map tab's sidebar holds `WorldEditor`, below the map editor (`useWorldEditor`, `WorldForm`, `RevealPicker`,
-`WorldEntry`): tabs for Factions and Lore. People have their own **NPCs** tab (Max, 2026-12-06): the main area is a grid
+`WorldEditor` (`useWorldEditor`, `WorldForm`, `RevealPicker`, `WorldEntry`) shows one section, by its `tab` prop:
+Factions sits in the **NPCs and Factions** tab's sidebar, below the person's form (Max, 2026-12-11); Lore in the World
+Map tab's, below the map editor. People have their own **NPCs** tab (Max, 2026-12-06): the main area is a grid
 of cards (`GmNpcs`: face, name, role; grouped by faction, the unaffiliated last as Independent; ✕ deletes), and its
 sidebar (`NpcSidebar`) has New Person and the open person's form — the same `WorldEntry` the factions use. `listWorld`
 gives a person's `role`, `faction` and `portrait` for the grid. No world-events editor (Max, 2026-12-04): triage or the GM's own narration covers events.
@@ -315,8 +326,10 @@ place shown) with `WorldMapEditor` beside it. A click on a hex uses the tool in 
 - **Edits** (`coGm/worldMapEdit.ts`, `gm:world:edit { ops }`, shared `WorldOp`): paint, erase (brush 1, 7 or 19 hexes),
   road on/off (never over water), pin (one of the GM's places, chunk 3, lit or not), pinNear (several places on the
   nearest free land round one on the map, up to 6 hexes; inside it only when it's a region — round a settlement is
-  beside it, never in its town), unpin,
-  climate (-60 to 60°C, coldest below warmest), seed (seeded land from a fresh seed, no model call), clear (blank again;
+  beside it, never in its town), unpin (the record and what sat inside it kept in `WorldMapState.unpinned`, the last 20,
+  server-only), repin (one of those back as it was: scene link, known and all; refused on sea or if already pinned),
+  faction (a saved faction's slug painted over hexes, or null to lift it: `WorldMapState.factions`, GM-only — never in
+  `playerWorldMap`), climate (-60 to 60°C, coldest below warmest), seed (seeded land from a fresh seed, no model call), clear (blank again;
   places stay). The batch runs on a copy and is saved only if every change is allowed and no group stands in the sea.
   The GM gets the whole map as `gm:world` (also on `gm:world:get` and on every `broadcastWorldMap`); players get
   `map:state` as before. A place on the map can't be deleted from the world editor ("the world map" is a link).
@@ -325,8 +338,24 @@ place shown) with `WorldMapEditor` beside it. A click on a hex uses the tool in 
   of Interest** (picks from the places that aren't settlements, pins as `site`); pick, then click a hex. "New Point of
   Interest" (`NewPoi.tsx`) writes one by hand (the place form, minus Inside), saved and put in hand to pin. What's inside a
   settlement is its town map's and never shows here: not in the Points of Interest picker (a place written as inside a
-  settlement, or inside such a place) and not in the list of what's on the map (shared `isWorldMapPoint`). The server still takes regions and
-  parents (full-AI maps and the town editor's pins use them).
+  settlement, or inside such a place) (shared `isWorldMapPoint`). There's no list of what's on the map (Max, 2026-12-11):
+  with a pinned place in hand, its Scene select (what entering it opens) and ✕ (off the map) sit under the picker.
+  **Select** (Max, 2026-12-11; as the town's): a click picks the settlement or point of interest on a hex (the
+  settlement first), marked on the map, with its Scene select and ✕ in the panel; a drag shows where it's going and
+  pins it there on release (one `pin`, kind and parent kept); Delete or Backspace unpins it. Ctrl+Z undoes a move (pins
+  it back on its old hex) and an unpin (✕ or Delete) along with brush strokes, newest first.
+  Select picks party groups' markers too (dragged and dropped as a `gm:party:move`: into the town on a settlement's
+  hex). Ctrl+Z undoes every group move — Select drag, the Party tool, "leaves town" — with another `gm:party:move` back
+  into the town it was in or onto its hex; what the move lit stays lit (never un-lit). What's on a hex, top first: groups, the settlement, its
+  points of interest; a press on the picked one keeps it (to drag), a click without a drag picks the next. The
+  server still takes regions and parents (full-AI maps and the town editor's pins use them).
+- **Factions layer** (Max, 2026-12-11): a World Map / Factions switch over the map (`GmWorldCanvas`, `hand.layer`).
+  Factions fades the land under a wash and draws each faction's hexes in its colour (`drawFactions.ts`
+  `factionColour`: the faction form's Map colour, kept in its entity `meta.json` (`colour`, never the profile, so no
+  model reads it) and listed with it; unset, one of a fixed set picked from the slug), its name at the middle of its
+  hexes; the faction picker shows each one's colour; the panel's tools become Paint Faction (pick a
+  faction, brush 1/7/19) and Erase Faction. Ctrl+Z undoes a faction stroke like a paint one. A deleted faction's hexes
+  stay in map.json but aren't drawn.
 - **Roads** are drawn over the ground they cross: a road hex takes the colour of the terrain under it (`TerrainAt.under`)
   with the track on top, on every map, players' too. A road over sea keeps the plain colour. Travel still reads the hex
   as road.
@@ -356,7 +385,7 @@ named) with `TownEditor` beside it. It opens on the town a group is in; any sett
   as stored (`settlementSave.ts`). "The party knows of it from the start" (`visible`, entity `meta.json`) is the
   settlement's own: pinned, it's what players see of its pin (`revealed`), and pinning it takes it (the World Map's
   Settlements tool has no visibility box; Points of Interest keeps its own).
-- **World editor** (World Map tab's World section): Factions and Lore only (people are the NPCs tab's) — places are settlements (here) or
+- **World editor** (Factions in NPCs and Factions, Lore on the World Map): factions and lore only (people are the NPCs tab's) — places are settlements (here) or
   points of interest, never written there.
 - **Off the map** (`townEdit.ts` `isSettlement`, `newTown`): a town off the map has no gates to start (no roads reach
   it; the GM draws them). Places put in its buildings (assign, premise) are written but pinned nowhere; pinning the
@@ -418,7 +447,7 @@ arenas. The editor, the library and the fight picker say Scene.
   their group — with their group, or else split off as a new group (`addTrack`, the world map spot of the group they
   left). Not mid-fight.
 - **A scene at a place** (`coGm/sceneOffer.ts`, `gm:scene:link { place, sceneId | null }`, `MapLocation.scene`; a
-  Scene select per place in the world map editor): a group arriving at the place — any arrival: the GM's party move,
+  Scene select for the pinned place in hand in the world map editor): a group arriving at the place — any arrival: the GM's party move,
   travel, a town door, entering town, all through `updateScene` — gets `scene:offer { sceneId, name, arrived }`
   (null when there's none). The player is asked "Go in?" (`scenes/SceneOffer.tsx`); Not Now leaves an "Enter …"
   button, which also comes back when they sit down again. `scene:enter` takes the whole group in. Players leave a
@@ -503,6 +532,40 @@ routes). What's saved plays at the first session, as a generated board would.
   The edits are pure functions in
   `boardOps.ts`; the calls are in `boardApi.ts`. Entry points: Edit Storyboard on the hero's sheet
   (`characterSheet/InfoTab.tsx`, only the hero's own login) and the GM seat's Storyboards tab (`coGm/GmStoryboards.tsx`).
+
+## Folders (Max, 2026-12-11)
+
+One folder tree (`coGm/GmTree.tsx`, `gmTreeModel.ts`) over the game's scenes, NPCs, factions, settlements, points of
+interest and encounters, at the top of the sidebar on Scenes, NPCs and Factions, Settlements, World Map and Encounter
+Design (not during a fight). A folder can hold any kind. Folders are labels only: nothing moves on disk.
+
+- **Storage** (`api coGm/gmFolders.ts`): `gm-folders.json` — `folders` (every path, "Act 1/Ashford", empty ones too) and
+  `placed` (item key `<kind>/<id>` to its folder, '' the top) and `defaults` (each kind's folder). Every game starts with
+  one folder per kind — Scenes, NPCs, Factions, Settlements, Points of Interest, Encounters (shared `GM_TREE_DEFAULTS`),
+  made on the first read (an existing one by that name is used) — and an item the GM hasn't filed shows in its kind's.
+  They're ordinary folders: renamed, the kind follows; deleted, its unfiled items go up a level and it isn't made again.
+  GM-only, never sent to players. `GET /gm/tree` lists every item
+  (`listItems`: library arenas, `listWorld` people and factions, `listSettlements`, shared `pointsOfInterest`,
+  `listGmEncounters`) with its folder; an item deleted since it was filed is gone, one under a folder that's gone sits
+  in its kind's folder (or the top, that one gone). `POST /gm/tree` takes one op: `mkdir`, `rename` (moves the folder, what's under it goes along — dragging a
+  folder is a rename), `rmdir` (what was inside goes up a level; a same-named folder there merges), `move` (an item to a
+  folder, '' the top). Names 1–80 characters, no slash, 10 deep, 500 folders; a refused op saves nothing.
+- **The tree**: folders first, then items, each by name; search keeps matching items and the folders on the way (a
+  folder whose name matches keeps all it holds). Arrows move, Right/Left open and close, Enter opens, F2 or a
+  double-click renames, Delete drops a folder; New Folder makes one inside the folder picked (or the picked item's).
+  Drag items and folders onto a folder, onto an item (its folder) or the empty space (the top). Which folders are open
+  is kept in this browser (`localStorage` `gm-tree-open:<campaign>`). Something made while a folder is picked is filed
+  there on the tree's next fetch; anything else new (the AI's, in play) starts in its kind's folder.
+- **Opening** (`GmGamePage` `openItem`): a scene in Scenes (`gm:arena:open`), a person or faction in NPCs and Factions,
+  a settlement in Settlements, a point of interest on the World Map (Select on it, or the Points of Interest tool holding
+  it when it isn't on the map), an encounter in Encounter Design. The faction and lore editors and Encounter Design's
+  state are held by the page for this (`WorldEditor` takes `w`, `EncounterDesign` takes `d`).
+- **What it replaced**: the scene list (Delete for the scene open is in the library panel now), the faction list
+  (Delete for the entry open is beside Save), and the settlement dropdown (the open settlement is named, with the groups
+  in it). The NPC grid shows the people in the folder last clicked (and its folders) until Show Everyone. The tools'
+  own pickers (world map Settlements / Points of Interest, Encounter Design's list) stay.
+- **Fetched again** when the page hears of a change: the scene list, an encounter saved, the people or factions lists,
+  a settlement saved, a point of interest written.
 
 ## Tests
 

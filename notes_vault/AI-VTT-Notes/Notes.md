@@ -12,3 +12,25 @@ Spawn points in discovered towns, or with party. A popup should appear allowing 
 
 backstory gen is hard to follow in it's wording.
 revisit storyboards
+
+
+
+-----
+
+Duplication on entrance Treatment room
+
+Quest "Who Cares for the Sick" might not be completable as none of us know sylvan
+
+Rat drops to one knee?
+
+Body target for some reason went for front leg
+
+Grikka watches us then doesn't notice us
+
+Grikka was speaking gibberish even though it says he was speaking goblin and we understand goblin
+
+Classifier didn't pick up the attack
+
+Group vote to leave also took ages to trigger
+
+Epilog giving reasoning tokens on congrats screen

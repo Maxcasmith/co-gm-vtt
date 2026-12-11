@@ -4,7 +4,7 @@ import { gmHeaders } from './gmLogin.ts';
 export const API = `http://${window.location.hostname}:3001`;
 
 /** A GM-only path under /api/campaigns/:id/gm/ (api coGm/gmRoutes.ts). */
-type GmPath = 'creatures' | 'items' | 'palette' | 'arenas' | `arenas/${string}` | 'uploads' | 'bosses' | `bosses/${string}` | 'encounters' | `encounters/${string}` | `monsters${string}` | `unit-types/${string}` | `world/${string}` | `town/${string}` | 'codex' | 'magic-items' | `magic-items/${string}` | `plot-hooks${string}` | `puzzle-templates${string}` | `questlines${string}` | 'settlements';
+type GmPath = 'creatures' | 'items' | 'palette' | 'arenas' | `arenas/${string}` | 'uploads' | 'bosses' | `bosses/${string}` | 'encounters' | `encounters/${string}` | `monsters${string}` | `unit-types/${string}` | `world/${string}` | `town/${string}` | 'codex' | 'tree' | 'magic-items' | `magic-items/${string}` | `plot-hooks${string}` | `puzzle-templates${string}` | `questlines${string}` | 'settlements';
 
 /** A GET from the GM-only routes (api coGm/gmRoutes.ts): the GM's lobby login (x-gm-token) proves the seat, else the
  * login cookie on the web; on desktop the

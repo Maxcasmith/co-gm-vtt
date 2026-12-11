@@ -723,6 +723,9 @@ export interface Dungeon {
    * creatures, hazard cells) is a light already — read every fixed light through emitters().
    */
   pointLights?: { gx: number; gy: number; rangeFt: number }[];
+  /** A GM scene that grew left or up (or lost its left or top edge) had everything on it shifted (api coGm/arenaFit.ts):
+   * the cells it moved in all, right and down. A screen showing the map moves its camera by the change. */
+  shifted?: { x: number; y: number };
   /**
    * token key (character name, same as tokenPositions — NOT character id) → light radius (ft) for
    * whoever's currently holding a lit item (a torch) or shedding a light spell (Light, Starry Wisp). Hard cutoff at rangeFt, walls block it (see

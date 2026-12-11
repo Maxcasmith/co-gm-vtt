@@ -45,6 +45,15 @@ describe('saving and reading', () => {
     expect((await readWorld(SLUG, 'location', 'the-mill'))!.form).toMatchObject({ people: ['odile-varn'] });
   });
 
+  it("keeps a faction's colour out of its profile, lists it, and clears it", async () => {
+    const slug = await saveWorld(SLUG, 'faction', { form: faction({ colour: '#AA3311' }) });
+    expect((await readWorld(SLUG, 'faction', slug))!.form.colour).toBe('#aa3311');
+    expect(await listWorld(SLUG, 'faction')).toMatchObject([{ slug, colour: '#aa3311' }]);
+    await saveWorld(SLUG, 'faction', { slug, form: faction() });
+    expect((await readWorld(SLUG, 'faction', slug))!.form).toEqual(faction());
+    await expect(saveWorld(SLUG, 'faction', { form: faction({ colour: 'red' }) })).rejects.toThrow('Pick a colour');
+  });
+
   it('refuses a missing name, a place that does not exist, and text that is too long', async () => {
     await expect(saveWorld(SLUG, 'npc', { form: npc({ name: ' ' }) })).rejects.toThrow('Give it a name');
     await expect(saveWorld(SLUG, 'npc', { form: npc({ foundAt: 'nowhere' }) })).rejects.toThrow('No such place: nowhere');

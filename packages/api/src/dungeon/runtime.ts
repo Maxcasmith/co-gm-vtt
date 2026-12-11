@@ -101,6 +101,15 @@ export async function checkDungeonProximity(cid: string, gx: number, gy: number,
       changed = true;
     }
     dungeonEvents.emit('talk_left', { cid, by: characterName, npc: talker.name, fought });
+  } else if (talk && !talker) {
+    // Any other creature of this dungeon talked with (one on the party's side, a surrendered foe) — walking out of its
+    // room ends the talk too, peacefully. Left open, it blocked the next room's talker from hailing, so nothing said
+    // to that one was ever scored (Tainted Shrine of Foli, 2026-12-07: the healer's talk outlived the room, the chief
+    // never turned when struck).
+    const other = dungeon.entities.find(e => e.type === 'creature' && e.name.toLowerCase() === talk.npc.trim().toLowerCase());
+    if (other && roomAt(dungeon, gx, gy)?.id !== roomAt(dungeon, other.x, other.y)?.id) {
+      dungeonEvents.emit('talk_left', { cid, by: characterName, npc: other.name, fought: false });
+    }
   }
 
   // Room text waits out a fight — the mover's own, or the one this step is about to start — so walking
@@ -787,7 +796,11 @@ function takeRoom(cid: string, dungeon: Dungeon, characterName: string, room: Du
     // Emptied before the model call, not after, so two quick steps can't tell the same thing twice.
     room.pending = [];
   }
-  const tell = !arriving && (items.length || creatures.length || (firstEntry && room.description)) ? { items, firstEntry, creatures, things, ...(firstEntry ? { layout: roomLayout(room, dungeon.cells) } : {}) } : undefined;
+  // Who's in the room was already told to someone standing in it: one more PC walking in hears nothing new (Tainted
+  // Shrine of Foli, 2026-12-07: four heroes entering one by one got four "the healer makes no move" lines).
+  const othersHere = Object.entries(dungeon.positions ?? {}).some(([who, p]) =>
+    who !== characterName && lastRoom.get(`${cid}:${who}`) === room.id && roomAt(dungeon, p.gx, p.gy)?.id === room.id);
+  const tell = !arriving && (items.length || (creatures.length && !othersHere) || (firstEntry && room.description)) ? { items, firstEntry, creatures, things, ...(firstEntry ? { layout: roomLayout(room, dungeon.cells) } : {}) } : undefined;
   return { changed, ...(tell ? { tell } : {}) };
 }
 

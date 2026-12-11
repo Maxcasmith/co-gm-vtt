@@ -34,10 +34,13 @@ export async function listWorld(cid: string, kind: GmWorldKind): Promise<GmWorld
     const md = await readProfile(cid, kind, slug);
     if (md === null) return null;
     const form = PARSE[kind](md) as { name: string; in?: string; role?: string; faction?: string };
-    const portrait = kind === 'npc' ? (await readEntityMeta(cid, 'npc', slug)).portrait : undefined;
+    const meta = kind === 'location' ? {} : await readEntityMeta(cid, kind, slug);
+    const portrait = kind === 'npc' ? meta.portrait : undefined;
+    const colour = kind === 'faction' ? meta.colour : undefined;
     return {
       kind, slug, name: form.name || slug, ...(form.in ? { in: form.in } : {}),
       ...(form.role ? { role: form.role } : {}), ...(form.faction ? { faction: form.faction } : {}), ...(portrait ? { portrait } : {}),
+      ...(colour ? { colour } : {}),
     };
   }));
   return rows.filter((r): r is GmWorldListing => !!r).sort((a, b) => a.name.localeCompare(b.name));
@@ -47,7 +50,8 @@ export async function readWorld<K extends GmWorldKind>(cid: string, kind: K, slu
   if (!(await listEntitySlugs(cid, kind).catch(() => [] as string[])).includes(slug)) return null;
   const md = await readProfile(cid, kind, slug);
   if (md === null) return null;
-  return { kind, slug, form: PARSE[kind](md), notes: (await getTextStore().get(profileKey(cid, kind, slug, 'notes'))) ?? '' };
+  const colour = kind === 'faction' ? (await readEntityMeta(cid, kind, slug)).colour : undefined;
+  return { kind, slug, form: { ...PARSE[kind](md), ...(colour ? { colour } : {}) }, notes: (await getTextStore().get(profileKey(cid, kind, slug, 'notes'))) ?? '' };
 }
 
 /** The form as sent, checked field by field: every field text, none too long, a name. */
@@ -87,6 +91,8 @@ export interface WorldSave { slug?: unknown; form?: unknown; notes?: unknown }
 /** Writes the entity — new, or over `slug` — and returns its slug. */
 export async function saveWorld(cid: string, kind: GmWorldKind, save: WorldSave): Promise<string> {
   const form = formOf(kind, save.form);
+  const colour = kind === 'faction' ? (save.form as { colour?: unknown } | null)?.colour : undefined;
+  if (colour !== undefined && colour !== '' && !(typeof colour === 'string' && /^#[0-9a-f]{6}$/i.test(colour))) throw new GmRefusal('Pick a colour');
   if (save.notes !== undefined && (typeof save.notes !== 'string' || save.notes.length > MAX_NOTES)) throw new GmRefusal(`Keep the notes to ${MAX_NOTES} characters`);
   const places = new Set(await listEntitySlugs(cid, 'location').catch(() => [] as string[]));
   const refs = kind === 'npc' ? [(form as GmFormOf['npc']).foundAt] : kind === 'faction' ? [(form as GmFormOf['faction']).region, (form as GmFormOf['faction']).seat] : [(form as GmFormOf['location']).in];
@@ -107,6 +113,7 @@ export async function saveWorld(cid: string, kind: GmWorldKind, save: WorldSave)
   }
   await writeEntityPart(cid, kind, slug, 'profile', RENDER[kind](form));
   if (typeof save.notes === 'string') await writeEntityPart(cid, kind, slug, 'notes', save.notes);
+  if (kind === 'faction') await updateEntityMeta(cid, kind, slug, m => { if (colour) m.colour = (colour as string).toLowerCase(); else delete m.colour; });
   if (kind === 'npc') {
     // Their face from the face sets, as world gen gives one (npcPortrait.ts) — picked again when race or gender changed.
     const n = form as GmFormOf['npc'];

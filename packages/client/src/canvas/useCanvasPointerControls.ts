@@ -65,6 +65,21 @@ export function useCanvasPointerControls(
     setDragTick(t => t + 1);
   }, [dungeon, tokenPositions, player]);
 
+  // Camera: a GM scene that grew left or up had everything on it shifted (api coGm/arenaFit.ts) — move the camera with
+  // it, so the map holds still on screen.
+  const shiftedRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!dungeon) return;
+    const now = { id: dungeon.id, x: dungeon.shifted?.x ?? 0, y: dungeon.shifted?.y ?? 0 };
+    const before = shiftedRef.current;
+    shiftedRef.current = now;
+    if (!before || before.id !== now.id || (before.x === now.x && before.y === now.y)) return;
+    const cellSz = CELL * dungeonZoomRef.current;
+    const { x, y } = dungeonPanRef.current;
+    dungeonPanRef.current = { x: x - (now.x - before.x) * cellSz, y: y - (now.y - before.y) * cellSz };
+    setDragTick(t => t + 1);
+  }, [dungeon]);
+
   // Camera: re-centre on my own token once a stairs teleport actually lands. useStairs (server)
   // warps tokenPositions the same way a normal token:move does — no dedicated event — so Canvas.tsx
   // arms this with my pre-teleport cell via armStairsRecenter() right when it sends the stairs-use

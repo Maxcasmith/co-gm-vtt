@@ -125,7 +125,7 @@ dungeonEvents.on('questlines_closed', ({ cid, dungeon }) => {
     const prompt = buildDungeonEpiloguePrompt({ dungeonName: dungeon.name, synopsis: meta.scenarioSynopsis ?? '', threads: lines, facts: dungeon.facts ?? [], changes: dungeon.story?.changes ?? [] });
     let epilogue = '';
     try {
-      epilogue = await withUsageTags({ campaign: cid, kind: 'epilogue' }, () => provider.stream(prompt, token => { io.to(campaignRoom(cid)).emit('game:epilogue', { token }); }));
+      epilogue = await withUsageTags({ campaign: cid, kind: 'epilogue' }, () => provider.stream(prompt, (token, reasoning) => { if (!reasoning) io.to(campaignRoom(cid)).emit('game:epilogue', { token }); }));
     } catch (err) {
       logError('session:epilogue', err);
     }

@@ -90,10 +90,20 @@
 
 /* The arena editor (chunk 2b: coGm/ArenaEditor.tsx). */
 .arena-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+/* A scene's drawing tools (all but Select) draw with the pencil; the Canvas sets its own cursor inline, hence !important. */
+.gm-map--pen .canvas { cursor: var(--gm-pen) !important; }
+/* The palettes (ArenaPalette): groups that open, five picks a row shrunk to fit, the name on hover, the pick outlined. */
+.arena-palette { display: flex; flex-direction: column; gap: 6px; }
+.arena-palette-heading { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.arena-palette-sub { margin: 6px 0 4px; font-size: 0.85em; opacity: 0.75; }
+.arena-palette-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.arena-swatch { display: block; padding: 0; border: 2px solid transparent; border-radius: 4px; background: none; cursor: pointer; aspect-ratio: 1; min-width: 0; }
+.arena-swatch:hover { border-color: var(--border); }
+.arena-swatch[aria-pressed="true"] { border-color: var(--gold); }
+.arena-swatch img { display: block; width: 100%; height: 100%; object-fit: contain; }
 /* A tool palette of square icon buttons, two to a row (the town editor's); each names itself in a tooltip. */
 .gm-icon-tools { display: grid; grid-template-columns: repeat(2, 40px); gap: 4px; }
 .gm-icon-tool { width: 40px; height: 40px; padding: 0; justify-content: center; font-size: 1.25em; line-height: 1; }
-.arena-library-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .arena-size.modal-input { width: 64px; flex: none; min-width: 0; }
 /* The drag in progress and the selected item's outline, over the map (coGm/ArenaPreview.tsx): page coordinates. */
 .arena-preview { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 3; }
@@ -139,16 +149,26 @@
 /* The GM's world map (chunk 4a): sea past the drawn hexes, as the players' map; the editor's travel-event line. */
 .gm-world-canvas { background: #3d6f96; }
 .gm-world-canvas--land { background: #6f8f4e; }
+/* The GM's drawing cursor: a pencil, tip at bottom-left. */
+:root { --gm-pen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 21l1.5-5.5L16 4l4 4L8.5 19.5z' fill='%23f5e6b8' stroke='%23222' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M3 21l1.5-5.5 4 4z' fill='%23222'/%3E%3C/svg%3E") 3 21, crosshair; }
 /* The GM's world and town maps: left button is the tool (pencil, tip at bottom-left), right-drag pans (grabbing hand). */
 .gm-world-canvas .world-map-canvas, .gm-world-canvas .world-map-canvas:active,
 .gm-town-canvas .world-map-canvas, .gm-town-canvas .world-map-canvas:active {
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 21l1.5-5.5L16 4l4 4L8.5 19.5z' fill='%23f5e6b8' stroke='%23222' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M3 21l1.5-5.5 4 4z' fill='%23222'/%3E%3C/svg%3E") 3 21, crosshair;
+  cursor: var(--gm-pen);
 }
 .gm-world-canvas .world-map-canvas--panning, .gm-world-canvas .world-map-canvas--panning:active,
 .gm-town-canvas .world-map-canvas--panning, .gm-town-canvas .world-map-canvas--panning:active { cursor: grabbing; }
-/* The town's Select tool picks buildings: the plain arrow, not the pencil. */
-.gm-town-canvas .world-map-canvas--select, .gm-town-canvas .world-map-canvas--select:active { cursor: default; }
+/* The town's and world map's Select tools pick buildings and places: the plain arrow, not the pencil. */
+.gm-town-canvas .world-map-canvas--select, .gm-town-canvas .world-map-canvas--select:active,
+.gm-world-canvas .world-map-canvas--select, .gm-world-canvas .world-map-canvas--select:active { cursor: default; }
 .gm-town-canvas { background: #d8c8a0; }
+.gm-colour-input { width: 48px; height: 32px; padding: 2px; cursor: pointer; }
+.gm-faction-picks { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.gm-faction-pick { display: inline-flex; align-items: center; gap: 6px; }
+.gm-faction-swatch { width: 12px; height: 12px; flex: none; }
+.gm-map-layers { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 999px; background: #000; }
+.gm-map-layer { width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: #fff; font-weight: 700; cursor: pointer; }
+.gm-map-layer[aria-pressed='true'] { background: rgba(255,255,255,0.2); }
 .gm-world-event { padding: 8px 12px; border: 1px solid var(--gold); border-radius: 6px; }
 
 /* The quest editor (QuestEditor.tsx): questlines on the left, the open one on the right. */
@@ -156,3 +176,18 @@
 .gm-quest-list { display: flex; flex-direction: column; gap: 6px; min-width: 180px; }
 .gm-quest-form { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
 .gm-quest-goals { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+
+/* The GM's folder tree (coGm/GmTree.tsx): nested lists indent each level; a row is the icon and the name. */
+.gm-tree-root, .gm-tree-group { list-style: none; margin: 0; padding: 0; }
+.gm-tree-root { min-height: 48px; max-height: 320px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; padding: 4px; }
+.gm-tree-root--drop { outline: 2px dashed var(--gold); }
+.gm-tree-group { padding-left: 14px; }
+.gm-tree-node:focus { outline: none; }
+.gm-tree-node:focus-visible > .gm-tree-row { outline: 2px solid var(--gold); outline-offset: -2px; }
+.gm-tree-row { display: flex; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 4px; cursor: pointer; user-select: none; white-space: nowrap; }
+.gm-tree-row:hover { background: rgba(255,255,255,0.06); }
+.gm-tree-row--selected { background: rgba(201,168,76,0.2); }
+.gm-tree-row--drop { outline: 2px dashed var(--gold); }
+.gm-tree-icon { width: 14px; flex: none; text-align: center; opacity: 0.8; }
+.gm-tree-name { overflow: hidden; text-overflow: ellipsis; }
+.gm-tree-rename { flex: 1; min-width: 0; padding: 0 4px; }

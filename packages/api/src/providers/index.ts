@@ -16,7 +16,7 @@ export type { JsonFormat } from './jsonFormat.ts';
 
 export interface StoryProviderAdapter {
   complete: (prompt: string) => Promise<string>;
-  stream: (prompt: string, onToken: (t: string) => void) => Promise<string>;
+  stream: (prompt: string, onToken: (t: string, reasoning?: boolean) => void) => Promise<string>;
   /** `json` forces the reply into a schema where the provider supports it (jsonFormat.ts); others ignore it. */
   chat: (system: string, messages: import('./claude.ts').ChatMessage[], json?: import('./jsonFormat.ts').JsonFormat) => Promise<string>;
   validateKey: () => Promise<boolean>;
@@ -102,7 +102,7 @@ function meter(adapter: StoryProviderAdapter, provider: string, model: string): 
     stream: (p, onToken) => {
       // Counted as it arrives, so a call that dies part-way still says how much it produced.
       let chars = 0;
-      return metered(provider, model, 'stream', () => adapter.stream(p, t => { chars += t.length; onToken(t); }), () => chars);
+      return metered(provider, model, 'stream', () => adapter.stream(p, (t, reasoning) => { chars += t.length; onToken(t, reasoning); }), () => chars);
     },
     chat: (sys, msgs, json) => metered(provider, model, 'chat', () => adapter.chat(sys, msgs, json), length),
     validateKey: adapter.validateKey,

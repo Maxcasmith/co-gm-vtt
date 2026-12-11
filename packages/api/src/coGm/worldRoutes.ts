@@ -8,6 +8,7 @@ import { writeWorldPart } from './worldAi.ts';
 import { gmTown } from './townEdit.ts';
 import { premiseFor } from './townPremise.ts';
 import { listSettlements, saveSettlement } from './settlements.ts';
+import { editFolders, listTree } from './gmFolders.ts';
 
 // The world editors' HTTP side (docs/CO-GM.md, chunk 3): people, places and factions as entity files, and world.md's
 // lore sections. Only the GM.
@@ -26,6 +27,18 @@ export function registerWorldRoutes(router: Router): void {
     const cid = req.params.id ?? '';
     if (!(await gmOnly(cid, req, res, NOT_GM))) return;
     res.json(await readCodex(cid));
+  });
+
+  /** The GM's folder tree (Folders): every item and the folder it shows in; and one change to the folders. */
+  router.get('/:id/gm/tree', async (req, res) => {
+    const cid = req.params.id ?? '';
+    if (!(await gmOnly(cid, req, res, NOT_GM))) return;
+    try { res.json(await listTree(cid)); } catch (err) { failed(res, 'tree', err); }
+  });
+  router.post('/:id/gm/tree', async (req, res) => {
+    const cid = req.params.id ?? '';
+    if (!(await gmOnly(cid, req, res, NOT_GM))) return;
+    try { res.json(await editFolders(cid, req.body)); } catch (err) { failed(res, 'tree', err); }
   });
 
   // Before /:kind, which would take "lore" for a kind.

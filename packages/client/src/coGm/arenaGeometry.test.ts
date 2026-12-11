@@ -2,7 +2,7 @@
 // moves, turns or resizes them — all in cells, fractions allowed.
 import { describe, expect, it } from 'vitest';
 import type { DungeonEntity } from 'shared';
-import { boxFromDrag, cellsInRect, dragTransform, handleAt, hitItem, ROTATE_HANDLE_OFFSET } from './arenaGeometry.ts';
+import { boxFromDrag, cellsInRect, dragTransform, handleAt, hitItem, ROTATE_HANDLE_OFFSET, quarterTurn } from './arenaGeometry.ts';
 
 const item = (id: string, extra: Partial<DungeonEntity>) => ({ id, type: 'object', name: id, discovered: true, x: 0, y: 0, ...extra }) as DungeonEntity;
 
@@ -69,5 +69,17 @@ describe('dragTransform', () => {
   });
   it('never shrinks a box past a quarter cell', () => {
     expect(dragTransform(t, 'se', { x: 4, y: 3 }, { x: 0, y: 0 })).toMatchObject({ w: 0.25, h: 0.25 });
+  });
+});
+
+const grid = { id: 'b', type: 'object', name: 'Bench', discovered: true, x: 1, y: 1, width: 2, height: 1 } as DungeonEntity;
+
+describe('quarterTurn', () => {
+  it('turns a grid prop and swaps its sides, wrapping past 0', () => {
+    expect(quarterTurn(grid, 1)).toEqual({ rotation: 90, width: 1, height: 2 });
+    expect(quarterTurn(grid, -1)).toEqual({ rotation: 270, width: 1, height: 2 });
+  });
+  it('turns a free box about its centre', () => {
+    expect(quarterTurn({ ...grid, transform: { x: 1, y: 1, w: 2, h: 1, rot: 300 } }, 1)).toEqual({ transform: { x: 1, y: 1, w: 2, h: 1, rot: 30 } });
   });
 });

@@ -1,7 +1,7 @@
 // The GM's view of a co-GM game: everything said at the table, the Tag VDM button, the AI switches, a line to speak
 // as the Game Master, and Start/End Session.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AI_GROUPS_OFF, type EnemyStatBlock } from 'shared';
 import { dispatch } from '../events.ts';
@@ -38,6 +38,7 @@ const serverSends = (event: string, ...args: unknown[]) => act(() => { for (cons
 const sentOf = (event: string) => sock.sent.filter(s => s.event === event).map(s => s.payload);
 
 let calls: { url: string; init?: RequestInit }[] = [];
+let factionList: { kind: string; slug: string; name: string; colour?: string }[] = [];
 let platform: 'web' | 'desktop' = 'desktop';
 
 beforeEach(() => {
@@ -45,6 +46,7 @@ beforeEach(() => {
   ioMock.mockReset().mockImplementation(() => fakeSocket);
   calls = [];
   platform = 'desktop';
+  factionList = [{ kind: 'faction', slug: 'the-rope-guild', name: 'The Rope Guild' }];
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
     calls.push({ url, init });
     const body = url.endsWith('/api/config') ? { platform }
@@ -52,6 +54,19 @@ beforeEach(() => {
       : url.endsWith('/gm/items') ? [{ id: 'rope', name: 'Rope' }]
       : url.endsWith('/gm/world/lore') ? { Overview: 'A wet land.', 'Current State': '', Hooks: '', History: '', 'Trade Routes': '', Countdown: '' }
       : /\/gm\/world\/location\/[^/]+$/.test(url) ? { kind: 'location', slug: 'ferrytown', form: { name: 'Ferrytown', description: '', kind: '', in: '', people: [], dmNotes: '' }, notes: '' }
+      : url.endsWith('/gm/world/faction') && !init?.method ? factionList
+      : url.endsWith('/gm/world/faction/the-rope-guild') ? { kind: 'faction', slug: 'the-rope-guild', form: { name: 'The Rope Guild', description: '', region: '', seat: '', goals: '', methods: '', extra: '' }, notes: '' }
+      : url.endsWith('/gm/world/faction') ? (factionList = [{ ...factionList[0]!, colour: '#123456' }], { slug: 'the-rope-guild' })
+      : url.endsWith('/gm/tree') ? { folders: ['Act 1'], items: [
+        { key: 'scene/crypt', kind: 'scene', id: 'crypt', name: 'Crypt', folder: 'Act 1' },
+        { key: 'npc/odile-varn', kind: 'npc', id: 'odile-varn', name: 'Odile Varn', folder: 'Act 1' },
+        { key: 'settlement/ferrytown', kind: 'settlement', id: 'ferrytown', name: 'Ferrytown', folder: '' },
+        { key: 'poi/the-low-ferry', kind: 'poi', id: 'the-low-ferry', name: 'The Low Ferry', folder: '' },
+        { key: 'encounter/ambush', kind: 'encounter', id: 'ambush', name: 'Ambush at the ford', folder: '' },
+        { key: 'faction/the-rope-guild', kind: 'faction', id: 'the-rope-guild', name: 'The Rope Guild', folder: '' },
+      ] }
+      : url.endsWith('/gm/world/npc/odile-varn') ? { kind: 'npc', slug: 'odile-varn', form: { name: 'Odile Varn', role: '', race: '', gender: '', occupation: '', foundAt: '', personality: '', motivation: '', secret: '', faction: '', crossFactionTie: '', extra: '' }, notes: '' }
+      : url.endsWith('/gm/encounters/ambush') ? { id: 'ambush', name: 'Ambush at the ford', difficulty: 'high', party: { kind: 'all' }, units: [] }
       : url.includes('/gm/world/') || url.endsWith('/gm/settlements') ? []
       : url.endsWith('/gm/codex') ? {}
       : url.endsWith('/gm/magic-items') || url.endsWith('/api/spells') ? []
@@ -122,23 +137,24 @@ describe('GM view', () => {
     const user = userEvent.setup();
     renderPage();
     expect(screen.getByRole('region', { name: 'Request a check' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'World' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Lore' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Run an encounter' })).toBeNull();
     await user.click(screen.getByRole('tab', { name: 'Encounter Design' }));
     expect(screen.getByRole('region', { name: 'Run an encounter' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Request a check' })).toBeNull();
     await user.click(screen.getByRole('tab', { name: 'World Map' }));
     expect(screen.queryByRole('region', { name: 'Run an encounter' })).toBeNull();
-    expect(screen.getByRole('region', { name: 'World' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Lore' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Factions' })).toBeNull();
     expect(screen.queryByText('Nothing said yet.')).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'NPCs and Factions' }));
+    expect(screen.getByRole('region', { name: 'Factions' })).toBeInTheDocument();
   });
 
-  it('has the world editors on the World Map tab, and sends who knows an entry to the table', async () => {
+  it('has the lore on the World Map tab, and sends who knows an entry to the table', async () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(screen.getByRole('tab', { name: 'World Map' }));
-    expect(screen.getByRole('region', { name: 'World' })).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'Lore' }));
     await user.click((await screen.findAllByRole('button', { name: 'Aria knows it' }))[0]!);
     expect(sentOf('gm:codex:reveal')).toEqual([{ key: 'lore/Overview', players: ['Aria'] }]);
   });
@@ -187,6 +203,47 @@ describe('GM view', () => {
     expect(sentOf('gm:world:edit')).toEqual([{ ops: [{ op: 'paint', hexes: [{ q: 1, r: 0 }], terrain: 'plains' }] }]);
     await user.click(screen.getByRole('tab', { name: 'Table' }));
     expect(screen.queryByRole('region', { name: 'World Map' })).toBeNull();
+  });
+
+  it("puts a faction's colour on the world map once it's saved", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('tab', { name: 'World Map' }));
+    await waitFor(() => expect(worldCanvas.props?.factions).toEqual([{ kind: 'faction', slug: 'the-rope-guild', name: 'The Rope Guild' }]));
+    await user.click(screen.getByRole('tab', { name: 'NPCs and Factions' }));
+    await user.click(within(await screen.findByRole('treeitem', { name: 'The Rope Guild, Faction' })).getByText('The Rope Guild'));
+    fireEvent.change(await screen.findByLabelText('Map colour'), { target: { value: '#123456' } });
+    await user.click(within(screen.getByRole('region', { name: 'Factions' })).getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('tab', { name: 'World Map' }));
+    await waitFor(() => expect(worldCanvas.props?.factions).toEqual([{ kind: 'faction', slug: 'the-rope-guild', name: 'The Rope Guild', colour: '#123456' }]));
+  });
+
+  it('has the folder tree on the tabs that work on what is in it, and opens each item in its own tab', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.queryByRole('tree')).toBeNull(); // not on the Table
+    await user.click(screen.getByRole('tab', { name: 'World Map' }));
+    const item = async (name: string) => user.click(within(await screen.findByRole('treeitem', { name: new RegExp(`^${name},`) })).getByText(name));
+    await item('Ferrytown');
+    expect(screen.getByRole('tab', { name: 'Settlements' })).toHaveAttribute('aria-selected', 'true');
+    expect(sentOf('gm:town:get')).toEqual([{ slug: 'ferrytown' }]);
+    await item('Ambush at the ford');
+    expect(screen.getByRole('tab', { name: 'Encounter Design' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(calls.some(c => c.url.endsWith('/gm/encounters/ambush'))).toBe(true));
+    await item('The Low Ferry');
+    expect(screen.getByRole('tab', { name: 'World Map' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('combobox', { name: 'Point of interest' })).toHaveValue('');
+    await user.click(within(await screen.findByRole('treeitem', { name: 'Act 1' })).getByText('Act 1'));
+    await item('Odile Varn');
+    expect(screen.getByRole('tab', { name: 'NPCs and Factions' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(calls.some(c => c.url.endsWith('/gm/world/npc/odile-varn'))).toBe(true));
+    // The folder clicked last: the grid shows its people only, till Show Everyone.
+    expect(screen.getByRole('heading', { name: 'In Act 1' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show Everyone' }));
+    expect(screen.queryByRole('heading', { name: 'In Act 1' })).toBeNull();
+    await item('Crypt');
+    expect(screen.getByRole('tab', { name: 'Scenes' })).toHaveAttribute('aria-selected', 'true');
+    expect(sentOf('gm:arena:open')).toEqual([{ arenaId: 'crypt' }]);
   });
 
   it('opens a town in place of the table, draws in it, and goes back', async () => {

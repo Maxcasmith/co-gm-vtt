@@ -37,6 +37,7 @@ describe('Languages', () => {
     assert.ok(!knowsCommon({ speaks: false, dealsWithOthers: true }));
     assert.deepStrictEqual(defaultLanguages({ species: 'Dwarf' }), ['Common', 'Dwarvish']);
     assert.deepStrictEqual(defaultLanguages({ creatureType: 'Fey', int: 12 }), ['Sylvan']);
+    assert.deepStrictEqual(defaultLanguages({ creatureType: 'Fey', int: 10, templateKey: 'Fey/Small/goblin-archer' }), ['Common', 'Goblin'], 'a Fey goblin speaks Common and Goblin (2024 MM), not Sylvan');
     assert.deepStrictEqual(defaultLanguages({ creatureType: 'Humanoid', int: 3 }), [], 'too dull to talk');
     assert.strictEqual(sharedLanguage(['Elvish', 'Common'], ['Common', 'Elvish']), 'Common', 'Common first when both know it');
     assert.strictEqual(sharedLanguage(['Goblin'], ['Common']), undefined);

@@ -61,6 +61,25 @@ describe('places', () => {
     expect((await readWorldMap(SLUG))!.locations['the-low-ferry']).toBeUndefined();
   });
 
+  it('puts an unpinned place back as it was, what sat inside it too, and only once', async () => {
+    await saveWorld(SLUG, 'location', { form: place({ name: 'Marrow Vale' }) });
+    await saveWorld(SLUG, 'location', { form: place() });
+    await editWorldMap(SLUG, [
+      { op: 'paint', hexes: [hex(0, 0), hex(1, 0)], terrain: 'plains' },
+      { op: 'pin', slug: 'marrow-vale', hex: hex(1, 0), kind: 'region' },
+      { op: 'pin', slug: 'the-low-ferry', hex: hex(0, 0), kind: 'settlement', parent: 'marrow-vale', revealed: true },
+    ]);
+    await updateWorldMap(SLUG, map => { map.locations['marrow-vale']!.scene = 'crypt'; map.locations['marrow-vale']!.known = true; return {}; });
+    const was = (await readWorldMap(SLUG))!.locations;
+    await editWorldMap(SLUG, [{ op: 'unpin', slug: 'marrow-vale' }]);
+    expect((await readWorldMap(SLUG))!.locations['the-low-ferry']!.parent).toBeUndefined();
+    await editWorldMap(SLUG, [{ op: 'repin', slug: 'marrow-vale' }]);
+    const map = (await readWorldMap(SLUG))!;
+    expect(map.locations).toEqual(was);
+    expect(map.unpinned).toEqual([]);
+    expect(await refusal(editWorldMap(SLUG, [{ op: 'repin', slug: 'marrow-vale' }]))).toBe("marrow-vale can't be put back");
+  });
+
   it('refuses a place on the sea, one that does not exist, and a parent off the map — and saves nothing', async () => {
     await saveWorld(SLUG, 'location', { form: place() });
     await editWorldMap(SLUG, [{ op: 'paint', hexes: [hex(0, 0)], terrain: 'plains' }]);
@@ -104,6 +123,17 @@ describe('places', () => {
     await saveWorld(SLUG, 'location', { form: place() });
     await editWorldMap(SLUG, [{ op: 'paint', hexes: [hex(0, 0)], terrain: 'plains' }, { op: 'pin', slug: 'the-low-ferry', hex: hex(0, 0), kind: 'site' }]);
     expect(await refusal(deleteWorld(SLUG, 'location', 'the-low-ferry'))).toBe('Still linked from: the world map. Change those first');
+  });
+});
+
+describe('factions', () => {
+  it("paints a faction's territory over hexes, lifts it, and refuses a faction that does not exist", async () => {
+    await saveWorld(SLUG, 'faction', { form: { name: 'The Rope Guild', description: '', region: '', seat: '', goals: '', methods: '', extra: '' } });
+    await editWorldMap(SLUG, [{ op: 'faction', hexes: [hex(0, 0), hex(1, 0)], faction: 'the-rope-guild' }]);
+    expect((await readWorldMap(SLUG))!.factions).toEqual({ '0,0': 'the-rope-guild', '1,0': 'the-rope-guild' });
+    await editWorldMap(SLUG, [{ op: 'faction', hexes: [hex(1, 0)], faction: null }]);
+    expect((await readWorldMap(SLUG))!.factions).toEqual({ '0,0': 'the-rope-guild' });
+    expect(await refusal(editWorldMap(SLUG, [{ op: 'faction', hexes: [hex(0, 0)], faction: 'nobody' }]))).toBe('No such faction: nobody');
   });
 });
 

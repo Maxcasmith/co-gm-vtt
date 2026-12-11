@@ -346,7 +346,7 @@ async function main(): Promise<void> {
     assert.ok(kept.hours > 0);
   });
 
-  await check('searching red\'s hex finds a cave past the safe march; the cap then refuses more', async () => {
+  await check('searching red\'s hex finds a cave past the safe march; the known cave then refuses a re-search, and the cap refuses more', async () => {
     clear();
     const redHex = trackHex((await readWorldMap(SLUG))!, 'red');
     await updateWorldMap(SLUG, mm => {
@@ -363,9 +363,13 @@ async function main(): Promise<void> {
     assert.strictEqual((await getCharacter(SLUG, idOf('Bex')))!.exhaustion ?? 0, 0, 'blue was not marching');
 
     clear();
-    await updateWorldMap(SLUG, mm => { mm.marchHours = { red: 14 }; });
     sockets.Aria.emit('map:search');
-    await waitFor('refused', () => got('Aria', 'combat:attack:blocked'));
+    await waitFor('known place refused', () => got('Aria', 'combat:attack:blocked', a => (a[0] as { reason: string }).reason.includes('already known')));
+
+    clear();
+    await updateWorldMap(SLUG, mm => { delete mm.locations['sunken-cave']; mm.marchHours = { red: 14 }; });
+    sockets.Aria.emit('map:search');
+    await waitFor('refused', () => got('Aria', 'combat:attack:blocked', a => (a[0] as { reason: string }).reason.includes('exhausted')));
   });
 
   await check('a forced travel event stops red on its first hex, is briefed to the DM, and a new quest ties to its site', async () => {

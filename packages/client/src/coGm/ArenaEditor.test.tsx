@@ -44,6 +44,7 @@ beforeEach(() => {
       : url.endsWith('/gm/bosses') || url.endsWith('/gm/bosses/parties') ? []
       : url.endsWith('/gm/encounters') ? [{ id: 'ambush', name: 'Ambush at the ford', difficulty: 'high', units: 3 }]
       : url.endsWith('/gm/arenas') ? [{ id: 'pit', name: 'The Pit', width: 6, height: 6 }]
+      : url.endsWith('/gm/tree') ? { folders: [], items: [{ key: 'scene/pit', kind: 'scene', id: 'pit', name: 'The Pit', folder: '' }] }
       : url.endsWith('/gm/arenas/pit') ? { ...hall({ id: 'pit', name: 'The Pit' }), entities: [{ id: 'p1', type: 'stairs', name: 'Pit Stairs', discovered: true, x: 1, y: 1 }] }
       : url.endsWith('/gm/uploads') && init?.method === 'POST' ? { file: 'new.webp', url: '/api/campaigns/vale/gm/uploads/new.webp', width: 4, height: 2 }
       : url.endsWith('/gm/uploads') ? [{ file: 'old.webp', url: '/api/campaigns/vale/gm/uploads/old.webp' }]
@@ -78,13 +79,23 @@ describe('the arena editor', () => {
     expect(map.props!.gm).toMatchObject({ edit: undefined });
   });
 
-  it('with no map on the table, shows the scene library to start or open one', async () => {
+  it('with no map on the table, shows the scene library to start one, and the folder tree to open one', async () => {
     render(<AppMetaProvider><GmGamePage campaignId="vale" /></AppMetaProvider>);
     await userEvent.click(await screen.findByRole('tab', { name: 'Scenes' }));
     const library = screen.getByRole('region', { name: 'Scene library' });
     expect(within(library).queryByRole('button', { name: 'Save Map as a Scene' })).toBeNull();
-    await userEvent.click(await within(library).findByRole('button', { name: 'Open The Pit' }));
+    await userEvent.click(within(await screen.findByRole('treeitem', { name: 'The Pit, Scene' })).getByText('The Pit'));
     expect(sentOf('gm:arena:open').at(-1)).toEqual({ arenaId: 'pit' });
+  });
+
+  it('undoes the last edit with Ctrl+Z, but not while typing', async () => {
+    await openEditor();
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(sentOf('gm:arena:undo').at(-1)).toEqual({ mapId: 'hall' });
+    const before = sentOf('gm:arena:undo').length;
+    await userEvent.click(screen.getAllByRole('textbox')[0]!);
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(sentOf('gm:arena:undo')).toHaveLength(before);
   });
 
   it('paints the picked tile where the GM drags, on the picked layer', async () => {
@@ -94,6 +105,17 @@ describe('the arena editor', () => {
     await userEvent.click(within(panel).getByRole('button', { name: 'Rugs' }));
     press({ x: 1.5, y: 1.5 }, { x: 2.5, y: 1.5 });
     expect(lastEdit()).toEqual({ mapId: 'hall', ops: [{ op: 'paint', layerId: 'rugs', cells: [{ gx: 1, gy: 1 }, { gx: 2, gy: 1 }], tile: { theme: 'crypt', material: 'moss' } }] });
+  });
+
+  it('paints past the edges, where the scene grows to reach; erase stays on the map', async () => {
+    const panel = await openEditor();
+    await userEvent.click(within(panel).getByRole('button', { name: 'Paint' }));
+    await userEvent.click(await within(panel).findByRole('button', { name: 'crypt: moss' }));
+    press({ x: -0.5, y: 1.5 }, { x: 0.5, y: 1.5 });
+    expect(lastEdit()?.ops).toEqual([expect.objectContaining({ op: 'paint', cells: [{ gx: -1, gy: 1 }, { gx: 0, gy: 1 }] })]);
+    await userEvent.click(within(panel).getByRole('button', { name: 'Erase' }));
+    press({ x: -0.5, y: 1.5 }, { x: 0.5, y: 1.5 });
+    expect(lastEdit()?.ops).toEqual([expect.objectContaining({ op: 'erase', cells: [{ gx: 0, gy: 1 }] })]);
   });
 
   it('erases to make walls; a map with no layers yet paints on its base layer', async () => {
@@ -120,6 +142,26 @@ describe('the arena editor', () => {
     expect(lastEdit()?.ops).toEqual([{ op: 'update', id: 'crate', patch: { cover: 'total' } }]);
     await userEvent.click(within(item).getByRole('button', { name: 'Delete' }));
     expect(lastEdit()?.ops).toEqual([{ op: 'remove', id: 'crate' }]);
+  });
+
+  it('turns the picked prop a quarter with R (Shift+R back) or its turn buttons', async () => {
+    const panel = await openEditor();
+    press({ x: 2.5, y: 2.5 });
+    await userEvent.keyboard('r');
+    expect(lastEdit()?.ops).toEqual([{ op: 'update', id: 'crate', patch: { transform: { x: 2, y: 2, w: 1, h: 1, rot: 90 } } }]);
+    await userEvent.keyboard('{Shift>}R{/Shift}');
+    expect(lastEdit()?.ops).toEqual([{ op: 'update', id: 'crate', patch: { transform: { x: 2, y: 2, w: 1, h: 1, rot: 270 } } }]);
+    await userEvent.click(within(panel).getByRole('button', { name: 'Turn right' }));
+    expect(lastEdit()?.ops).toEqual([{ op: 'update', id: 'crate', patch: { transform: { x: 2, y: 2, w: 1, h: 1, rot: 90 } } }]);
+  });
+
+  it('removes the picked item with the Delete key, and then nothing is picked', async () => {
+    const panel = await openEditor();
+    press({ x: 2.5, y: 2.5 });
+    expect(within(panel).getByRole('region', { name: 'Selected: Crate' })).toBeTruthy();
+    await userEvent.keyboard('{Delete}');
+    expect(lastEdit()?.ops).toEqual([{ op: 'remove', id: 'crate' }]);
+    expect(within(panel).queryByRole('region', { name: 'Selected: Crate' })).toBeNull();
   });
 
   it('pairs stairs with stairs on this scene or another, and unpairs them', async () => {
@@ -186,7 +228,7 @@ describe('the arena editor', () => {
     await userEvent.clear(within(library).getByRole('textbox', { name: 'New scene name' }));
     await userEvent.type(within(library).getByRole('textbox', { name: 'New scene name' }), 'Bone Pit');
     await userEvent.click(within(library).getByRole('button', { name: 'New Scene' }));
-    expect(sentOf('gm:arena:new').at(-1)).toEqual({ name: 'Bone Pit', width: 20, height: 15 });
+    expect(sentOf('gm:arena:new').at(-1)).toEqual({ name: 'Bone Pit' });
     serverSends('gm:arena', hall({ id: 'pit2', name: 'Bone Pit' }));
     expect((map.props!.dungeon as Dungeon).id).toBe('pit2');
     await userEvent.click(within(panel).getByRole('button', { name: 'Erase' }));
@@ -196,11 +238,15 @@ describe('the arena editor', () => {
     expect((map.props!.dungeon as Dungeon).id).toBe('hall');
   });
 
-  it('opens a saved arena and saves the table\'s map into the library', async () => {
+  it('opens a saved arena from the folders, deletes the one open, and saves the table\'s map into the library', async () => {
     const panel = await openEditor();
     const library = within(panel).getByRole('region', { name: 'Scene library' });
-    await userEvent.click(await within(library).findByRole('button', { name: 'Open The Pit' }));
+    await userEvent.click(within(await screen.findByRole('treeitem', { name: 'The Pit, Scene' })).getByText('The Pit'));
     expect(sentOf('gm:arena:open').at(-1)).toEqual({ arenaId: 'pit' });
+    serverSends('gm:arena', hall({ id: 'pit', name: 'The Pit' }));
+    await userEvent.click(within(library).getByRole('button', { name: 'Delete The Pit' }));
+    expect(sentOf('gm:arena:delete').at(-1)).toEqual({ arenaId: 'pit' });
+    serverSends('gm:arena', null);
     await userEvent.click(within(library).getByRole('button', { name: 'Save Map as a Scene' }));
     expect(sentOf('gm:arena:save').at(-1)).toEqual({ mapId: 'hall', name: 'Hall' });
   });

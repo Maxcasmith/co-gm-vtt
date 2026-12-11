@@ -30,6 +30,7 @@ import { newTown } from '@/coGm/townEdit.ts';
 
 /** Hex travel and search are for the open world — in town the Adventure Log moves the party. */
 const IN_TOWN = 'You\'re in town — tell the DM where you\'re heading';
+const KNOWN_PLACE = 'Nothing left to find here — this place is already known';
 
 /** Sends every player the map as they may see it, and each group its town. No-op for a campaign
  * without a map. The whole party shares one map even while split — a place one group lights stays
@@ -375,6 +376,9 @@ export function registerWorldMapHandlers(ctx: JoinContext): void {
       const events = await eventRoll(campaignId, payload?.forceEvent);
       const result = await updateWorldMap(campaignId, map => {
         if (trackTown(map, track)) return { refusal: IN_TOWN };
+        // Mirrors the client hiding Search on a hex whose settlement or site is already known.
+        const here = trackHex(map, track);
+        if (Object.values(map.locations).some(l => l.kind !== 'region' && isVisibleLocation(l) && hexEquals(l.hex, here))) return { refusal: KNOWN_PLACE };
         const r = searchHex(map, track, now, events);
         return r ? { r, message: searchMessage(map, r) } : { refusal: 'Too exhausted to search — the group needs a long rest' };
       });

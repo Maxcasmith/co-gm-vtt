@@ -60,7 +60,8 @@ export function useWorldEditor(campaignId: string, platform: Platform, onReveal:
     ai: (part: GmWorldAiPart, idea: string) => entry && run('ai', async () => {
       const { forms } = await gmPost<{ forms: GmWorldForm[] }>(campaignId, 'world/ai', { kind: entry.kind, part, ...(idea.trim() ? { idea } : {}), ...(part === 'whole' ? {} : { form: entry.form }) }, platform);
       if (part === 'factionNpcs') setMembers(forms);
-      else if (forms[0]) setEntry(e => e && { ...e, form: forms[0]! });
+      // The AI writes the profile; a faction's chosen colour isn't part of it, so it stays.
+      else if (forms[0]) setEntry(e => e && { ...e, form: { ...forms[0]!, ...('colour' in e.form && e.form.colour ? { colour: e.form.colour } : {}) } as GmWorldForm });
     }),
     saveMember: (form: GmWorldForm) => run('save', async () => {
       await gmPost(campaignId, 'world/npc', { form }, platform);

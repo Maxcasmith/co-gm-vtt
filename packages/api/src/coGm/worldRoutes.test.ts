@@ -66,3 +66,16 @@ describe('lore', () => {
     expect((await request(appFrom(LAN)).get(url('lore'))).status).toBe(403);
   });
 });
+
+describe('the folder tree', () => {
+  it('lists the tree and changes it, for the GM only', async () => {
+    const tree = `/api/campaigns/${SLUG}/gm/tree`;
+    const made = await gm().post(tree).send({ op: 'mkdir', path: 'Act 1' });
+    expect(made.status).toBe(200);
+    expect(made.body.folders).toContain('Act 1');
+    expect((await gm().get(tree)).body.folders).toEqual(['Act 1', 'Encounters', 'Factions', 'NPCs', 'Points of Interest', 'Scenes', 'Settlements']);
+    expect((await gm().post(tree).send({ op: 'mkdir', path: 'Act 1' })).body).toEqual({ error: 'There is a folder by that name here already' });
+    expect((await request(appFrom(LAN)).get(tree)).status).toBe(403);
+    expect((await request(appFrom(LAN)).post(tree).send({ op: 'mkdir', path: 'Act 2' })).status).toBe(403);
+  });
+});

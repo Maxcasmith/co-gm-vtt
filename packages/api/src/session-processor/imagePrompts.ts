@@ -40,7 +40,7 @@ async function llmText(messages: { role: string; content: string }[], adapter: S
 /** What a broken part looks like as it goes — the same effects the engine applies (shared types/combat.ts PART_KIND_RULES). */
 function breakShown(part: string): string {
   const p = part.toLowerCase();
-  if (/leg/.test(p)) return 'the leg gives way under it, dropping it to a knee for a moment, and it moves slower from now on';
+  if (/leg/.test(p)) return 'the leg buckles under it, staggering it for a moment, and it moves slower from now on';
   if (/arm|hand|claw/.test(p)) return 'the limb hangs useless, its grip failing — whatever it wielded with it is lost';
   if (/head|skull|face/.test(p)) return 'its head snaps back and it reels, its every strike less sure';
   if (/wing/.test(p)) return 'the wing crumples, and it can no longer fly as it did';

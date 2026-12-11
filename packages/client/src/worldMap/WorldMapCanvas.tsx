@@ -207,6 +207,9 @@ export default function WorldMapCanvas({ map, info, player, myTrack, occupiedTra
   const shown = selectedLoc?.kind === 'region' ? null : selectedLoc?.hex ?? target;
   const shownInfo = shown ? info(shown) : null;
   const crossHours = ({ terrain, snowy }: { terrain: Terrain; snowy: boolean }) => terrain === 'water' ? 0 : terrainHours(terrain, snowy);
+  // Nothing left to find on a hex whose settlement or site the group already knows: no Search there.
+  const knownPlaceHere = !!myHex && Object.values(map.locations).some(l => l.kind !== 'region' && hexEquals(l.hex, myHex));
+  const canSearch = onMyHex && !knownPlaceHere;
   const searchHours = myHex ? crossHours(info(myHex)) : 0;
   const placesThere = shown ? Object.values(map.locations).filter(l => l.kind !== 'region' && hexEquals(l.hex, shown)) : [];
   const inSight = !!shown && !!myHex && hexDistance(myHex, shown) <= 1;
@@ -226,7 +229,7 @@ export default function WorldMapCanvas({ map, info, player, myTrack, occupiedTra
     if (overtime > 0) setPending({ hours, overtime, go }); else go();
   }
   /** Hours the planned trip (or a search, on your own hex) would take — lit on the March meter. */
-  const planned = route ? route.hours : onMyHex ? searchHours : 0;
+  const planned = route ? route.hours : canSearch ? searchHours : 0;
   const tooTired = (hours: number) => used + hours > MAX_MARCH_HOURS;
   const blockedReason = (hours: number) => (marching ? 'The group is marching' : travelBlocked) ?? (tooTired(hours) ? 'Too exhausted — the group needs a long rest' : undefined);
 
@@ -271,8 +274,8 @@ export default function WorldMapCanvas({ map, info, player, myTrack, occupiedTra
       <div className="world-map-route">
         <div className="world-map-route-text" role="status">
           {route && <span className="world-map-route-meta"><span className="world-map-dock-label">Route</span> {route.hexes.length} league{route.hexes.length === 1 ? '' : 's'} · {hoursText(route.hours)}</span>}
-          {onMyHex && searchHours > 0 && <span className="world-map-route-meta"><span className="world-map-dock-label">Search</span> {hoursText(searchHours)}</span>}
-          {tooTired(route ? route.hours : searchHours) ? (
+          {canSearch && searchHours > 0 && <span className="world-map-route-meta"><span className="world-map-dock-label">Search</span> {hoursText(searchHours)}</span>}
+          {tooTired(planned) ? (
             <span className="world-map-route-warn">Too exhausted — the group needs a long rest</span>
           ) : overtimeHours(used, planned) > 0 && (
             <span className="world-map-route-warn">Warning: overexerting yourself risks Exhaustion</span>
@@ -300,7 +303,7 @@ export default function WorldMapCanvas({ map, info, player, myTrack, occupiedTra
             {onOpenWorld && <Button variant="outline" color="secondary" size="sm" onClick={onOpenWorld}>World</Button>}
           </div>
           <div className="world-map-route-actions">
-            {onMyHex && (
+            {canSearch && (
               <Tooltip as={Button} text={blockedReason(searchHours)} size="sm" disabled={!!blockedReason(searchHours)} onClick={() => withMarchCheck(searchHours, onSearch)}>
                 Search ({hoursText(searchHours)})
               </Tooltip>

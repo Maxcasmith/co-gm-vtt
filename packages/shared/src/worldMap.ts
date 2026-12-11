@@ -164,6 +164,12 @@ export interface WorldMapState {
   /** People a world event has standing outside a town place right now (figures:add, until its figures:remove) — drawn
    * as NPC tokens by the place (api eventFigures.ts). Server-only: players get them as tokens in TownState. */
   figures?: Array<{ event: string; place: string; npcs: string[] }> | undefined;
+  /** The co-GM's faction territories: hexKey to the faction entity's slug. Server-only: the GM's layer, never the
+   * players'. */
+  factions?: Record<string, string> | undefined;
+  /** The co-GM's latest unpinned places, as they were, for `repin` (Ctrl+Z): the record, and the places that sat inside
+   * it. Newest last, a few kept. Server-only. */
+  unpinned?: Array<{ slug: string; location: MapLocation; children: string[] }> | undefined;
 }
 
 /** Something on a voyage's day: the server picks the kind, who and why; the DM plays it. Server-only. */

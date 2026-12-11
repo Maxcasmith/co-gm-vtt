@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { DIFFICULTY_LABELS, GM_DIFFICULTIES, type GmDifficulty } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import type { Platform } from '../AppMetaContext.tsx';
-import { useEncounterDesign } from './useEncounterDesign.ts';
+import type { useEncounterDesign } from './useEncounterDesign.ts';
 import PurseBar from './PurseBar.tsx';
 import UnitEditor from './UnitEditor.tsx';
 
 interface Props {
   campaignId: string;
   platform: Platform;
+  /** The designer's state: the page holds it, so the folder tree can open an encounter in it. */
+  d: ReturnType<typeof useEncounterDesign>;
   ai: { dungeons: boolean; images: boolean };
   /** A save or delete: the sidebar's list of encounters to fight fetches again. */
   onSaved: () => void;
@@ -21,8 +23,7 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * creatures and how many of each; the right is the creature open, bought out of its own purse. Both purses scale with
  * the difficulty, and neither is a limit.
  */
-export default function EncounterDesign({ campaignId, platform, ai, onSaved }: Props) {
-  const d = useEncounterDesign(campaignId, platform);
+export default function EncounterDesign({ campaignId, platform, d, ai, onSaved }: Props) {
   const [idea, setIdea] = useState('');
   const enc = d.encounter;
   const price = d.price;

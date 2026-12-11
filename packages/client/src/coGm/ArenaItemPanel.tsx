@@ -2,6 +2,7 @@ import { PROP_COVERS, type ArenaOp, type Dungeon, type DungeonEntity } from 'sha
 import { Button } from '../components/Button/Button.tsx';
 import type { Platform } from '../AppMetaContext.tsx';
 import StairsLink from './StairsLink.tsx';
+import { quarterTurn } from './arenaGeometry.ts';
 
 interface Props {
   campaignId: string;
@@ -42,6 +43,11 @@ export default function ArenaItemPanel({ campaignId, platform, item, map, arenas
           <label className="gm-row">Light (ft)
             <input type="number" min={0} step={5} className="modal-input" aria-label="Light (ft)" defaultValue={item.emission ?? 0} onBlur={e => update({ emission: num(e.target.value) || undefined })} />
           </label>
+          <div className="gm-row">
+            <Button size="sm" variant="outline" aria-label="Turn left" onClick={() => update(quarterTurn(item, -1))}>↺</Button>
+            <Button size="sm" variant="outline" aria-label="Turn right" onClick={() => update(quarterTurn(item, 1))}>↻</Button>
+            <span className="gm-hint">R / Shift+R</span>
+          </div>
           {item.transform && (
             <label className="gm-row">Turn (°)
               <input type="number" step={15} className="modal-input" aria-label="Turn" value={Math.round(item.transform.rot)}

@@ -22,6 +22,8 @@ interface Props {
   aiOn: boolean;
   send: (event: 'gm:town:edit' | 'gm:town:undo', payload: unknown) => void;
   onPick: (slug: string) => void;
+  /** A settlement saved: the folder tree fetches again. */
+  onSaved?: () => void;
 }
 
 /** Each tool as a square icon; its name is its tooltip and accessible name. */
@@ -39,7 +41,7 @@ interface Premise { exterior: string }
  * clicks and drags), and the picked building — the place in it, or a premise rolled on the establishment tables for it,
  * accepted or rolled again. The AI, with World Building on, writes places for the town to put in its buildings.
  */
-export default function TownEditor({ campaignId, platform, map, town, hand, setHand, aiOn, send, onPick }: Props) {
+export default function TownEditor({ campaignId, platform, map, town, hand, setHand, aiOn, send, onPick, onSaved }: Props) {
   const [places, setPlaces] = useState<GmWorldListing[]>([]);
   const [premise, setPremise] = useState<{ n: number; shown: Premise } | null>(null);
   const [drafts, setDrafts] = useState<GmPlaceForm[]>([]);
@@ -94,7 +96,7 @@ export default function TownEditor({ campaignId, platform, map, town, hand, setH
     <section className="gm-panel gm-side-whole gm-world-map" aria-label="Settlement editor">
       <h2 className="gm-panel-title">Settlement</h2>
       {error && <p className="gm-refusal" role="alert">{error}</p>}
-      <SettlementPicker campaignId={campaignId} platform={platform} map={map} open={town?.slug ?? ''} onPick={onPick} />
+      <SettlementPicker campaignId={campaignId} platform={platform} map={map} open={town?.slug ?? ''} onPick={onPick} onSaved={onSaved} />
 
       {town && (
         <>

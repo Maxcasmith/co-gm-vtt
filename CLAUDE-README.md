@@ -2678,6 +2678,10 @@ languages they were built with, and can share no tongue with the party.
 Words a listener doesn't understand are put through that language's letter cipher (shared `rules/languages.ts`
 `scramble`): one key per language, vowels to vowels and consonants to consonants, case and punctuation kept, plain
 ASCII so every font shows it. It's a real substitution cipher — a player could crack it, and that's fine.
+A dungeon creature with no languages written takes its people's tongue before its type's: the people comes from
+`species`, else the first word of its catalogue `templateKey` slug (`goblin-archer` → Goblin), and a people speaks
+Common too, whatever its type (2026-12-11, Tainted Shrine of Foli: 2024 goblins are Fey, so they came out Sylvan-only
+and no hero could talk to the quest-giver).
 
 ### First contact builds the NPC; heroes' abilities work by their rules — decided 2026-11-06, NPC part 2026-11-27
 

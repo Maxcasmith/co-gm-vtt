@@ -71,7 +71,7 @@ export async function deepseekStream(
   prompt: string,
   apiKey: string,
   model: string,
-  onToken: (token: string) => void,
+  onToken: (token: string, reasoning?: boolean) => void,
   effort?: ReasoningEffort,
   timeoutSeconds?: number,
 ): Promise<string> {
@@ -112,8 +112,8 @@ export async function deepseekStream(
         if (evt.usage) reportUsage(openaiUsage(evt.usage));
         const delta = evt.choices[0]?.delta;
         // R1-style models stream thinking under reasoning_content before the real answer starts —
-        // surface it to onToken (visible progress) but never fold it into `full` (parsed downstream).
-        if (delta?.reasoning_content) onToken(delta.reasoning_content);
+        // surface it to onToken, flagged as reasoning (visible progress; the epilogue skips it), but never fold it into `full`.
+        if (delta?.reasoning_content) onToken(delta.reasoning_content, true);
         if (delta?.content) { full += delta.content; onToken(delta.content); }
       } catch (err) { logError('providers/deepseek:deepseekStream', err); }
     }

@@ -37,6 +37,7 @@ export * from "./types/gmEncounter.ts";
 export * from "./types/gmWorld.ts";
 export * from "./types/gmQuest.ts";
 export * from "./types/gmWorldMap.ts";
+export * from "./types/gmFolders.ts";
 export * from "./types/gmTown.ts";
 export * from "./types/arena.ts";
 export * from "./arenaCompile.ts";

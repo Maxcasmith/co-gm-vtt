@@ -12,9 +12,13 @@ export type WorldOp =
    * (a site's settlement, a settlement's region), itself on the map. `revealed`: lit on the players' map. */
   | { op: "pin"; slug: string; hex: Hex; kind: LocationKind; parent?: string | undefined; revealed?: boolean | undefined }
   | { op: "unpin"; slug: string }
+  /** Puts back a place unpinned lately, as it was (Ctrl+Z): its record and what sat inside it, kept server-side. */
+  | { op: "repin"; slug: string }
   /** Pins each place on the nearest free land around `near` (a place on the map), inside it. */
   | { op: "pinNear"; slugs: string[]; near: string; kind: LocationKind }
   | { op: "climate"; climate: WorldClimate }
+  /** Paints a faction's territory (a faction entity's slug) over hexes, or lifts any faction off them (null). */
+  | { op: "faction"; hexes: Hex[]; faction: string | null }
   /** Seeded land under the painting, from a fresh seed — no model call. */
   | { op: "seed" }
   /** A blank map again: sea everywhere, no paint and no roads. Places stay where they are. */

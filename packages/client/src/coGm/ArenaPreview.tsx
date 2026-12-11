@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { DungeonEntity, PropTransform } from 'shared';
 import type { GmCamera } from '../canvasPress.ts';
 import type { Preview } from './arenaPress.ts';
+import { CORNERS, ROTATE_HANDLE_OFFSET } from './arenaGeometry.ts';
 
 interface Props {
   cameraRef: { current: GmCamera | null };
@@ -24,6 +25,26 @@ function strokeBox(ctx: CanvasRenderingContext2D, cam: GmCamera, b: PropTransfor
   ctx.restore();
 }
 
+/** A free box's grab points: its corners resize it, the dot above its top edge turns it (arenaGeometry.ts handleAt). */
+function drawHandles(ctx: CanvasRenderingContext2D, cam: GmCamera, b: PropTransform) {
+  const c = cam.toScreen({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+  const px = cam.cellPx();
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.rotate((b.rot * Math.PI) / 180);
+  ctx.fillStyle = '#e0b84a';
+  ctx.strokeStyle = '#222';
+  ctx.lineWidth = 1;
+  for (const [sx, sy] of Object.values(CORNERS)) {
+    ctx.fillRect((sx * b.w * px) / 2 - 4, (sy * b.h * px) / 2 - 4, 8, 8);
+    ctx.strokeRect((sx * b.w * px) / 2 - 4, (sy * b.h * px) / 2 - 4, 8, 8);
+  }
+  const top = (-b.h / 2) * px, knob = (-b.h / 2 - ROTATE_HANDLE_OFFSET) * px;
+  ctx.beginPath(); ctx.moveTo(0, top); ctx.lineTo(0, knob); ctx.strokeStyle = '#e0b84a'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, knob, 5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#222'; ctx.stroke();
+  ctx.restore();
+}
+
 /** The arena editor's marks over the map (docs/CO-GM.md, chunk 2b): the drag in progress (a box, or the cells a paint
  * or erase stroke covers) and the selected item's outline. Redrawn each frame, so it follows the map's pan and zoom. */
 export default function ArenaPreview({ cameraRef, preview, selected }: Props) {
@@ -42,7 +63,10 @@ export default function ArenaPreview({ cameraRef, preview, selected }: Props) {
       if (!cam) return;
       const { preview: p, selected: s } = latest.current;
       // A dragged item's new box stands in for its outline while it moves.
-      if (s && !(p && 'item' in p && p.item.id === s.id)) strokeBox(ctx, cam, boxOf(s), '#e0b84a');
+      if (s && !(p && 'item' in p && p.item.id === s.id)) {
+        strokeBox(ctx, cam, boxOf(s), '#e0b84a');
+        if (s.transform) drawHandles(ctx, cam, s.transform);
+      }
       if (!p) return;
       if ('box' in p) strokeBox(ctx, cam, p.box, '#5fd3e6');
       else if ('item' in p) strokeBox(ctx, cam, p.item.box, '#e0b84a');

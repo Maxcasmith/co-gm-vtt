@@ -59,7 +59,15 @@ export function hitItem(entities: readonly DungeonEntity[], p: Pt): DungeonEntit
   return undefined;
 }
 
-const CORNERS = { nw: [-1, -1], ne: [1, -1], sw: [-1, 1], se: [1, 1] } as const;
+/** A quarter turn of a prop, clockwise (1) or back (-1): a free box turns about its centre; a map's own grid prop turns
+ * its sprite and swaps its footprint's sides (width and height are the footprint after turning). */
+export function quarterTurn(e: DungeonEntity, dir: 1 | -1): Partial<DungeonEntity> {
+  const by = (deg: number) => (((deg + 90 * dir) % 360) + 360) % 360;
+  if (e.transform) return { transform: { ...e.transform, rot: tidy(by(e.transform.rot)) } };
+  return { rotation: by(e.rotation ?? 0), width: e.height ?? 1, height: e.width ?? 1 };
+}
+
+export const CORNERS = { nw: [-1, -1], ne: [1, -1], sw: [-1, 1], se: [1, 1] } as const;
 
 /** Which handle of a selected box `p` is on, within `tol` cells; null when off the box. */
 export function handleAt(t: PropTransform, p: Pt, tol: number): Handle | null {

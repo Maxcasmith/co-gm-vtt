@@ -8,7 +8,7 @@ import { gmAction, gmAttack, gmAuto, gmEndTurn, gmMove, gmReadySetPiece, handAll
 import { endGmFight, giveXp, sendGmFight, startGmFight } from '../coGm/fight.ts';
 import { GmRefusal } from '../coGm/refusal.ts';
 import { gmCheck, gmGive } from '../coGm/table.ts';
-import { deleteArena, editArena, newArena, openLibraryArena, saveArenaCopy } from '../coGm/arenaEdit.ts';
+import { deleteArena, editArena, newArena, openLibraryArena, saveArenaCopy, undoArena } from '../coGm/arenaEdit.ts';
 import { listLibraryArenas } from '../storageArenas.ts';
 import { buildArena, dressMap, drawProp } from '../coGm/arenaAi.ts';
 import { gmFireSetback, gmQueueLegendary } from '../coGm/bossControls.ts';
@@ -79,8 +79,9 @@ export function registerGmSeat(socket: Socket, cid: string): void {
   // Stairs paired or unpaired change which scenes connect (chunk 4c).
   const pairs = (ops: unknown) => Array.isArray(ops) && ops.some((o: { op?: string }) => o?.op === 'linkStairs' || o?.op === 'unlinkStairs' || o?.op === 'remove');
   socket.on('gm:arena:edit', ({ mapId, ops } = {} as never) => attempt('arena:edit', async () => { await editArena(cid, mapId, ops, showArena); if (pairs(ops)) showScenes(cid); }));
+  socket.on('gm:arena:undo', ({ mapId } = {} as never) => attempt('arena:undo', () => undoArena(cid, mapId, showArena)));
   const showList = async () => { socket.emit('gm:arenas', await listLibraryArenas(cid)); showScenes(cid); };
-  socket.on('gm:arena:new', ({ name, width, height } = {} as never) => attempt('arena:new', async () => { showArena(await newArena(cid, name, width, height)); await showList(); }));
+  socket.on('gm:arena:new', ({ name } = {} as never) => attempt('arena:new', async () => { showArena(await newArena(cid, name)); await showList(); }));
   socket.on('gm:arena:open', ({ arenaId } = {} as never) => attempt('arena:open', async () => { showArena(await openLibraryArena(cid, arenaId)); }));
   socket.on('gm:arena:save', ({ mapId, name } = {} as never) => attempt('arena:save', async () => { await saveArenaCopy(cid, mapId, name); await showList(); }));
   socket.on('gm:arena:delete', ({ arenaId } = {} as never) => attempt('arena:delete', async () => { await deleteArena(cid, arenaId); await showList(); }));

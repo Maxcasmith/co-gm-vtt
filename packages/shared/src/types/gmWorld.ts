@@ -16,6 +16,9 @@ export interface GmNpcForm {
 /** A faction's profile: its region and seat are location slugs. */
 export interface GmFactionForm {
   name: string; description: string; region: string; seat: string; goals: string; methods: string; extra: string;
+  /** Its colour on the world map's Factions layer, `#rrggbb`; unset, one picked from its slug. Kept in the entity's
+   * meta.json, not the profile: never a line the models read. */
+  colour?: string | undefined;
 }
 /** A place: `in` is its parent's slug, `people` NPC slugs. `dmNotes` keeps the DM Notes lines the form has no field for. */
 export interface GmPlaceForm { name: string; description: string; kind: string; in: string; people: string[]; dmNotes: string }
@@ -46,6 +49,8 @@ export interface GmWorldListing {
   role?: string;
   faction?: string;
   portrait?: string;
+  /** A faction's chosen colour (GmFactionForm.colour). */
+  colour?: string;
 }
 
 /** world.md's sections, in order (the world passes write them). */

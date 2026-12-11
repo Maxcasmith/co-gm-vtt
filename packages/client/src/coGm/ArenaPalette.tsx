@@ -4,6 +4,7 @@ import type { Platform } from '../AppMetaContext.tsx';
 import { API, gmFetch, gmPost } from './gmFetch.ts';
 import type { EditorState } from './arenaPress.ts';
 import { base64Of } from '../base64Of.ts';
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 
 interface Props {
   campaignId: string;
@@ -14,6 +15,15 @@ interface Props {
 
 const titled = (s: string) => s.replace(/[-_]+/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase());
 const has = (text: string, find: string) => text.toLowerCase().includes(find.trim().toLowerCase());
+
+/** One pick in a palette grid: its picture only, its name in a tooltip. Lazy, so a closed group fetches nothing. */
+function Swatch({ name, src, picked, onPick }: { name: string; src: string; picked: boolean; onPick: () => void }) {
+  return (
+    <Tooltip as="button" type="button" text={name} className="arena-swatch" aria-label={name} aria-pressed={picked} onClick={onPick}>
+      <img src={`${API}${src}`} alt="" loading="lazy" />
+    </Tooltip>
+  );
+}
 
 /** What the tool in hand draws with: every stored tileset's materials (paint), the prop catalogue by setting and
  * category (prop), or the game's upload folder (image). */
@@ -62,18 +72,15 @@ export default function ArenaPalette({ campaignId, platform, state, set }: Props
         {Object.entries(tiles).map(([theme, materials]) => {
           const shown = Object.entries(materials).filter(([m]) => m !== 'source' && m !== 'source_extended' && has(`${theme} ${m}`, find));
           return shown.length ? (
-            <div key={theme} className="arena-palette-group">
-              <h4 className="arena-palette-heading">{titled(theme)}</h4>
+            // Closed until opened, or while a search finds something in it.
+            <details key={theme} className="arena-palette-group" open={!!find.trim()}>
+              <summary className="arena-palette-heading">{titled(theme)}</summary>
               <div className="arena-palette-grid">
-                {shown.map(([material, urls]) => (
-                  <button key={material} type="button" className="arena-swatch" aria-label={`${theme}: ${material}`} aria-pressed={pickedTile({ theme, material })}
-                    onClick={() => set({ tile: { theme, material } })}>
-                    {urls[0] && <img src={`${API}${urls[0]}`} alt="" />}
-                    <span>{material}</span>
-                  </button>
+                {shown.map(([material, urls]) => urls[0] && (
+                  <Swatch key={material} name={`${theme}: ${material}`} src={urls[0]} picked={pickedTile({ theme, material })} onPick={() => set({ tile: { theme, material } })} />
                 ))}
               </div>
-            </div>
+            </details>
           ) : null;
         })}
       </section>
@@ -85,22 +92,17 @@ export default function ArenaPalette({ campaignId, platform, state, set }: Props
       <section className="gm-panel arena-palette" aria-label="Props">
         <input type="search" className="modal-input" aria-label="Find a prop" placeholder="Find a prop…" value={find} onChange={e => setFind(e.target.value)} />
         {[...groups].map(([bucket, cats]) => (
-          <div key={bucket} className="arena-palette-group">
-            <h4 className="arena-palette-heading">{bucket}</h4>
+          <details key={bucket} className="arena-palette-group" open={!!find.trim()}>
+            <summary className="arena-palette-heading">{bucket}</summary>
             {[...cats].map(([category, list]) => (
               <div key={category}>
                 <h5 className="arena-palette-sub">{titled(category)}</h5>
                 <div className="arena-palette-grid">
-                  {list.map(p => (
-                    <button key={p.url} type="button" className="arena-swatch" aria-label={titled(p.noun)} aria-pressed={state.prop?.url === p.url} onClick={() => set({ prop: p })}>
-                      <img src={`${API}${p.url}`} alt="" />
-                      <span>{titled(p.noun)}</span>
-                    </button>
-                  ))}
+                  {list.map(p => <Swatch key={p.url} name={titled(p.noun)} src={p.url} picked={state.prop?.url === p.url} onPick={() => set({ prop: p })} />)}
                 </div>
               </div>
             ))}
-          </div>
+          </details>
         ))}
       </section>
     );
@@ -115,11 +117,7 @@ export default function ArenaPalette({ campaignId, platform, state, set }: Props
         </label>
         {failed && <p className="gm-refusal" role="alert">{failed}</p>}
         <div className="arena-palette-grid">
-          {uploads.map(u => (
-            <button key={u.file} type="button" className="arena-swatch" aria-label={u.file} aria-pressed={state.image?.file === u.file} onClick={() => set({ image: u })}>
-              <img src={`${API}${u.url}`} alt="" />
-            </button>
-          ))}
+          {uploads.map(u => <Swatch key={u.file} name={u.file} src={u.url} picked={state.image?.file === u.file} onPick={() => set({ image: u })} />)}
         </div>
         <p className="gm-empty">Drag a box on the map to lay the picked image there.</p>
       </section>

@@ -36,7 +36,10 @@ export default function WorldEntry({ w, aiOn, players }: Props) {
       )}
       <WorldForm kind={e.kind as GmWorldKind} slug={e.slug} form={e.form} places={w.lists.location} people={w.lists.npc} factions={w.lists.faction} onChange={w.edit} />
       <Textarea label="Notes" rows={3} value={e.notes} onChange={ev => w.setNotes(ev.target.value)} />
-      <Button disabled={!e.form.name.trim() || !!w.busy} onClick={w.save}>Save</Button>
+      <div className="gm-row">
+        <Button disabled={!e.form.name.trim() || !!w.busy} onClick={w.save}>Save</Button>
+        {e.slug && <Button variant="ghost" color="danger" disabled={!!w.busy} onClick={() => w.remove(e.kind, e.slug)}>{`Delete ${e.form.name}`}</Button>}
+      </div>
       {e.slug && <RevealPicker players={players} known={known} onChange={p => w.reveal(`${e.kind}/${e.slug}`, p)} />}
       {w.members.length > 0 && (
         <section className="gm-panel" aria-label="Its people">

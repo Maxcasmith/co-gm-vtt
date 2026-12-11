@@ -62,7 +62,7 @@ export async function kimiStream(
   prompt: string,
   apiKey: string,
   model: string,
-  onToken: (token: string) => void,
+  onToken: (token: string, reasoning?: boolean) => void,
   effort?: ReasoningEffort,
   timeoutSeconds?: number,
 ): Promise<string> {
@@ -100,8 +100,8 @@ export async function kimiStream(
         if (evt.usage ?? evt.choices[0]?.usage) reportUsage(openaiUsage(evt.usage ?? evt.choices[0]?.usage));
         const delta = evt.choices[0]?.delta;
         // K3 streams thinking under reasoning_content before the real answer starts — surface it
-        // to onToken (visible progress) but never fold it into `full` (parsed downstream).
-        if (delta?.reasoning_content) onToken(delta.reasoning_content);
+        // to onToken, flagged as reasoning (visible progress; the epilogue skips it), but never fold it into `full`.
+        if (delta?.reasoning_content) onToken(delta.reasoning_content, true);
         if (delta?.content) { full += delta.content; onToken(delta.content); }
       } catch (err) { logError('providers/kimi:kimiStream', err); }
     }

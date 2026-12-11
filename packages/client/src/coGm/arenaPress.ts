@@ -39,12 +39,13 @@ const titled = (noun: string) => noun.replace(/[-_]+/g, ' ').replace(/\b\w/g, ch
 const layerOf = (map: Dungeon, e: DungeonEntity) => map.layers?.find(l => l.id === e.layerId) ?? map.layers?.[0];
 
 /** Cells under the stroke from `a` to `b`, sampled every quarter cell so a fast drag leaves no gaps. */
-function strokeCells(map: Dungeon, a: Pt, b: Pt, into: ArenaCell[]): ArenaCell[] {
+/** The cells a drag crosses. Paint reaches past the edges (the scene grows to fit, api coGm/arenaFit.ts); erase stays on the map. */
+function strokeCells(map: Dungeon, a: Pt, b: Pt, into: ArenaCell[], anywhere = false): ArenaCell[] {
   const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 4));
   const out = [...into];
   for (let i = 0; i <= steps; i++) {
     const c = cellOf({ x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps });
-    if (onMap(map, c) && !out.some(o => o.gx === c.gx && o.gy === c.gy)) out.push(c);
+    if ((anywhere || onMap(map, c)) && !out.some(o => o.gx === c.gx && o.gy === c.gy)) out.push(c);
   }
   return out;
 }
@@ -52,7 +53,7 @@ function strokeCells(map: Dungeon, a: Pt, b: Pt, into: ArenaCell[]): ArenaCell[]
 export function startGesture(map: Dungeon, state: EditorState, at: Pt): Gesture {
   const g: Gesture = { map, state, start: at, last: at, cells: [], target: null, preview: null };
   if (state.tool === 'paint' || state.tool === 'erase') {
-    g.cells = strokeCells(map, at, at, []);
+    g.cells = strokeCells(map, at, at, [], state.tool === 'paint');
     g.preview = { cells: g.cells };
   } else if (state.tool === 'select') {
     const selected = state.selectedId ? map.entities.find(e => e.id === state.selectedId) : undefined;
@@ -69,7 +70,7 @@ export function moveGesture(g: Gesture, at: Pt): Gesture {
   const next: Gesture = { ...g, last: at };
   const { tool } = g.state;
   if (tool === 'paint' || tool === 'erase') {
-    next.cells = strokeCells(g.map, g.last, at, g.cells);
+    next.cells = strokeCells(g.map, g.last, at, g.cells, tool === 'paint');
     next.preview = { cells: next.cells };
   } else if (tool === 'prop' || tool === 'image') {
     next.preview = { box: boxFromDrag(g.start, at) };

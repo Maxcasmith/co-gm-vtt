@@ -18,7 +18,7 @@ import { trackOf } from 'shared';
 /** A speaker's languages: a dungeon creature's stat block (or what its type and people would speak), else the world NPC's. */
 export async function speakerLanguages(cid: string, name: string, dungeon?: Dungeon): Promise<string[]> {
   const creature = dungeon?.entities.find(e => e.type === 'creature' && e.name.toLowerCase() === name.toLowerCase())?.statBlock;
-  if (creature) return creature.languages ?? defaultLanguages({ species: creature.species, creatureType: creature.creatureType, int: creature.stats?.int });
+  if (creature) return creature.languages ?? defaultLanguages({ species: creature.species, creatureType: creature.creatureType, int: creature.stats?.int, templateKey: creature.templateKey });
   return npcLanguages(cid, name);
 }
 

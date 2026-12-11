@@ -36,6 +36,8 @@ export async function loadRuntimeTilesets(): Promise<void> {
         TEXTURE_MAP[packKey]![materialKey] = urls.map(u => `${API}${u}`);
       }
     }
+    // A map baked before the manifest landed painted its tiles in the fallback colour: rebake it.
+    textureLoadVersion++;
   } catch {
     // best-effort — a failed fetch just means generated themes stay unavailable this session,
     // texturesFor() already returns [] for anything missing.

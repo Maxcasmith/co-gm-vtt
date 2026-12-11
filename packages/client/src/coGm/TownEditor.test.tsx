@@ -49,12 +49,9 @@ function setup(hand: Partial<TownHand> = {}, aiOn = false) {
 }
 
 describe('the town editor', () => {
-  it('lists the settlements, with the groups in them and those off the world map, and opens one', async () => {
-    const { onPick } = setup();
-    expect(await screen.findByRole('option', { name: 'Ferrytown (blue is here)' })).toBeTruthy();
-    expect(screen.getByRole('option', { name: 'Ashford (not on the world map)' })).toBeTruthy();
-    await userEvent.selectOptions(screen.getByLabelText('Settlement'), 'ashford');
-    expect(onPick).toHaveBeenCalledWith('ashford');
+  it('names the open settlement, with the groups in it (the folder tree picks which)', async () => {
+    setup();
+    expect(await screen.findByRole('status')).toHaveTextContent('Ferrytown (blue is here)');
   });
 
   it('makes a new settlement from its details, then opens it', async () => {

@@ -91,7 +91,19 @@ try {
     assert(footmen.every(f => fightOf(slugs[3]!, f.id)), 'his footmen with him');
     assert.deepStrictEqual(events.splice(0), ['left li fight']);
   }
-  console.log('meets.integration selfcheck: OK — the household holds while its master talks; only a line in a talk with him is scored, lines move his hostility, 20 starts the fight with the household; walking out at 10 ends the talk, at 16 sets 20 and starts the fight.');
+  // 5: a talk with one on the party's side ends too when the group walks out of its room — left open, it blocked the
+  // next room's talker from hailing.
+  {
+    const { count, footmen, inHall, doorway, step } = await castle(slugs[1]!);
+    for (const e of [count, ...footmen]) e.statBlock!.side = 'party';
+    await step('Gunthor', inHall);
+    events.splice(0);
+    await updateScene(slugs[1]!, null, s => { s.conversation = { npc: 'The Pale Count' }; });
+    await step('Gunthor', doorway);
+    assert(!fightOf(slugs[1]!, count.id), 'a friend never turns');
+    assert.deepStrictEqual(events.splice(0), ['left Gunthor peace'], 'walking out ends the talk');
+  }
+  console.log('meets.integration selfcheck: OK — the household holds while its master talks; only a line in a talk with him is scored, lines move his hostility, 20 starts the fight with the household; walking out at 10 ends the talk, at 16 sets 20 and starts the fight; a party-side talk ends on walking out too.');
 } finally {
   for (const s of slugs) await deleteCampaign(s);
 }

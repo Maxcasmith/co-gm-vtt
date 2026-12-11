@@ -77,6 +77,8 @@ export async function writeNpcTemperament(slug: string, npcSlug: string, t: Temp
 /** Bookkeeping about an entity that never joins into its text (like quests.json). */
 export interface EntityMeta {
   lastDigestAt?: number;
+  /** A co-GM faction's colour on the world map's Factions layer, `#rrggbb` (shared GmFactionForm.colour). */
+  colour?: string;
   /** A co-GM settlement the party knows of from the start: pinned on the world map, it shows to players (coGm/settlements.ts). */
   visible?: boolean;
   /** The languages it knows (npcLanguages.ts) — decided once, the first time they matter, and kept. */

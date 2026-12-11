@@ -4282,3 +4282,20 @@ playing, or storyboard AI spend per game shows up as an outlier.
 **Progress log:**
 - 2026-12-04: built with tests.
 - 2026-12-04: old slideshow boards open as a film from their slides; their slides are kept on save. Layer fades and music added to the builder.
+
+### Co-GM folders: the tree reads every item each time (2026-12-11)
+
+**What we accepted:** `GET /gm/tree` (`api coGm/gmFolders.ts` `listItems`) lists every scene, person, faction, place,
+settlement and encounter on each call — one profile read per entity — and the GM seat fetches it again on every change
+it hears of (several times as the page loads, as each list arrives). A folder layout that outlives the items it files
+is pruned only on read (the stale keys stay in `gm-folders.json`).
+
+**Why deferred:** a co-GM game has tens of entities; the reads are cheap at that size, and one join on the server keeps
+the client to one request.
+
+**Trigger to revisit:** a campaign passes a few hundred entities, opening the GM seat or switching tabs feels slow, or
+`gm-folders.json` grows past a few hundred stale keys. Fix then: cache the listing per campaign (invalidated on writes),
+or send item changes over the GM socket instead of refetching.
+
+**Progress log:**
+- 2026-12-11: built with tests.

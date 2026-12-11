@@ -18,6 +18,8 @@ export const CLASS_LANGUAGES: Record<string, string[]> = { Rogue: ["Thieves' Can
 export const PEOPLE_LANGUAGES: Record<string, string[]> = {
   Aasimar: ["Celestial"], Dragonborn: ["Draconic"], Dwarf: ["Dwarvish"], Elf: ["Elvish"], Gnome: ["Gnomish"],
   Goliath: ["Giant"], Halfling: ["Halfling"], Human: [], Orc: ["Orc"], Tiefling: ["Infernal"],
+  // 2024 MM goblinoids are Fey but speak Common and Goblin, not Sylvan.
+  Goblin: ["Goblin"], Hobgoblin: ["Goblin"], Bugbear: ["Goblin"],
 };
 
 /** The tongue a creature of this type speaks when it speaks at all — a dragon Draconic, a fey Sylvan. */
@@ -50,11 +52,20 @@ export function knowsCommon(a: CommonChecklist): boolean {
  * A creature's languages when nothing was written for it: its people's or type's tongue, plus Common for a speaking
  * Humanoid; none for a beast, an ooze, a plant, or anything too dull to talk (Intelligence under 6).
  */
-export function defaultLanguages(c: { species?: string | undefined; creatureType?: CreatureType | undefined; int?: number | undefined }): string[] {
+export function defaultLanguages(c: { species?: string | undefined; creatureType?: CreatureType | undefined; int?: number | undefined; templateKey?: string | undefined }): string[] {
   if ((c.creatureType && SPEECHLESS_TYPES.includes(c.creatureType)) || (c.int !== undefined && c.int < 6)) return [];
-  const own = (c.species ? PEOPLE_LANGUAGES[c.species] : undefined) ?? (c.creatureType ? CREATURE_TYPE_LANGUAGES[c.creatureType] : undefined) ?? [];
-  const common = !c.creatureType || c.creatureType === "Humanoid" ? ["Common"] : [];
+  const people = c.species ?? peopleOfTemplate(c.templateKey);
+  const peopleTongue = people ? PEOPLE_LANGUAGES[people] : undefined;
+  const own = peopleTongue ?? (c.creatureType ? CREATURE_TYPE_LANGUAGES[c.creatureType] : undefined) ?? [];
+  // A people (any type — a Fey goblin too) trades in Common, as a Humanoid does.
+  const common = !c.creatureType || c.creatureType === "Humanoid" || peopleTongue ? ["Common"] : [];
   return [...new Set([...common, ...own])];
+}
+
+/** The people a catalogue template names by its slug's first word ("Fey/Small/goblin-archer" → Goblin), if it's one of PEOPLE_LANGUAGES. */
+function peopleOfTemplate(templateKey: string | undefined): string | undefined {
+  const word = templateKey?.split("/").pop()?.split("-")[0]?.toLowerCase();
+  return word ? Object.keys(PEOPLE_LANGUAGES).find(p => p.toLowerCase() === word) : undefined;
 }
 
 /** The language a speaker uses with a listener: Common if both know it, else the first they share — undefined if none. */

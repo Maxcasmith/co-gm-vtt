@@ -16,6 +16,8 @@ interface Props {
   onPick: (tokenKey: string) => void;
   /** While the arena editor is open: left presses go to it. */
   edit?: GmPress['edit'];
+  /** The editor's tool draws (all but Select): the pencil cursor. */
+  pen?: boolean;
   cameraRef?: { current: GmCamera | null };
 }
 
@@ -28,7 +30,7 @@ function withoutHidden(map: Dungeon): Dungeon {
 
 /** The GM's map: the same Canvas a player sees, with no token of their own (so no fog), the creature whose turn waits
  * on the GM draggable, and the turn order across the top. */
-export default function GmMap({ campaignId, fight, map, offTable, onPick, edit, cameraRef }: Props) {
+export default function GmMap({ campaignId, fight, map, offTable, onPick, edit, pen, cameraRef }: Props) {
   const noSfx = useRef<CombatSfxPlayer>(() => {}); // the GM's map plays no combat sounds
   const players = offTable ? [] : fight.order.filter(e => e.isPlayer).map(e => e.name);
   const creatureIds = new Set(fight.encounter?.map(e => e.id));
@@ -36,7 +38,7 @@ export default function GmMap({ campaignId, fight, map, offTable, onPick, edit, 
   const companions = fight.order.filter(e => !e.isPlayer && !creatureIds.has(e.id));
   const live = fight.inFight && !offTable;
   return (
-    <div className={`gm-map${map ? '' : ' gm-map--empty'}`}>
+    <div className={`gm-map${map ? '' : ' gm-map--empty'}${pen ? ' gm-map--pen' : ''}`}>
       {map ? <Canvas
         player=""
         characterId=""

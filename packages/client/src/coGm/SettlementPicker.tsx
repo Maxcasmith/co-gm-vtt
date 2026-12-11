@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { blankWorldForm, type GmPlaceForm, type GmSettlement, type GmWorldListing, type GroupColor, type WorldMapState } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
-import { Select } from '../components/Select/Select.tsx';
 import type { Platform } from '../AppMetaContext.tsx';
 import { gmFetch } from './gmFetch.ts';
 import { saveSettlement } from './settlementSave.ts';
@@ -15,6 +14,8 @@ interface Props {
   /** The settlement open, '' before one is picked. */
   open: string;
   onPick: (slug: string) => void;
+  /** A settlement saved (new or changed): the folder tree fetches again. */
+  onSaved?: () => void;
 }
 
 /** The form open: a new settlement ('' slug) or the open one's details, and whether the party knows of it. */
@@ -27,7 +28,7 @@ const HIDDEN = ['in', 'dmNotes'];
  * place and its blank town map, off the world map until the GM pins it there (World Map → Settlements tool). Whether
  * the party knows of it from the start is chosen here, and goes on its pin.
  */
-export default function SettlementPicker({ campaignId, platform, map, open, onPick }: Props) {
+export default function SettlementPicker({ campaignId, platform, map, open, onPick, onSaved }: Props) {
   const [settlements, setSettlements] = useState<GmSettlement[]>([]);
   const [lists, setLists] = useState<{ places: GmWorldListing[]; people: GmWorldListing[]; factions: GmWorldListing[] }>({ places: [], people: [], factions: [] });
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -58,6 +59,7 @@ export default function SettlementPicker({ campaignId, platform, map, open, onPi
     const slug = await saveSettlement(campaignId, platform, draft.slug, f => ({ ...form, dmNotes: f.dmNotes, in: f.in }), visible);
     setDraft(null);
     await refresh();
+    onSaved?.();
     onPick(slug);
   });
   const here = (slug: string) => Object.entries(map?.towns ?? {}).filter(([, s]) => s === slug).map(([t]) => t as GroupColor);
@@ -67,13 +69,13 @@ export default function SettlementPicker({ campaignId, platform, map, open, onPi
     return `${s.name}${where}`;
   };
 
+  const opened = settlements.find(s => s.slug === open);
+
   return (
     <>
       {error && <p className="gm-refusal" role="alert">{error}</p>}
-      <Select label="Settlement" value={open} onChange={e => onPick(e.target.value)}>
-        <option value="">Pick a settlement</option>
-        {settlements.map(s => <option key={s.slug} value={s.slug}>{label(s)}</option>)}
-      </Select>
+      {/* Which to open is the folder tree's (GmTree). */}
+      {opened ? <p className="gm-pick-name" role="status">{label(opened)}</p> : settlements.length > 0 && <p className="gm-hint">Pick a settlement in the folders above.</p>}
       <div className="gm-row">
         <Button size="sm" variant="outline" disabled={busy} onClick={() => setDraft({ slug: '', form: blankWorldForm('location') as GmPlaceForm, visible: false })}>New Settlement</Button>
         {open && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void details()}>Edit Details</Button>}
