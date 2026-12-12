@@ -10,6 +10,23 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### GM seat held state: drafts live on one device, and an old draft wins when saved
+
+**What we accepted:** the GM seat holds each window's open item and unsaved edits in localStorage
+(`packages/client/src/coGm/useHeld.ts`, `gm-held:<game>:<key>`), so they survive a tab switch, a reload and closing
+the Electron app. A draft held with edits comes back as it was left. If the same thing changed elsewhere since
+(another device, the Planning VDM's post-session hydration), saving the draft overwrites that change. Saved entries
+and questlines with no edits are read again on coming back, so only edited ones are at risk. Encounters, magic items,
+Rewards and the Settlements forms are held whole. Drafts don't follow the GM to another computer. Storyboard builder
+edits aren't held (`BoardBuilder` is shared with Admin).
+
+**Why deferred:** Max, 2026-12-12 chose device storage over the server: no new routes, the same in web and Electron.
+
+**Trigger to revisit:** a GM loses hydrated or co-edited changes to a stale draft, or asks for drafts across devices.
+Then hold drafts on the server, or keep the stored version with the draft and warn when it moved on before a save.
+
+---
+
 ### Storyboards: director passes and per-layer images cost several times the old single call and atlas
 
 **What we accepted:** every storyboard (each hero's, and the campaign's or crawl's) is now directed in text passes

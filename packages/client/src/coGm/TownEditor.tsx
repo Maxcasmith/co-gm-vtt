@@ -6,6 +6,7 @@ import { Select } from '../components/Select/Select.tsx';
 import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 import type { Platform } from '../AppMetaContext.tsx';
 import { gmFetch, gmPost } from './gmFetch.ts';
+import { useHeld } from './useHeld.ts';
 import { finishLine, type TownHand, type TownTool } from './townPress.ts';
 import SettlementPicker from './SettlementPicker.tsx';
 
@@ -46,7 +47,8 @@ export default function TownEditor({ campaignId, platform, map, town, hand, setH
   const [people, setPeople] = useState<GmWorldListing[]>([]);
   const [adding, setAdding] = useState('');
   const [premise, setPremise] = useState<{ n: number; shown: Premise } | null>(null);
-  const [drafts, setDrafts] = useState<GmPlaceForm[]>([]);
+  // Places the AI wrote, not saved yet: held on this device per town (useHeld).
+  const [drafts, setDrafts] = useHeld<GmPlaceForm[]>(campaignId, `town:drafts:${town?.slug ?? ''}`, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const refreshPlaces = () => gmFetch<GmWorldListing[]>(campaignId, 'world/location', platform).then(setPlaces, () => {});

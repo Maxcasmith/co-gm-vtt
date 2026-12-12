@@ -5,6 +5,7 @@ import type { Platform } from '../AppMetaContext.tsx';
 import { EMPTY_DESIGN, MagicItemBuilder } from '../crafting/MagicItemBuilder.tsx';
 import GmItemPanel from './GmItemPanel.tsx';
 import { API, gmFetch, gmPost } from './gmFetch.ts';
+import { useHeld } from './useHeld.ts';
 
 interface Props {
   campaignId: string;
@@ -17,7 +18,8 @@ interface Props {
  * builder with the GM's side. */
 export default function GmItemBuilder({ campaignId, platform, partyLevel }: Props) {
   const [library, setLibrary] = useState<GmMagicItemEntry[]>([]);
-  const [open, setOpen] = useState<{ id: string; design: ItemDesign } | null>(null);
+  // Held on this device (useHeld): the item open, edits and all, back after a tab switch or a reload.
+  const [open, setOpen] = useHeld<{ id: string; design: ItemDesign } | null>(campaignId, 'item:open', null);
   const [spells, setSpells] = useState<Spell[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

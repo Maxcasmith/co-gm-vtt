@@ -157,7 +157,11 @@ Any map the GM has on screen (the table's, or a saved arena) can be edited live,
   open) (see Windows below); the Scenes window is `ArenaEditor` (tools, `ArenaPalette`, `ArenaItemPanel`,
   `ArenaLayers`, lighting, `ArenaAiHelpers`, `ArenaLibrary`). Its tools are the World Map's square icon buttons with
   tooltips (`gm-icon-tools`, five to a row, shrinking in a narrow window); each layer row is its name, a gap, then
-  icon utilities with tooltips (hide 👁/◌, lock 🔓/🔒, raise, lower, remove) a little apart (Max, 2026-12-11). Presses on the map go to `useArenaEditor`
+  icon utilities with tooltips (hide 👁/◌, lock 🔓/🔒, raise, lower, remove) a little apart (Max, 2026-12-11). With no scene open (none in the
+  library, the table on none) the Scenes window shows `PickStart` (kind `scene`): a name box and New Scene,
+  then a filter and the game's scenes in their folders (the folder tree cut to scenes, `gmTreeModel.ts` `onlyKind`;
+  folders collapse, all open while filtering), a click opening one; Context has no
+  tools then (Max, 2026-12-12). Presses on the map go to `useArenaEditor`
   (`arenaPress.ts` gestures, `arenaGeometry.ts` maths); `ArenaPreview` draws the drag and the selection with the
   Canvas's camera (`GmPress.cameraRef`). Rendering: `canvas/drawProps.ts` (a transformed prop fills its box at any
   angle), `canvas/groundCache.ts` `layeredTile`.
@@ -574,6 +578,25 @@ right. With the Game stacked behind the Scenes tab, the Scenes window draws the 
 brings the Game's map up front and puts the fight's controls in Context. The layout is kept in this browser per game (`localStorage` `gm-layout:<campaign>`, saved on
 each change; one that won't load, or names a window the seat no longer has, is dropped for the default).
 
+- **Held state** (`useHeld.ts`, Max 2026-12-12): each window's open item and unsaved edits are held in localStorage
+  per game (`gm-held:<game>:<key>`), the same in web and Electron, so they survive a tab switch (a hidden window is
+  unmounted), a reload and closing the app. Dropped once back at the start value (saved, closed, discarded). Held:
+  - the library scene open, reopened over the socket (`scenes:open`, dropped if the scene is gone); the settlement
+    open (`town:open`), reopened ahead of the party's town;
+  - each world editor's entry and a dirty flag (`npc:entry`, `faction:entry`…): a clean saved one is read again on
+    coming back, an edited one comes back as left; lore sections typed and not saved (`lore:lore`), laid over the
+    stored lore;
+  - the questline open, clean ones read again (`quest:open`, `quest:dirty`); the encounter (`encounter:open`); the
+    magic item (`item:open`);
+  - Settlements: the details form (`town:details`), DM notes typed per settlement (`town:notes:<slug>`), the AI's
+    place drafts per town (`town:drafts:<slug>`); the Rewards form (`rewards:*`); which storyboard is open.
+  Not held: filters, tools, scroll; storyboard builder edits. The stale-draft risk is in the Laterbase.
+- **Info boxes** (`GmInfo.tsx`, `GM_WINDOW_INFO`): a short "what this is for" box at the top of only the windows
+  that need explaining — Context, Settlements, Scenes, Plot Hooks, Quests & Puzzles, Storyboards. The first fix for a confusing
+  window is making it simpler, not adding a box (Max, 2026-12-12). With no settlement open, the Settlements window shows the
+  same start page as Scenes (`PickStart` kind `settlement`): New Settlement by name (`createItem`, then opened), and the
+  game's settlements in their folders, filtered, a click opening one. Its ✕ hides it for good in this browser
+  (`gm-info-hidden` in localStorage). `GmDock` draws it, over the main area, or over the tools in a window of its own.
 - **The windows** (`GM_WINDOWS`): **Game** (the table's map — while the Scenes window is showing, the map the scene
   editor works on — and as its tools the scene picker; there's no Table window), **Adventure Log** (the table's chat),
   **Rewards** (`Rewards.tsx`, Max 2026-12-11: To — a hero or Everyone, one gift each; Reward — XP, Currency (every

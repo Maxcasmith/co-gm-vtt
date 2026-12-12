@@ -42,3 +42,10 @@ export function visibleRows(nodes: TreeNode[], open: Set<string>, searching = fa
     ...(node.type === 'folder' && (searching || open.has(node.path)) ? visibleRows(node.children, open, searching, depth + 1) : []),
   ]);
 }
+
+/** Only one kind of item, and only the folders on the way to one (Scenes' start page lists just the scenes). */
+export function onlyKind(tree: GmTree, kind: GmTree['items'][number]['kind']): GmTree {
+  const items = tree.items.filter(i => i.kind === kind);
+  const used = new Set(items.flatMap(i => i.folder.split('/').map((_, n, parts) => parts.slice(0, n + 1).join('/'))));
+  return { folders: tree.folders.filter(f => used.has(f)), items };
+}

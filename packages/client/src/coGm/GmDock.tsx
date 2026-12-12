@@ -3,6 +3,7 @@ import { DockviewReact, themeAbyss, type DockviewApi, type DockviewGroupPanel, t
 import 'dockview-react/dist/styles/dockview.css';
 import { Button } from '../components/Button/Button.tsx';
 import { GM_WINDOWS, GM_WINDOW_COMPONENT, NOT_FOLLOWED, loadLayout, openWindow, resetLayout, saveLayout, titleOf, type GmWindowId } from './gmWindows.ts';
+import GmInfo from './GmInfo.tsx';
 import '../styles/gm-dock.css';
 
 /** A window's content: its main area (a map, a grid, a designer) and its tools — what the seat's right sidebar held
@@ -32,6 +33,7 @@ function GmWindow({ api }: IDockviewPanelProps) {
     const tools = context && bodies[context]?.tools;
     content = (
       <div className="gm-window-tools">
+        <GmInfo id="context" />
         {context && <h2 className="gm-context-title">{titleOf(context)}</h2>}
         {tools || <p className="gm-hint">{context ? 'No tools for this one.' : 'Pick a tab and its tools show here.'}</p>}
       </div>
@@ -40,10 +42,12 @@ function GmWindow({ api }: IDockviewPanelProps) {
     const b = bodies[id] ?? {};
     // A tab's tools show only in the Context window (Max, 2026-12-11), never in the tab, Context closed or not.
     const own = NOT_FOLLOWED.has(id);
+    // What the window is for, on top: in a window of its own over its tools, else over its main area.
     content = (
       <>
+        {!own && <GmInfo id={id} />}
         {b.main && <div className={`gm-window-main ${b.mainClass ?? ''}`}>{b.main}</div>}
-        {b.tools && own && <div className="gm-window-tools">{b.tools}</div>}
+        {own && <div className="gm-window-tools"><GmInfo id={id} />{b.tools}</div>}
         {b.tools && !own && !b.main && <p className="gm-hint gm-window-note">Its tools are in the Context window.</p>}
       </>
     );

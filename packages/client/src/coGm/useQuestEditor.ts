@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { GmQuestline, GmWorldListing, Quest, QuestGoal } from 'shared';
 import type { Platform } from '../AppMetaContext.tsx';
 import { gmFetch, gmPost } from './gmFetch.ts';
+import { useHeld } from './useHeld.ts';
 
 /** A goal as the editor holds it: a new one has no id or status until it's saved (api coGm/questEdit.ts gives them). */
 export type GoalDraft = Pick<QuestGoal, 'text' | 'task'> & Partial<QuestGoal>;
@@ -17,18 +18,25 @@ const blankLine = (): QuestlineDraft => ({ line: { id: '', name: '', status: 'do
  */
 export function useQuestEditor(campaignId: string, platform: Platform) {
   const [lines, setLines] = useState<GmQuestline[]>([]);
-  const [open, setOpen] = useState<QuestlineDraft | null>(null);
+  // Held on this device (useHeld): the questline open and whether it has edits not saved. A saved one with none is read
+  // again on coming back (the VDM may have moved it on since); one with edits comes back as it was left.
+  const [open, setOpen] = useHeld<QuestlineDraft | null>(campaignId, 'quest:open', null);
+  const [dirty, setDirty] = useHeld(campaignId, 'quest:dirty', false);
+  const keep = (line: QuestlineDraft | null) => { setOpen(line); setDirty(false); };
   const [people, setPeople] = useState<GmWorldListing[]>([]);
   const [places, setPlaces] = useState<GmWorldListing[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(() => gmFetch<GmQuestline[]>(campaignId, 'questlines', platform).then(setLines, () => {}), [campaignId, platform]);
+  const refresh = useCallback(() => gmFetch<GmQuestline[]>(campaignId, 'questlines', platform).then(list => { setLines(list); return list; }, () => null), [campaignId, platform]);
   useEffect(() => {
-    void refresh();
+    void refresh().then(list => {
+      // A held questline saved and not edited since: as stored now (gone: closed).
+      if (list && open?.line.id && !dirty) { const now = list.find(l => l.line.id === open.line.id); keep(now ? structuredClone(now) : null); }
+    });
     void gmFetch<GmWorldListing[]>(campaignId, 'world/npc', platform).then(setPeople, () => {});
     void gmFetch<GmWorldListing[]>(campaignId, 'world/location', platform).then(setPlaces, () => {});
-  }, [campaignId, platform, refresh]);
+  }, [campaignId, platform, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = async (what: string, job: () => Promise<void>) => {
     setBusy(what); setError(null);
@@ -38,18 +46,18 @@ export function useQuestEditor(campaignId: string, platform: Platform) {
 
   return {
     lines, open, people, places, busy, error,
-    newLine: () => { setOpen(blankLine()); setError(null); },
-    pick: (l: GmQuestline) => { setOpen(structuredClone(l)); setError(null); },
-    edit: (next: QuestlineDraft) => setOpen(next),
-    addQuest: () => setOpen(o => o && { ...o, quests: [...o.quests, blankQuest()] }),
-    save: () => open && run('save', async () => { setOpen(await gmPost<GmQuestline>(campaignId, 'questlines', open, platform)); await refresh(); }),
-    resolve: () => id && run('resolve', async () => { setOpen(await gmPost<GmQuestline>(campaignId, `questlines/${id}/resolve`, {}, platform)); await refresh(); }),
+    newLine: () => { keep(blankLine()); setError(null); },
+    pick: (l: GmQuestline) => { keep(structuredClone(l)); setError(null); },
+    edit: (next: QuestlineDraft) => { setOpen(next); setDirty(true); },
+    addQuest: () => { setOpen(o => o && { ...o, quests: [...o.quests, blankQuest()] }); setDirty(true); },
+    save: () => open && run('save', async () => { keep(await gmPost<GmQuestline>(campaignId, 'questlines', open, platform)); await refresh(); }),
+    resolve: () => id && run('resolve', async () => { keep(await gmPost<GmQuestline>(campaignId, `questlines/${id}/resolve`, {}, platform)); await refresh(); }),
     remove: () => run('delete', async () => {
       if (id) await gmPost(campaignId, `questlines/${id}`, {}, platform, 'DELETE');
-      setOpen(null);
+      keep(null);
       await refresh();
     }),
     /** A whole draft from the GM's idea, unsaved, in place of the one open. */
-    ai: (idea: string) => run('ai', async () => { setOpen(await gmPost<GmQuestline>(campaignId, 'questlines/ai', { idea }, platform)); }),
+    ai: (idea: string) => run('ai', async () => { setOpen(await gmPost<GmQuestline>(campaignId, 'questlines/ai', { idea }, platform)); setDirty(true); }),
   };
 }

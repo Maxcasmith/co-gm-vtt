@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { priceGmUnit, type BossAiPart, type BossParty, type EnemyStatBlock, type GmBossDraft, type GmBossEntry, type GmDifficulty, type GmEncounter, type GmEncounterEntry, type GmEncounterPrice, type GmPartyMeasure, type GmUnit, type GmUnitRole, type GmUpload } from 'shared';
 import type { Platform } from '../AppMetaContext.tsx';
 import { gmFetch, gmPost } from './gmFetch.ts';
+import { useHeld } from './useHeld.ts';
 
 export interface PartyGroupOption { track: string; members: string[] }
 type Priced = { price: GmEncounterPrice; bosses: Record<string, EnemyStatBlock> };
@@ -18,7 +19,8 @@ export function useEncounterDesign(campaignId: string, platform: Platform) {
   const [entries, setEntries] = useState<GmEncounterEntry[]>([]);
   const [bosses, setBosses] = useState<GmBossEntry[]>([]);
   const [groups, setGroups] = useState<PartyGroupOption[]>([]);
-  const [encounter, setEncounter] = useState<GmEncounter>(fresh);
+  // Held on this device (useHeld): the encounter open, edits and all, back after a tab switch or a reload.
+  const [encounter, setEncounter] = useHeld<GmEncounter>(campaignId, 'encounter:open', fresh());
   const [price, setPrice] = useState<GmEncounterPrice | null>(null);
   const [unit, setUnit] = useState<GmUnit | null>(null);
   /** Who it's priced against, measured once per party pick: the open creature's live price reads it. */

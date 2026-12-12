@@ -179,6 +179,17 @@
 .gm-tree-icon { width: 14px; flex: none; text-align: center; opacity: 0.8; }
 .gm-tree-name { overflow: hidden; text-overflow: ellipsis; }
 .gm-tree-rename { flex: 1; min-width: 0; padding: 0 4px; }
+/* A window with nothing open (PickStart: Scenes, Settlements): new by name, or open one of its kind in their folders. */
+.gm-start { display: flex; flex-direction: column; gap: 10px; }
+.gm-info { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid rgba(201,168,76,0.4); border-left: 3px solid var(--gold); border-radius: 6px; background: rgba(201,168,76,0.08); color: var(--text-muted); line-height: 1.45; }
+.gm-info strong { color: var(--text); }
+.gm-info p { flex: 1; margin: 0; }
+.gm-info-hide { flex: none; background: none; border: 0; padding: 0 2px; color: var(--text-muted); font: inherit; cursor: pointer; }
+.gm-info-hide:hover { color: var(--text); }
+.gm-start .gm-row .modal-input { flex: 1; min-width: 0; }
+.gm-start-list { max-height: none; }
+.gm-start-open { width: 100%; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
+.gm-start-open:disabled { cursor: default; opacity: 1; }
 /* The folder tree's right-click menu (GmTreeMenu.tsx), at the cursor. */
 .gm-tree-menu { position: fixed; top: 0; left: 0; z-index: 200; min-width: 170px; margin: 2px 0 0 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.5); overflow: hidden; }
 .gm-tree-menu-title { padding: 6px 12px; border-bottom: 1px solid var(--border); color: var(--gold); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }

@@ -177,6 +177,73 @@ describe('GM view', () => {
     expect(screen.queryByRole('region', { name: 'Magic items' })).toBeNull();
   });
 
+  it('starts the Scenes window, with no scene open, on making one or picking one from its folders', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await openTab(user, 'Scenes');
+    const start = await screen.findByRole('region', { name: 'Pick a scene' });
+    const about = within(document.querySelector<HTMLElement>('[data-window="scenes"]')!).getByRole('complementary', { name: 'About Scenes' });
+    expect(about).toHaveTextContent('Scenes are the maps the party plays on.');
+    // Scenes only, in their folders.
+    expect(await within(start).findByRole('list', { name: 'Act 1' })).toBeInTheDocument();
+    expect(within(start).queryByText('Odile Varn')).toBeNull();
+    // A folder closes and opens; a filter shows what matches, its folders open.
+    await user.click(within(start).getByRole('button', { name: 'Act 1' }));
+    expect(within(start).queryByRole('list', { name: 'Act 1' })).toBeNull();
+    await user.type(within(start).getByRole('searchbox', { name: 'Filter scenes' }), 'cry');
+    expect(within(start).getByRole('button', { name: 'Act 1' })).toHaveAttribute('aria-expanded', 'true');
+    await user.click(within(start).getByRole('button', { name: 'Crypt' }));
+    expect(sentOf('gm:arena:open')).toEqual([{ arenaId: 'crypt' }]);
+    await user.type(within(start).getByRole('searchbox', { name: 'Filter scenes' }), 'zzz');
+    expect(within(start).getByText('No scene matches.')).toBeInTheDocument();
+    await user.type(within(start).getByRole('textbox', { name: 'New scene name' }), 'Bone Pit{Enter}');
+    expect(sentOf('gm:arena:new')).toEqual([{ name: 'Bone Pit' }]);
+  });
+
+  it('starts the Settlements window, with none open, on making one or picking one', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await openTab(user, 'Settlements');
+    const start = await screen.findByRole('region', { name: 'Pick a settlement' });
+    expect(within(document.querySelector<HTMLElement>('[data-window="town"]')!).getByRole('complementary', { name: 'About Settlements' })).toBeInTheDocument();
+    const list = await within(start).findByRole('list', { name: 'Settlements' });
+    expect(within(list).queryByRole('button', { name: 'Crypt' })).toBeNull();
+    await user.click(within(list).getByRole('button', { name: 'Ferrytown' }));
+    expect(sentOf('gm:town:get')).toEqual([{ slug: 'ferrytown' }]);
+    await user.type(within(start).getByRole('textbox', { name: 'New settlement name' }), 'Saltmarsh{Enter}');
+    await waitFor(() => expect(calls.find(c => c.url.endsWith('/gm/settlements') && c.init?.method === 'POST')?.init?.body).toContain('"name":"Saltmarsh"'));
+  });
+
+  it('opens the library scene and the settlement held from last time again on a reload, and forgets a deleted scene', async () => {
+    const first = renderPage();
+    await waitFor(() => expect(sock.handlers.has('gm:town')).toBe(true));
+    serverSends('gm:town', { slug: 'ferrytown', town: { slug: 'ferrytown', name: 'Ferrytown', tier: 'town', seed: 's', radius: 170, hubs: [], streets: [], lanes: [], water: [], buildings: [], gates: [] } });
+    first.unmount();
+    sock.handlers.clear(); sock.sent = [];
+    localStorage.setItem('gm-held:ashen-vale:scenes:open', JSON.stringify({ v: 'crypt' }));
+    renderPage();
+    await waitFor(() => expect(sentOf('gm:arena:open')).toEqual([{ arenaId: 'crypt' }]));
+    expect(sentOf('gm:town:get')).toEqual([{ slug: 'ferrytown' }]);
+    // The game's scenes (none here) no longer have it: dropped.
+    await waitFor(() => expect(localStorage.getItem('gm-held:ashen-vale:scenes:open')).toBeNull());
+  });
+
+  it("tops only the windows that need explaining with what they're for, hidden for good with its ✕", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderPage();
+    const about = (id: string, title: string) => document.querySelector<HTMLElement>(`[data-window="${id}"]`)?.querySelector(`[aria-label="About ${title}"]`);
+    await waitFor(() => expect(about('context', 'Context')).toHaveTextContent('Context shows the tools of the window you picked last.'));
+    expect(about('game', 'Game')).toBeNull();
+    expect(about('folders', 'Folders')).toBeNull();
+    await user.click(within(about('context', 'Context') as HTMLElement).getByRole('button', { name: 'Hide this' }));
+    expect(about('context', 'Context')).toBeNull();
+    unmount();
+    renderPage();
+    await waitFor(() => expect(document.querySelector('[data-window="context"]')).not.toBeNull());
+    expect(about('context', 'Context')).toBeNull();
+    localStorage.removeItem('gm-info-hidden');
+  });
+
   it("has the catalog of the game's plot hooks and puzzles on its own tab", async () => {
     const user = userEvent.setup();
     renderPage();

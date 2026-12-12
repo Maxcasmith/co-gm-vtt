@@ -48,6 +48,14 @@ describe("the GM's storyboards", () => {
     expect(opened.at(-1)!.music).toMatchObject({ props: { endpoint: '/api/campaigns/g/party/aria/storyboard-music', value: { name: 'Low Tide' } } });
   });
 
+  it('opens the board held from last time again on a reload', async () => {
+    const first = render(<GmStoryboards campaignId="g" platform="desktop" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Aria (draft)' }));
+    first.unmount();
+    render(<GmStoryboards campaignId="g" platform="desktop" />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Aria (draft)' })).toHaveAttribute('aria-current', 'true'));
+  });
+
   it('a save reads the list again, so the edge shows how far the board has got', async () => {
     render(<GmStoryboards campaignId="g" platform="desktop" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Aria (draft)' }));

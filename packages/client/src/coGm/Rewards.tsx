@@ -3,6 +3,7 @@ import { COIN_ABBR, DENOMINATIONS, type Coins, type CurrencyDenomination, type G
 import { Button } from '../components/Button/Button.tsx';
 import type { Platform } from '../AppMetaContext.tsx';
 import { gmFetch } from './gmFetch.ts';
+import { useHeld } from './useHeld.ts';
 
 export interface PartyMember { id: string; name: string; level?: number }
 
@@ -24,11 +25,12 @@ const wholeOf = (text: string) => { const n = Number(text); return text !== '' &
  * off the shops' list or the game's magic items, searched by name), and Give. Everyone gets one gift each. */
 export default function Rewards({ campaignId, platform, party, onGive, onAward }: Props) {
   const listId = useId();
-  const [who, setWho] = useState(EVERYONE);
-  const [kind, setKind] = useState<Kind>('xp');
-  const [xp, setXp] = useState('');
-  const [coins, setCoins] = useState<Partial<Record<CurrencyDenomination, string>>>({});
-  const [itemName, setItemName] = useState('');
+  // The form, held on this device (useHeld) till given.
+  const [who, setWho] = useHeld(campaignId, 'rewards:who', EVERYONE);
+  const [kind, setKind] = useHeld<Kind>(campaignId, 'rewards:kind', 'xp');
+  const [xp, setXp] = useHeld(campaignId, 'rewards:xp', '');
+  const [coins, setCoins] = useHeld<Partial<Record<CurrencyDenomination, string>>>(campaignId, 'rewards:coins', {});
+  const [itemName, setItemName] = useHeld(campaignId, 'rewards:item', '');
   const [items, setItems] = useState<Pick<Item, 'id' | 'name'>[]>([]);
   const [magic, setMagic] = useState<GmMagicItemEntry[]>([]);
   // The library changes while the seat is open (the item builder saves to it), so it's read again on each search.

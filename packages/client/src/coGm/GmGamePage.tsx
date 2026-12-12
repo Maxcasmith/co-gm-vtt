@@ -38,9 +38,12 @@ import { useGmFight } from './useGmFight.ts';
 import { useArenaEditor } from './useArenaEditor.ts';
 import { loadRuntimeTilesets } from '../dungeonThemes.ts';
 import ScenePicker from './ScenePicker.tsx';
+import PickStart from './PickStart.tsx';
+import { useHeld } from './useHeld.ts';
+import { createItem } from './gmTreeActions.ts';
 import ArenaEditor from './ArenaEditor.tsx';
 import ArenaPreview from './ArenaPreview.tsx';
-import ArenaLibrary, { type LibraryArena } from './ArenaLibrary.tsx';
+import type { LibraryArena } from './ArenaLibrary.tsx';
 import { gmFetch } from './gmFetch.ts';
 import { clearGmLogin, readGmToken } from './gmLogin.ts';
 import type { GmCamera } from '../canvasPress.ts';
@@ -64,6 +67,11 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   const { attach, ...fight } = useGmFight();
   // The scene editor (chunk 2b, the Scenes tab): the library scene open in it (off the table), and the saved scenes.
   const [libraryArena, setLibraryArena] = useState<Dungeon | null>(null);
+  // Held on this device (useHeld): the library scene open, and the settlement, opened again on a reload.
+  const [heldScene, setHeldScene] = useHeld<string | null>(campaignId, 'scenes:open', null);
+  const heldSceneRef = useRef(heldScene);
+  const [heldTown, setHeldTown] = useHeld<string | null>(campaignId, 'town:open', null);
+  const openLibrary = (arena: Dungeon | null) => { setLibraryArena(arena); setHeldScene(arena?.id ?? null); };
   // The tileset manifest, for a library scene's tiles too: no table map may ever load (useGmFight loads it with one).
   useEffect(() => { void loadRuntimeTilesets(); }, []);
   const [arenas, setArenas] = useState<LibraryArena[]>([]);
@@ -88,8 +96,12 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   const aiOn = (group: 'dungeons' | 'images' | 'world') => !!state && (state.vdmTagged || state.ai[group]);
 
   useEffect(() => {
-    void gmFetch<LibraryArena[]>(campaignId, 'arenas', platform).then(setArenas, () => {});
-  }, [campaignId, platform]);
+    void gmFetch<LibraryArena[]>(campaignId, 'arenas', platform).then(list => {
+      setArenas(list);
+      // A held scene since deleted: not opened again.
+      setHeldScene(h => (h && !list.some(a => a.id === h) ? null : h));
+    }, () => {});
+  }, [campaignId, platform, setHeldScene]);
 
   useEffect(() => {
     void fetch(`${API}/api/campaigns/${campaignId}/party`).then(r => r.json()).then((chars: PartyMember[]) => setParty(chars.map(c => ({ id: c.id, name: c.name, level: c.level }))), () => {});
@@ -108,14 +120,15 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
     socket.on('roll:result', (r: { description: string }) => add({ text: r.description, senderName: 'Roll', timestamp: Date.now() }));
     socket.on('gm:state', (s: GmState) => setState(s));
     socket.on('session:state', (on: boolean) => setRunning(on));
-    socket.on('gm:arena', (arena: Dungeon | null) => setLibraryArena(arena));
+    socket.on('gm:arena', (arena: Dungeon | null) => { setLibraryArena(arena); setHeldScene(arena?.id ?? null); });
     socket.on('gm:arenas', (list: LibraryArena[]) => setArenas(list));
     socket.on('gm:scenes', (board: GmScenes) => setScenes(board));
     socket.on('gm:world', (m: WorldMapState | null) => setWorldMap(m));
-    socket.on('gm:town', (t: { slug: string; town: TownMap }) => setTown(t));
+    socket.on('gm:town', (t: { slug: string; town: TownMap }) => { setTown(t); setHeldTown(t.slug); });
     // A prop the AI just drew: in hand, ready to place.
     socket.on('gm:prop', (prop: GmPaletteProp) => pickProp({ tool: 'prop', prop }));
     const detach = attach(socket);
+    if (heldSceneRef.current) socket.emit('gm:arena:open', { arenaId: heldSceneRef.current });
     socket.on('connect_error', (err: Error) => {
       // A lapsed 15-minute login: refresh it once and sit down again.
       if (err.message === 'TOKEN_EXPIRED' && !retried) {
@@ -131,7 +144,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
       setRefused(true);
     });
     return () => { detach(); socket.close(); };
-  }, [campaignId, platform, attach, pickProp]);
+  }, [campaignId, platform, attach, pickProp, setHeldScene, setHeldTown]);
 
   const send = (event: keyof ClientToServerEvents, payload?: unknown) => {
     fight.clearRefusal();
@@ -162,6 +175,8 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   const townAsked = useRef(false);
   const pickTown = (slug: string) => { townAsked.current = !!slug; setTownHand(h => ({ ...h, selected: null, draft: [] })); if (slug) send('gm:town:get', { slug }); };
   const setHand = (patch: Partial<TownHand>) => setTownHand(h => ({ ...h, ...patch }));
+  // The settlement held from last time, opened again (ahead of the party's own).
+  useEffect(() => { if (heldTown) pickTown(heldTown); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const editTown = (ops: unknown[]) => town && send('gm:town:edit', { slug: town.slug, ops });
   // The Settlements window opens on the town a group is in, once the map says which.
   const partyTown = Object.values(worldMap?.towns ?? {})[0];
@@ -186,9 +201,9 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   const library = {
     onNew: (name: string) => send('gm:arena:new', { name }),
     onOpen: (arenaId: string) => send('gm:arena:open', { arenaId }),
-    onDelete: (arenaId: string) => { send('gm:arena:delete', { arenaId }); if (libraryArena?.id === arenaId) setLibraryArena(null); },
+    onDelete: (arenaId: string) => { send('gm:arena:delete', { arenaId }); if (libraryArena?.id === arenaId) openLibrary(null); },
     onSave: (mapId: string, name: string) => send('gm:arena:save', { mapId, name }),
-    onBack: () => setLibraryArena(null),
+    onBack: () => openLibrary(null),
   };
   // The folder tree (docs/CO-GM.md, Folders): fetched again whenever a list it shows changes here; the folder last
   // clicked in it filters the NPC grid.
@@ -304,7 +319,11 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
       tools: <GmNpcsAi npcs={npcs} factions={factionEd} worldOn={aiOn('world')} imagesOn={aiOn('images')} />,
     },
     town: {
-      main: town ? <GmTownCanvas town={town.town} map={worldMap} hand={townHand} setHand={setHand} onOps={editTown} /> : <div className="gm-map gm-town-canvas" />,
+      // None open: make one or pick one, as Scenes (Max, 2026-12-12).
+      ...(town ? {} : { mainClass: 'gm-pane' }),
+      main: town ? <GmTownCanvas town={town.town} map={worldMap} hand={townHand} setHand={setHand} onOps={editTown} />
+        : <PickStart campaignId={campaignId} platform={platform} version={treeBump} kind="settlement" noun="Settlement" onOpen={pickTown}
+          onNew={name => createItem({ campaignId, platform, send }, 'settlement', name).then(slug => { bumpTree(); if (slug) pickTown(slug); })} />,
       tools: (
         <>
           <TownEditor campaignId={campaignId} platform={platform} map={worldMap} town={town} hand={townHand} setHand={setHand} aiOn={aiOn('world')}
@@ -324,7 +343,10 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
       ),
     },
     scenes: {
-      main: showing.includes('game') ? undefined : editMap,
+      // No scene open: make one or pick one (Max, 2026-12-12). Else the map, when the Game window can't show it.
+      ...(shown ? {} : { mainClass: 'gm-pane' }),
+      main: !shown ? <PickStart campaignId={campaignId} platform={platform} version={treeBump} kind="scene" noun="Scene" onNew={library.onNew} onOpen={library.onOpen} />
+        : showing.includes('game') ? undefined : editMap,
       tools: shown ? (
         <ArenaEditor
           campaignId={campaignId} platform={platform} map={shown} editor={editor} arenas={arenas} offTable={!!libraryArena}
@@ -338,7 +360,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
             onDrawProp: prop => send('gm:arena:ai:prop', prop),
           }}
         />
-      ) : <ArenaLibrary offTable={false} {...library} />,
+      ) : undefined,
     },
     catalog: { mainClass: 'gm-pane', main: <GmCatalog campaignId={campaignId} platform={platform} aiOn={aiOn('world')} /> },
     storyboards: { main: storyboards.builder, tools: storyboards.list },

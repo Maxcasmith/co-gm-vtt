@@ -81,12 +81,14 @@ describe('the arena editor', () => {
     expect(map.props!.gm).toMatchObject({ edit: undefined });
   });
 
-  it('with no map on the table, shows the scene library to start one, and the folder tree to open one', async () => {
+  it('with no map on the table, the Scenes window starts one or opens one, as does the folder tree', async () => {
     render(<AppMetaProvider><GmGamePage campaignId="vale" /></AppMetaProvider>);
     await screen.findByRole('tab', { name: 'Scenes' });
     await openTab(userEvent, 'Scenes');
-    const library = screen.getByRole('region', { name: 'Scene library' });
-    expect(within(library).queryByRole('button', { name: 'Save Map as a Scene' })).toBeNull();
+    const start = screen.getByRole('region', { name: 'Pick a scene' });
+    expect(screen.queryByRole('region', { name: 'Scene library' })).toBeNull();
+    await userEvent.click(await within(start).findByRole('button', { name: 'The Pit' }));
+    expect(sentOf('gm:arena:open').at(-1)).toEqual({ arenaId: 'pit' });
     await userEvent.click(within(await screen.findByRole('treeitem', { name: 'The Pit, Scene' })).getByText('The Pit'));
     expect(sentOf('gm:arena:open').at(-1)).toEqual({ arenaId: 'pit' });
   });

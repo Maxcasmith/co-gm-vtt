@@ -5,6 +5,7 @@ import BoardBuilder from '../storyboard/BoardBuilder.tsx';
 import StoryboardMusicField from '../StoryboardMusicField.tsx';
 import { boardCall, boardList, type BoardListing } from '../storyboard/boardApi.ts';
 import { gmHeaders } from './gmLogin.ts';
+import { useHeld } from './useHeld.ts';
 
 interface Props {
   campaignId: string;
@@ -20,7 +21,10 @@ const STATUS_TEXT: Record<BoardStatus, string> = { none: 'not made yet', draft: 
  * session, as a generated board would. */
 export function useGmStoryboards({ campaignId, platform }: Props): { list: ReactNode; builder: ReactNode } {
   const [boards, setBoards] = useState<BoardListing[] | null>(null);
-  const [open, setOpen] = useState<BoardListing | null>(null);
+  const [open, setOpenBoard] = useState<BoardListing | null>(null);
+  // Which board is open, held on this device (useHeld): '' none picked yet (the opening one), null closed.
+  const [held, setHeld] = useHeld<string | null>(campaignId, 'storyboards:open', '');
+  const setOpen = (b: BoardListing | null) => { setOpenBoard(b); setHeld(b?.who ?? null); };
   const [error, setError] = useState('');
   // Keyed on which board, not the listing: a new call re-reads the board, dropping unsaved edits (a music change).
   const who = open?.who;
@@ -28,9 +32,9 @@ export function useGmStoryboards({ campaignId, platform }: Props): { list: React
 
   const refresh = useCallback(() => boardList(campaignId, platform).then(list => {
     setBoards(list);
-    // The opening board is open to start with.
-    setOpen(o => o ?? list[0] ?? null);
-  }).catch(err => setError(err instanceof Error ? err.message : 'Could not load the storyboards')), [campaignId, platform]);
+    // The board held from last time, else the opening one to start with.
+    setOpenBoard(o => o ?? (held === '' ? list[0] : list.find(b => b.who === held)) ?? null);
+  }).catch(err => setError(err instanceof Error ? err.message : 'Could not load the storyboards')), [campaignId, platform]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void refresh(); }, [refresh]);
 
   const game = open?.who === GAME;

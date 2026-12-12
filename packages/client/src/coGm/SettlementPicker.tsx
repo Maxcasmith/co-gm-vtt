@@ -4,6 +4,7 @@ import { Button } from '../components/Button/Button.tsx';
 import type { Platform } from '../AppMetaContext.tsx';
 import { gmFetch } from './gmFetch.ts';
 import { saveSettlement } from './settlementSave.ts';
+import { useHeld } from './useHeld.ts';
 import WorldForm from './WorldForm.tsx';
 
 interface Props {
@@ -31,19 +32,22 @@ const HIDDEN = ['in', 'dmNotes'];
 export default function SettlementPicker({ campaignId, platform, map, open, onPick, onSaved }: Props) {
   const [settlements, setSettlements] = useState<GmSettlement[]>([]);
   const [lists, setLists] = useState<{ places: GmWorldListing[]; people: GmWorldListing[]; factions: GmWorldListing[] }>({ places: [], people: [], factions: [] });
-  const [draft, setDraft] = useState<Draft | null>(null);
+  // The details form, held on this device (useHeld) till saved or closed.
+  const [draft, setDraft] = useHeld<Draft | null>(campaignId, 'town:details', null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(() => gmFetch<GmSettlement[]>(campaignId, 'settlements', platform).then(setSettlements, () => {}), [campaignId, platform]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  // Again on each open: one made elsewhere (the Settlements window's start page) is listed.
+  useEffect(() => { void refresh(); }, [refresh, open]);
   useEffect(() => {
     if (!draft) return;
     void Promise.all((['location', 'npc', 'faction'] as const).map(k => gmFetch<GmWorldListing[]>(campaignId, `world/${k}`, platform).catch(() => [])))
       .then(([places, people, factions]) => setLists({ places: places!, people: people!, factions: factions! }));
   }, [!!draft, campaignId, platform]); // eslint-disable-line react-hooks/exhaustive-deps
   // The details belong to the settlement they were opened for.
-  useEffect(() => setDraft(d => (d && d.slug && d.slug !== open ? null : d)), [open]);
+  // (Not before one's open: a reload holds the details before the settlement comes back.)
+  useEffect(() => setDraft(d => (d && d.slug && open && d.slug !== open ? null : d)), [open, setDraft]);
 
   const run = async (job: () => Promise<void>) => {
     setBusy(true); setError(null);

@@ -22,4 +22,15 @@ describe("a settlement's DM notes", () => {
     await user.click(screen.getByRole('button', { name: 'Save Notes' }));
     await waitFor(() => expect(posts).toEqual([{ slug: 'ferrytown', form: { name: 'Ferrytown', description: 'Wet.', kind: 'town', in: '', people: [], dmNotes: 'The mayor lies' } }]));
   });
+
+  it('holds notes typed and not saved through a reload, and drops them once saved', async () => {
+    const user = userEvent.setup();
+    const first = render(<SettlementNotes campaignId="c" platform="web" slug="ferrytown" />);
+    await user.type(await screen.findByDisplayValue('Old notes'), ', but kindly');
+    first.unmount();
+    render(<SettlementNotes campaignId="c" platform="web" slug="ferrytown" />);
+    expect(await screen.findByDisplayValue('Old notes, but kindly')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save Notes' }));
+    await waitFor(() => expect(localStorage.getItem('gm-held:c:town:notes:ferrytown')).toBeNull());
+  });
 });
