@@ -1,0 +1,3 @@
+.env
+# Each session's transcript, kept on this machine (record.ts).
+recordings/

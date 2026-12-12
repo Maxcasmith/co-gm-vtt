@@ -12,6 +12,7 @@ import GmBossControls from './GmBossControls.tsx';
 import WorldEditor from './WorldEditor.tsx';
 import GmItemBuilder from './GmItemBuilder.tsx';
 import GmCatalog from './GmCatalog.tsx';
+import DiscordBotPanel from '../DiscordBotPanel.tsx';
 import SettlementNotes from './SettlementNotes.tsx';
 import GmNpcs from './GmNpcs.tsx';
 import GmNpcsAi from './GmNpcsAi.tsx';
@@ -394,6 +395,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
         onSay={text => send('gm:say', { text })}
         onSession={running => void setSessionRunning(campaignId, running, platform)}
         check={<RequestCheck party={party} onRequest={req => send('gm:check', req)} />}
+        discord={<DiscordBotPanel campaignId={campaignId} platform={platform} />}
       />
     </div>
   );

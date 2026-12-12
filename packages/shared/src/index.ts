@@ -36,6 +36,7 @@ export * from "./types/gmBoss.ts";
 export * from "./types/gmEncounter.ts";
 export * from "./types/gmWorld.ts";
 export * from "./types/gmQuest.ts";
+export * from "./types/discord.ts";
 export * from "./types/gmWorldMap.ts";
 export * from "./types/gmFolders.ts";
 export * from "./types/gmTown.ts";

@@ -67,7 +67,7 @@ export type CustomProvider = CustomTextProvider | CustomAudioProvider | CustomIm
 
 export type TextFeature =
   | "campaignConcepts" | "dungeonPremise" | "dungeonScenarioSynopsis" | "backstoryGeneration" | "backstoryCheck" | "characterConceptSuggestion" | "characterBuildPick" | "worldLoreSync" | "storyboardCaptions"
-  | "nemesisGeneration" | "dmBrief" | "questGeneration" | "dmChatResponse" | "sessionTriage" | "sessionRecap" | "tagEffectProcessing" | "plotHookNormalize" | "puzzleNormalize" | "puzzleSolver" | "puzzleClues" | "puzzleDesign" | "arenaBrief"
+  | "nemesisGeneration" | "dmBrief" | "questGeneration" | "dmChatResponse" | "sessionTriage" | "sessionRecap" | "tagEffectProcessing" | "plotHookNormalize" | "puzzleNormalize" | "puzzleSolver" | "puzzleClues" | "puzzleDesign" | "arenaBrief" | "transcriptStrip"
   | "worldGeneration" | "worldFrame" | "worldSeed" | "worldLore" | "dungeonGeneration" | "worldStateAdvance" | "genreClassification" | "propSelection" | "roomLayout"
   | "combatNarration" | "encounterGeneration" | "improvisedResolution" | "roomDescription"
   | "compendium" | "actionClassifier" | "wandJudge" | "combatSides" | "dungeonDirector" | "dungeonEpilogue" | "dungeonAdaptation" | "dungeonStory" | "dmBlend";

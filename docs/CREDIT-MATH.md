@@ -57,6 +57,12 @@ model its workflow routes to (`docs/MODEL-CHOICE.md`) and that model's list pric
 - Co-GM quest editor AI (`coGm/questAi.ts`, 2026-12-06) isn't counted either: "AI: Write Quest" runs only on a press.
   It is one small `questGeneration` job call (world overview, people and place names, the GM's idea) and then the VDM's
   own goals pass with its judge (`writeGoals`, 2-6 calls) — about what opening one quest costs in a full-AI game.
+- The Discord bot's passes (`discord/strip.ts`, `discord/voiceTriage.ts`, 2026-12-12) aren't counted either: they run
+  once per session played on a call, with session triage, billed to the game's owner. Speech to text is whisper.cpp on
+  the owner's machine, no model call. The strip pass reads the whole call (a 3-hour session is roughly 2,000-3,000
+  lines, 40-60k tokens in) and answers with line numbers; the record pass reads the merged log once more and answers
+  with tags; then one NPC memory call per NPC spoken to. On the triage model that's a handful of messages' worth a
+  session. If tables play on calls a lot, count it as its own line.
 
 With today's markup: a message ≈ 2 credits, a campaign ≈ 350 credits. Packs: 500 → ~250 messages or 1 campaign;
 1,000 → ~500 or 2; 2,500 → ~1,250 or 7; Cloud's 1,500 monthly allowance → ~750 or 4.

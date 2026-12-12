@@ -12,14 +12,16 @@ interface Props {
   onSession: (running: boolean) => void;
   /** The Request a Check form, opened from its button beside Say. */
   check: ReactNode;
+  /** The Discord bot link (DiscordBotPanel). */
+  discord: ReactNode;
 }
 
 /** The GM's controls: speak to the table, ask for a check, hand it to the VDM and back, the AI switches, the session. */
-export default function GmBar({ state, sessionRunning, onTag, onSwitch, onSay, onSession, check }: Props) {
+export default function GmBar({ state, sessionRunning, onTag, onSwitch, onSay, onSession, check, discord }: Props) {
   const [line, setLine] = useState('');
   // One popup open at a time, over the windows.
-  const [open, setOpen] = useState<'switches' | 'check' | null>(null);
-  const toggle = (which: 'switches' | 'check') => setOpen(o => (o === which ? null : which));
+  const [open, setOpen] = useState<'switches' | 'check' | 'discord' | null>(null);
+  const toggle = (which: 'switches' | 'check' | 'discord') => setOpen(o => (o === which ? null : which));
   const switchesOpen = open === 'switches';
   const tagged = !!state?.vdmTagged;
 
@@ -38,6 +40,7 @@ export default function GmBar({ state, sessionRunning, onTag, onSwitch, onSay, o
         </div>
       )}
       {open === 'check' && <div className="gm-switches">{check}</div>}
+      {open === 'discord' && <div className="gm-switches">{discord}</div>}
       <div className="gm-bar">
         <div className="gm-say">
           <input
@@ -59,6 +62,7 @@ export default function GmBar({ state, sessionRunning, onTag, onSwitch, onSay, o
           onClick={() => onTag(!tagged)}
         >{tagged ? 'Tag VDM Out' : 'Tag VDM In'}</Button>
         <Button variant="outline" color="secondary" aria-expanded={switchesOpen} disabled={!state} onClick={() => toggle('switches')}>AI Switches</Button>
+        <Button variant="outline" color="secondary" aria-expanded={open === 'discord'} onClick={() => toggle('discord')}>Discord Bot</Button>
         <Button variant="outline" color="secondary" onClick={() => onSession(!sessionRunning)}>{sessionRunning ? 'End Session' : 'Start Session'}</Button>
       </div>
     </div>

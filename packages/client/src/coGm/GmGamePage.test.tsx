@@ -124,6 +124,13 @@ describe('GM view', () => {
     expect(screen.getByRole('button', { name: 'Tag VDM Out' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('links a Discord bot from the bar', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('button', { name: 'Discord Bot' }));
+    expect(screen.getByRole('region', { name: 'Discord bot' })).toBeTruthy();
+  });
+
   it('designs encounters in the main area and runs saved ones; the chat, rewards and combat log have windows of their own', async () => {
     const user = userEvent.setup();
     renderPage();

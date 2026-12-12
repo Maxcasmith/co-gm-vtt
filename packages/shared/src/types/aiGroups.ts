@@ -20,7 +20,7 @@ export const AI_GROUP_OF: Record<AiFeature, AiGroup> = {
   propSelection: "dungeons", encounterGeneration: "dungeons", dungeonDirector: "dungeons", dungeonAdaptation: "dungeons",
   dungeonStory: "dungeons", dungeonEpilogue: "dungeons", puzzleNormalize: "dungeons", puzzleSolver: "dungeons",
   puzzleClues: "dungeons", puzzleDesign: "dungeons", arenaBrief: "dungeons",
-  sessionTriage: "triage",
+  sessionTriage: "triage", transcriptStrip: "triage",
   sessionRecap: "recaps", storyboardCaptions: "recaps",
   backstoryGeneration: "characterHelpers", backstoryCheck: "characterHelpers", characterConceptSuggestion: "characterHelpers",
   characterBuildPick: "characterHelpers",

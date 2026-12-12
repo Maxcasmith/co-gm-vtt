@@ -112,11 +112,12 @@ const headerOf = (block: string) => block.split('\n')[0]!;
 /** Same conversation = same world day, place and company; the time of day moves as it goes on. */
 const sameTalk = (a: string, b: string) => a.replace(/^### (Day \d+), [\d:]+ [AP]M/, '$1') === b.replace(/^### (Day \d+), [\d:]+ [AP]M/, '$1');
 
-export async function digestNpc(cid: string, npcSlug: string, npcName: string, participants: string[], audience: ChatAudience): Promise<void> {
+/** `lines`: what to read instead of the chat since the NPC's cursor — a voice session's lines around them (discord/voiceTriage.ts). */
+export async function digestNpc(cid: string, npcSlug: string, npcName: string, participants: string[], audience: ChatAudience, lines?: ChatPayload[]): Promise<void> {
   const config = await getConfig();
   if (!hasFeatureProvider(config, 'sessionTriage')) return;
   const since = (await readEntityMeta(cid, 'npc', npcSlug)).lastDigestAt ?? 0;
-  const fresh = (await readChatContext(cid, audience)).filter((m: ChatPayload) => m.timestamp > since).slice(-CHAT_WINDOW);
+  const fresh = lines ?? (await readChatContext(cid, audience)).filter((m: ChatPayload) => m.timestamp > since).slice(-CHAT_WINDOW);
   if (!fresh.length) return;
 
   const manifest = await readManifest(cid);

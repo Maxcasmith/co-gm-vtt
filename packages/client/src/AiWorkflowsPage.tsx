@@ -80,6 +80,10 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
     description: 'End-of-session pass that reads the chat log and creates/updates NPCs, locations, and factions. Background batch job, not time-critical.',
   },
   {
+    id: 'transcriptStrip', label: 'Voice Transcript Strip', group: 'Narrative',
+    description: 'Games played on Discord: trims the call\'s transcript down to what the session notes need before triage reads it. One call per session, background batch job. Unassigned, it uses the session triage model.',
+  },
+  {
     id: 'sessionRecap', label: 'Session Recap', group: 'Narrative',
     description: 'Summarizes the previous session at the start of a new one. Player-facing but only runs once per session start.',
   },

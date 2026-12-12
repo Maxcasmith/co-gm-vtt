@@ -1,0 +1,6 @@
+/* The Discord bot link (DiscordBotPanel.tsx): what the bot does, then the key shown once. */
+.discord-bot { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 520px; padding: 12px; }
+.discord-bot p { margin: 0; }
+.discord-bot-key { display: flex; flex-direction: column; gap: 8px; align-self: stretch; }
+.discord-bot-key label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--text-muted); }
+.discord-bot-key .modal-input { font-family: monospace; }

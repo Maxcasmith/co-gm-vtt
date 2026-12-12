@@ -12,7 +12,8 @@ import { toldBy } from '@/dungeon/facts.ts';
 import { puzzleBlock } from '../dungeon/puzzle.ts';
 import { readChatContext, sceneFor, audienceTracks, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
 import { buildTriagePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, withLanguages, withSpells, withGiverNote, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
-import { GM_SENDER, PLOT_HOOK_TAGS, aiAllowed, isOpenLine, stripDmTags } from 'shared';
+import { GM_SENDER, PLOT_HOOK_TAGS, aiAllowed, isOpenLine, stripDmTags, type VoiceLine } from 'shared';
+import { mergeVoice, recordVoice } from '../discord/voiceTriage.ts';
 import { lightLeak } from '@/clearProse.ts';
 import type { ChatPayload, Dungeon, Quest, Goal, PlotHookTag, DungeonStory } from 'shared';
 import { logError } from '../logger.ts';
@@ -385,7 +386,9 @@ async function reviewSessionGoals(campaignSlug: string, chatLogText: string, pro
   console.log(`[goal-review] ${campaignSlug}: ${vagueCount} flagged vague, ${failedCount} failed, ${newQuests.length} quest(s) created${newQuests.length ? ` (${newQuests.map(q => q.id).join(', ')})` : ''}`);
 }
 
-export async function processSession(campaignSlug: string): Promise<ProcessResult> {
+/** `voice`: what was said on the table's Discord call this session (discord/voiceTriage.ts) — merged into the log first. */
+export async function processSession(campaignSlug: string, voice?: VoiceLine[]): Promise<ProcessResult> {
+  if (voice?.length) await mergeVoice(campaignSlug, voice);
   const log = await readChatLog(campaignSlug);
   if (log.length === 0) return { skipped: true, updated: [], created: [], cascaded: [], notes: [] };
 
@@ -457,6 +460,11 @@ export async function processSession(campaignSlug: string): Promise<ProcessResul
 
     await resolveEntity(campaignSlug, entity.type, entity.slug, log, characters, today, provider);
     cascaded.push(`${entity.type}/${entity.slug}`);
+  }
+
+  // A call's talk never fired the live record tags: written now, while the log the NPC digests read is still there.
+  if (voice?.length) {
+    try { await recordVoice(campaignSlug, chatLogText, provider); } catch (err) { logError('session-processor/index:voiceRecords', err); }
   }
 
   await archiveChatLog(campaignSlug);

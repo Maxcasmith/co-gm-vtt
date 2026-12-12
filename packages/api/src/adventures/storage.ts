@@ -34,7 +34,9 @@ export async function uniqueAdventureSlug(base: string): Promise<string> {
 // Files that hold live-play state, never part of a reusable template.
 const PLAY_STATE_FILES = ['chat.json', 'encounter.json', 'world-state.json', 'nemeses.json', 'party-allies.json', 'puzzle-bypasses.json',
   // The co-GM's lobby login (coGm/gmLogin.ts): a copy would let it into every game made from the template.
-  'gm.json'];
+  'gm.json',
+  // The Discord bot's key hash and who is who on the call (discord/link.ts): this table's, not the template's.
+  'discord.json'];
 const PLAY_STATE_DIRS = ['party', 'sessions'];
 
 async function countEntities(entitiesDir: string): Promise<SavedAdventureMeta['entityCount']> {

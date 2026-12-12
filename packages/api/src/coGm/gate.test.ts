@@ -71,6 +71,12 @@ describe('gate: co-GM games', () => {
     expect(inGame(COGM, () => imageFeatureOn(config, 'npcFaces'))).toBe(true);
     await expect(inGame(COGM, () => getFeatureProvider(config, 'dmChatResponse').complete('x'))).resolves.toBeTypeOf('string');
   });
+  it('runs the Discord transcript strip with Session Notes (triage) only', async () => {
+    await writeWorldMeta(COGM, coGmMeta({ narration: true }));
+    expect(inGame(COGM, () => hasFeatureProvider(config, 'transcriptStrip'))).toBe(false);
+    await writeWorldMeta(COGM, coGmMeta({ triage: true }));
+    expect(inGame(COGM, () => hasFeatureProvider(config, 'transcriptStrip'))).toBe(true);
+  });
   it('runs everything while the VDM is tagged in', async () => {
     await writeWorldMeta(COGM, coGmMeta({}, true));
     expect(inGame(COGM, () => hasFeatureProvider(config, 'sessionTriage'))).toBe(true);

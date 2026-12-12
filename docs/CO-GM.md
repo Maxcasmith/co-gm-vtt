@@ -7,7 +7,7 @@ human GM runs the table and uses as much or as little AI as they like. Full-AI g
 Decided with Max, 2026-12-03. Built in chunks; chunk 1 (this foundation), chunk 2a (running fights by hand), chunk 2b
 (the arena editor), chunk 2c (the boss builder), chunk 3 (the world editors, the players' codex and the GM's magic
 items), chunk 4a (the world map editor), chunk 4b (towns drawn by hand), chunk 4c (scenes), chunk 5a (the catalog of
-plot hooks and puzzles) and chunk 5b (the storyboard builder) are done. Later: a Discord bot (local speech-to-text, transcript posted at triage time).
+plot hooks and puzzles), chunk 5b (the storyboard builder) and the Discord bot (chunk 7, below) are done.
 
 ## The game
 
@@ -675,6 +675,45 @@ interest and encounters, in its own Folders window (see Windows below). A folder
 - **Fetched again** when the page hears of a change: the scene list, an encounter saved, the people or factions lists,
   a settlement saved, a point of interest written.
 
+## Discord bot (chunk 7)
+
+A table that plays on a Discord call gets its talk into the session notes. Works the same in full-AI and co-GM games
+(Max, 2026-12-12). `packages/discord-bot/` (its `README.md` says how to set it up).
+
+- **Runs on the game owner's own machine**, with their own Discord app and token. Speech to text is whisper.cpp on
+  that machine: no model call, nothing paid.
+- **Linking**: the owner makes a bot key in the game: the **Discord Bot** panel (`client/src/DiscordBotPanel.tsx`) from
+  the game menu (full AI, the session owner only) or the GM bar (co-GM). Shown once; only its hash is kept, in
+  `discord.json` in the game folder (`api/src/discord/link.ts`), which a saved adventure drops. A new key stops the old
+  one; the mapping stays.
+- **Setup**: `/setup` in Discord: Select fields for the voice channel, then each person on the call and the seat they
+  play (the GM or a hero, from the game's roster). Each pick saves to the game (`PUT …/discord/mapping`). Only people
+  set up are recorded; on joining, the bot says in the channel that it's recording and for whom.
+- **Recording** follows the game's own Start/End Session: the bot asks `GET …/discord/session` every 5 seconds. On
+  start it joins, tells the game (`POST …/discord/recording`), and writes each person's words as their seat to
+  `recordings/<game>/<session>.jsonl` on that machine. Discord sends each person's audio apart, so who said what is
+  never guessed. On end it leaves and hands the lines in (`POST …/discord/transcript`), trying again while the game is
+  unreachable. The local file is kept.
+- **Triage waits** (`api/src/discord/voiceWait.ts`): a session the bot recorded holds `processSession` until its
+  transcript arrives, or 30 minutes, out of sight — nobody at the table sees it wait. A transcript after that is
+  refused (409); the bot keeps the file.
+- **Strip pass** (`api/src/discord/strip.ts`, AI feature `transcriptStrip` in the Session Notes group; unassigned, it
+  runs on the session triage model): the transcript cut to what the notes need, 300 lines a call. The model only picks
+  lines by number and may shorten one to the speaker's own words; a cut with a word that isn't in the line is ignored,
+  and a batch it fails on is kept whole. It judges a line by whether the notes need it, never by its tone or topic.
+  With Session Notes off the transcript goes in as said.
+- **Into the log** (`api/src/discord/voiceTriage.ts mergeVoice`): the lines join the chat log by when they were said,
+  under the hero's name or `Game Master`, before triage reads it — so the archived session, which next session's recap
+  reads, holds them. The Adventure Log never shows them (nobody reads an archived log there).
+- **Record pass** (`recordVoice`): talk on the call never went through the live DM, so none of its record tags fired.
+  After triage's entity passes, one call writes them from the merged log: `NPC_MET` (the NPC's memory, read from the
+  lines around where they come up, before the log is archived), `NPC_REL`, `NPC_BUILD`/`NPC_STATE`,
+  `SCENE_BUILD`/`SCENE_STATE`, `QUEST_ADD`/`QUEST_REVEAL`/`QUEST_UPDATE`, `RUMOR`, `EVENT_ADD`/`EVENT_CANCEL`/
+  `EVENT_LEARNED`, `NEMESIS_RETIRE`. Never a reward: no item, coin or XP, no quest closed (that pays XP), no clock
+  moved — the GM's controls, or the DM's own tags, settle those. This is what the old session-end triage also wrote
+  (relationships and per-NPC notes, until 2026-09-14) before live tags took it over.
+- Billed to the game's owner, as triage is.
+
 ## Tests
 
 `api/src/coGm/*.test.ts` (gate, quiet off paths over real sockets, create route, GM seat, GM events, a player
@@ -683,9 +722,10 @@ rules and AI helpers, boss price, fit, routes, AI helpers and fights, world prof
 the codex, the magic item library, world paint and temperature, world map edits, the GM's party moves, blank towns,
 town edits over the socket, building premises, scenes on the table, scene stairs, scene offers, the catalog's pools
 and routes, a hand-made board at the first session), `api/src/storyboard/editRoutes.test.ts` and `boardAi.test.ts`
-(the storyboard builder's routes and AI help), `api/src/routes/boardMusic.test.ts` (its music), and `client/src/coGm/*.test.tsx`,
+(the storyboard builder's routes and AI help), `api/src/routes/boardMusic.test.ts` (its music), `api/src/discord/*.test.ts` (bot key and routes, the triage wait, the
+strip pass, voice triage), `packages/discord-bot/src/*.test.ts` (`pnpm --filter discord-bot test`), `client/src/DiscordBotPanel.test.tsx`, and `client/src/coGm/*.test.tsx`,
 `canvasPress.gm.test.ts`, `create-campaign/CreateCampaignPage.test.tsx`,
 `GameLobbyPage.coGm.test.tsx`, `narration.coGm.test.ts`, `canvas/drawProps.test.ts`, `scenes/SceneOffer.test.tsx`,
 `PoolEditor.test.tsx`, `storyboard/*.test.ts(x)`, `characterSheet/InfoTab.test.tsx`.
 
-Deferred items: the Laterbase entries "Co-GM chunk 1: what's simplified for now", "Co-GM chunk 2a", "Co-GM chunk 2b", "Co-GM chunk 2c", "Co-GM chunk 3", "Co-GM chunk 4a", "Co-GM chunk 4b", "Co-GM chunk 4c", "Co-GM chunk 5a", "Co-GM chunk 5b" and "Co-GM Encounter Design".
+Deferred items: the Laterbase entries "Co-GM chunk 1: what's simplified for now", "Co-GM chunk 2a", "Co-GM chunk 2b", "Co-GM chunk 2c", "Co-GM chunk 3", "Co-GM chunk 4a", "Co-GM chunk 4b", "Co-GM chunk 4c", "Co-GM chunk 5a", "Co-GM chunk 5b", "Co-GM Encounter Design" and "Co-GM Discord bot".

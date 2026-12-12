@@ -4348,3 +4348,32 @@ the old drawn map — then add a settlement delete that removes the town map and
 
 **Progress log:**
 - 2026-12-11: accepted with the folder tree's right-click menu.
+
+### Co-GM Discord bot (2026-12-12)
+
+**What we accepted:**
+- **The triage wait lives in memory** (`api/src/discord/voiceWait.ts`): an API restart while a session waits for its
+  transcript loses the wait. That session's chat stays in `chat.json` unprocessed until the next session ends, which
+  archives and triages both together; the call's transcript is then refused and stays only in the bot's local file.
+- **A transcript after the 30 minutes is refused**, not triaged on its own: the session was already triaged without it.
+- **A session started during the wait** joins the last one's archive: triage reads `chat.json` when the wait ends, so
+  early lines of a session started inside those 30 minutes are archived with the previous one.
+- **The merge is by each side's clock**: the bot stamps lines with its machine's time and the game its own. On desktop
+  they're the same machine; on SaaS a skewed clock interleaves the call and the typed chat a little out of order.
+- **Audio downsampling keeps every third frame** with no filter first (`discord-bot/src/audio.ts`): some aliasing.
+  Whisper reads speech fine through it.
+- **The record pass is for voice sessions only**: a co-GM game played in text chat with the GM narrating by hand (no
+  call, VDM not tagged in) still writes no NPC memory or feelings, since no live DM tags fire and triage leaves them
+  to those tags.
+- **`/setup` is open to anyone with Manage Server** on the Discord server (`register.ts`), not tied to the game's
+  owner. The bot key already ties the bot to one game.
+- **`client/src/GamePage.tsx` is at 996 lines** after the Discord Bot menu entry: the next addition there needs a split.
+
+**Why deferred:** each is rare at the scale tables play today, and the fixes (persisting the wait, a voice-only
+triage, clock sync, a filter) cost more than the cases they cover.
+
+**Trigger to revisit:** a table reports a session's call missing from its notes after an API restart or a late upload;
+transcripts read muddy; co-GM text-only tables ask why NPCs don't remember them.
+
+**Progress log:**
+- 2026-12-12: built with tests; strip and record prompts probed on the local 20b.

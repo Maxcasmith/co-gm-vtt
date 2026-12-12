@@ -46,6 +46,7 @@ import { judgeWandTurn } from '@/wandJudge.ts';
 import { onDungeonEnded } from '@/quests/progress.ts';
 import { isPlaceholder, namePlaceholder } from '@/session-processor/npcNaming.ts';
 import { emitQuests } from '@/quests/questLog.ts';
+import { waitForVoice } from '@/discord/voiceWait.ts';
 
 // Keyed per campaign + audience tracks, not per campaign alone — two split groups' DM turns are
 // independent and shouldn't wait on each other; same-track turns still serialize.
@@ -78,7 +79,8 @@ export function endSession(cid: string): void {
     m.sessionsPlayed = (m.sessionsPlayed ?? 0) + 1;
     void writeManifest(cid, m);
   });
-  void processSession(cid).then(async result => {
+  // A session the Discord bot recorded waits for its transcript first, out of sight (discord/voiceWait.ts).
+  void waitForVoice(cid).then(voice => processSession(cid, voice ?? undefined)).then(async result => {
     const names = [...(result.updated ?? []), ...(result.created ?? []), ...(result.cascaded ?? [])];
     const text = result.skipped
       ? 'Session ended — no chat to process.'

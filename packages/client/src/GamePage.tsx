@@ -28,6 +28,7 @@ import CombatLogWidget from './CombatLogWidget.tsx';
 import NotesOverlay from './NotesOverlay.tsx';
 import ChatWidget from './ChatWidget.tsx';
 import ShortcutsOverlay from './ShortcutsOverlay.tsx';
+import { DiscordBotOverlay } from './DiscordBotPanel.tsx';
 import HudShortcuts from './HudShortcuts.tsx';
 import CalendarOverlay from './CalendarOverlay.tsx';
 import DevModal, { weatherSky, type DevView } from './DevModal.tsx';
@@ -95,6 +96,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [combatLogWidgetOpen, setCombatLogWidgetOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [discordOpen, setDiscordOpen] = useState(false);
   const [hudSettingsOpen, setHudSettingsOpen] = useState(false);
   const [panelHost, setPanelHost] = useState<HTMLDivElement | null>(null); // place panels portal into the right HUD rail
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -657,6 +659,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       description: 'Keyboard shortcuts and how the game works',
       onSelect: () => setShortcutsOpen(true),
     },
+    ...(!sessionOwner ? [] : [{ label: 'Discord Bot', description: 'Link the bot that writes down what is said on your Discord call', pinnable: false, onSelect: () => setDiscordOpen(true) }]),
     ...(!sessionOwner ? [] : [sessionActive
       ? {
           label: 'End Session',
@@ -893,6 +896,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         showDetailsByDefault={houseRules.reactionShowDetailsByDefault}
       />
       <ShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} worldMap={hasWorldMap} />
+      <DiscordBotOverlay open={discordOpen} onClose={() => setDiscordOpen(false)} campaignId={character.campaignId} platform={platform} />
       {calendar && sky && <CalendarOverlay open={calendarOpen} onClose={() => setCalendarOpen(false)} calendar={calendar} worldTimeSecs={shownTime} sky={sky} unit={houseRules.temperatureUnit} theme={houseRules.calendarTheme} socketRef={socketRef} />}
       <CraftingOverlay character={liveCharacter} />
       <JukeboxOverlay campaignId={character.campaignId} characterId={character.id} combatActive={combatActive} boss={!!encounter?.some(e => e.isBoss)} inDungeon={dungeon != null} inTown={inTown} />

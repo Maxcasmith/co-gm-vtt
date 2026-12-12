@@ -1780,6 +1780,20 @@ Decided with Max; don't re-flag:
   "Background AI passes" toggle (`DevPlanningFeed.tsx`) lists live and recent ones. Old campaigns keep any
   `relationships:` frontmatter in notes — not migrated.
 
+### Voice sessions — the Discord bot (2026-12-12)
+
+Decided with Max; don't re-flag (docs/CO-GM.md "Discord bot"):
+
+- **Session-end triage waits, silently, up to 30 minutes** for a session the bot recorded (`discord/voiceWait.ts`).
+  "Session ended — notes updated" arrives late for those sessions; that's the wait, not a hang.
+- **The call's lines go into the chat log before triage and are archived with it**, under the hero's name or
+  `Game Master`, so the next recap knows them. They're never shown in the Adventure Log.
+- **Voice triage writes records, never rewards**: its record pass keeps NPC memory, feelings, NPC/place notes and
+  state, quests taken up or moved on, rumours, events and a nemesis retired, and drops item, coin, XP, quest closing,
+  hand-ins and the clock. A quest finished on the call gets a log line; the GM (or the DM's own tag) closes it.
+- **The strip pass never writes words**: it keeps lines by number or cuts one to the speaker's own words; anything
+  else keeps the line whole.
+
 ### Small test worlds — development only (2026-10-01)
 
 Settings → Development → "Small test worlds" (`AppConfig.devTestWorlds`; ignored unless
