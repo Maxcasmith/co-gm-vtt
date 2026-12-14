@@ -62,7 +62,9 @@ model its workflow routes to (`docs/MODEL-CHOICE.md`) and that model's list pric
   the owner's machine, no model call. The strip pass reads the whole call (a 3-hour session is roughly 2,000-3,000
   lines, 40-60k tokens in) and answers with line numbers; the record pass reads the merged log once more and answers
   with tags; then one NPC memory call per NPC spoken to. On the triage model that's a handful of messages' worth a
-  session. If tables play on calls a lot, count it as its own line.
+  session. If tables play on calls a lot, count it as its own line. Session triage's entity write-ups (any session)
+  read the session, up to 300 lines, for an entity triage filed under a name the log never says (2026-12-14) — more
+  input than the matching lines alone, on the triage model; triage isn't counted in these numbers either.
 
 With today's markup: a message ≈ 2 credits, a campaign ≈ 350 credits. Packs: 500 → ~250 messages or 1 campaign;
 1,000 → ~500 or 2; 2,500 → ~1,250 or 7; Cloud's 1,500 monthly allowance → ~750 or 4.

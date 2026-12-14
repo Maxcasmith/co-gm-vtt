@@ -230,13 +230,21 @@ export function buildResolvePrompt(
   chatExcerpts: string,
   characters: string[],
   today: string,
+  /** Set when the log never names this entity word for word and `chatExcerpts` is the session itself: why the session
+   * analyst picked it out (entitySummaries.ts excerpts). */
+  pickedOutFor?: string,
 ): string {
   const schema = getSchema(type, characters);
+  const events = pickedOutFor
+    ? `This ${type} took part in the session but the log never calls it "${slug.replace(/-/g, ' ')}" word for word. The session analyst picked it out because: ${pickedOutFor}
+Find its part in the session below and write only what concerns it:
+${chatExcerpts}`
+    : chatExcerpts || '(no direct mentions — this entity was implicated by a connected entity)';
 
   return `You maintain a campaign knowledge base for a tabletop RPG. Today: ${today}.
 
 STEP 1 — Read the session events (do NOT copy these into your output):
-${chatExcerpts || '(no direct mentions — this entity was implicated by a connected entity)'}
+${events}
 
 ${entityContext ? `STEP 2a — Everything already on file for this ${type} (read-only context — do NOT repeat it in your output):
 ${entityContext}

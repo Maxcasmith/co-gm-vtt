@@ -142,15 +142,28 @@ export function summarizeEntity(content: string): string {
   return [frontmatterName ?? heading, firstDetail].filter(Boolean).join(' — ').slice(0, 150);
 }
 
-function excerpts(log: ChatPayload[], entitySlug: string): string {
-  const term = entitySlug.replace(/-/g, ' ').toLowerCase();
-  const relevant = log.filter(m =>
-    m.text.toLowerCase().includes(term) ||
-    m.senderName.toLowerCase().includes(term),
-  );
-  return relevant
-    .map(m => `[${m.senderName}]: ${m.text}`)
-    .join('\n') || '';
+/** A session log up to this long goes whole to an entity triage picked out under a name the log never says. */
+const WHOLE_LOG_LINES = 300;
+const PAD = 4;
+
+const asLines = (log: ChatPayload[]) => log.map(m => `[${m.senderName}]: ${m.text}`).join('\n');
+
+/** The session lines an entity's write-up reads. `sessionWide`: its name never comes up word for word, so it reads the
+ * session instead (only for an entity triage picked out, `reason` being why) — whole when short, else the lines around
+ * the words of its name and the reason. Without a reason (a cascade entity) it gets no lines, as before. */
+function excerpts(log: ChatPayload[], entitySlug: string, reason?: string): { text: string; sessionWide: boolean } {
+  const terms = [entitySlug, entitySlug.replace(/^the-/, '')].map(s => s.replace(/-/g, ' ').toLowerCase());
+  const relevant = log.filter(m => terms.some(t => m.text.toLowerCase().includes(t) || m.senderName.toLowerCase().includes(t)));
+  if (relevant.length || !reason) return { text: asLines(relevant), sessionWide: false };
+  if (log.length <= WHOLE_LOG_LINES) return { text: asLines(log), sessionWide: true };
+  const words = new Set(`${entitySlug.replace(/-/g, ' ')} ${reason}`.toLowerCase().match(/[a-z']{5,}/g) ?? []);
+  const near = new Set<number>();
+  log.forEach((m, i) => {
+    if (!(m.text.toLowerCase().match(/[a-z']{5,}/g) ?? []).some(w => words.has(w))) return;
+    for (let j = Math.max(0, i - PAD); j <= Math.min(log.length - 1, i + PAD); j++) near.add(j);
+  });
+  const picked = [...near].sort((a, b) => a - b).slice(-WHOLE_LOG_LINES).map(i => log[i]!);
+  return { text: asLines(picked.length ? picked : log.slice(-WHOLE_LOG_LINES)), sessionWide: true };
 }
 
 /** A location the triage/cascade model named by a variant slug is rewritten into the existing
@@ -167,13 +180,15 @@ export async function resolveEntity(
   characters: string[],
   today: string,
   provider: StoryProviderAdapter,
+  /** Why triage picked this entity out of the session (absent for a cascade entity). */
+  reason?: string,
 ): Promise<{ cascade: TriageEntity[] }> {
   const [context, notes] = await Promise.all([
     readEntity(campaignSlug, type, slug, ['profile', 'background', 'current-state', 'interactions', 'relationships']),
     readEntity(campaignSlug, type, slug, ['notes']),
   ]);
-  const chatExcerpts = excerpts(log, slug);
-  const prompt = buildResolvePrompt(type, slug, context, notes, chatExcerpts, characters, today);
+  const { text: chatExcerpts, sessionWide } = excerpts(log, slug, reason);
+  const prompt = buildResolvePrompt(type, slug, context, notes, chatExcerpts, characters, today, sessionWide ? reason : undefined);
   const response = await planningStream(campaignSlug, 'resolveEntity', `Writing up ${slug}`, provider, prompt);
 
   const [fileContent, cascadeSection] = response.split('===CASCADE===');

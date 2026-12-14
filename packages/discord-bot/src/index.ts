@@ -1,5 +1,5 @@
 // The co-GM VTT's Discord bot (docs/CO-GM.md "Discord bot"; README.md to set it up). Runs on the game owner's own
-// machine: follows the game's Start/End Session, records the call as each hero, and hands the transcript to triage.
+// machine: follows the game's Start/End Session, records the call as each hero, and sends it to the game in parts.
 import 'dotenv/config';
 import path from 'node:path';
 import { Client, Events, GatewayIntentBits, MessageFlags } from 'discord.js';
@@ -7,7 +7,6 @@ import { gameApi } from './api.ts';
 import { readConfig } from './config.ts';
 import { startRecording, type Recording } from './record.ts';
 import { handleSetup, type SetupView } from './setup.ts';
-import { uploadTranscript } from './upload.ts';
 import { sessionWatcher } from './watch.ts';
 
 const cfg = readConfig(process.env);
@@ -36,11 +35,9 @@ const tick = sessionWatcher(api, {
     });
   },
   async end(sessionId) {
-    const lines = await recording?.stop();
+    const ended = await recording?.stop();
     recording = null;
-    if (!lines) return;
-    const result = await uploadTranscript(api, sessionId, lines);
-    console.log(`[bot] Transcript of ${sessionId} (${lines.length} lines): ${result}.`);
+    if (ended) console.log(`[bot] Session ${sessionId} recorded; END OF SCRIPT ${ended}.`);
   },
 });
 

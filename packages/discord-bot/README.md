@@ -40,6 +40,10 @@ person on the call and who they play. Only people set up here are recorded.
 
 ## Playing
 
-Start the session in the game as usual. The bot joins the voice channel, says it's recording and for whom, and writes
-what each person says to `recordings/<game>/<session>.jsonl`. End the session in the game: the bot leaves and hands
-the transcript in. Triage waits for it up to 30 minutes. The files stay on your machine until you delete them.
+Start the session in the game as usual. The bot joins the voice channel, says it's recording and for whom, and sends
+what each person says to the game every 10 minutes (only when something new was said). End the session in the game:
+the bot leaves, sends the last of it, then END OF SCRIPT. While that's on its way, each line is also kept in
+`recordings/<game>/<session>.jsonl` on this machine; the file is removed once the game has END, and kept if it doesn't.
+
+What the game does next (aggregating the transcript, triage, removing the files) is the game's: `docs/CO-GM.md`
+"Discord bot". With the API in development, those steps run only by hand: `pnpm --filter api voice list <game>`.

@@ -5,7 +5,8 @@ import type { Encounter, Participant } from '../domain/encounter.ts';
 import { getCharacter, getConfig } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { dungeonOf, fightDungeon, positionsOf, toFight } from '../state.ts';
-import { saveDungeon } from '@/storage.ts';
+import { readChatLog, saveDungeon } from '@/storage.ts';
+import { earnNemesis } from '@/nemesis/gate.ts';
 import { randomUUID } from 'crypto';
 import { postChat } from '../partyGroups.ts';
 import { logDebug, logError } from '../logger.ts';
@@ -767,7 +768,15 @@ async function finish(cid: string, encounter: Encounter, how: 'killed' | 'fled' 
     clearBattlefield(cid, boss.id);
     leaveFight(cid, encounter, bossP, 'fled');
     const killer = encounter.findParticipant(c.lastHitterId);
-    if (killer) await applyEffects(cid, [{ type: 'nemesis_create', boundTo: killer.name, name: boss.name, detail: `Brought down by ${killer.name} but escaped the finale, and will be back.`, statBlock: boss.toStatBlock() }], encounter.players.filter(p => p.isPlayer).map(p => p.name));
+    // A boss that flees is a nemesis only if it passes the nemesis gate (nemesis/gate.ts), on the fight's own lines.
+    // Not awaited: the fight goes on while it's judged. Everything it needs is read now, before the encounter ends.
+    if (killer) {
+      const candidate = { name: boss.name, boundTo: killer.name, detail: `Brought down by ${killer.name} but escaped the finale.` };
+      const statBlock = boss.toStatBlock();
+      const audience = encounter.players.filter(p => p.isPlayer).map(p => p.name);
+      const since = encounter.startedAt;
+      void readChatLog(cid).then(log => earnNemesis(cid, candidate, log.filter(m => m.timestamp >= since), 'fled', { statBlock, audience }));
+    }
   } else if (how === 'stand' && boss) {
     boss.lastStand = true;
     if (!encounter.turnOrder.includes(bossP!)) addToTurnOrder(cid, encounter, [bossP!]);

@@ -11,6 +11,7 @@
     "migrate:fresh": "tsx src/db/migrate.ts fresh",
     "seed": "tsx src/db/seed.ts",
     "usage": "tsx src/usageReport.ts",
+    "voice": "tsx src/discord/voiceDev.ts",
     "test:spells": "vitest run",
     "test:spells:verbose": "vitest run --reporter=verbose"
   },

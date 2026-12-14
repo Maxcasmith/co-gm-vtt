@@ -77,8 +77,8 @@ The narrator sees only the current stage (`quests/progress.ts` `planBlock`):
 `DUNGEON_GEN` at the site carries the quest in as the main thread (`linkedQuestFor`). When the dungeon ends, the
 quest becomes its next step instead of closing (`onDungeonEnded`), and a chain stops at 3 dungeons. `QUEST_REWARD` is
 capped at what the giver can pay. The sign-off pays XP once (⅛, ¼ or ½ of the level gap, per hero), writes the giver's
-and the town's memory, and leaves a follow-up hook. It never creates a nemesis: see the laterbase entry
-"Nemesis creation is loose". Things that are intended, not bugs:
+and the town's memory, and leaves a follow-up hook. It never creates a nemesis (a villain who escapes is a follow-up
+quest; Max, 2026-12-14): see "Nemesis gate". Things that are intended, not bugs:
 - a quest that stays open after its dungeon;
 - a small quest with no leads;
 - a villain who isn't the giver when no twist was rolled.
@@ -1717,6 +1717,25 @@ notes, no act check, no story tags, no `notes.json` session notes and no goal re
 `combat/runtime/lifecycle.ts` `evaluateNemesisAfterCombat` also returns early for crawls. Don't
 re-flag "crawl has no entity notes / nemeses" as a bug.
 
+### Nemesis gate — 20 questions, 15 to pass (Max, 2026-12-14)
+
+Every nemesis an AI pass wants goes through `nemesis/gate.ts` `earnNemesis`: one `nemesisGeneration` call answers 20
+fixed yes/no questions (`NEMESIS_QUESTIONS`) about that one enemy from the evidence (the fight's or session's lines);
+the engine counts the yeses and makes the nemesis at `NEMESIS_PASS` (15) or more. Intentional, don't re-flag:
+- **Three callers**: after a fight (`evaluateNemesisAfterCombat` still proposes who, the gate decides); a boss fleeing
+  its finale (`finishHim.ts`, judged in the background, no automatic pass any more); session triage, which may file a
+  `nemesis` (or cascade into one) but one not on record goes through the gate, and short of 15 is written up as an
+  `npc` instead.
+- **A nemesis already on record coming back skips the gate** (it earned it). Triage touching one on record never goes
+  near the gate, where it would count as a return.
+- **It fails closed**: no `nemesisGeneration` model, a reply without exactly 20 answers, or an error makes no nemesis.
+  An unknown counts as "no".
+- **Each decision is kept** in `campaigns/<game>/nemesis-gate.json` (last 50: name, source, score, every answer and
+  why) — play state, dropped from a saved adventure.
+- **A triage-made nemesis has the default stat block** (CR 1/4, `effects.ts` `nemesis_create`): it came from talk, not
+  a fight. A human GM's own nemesis (no such tool yet) would not go through the gate. Quest villains who escape stay
+  follow-up quests, never nemeses.
+
 The Settings "Development" section (shown only when the API runs with `NODE_ENV=development`) has a
 separate `devSkipSessionProcessing` toggle. It gives any campaign type the same archive-only session
 end, to save tokens while testing. The API ignores it outside development. It does not affect nemeses.
@@ -1784,8 +1803,12 @@ Decided with Max; don't re-flag:
 
 Decided with Max; don't re-flag (docs/CO-GM.md "Discord bot"):
 
-- **Session-end triage waits, silently, up to 30 minutes** for a session the bot recorded (`discord/voiceWait.ts`).
-  "Session ended — notes updated" arrives late for those sessions; that's the wait, not a hang.
+- **Session-end triage waits, silently, for the bot's END OF SCRIPT** (up to 30 minutes) for a session the bot
+  recorded (`discord/voicePipeline.ts`). "Session ended — notes updated" arrives late for those sessions; that's the
+  wait, not a hang.
+- **In development a recorded session is never triaged by itself** and its `voice/<session>/` files are never
+  removed: aggregate, triage and cleanup are run by hand (`pnpm --filter api voice …`). Its chat log stays unarchived
+  until triage is run. On purpose (Max, 2026-12-13), for testing the strip and triage models on real recordings.
 - **The call's lines go into the chat log before triage and are archived with it**, under the hero's name or
   `Game Master`, so the next recap knows them. They're never shown in the Adventure Log.
 - **Voice triage writes records, never rewards**: its record pass keeps NPC memory, feelings, NPC/place notes and

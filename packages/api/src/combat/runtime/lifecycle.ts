@@ -34,7 +34,8 @@ import { registerPassiveClassHooks, registerPassiveFightingStyleHooks } from '..
 import type { SpeedModifierHook } from '../stateEngine/hooks/SpeedModifierHook.ts';
 import type { ActionUnlockHook } from '../stateEngine/hooks/ActionUnlockHook.ts';
 import { findSpell } from '../../routes/spells.ts';
-import { applyEffects, advanceClock } from '../../effects.ts';
+import { advanceClock } from '../../effects.ts';
+import { earnNemesis } from '@/nemesis/gate.ts';
 import { endSession } from '../../session.ts';
 import { findOpenAdjacent } from '../ai/executor.ts';
 import { runEnemyAI, runPlayerTactics } from './ai.ts';
@@ -252,17 +253,11 @@ export async function evaluateNemesisAfterCombat(cid: string, encounter: Encount
     const { candidates } = await evaluateNemesisCandidates(transcript, roster, statusLines, nemeses, characters.map(c => c.name), adapter);
     if (!candidates.length) return;
 
-    // Applied one at a time (not batched) — each does a read-modify-write of the
-    // shared nemeses.json, and concurrent candidates would clobber each other's writes.
+    // Each candidate must pass the nemesis gate (nemesis/gate.ts). One at a time (not batched) — each does a
+    // read-modify-write of the shared nemeses.json, and concurrent candidates would clobber each other's writes.
     for (const c of candidates) {
       const baseline = roster.find(e => e.name.toLowerCase() === c.name.toLowerCase());
-      await applyEffects(cid, [{
-        type: 'nemesis_create',
-        boundTo: c.boundTo,
-        name: c.name,
-        detail: c.detail,
-        ...(baseline ? { statBlock: baseline } : {}),
-      }], 'all');
+      await earnNemesis(cid, c, transcript, 'combat', baseline ? { statBlock: baseline } : {});
     }
   } catch (err) {
     logError('index:evaluateNemesisAfterCombat', err);

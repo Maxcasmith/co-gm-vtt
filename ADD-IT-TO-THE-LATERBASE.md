@@ -3476,7 +3476,7 @@ DM already names people through NPC_BUILD reliably; one bad rename is one NPC wi
 
 ---
 
-### Nemesis creation is loose: Max wants a 10-check gate
+### Nemesis creation is loose: Max wants a 10-check gate (RESOLVED 2026-12-14: 20 questions, 15 to pass)
 
 **What we accepted:** a nemesis is made whenever the DM emits `[[NEMESIS_CREATE]]` (`api/src/effects.ts`, the `nemesis_create` handler), capped only per target (`NEMESIS_CAP_PER_TARGET`). Max (2026-11-06): nemesis creation should run through 10 yes/no checks, and only a villain who passes all 10 becomes a nemesis. He hasn't defined the 10 checks yet. Until then, quest plans never create a nemesis: a villain who escapes a planned quest becomes an undiscovered follow-up quest instead (`quests/progress.ts` `settleQuest`).
 
@@ -3486,6 +3486,13 @@ DM already names people through NPC_BUILD reliably; one bad rename is one NPC wi
 
 **Progress log:**
 - 2026-11-06: entry created while building quest plans. The quest loose-end path is the first caller that would use the gate.
+- 2026-12-14: resolved. Max set the gate at 20 yes/no questions with 15 to pass (not 10 of 10), built as
+  `api/src/nemesis/gate.ts` (CLAUDE-README "Nemesis gate"). It covers every AI path that makes a nemesis: after a
+  fight, a boss fleeing its finale (no longer automatic), and session triage (which used to write nemesis files with no
+  record). Quest villains stay follow-up quests by Max's choice. Still open from this: a nemesis made by triage gets the
+  default stat block, and the gate judges only what the evidence and the triage reason say, so a triage pass that
+  pins a scene's acts on the wrong thing gets that thing judged (seen on the local Qwen: the book in a scene was
+  credited with the voice's acts and passed 17/20).
 
 ---
 
@@ -4352,10 +4359,14 @@ the old drawn map — then add a settlement delete that removes the town map and
 ### Co-GM Discord bot (2026-12-12)
 
 **What we accepted:**
-- **The triage wait lives in memory** (`api/src/discord/voiceWait.ts`): an API restart while a session waits for its
-  transcript loses the wait. That session's chat stays in `chat.json` unprocessed until the next session ends, which
-  archives and triages both together; the call's transcript is then refused and stays only in the bot's local file.
-- **A transcript after the 30 minutes is refused**, not triaged on its own: the session was already triaged without it.
+- **The 30-minute fallback lives in memory** (`api/src/discord/voicePipeline.ts holdForVoice`): the session's parts and
+  END are files (`voiceStore.ts`), so a restart loses none of them and an END arriving after it still runs triage. Only
+  a restart *and* no END (the bot gone too) leaves the session untriaged, its files kept, and its chat in `chat.json`
+  until the next session ends.
+- **An END after the 30 minutes is refused**: the session was already triaged on the parts that came, and its files
+  removed. The bot keeps its local file.
+- **A bot that crashes mid-session** loses, game-side, the lines heard since its last part (up to 10 minutes); they're
+  in its local file. On restart it carries on numbering parts after the ones already in.
 - **A session started during the wait** joins the last one's archive: triage reads `chat.json` when the wait ends, so
   early lines of a session started inside those 30 minutes are archived with the previous one.
 - **The merge is by each side's clock**: the bot stamps lines with its machine's time and the game its own. On desktop
@@ -4377,3 +4388,6 @@ transcripts read muddy; co-GM text-only tables ask why NPCs don't remember them.
 
 **Progress log:**
 - 2026-12-12: built with tests; strip and record prompts probed on the local 20b.
+- 2026-12-13: mitigated. The bot sends parts every 10 minutes and an END OF SCRIPT mark; the game keeps them on disk
+  and runs aggregate → triage → cleanup on END. The in-memory wait (`voiceWait.ts`) is gone; only the 30-minute
+  fallback timer is still in memory. In development nothing runs by itself (`pnpm --filter api voice …`).

@@ -5,7 +5,7 @@ import { handInFromAsk, onlyAsks, rewardFromSpeech } from './quests/effects.ts';
 import { sendSpeech } from './speech.ts';
 import { rememberCheckRequests } from './rollDcs.ts';
 import { SKILL_ABILITY, trackOf, stripDmTags, type ChatPayload, type CheckRequest, type GroupColor, type RecordedFact } from 'shared';
-import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, appendChatLog, replaceChatEntries, appendNote, listCharacters, readCampaignFile, updateCharacter, updateWorldMeta, writeEnding } from './storage.ts';
+import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, appendChatLog, replaceChatEntries, listCharacters, readCampaignFile, updateCharacter, updateWorldMeta, writeEnding } from './storage.ts';
 import { getTextStore } from './storage/index.ts';
 import { townPeople } from './townPeople.ts';
 import { factionsDigest, worldGenEvents } from './worldGen.ts';
@@ -46,7 +46,7 @@ import { judgeWandTurn } from '@/wandJudge.ts';
 import { onDungeonEnded } from '@/quests/progress.ts';
 import { isPlaceholder, namePlaceholder } from '@/session-processor/npcNaming.ts';
 import { emitQuests } from '@/quests/questLog.ts';
-import { waitForVoice } from '@/discord/voiceWait.ts';
+import { holdForVoice, reportSession } from '@/discord/voicePipeline.ts';
 
 // Keyed per campaign + audience tracks, not per campaign alone — two split groups' DM turns are
 // independent and shouldn't wait on each other; same-track turns still serialize.
@@ -79,23 +79,12 @@ export function endSession(cid: string): void {
     m.sessionsPlayed = (m.sessionsPlayed ?? 0) + 1;
     void writeManifest(cid, m);
   });
-  // A session the Discord bot recorded waits for its transcript first, out of sight (discord/voiceWait.ts).
-  void waitForVoice(cid).then(voice => processSession(cid, voice ?? undefined)).then(async result => {
-    const names = [...(result.updated ?? []), ...(result.created ?? []), ...(result.cascaded ?? [])];
-    const text = result.skipped
-      ? 'Session ended — no chat to process.'
-      : `Session ended — notes updated: ${names.join(', ') || 'nothing new'}`;
-    io.to(campaignRoom(cid)).emit('chat:message', { text, senderName: 'System', timestamp: Date.now() });
-    await emitQuests(cid);
-
-    for (const noteText of result.notes ?? []) {
-      try {
-        const payload = { text: noteText, authorName: 'Virtual DM', timestamp: Date.now() };
-        await appendNote(cid, payload);
-        io.to(campaignRoom(cid)).emit('note:added', payload);
-      } catch (err) { logError('session:endSession:note', err); }
-    }
-  });
+  // A session the Discord bot recorded is triaged once the bot's END OF SCRIPT mark is in, out of sight
+  // (discord/voicePipeline.ts); any other session now.
+  void holdForVoice(cid, sessionId).then(async held => {
+    if (held) return;
+    await reportSession(cid, await processSession(cid));
+  }).catch(err => logError('session:endSession', err));
 }
 
 // A dungeon's story is over: every strand closed — its goals all met, or one that can never be (facts.ts settleGoals),

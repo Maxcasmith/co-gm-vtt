@@ -2,6 +2,14 @@ node_modules
 dist
 .env
 .turbo
+.DS_Store
+# A storage write in flight (storage/local.ts writes to a .tmp, then renames it); one left behind by a crash.
+packages/api/storage/**/*.tmp
+packages/api/storage/prop-catalogue.backup-*.json
+# This machine's own: local AI/TTS servers, and the indexes of the (ignored) face and frame images.
+packages/api/storage/custom-providers.json
+packages/api/storage/npc-faces.json
+packages/api/storage/npc-frames.json
 packages/api/storage/campaigns/
 packages/api/storage/autoplay/
 packages/api/storage/config.json
@@ -17,6 +25,8 @@ packages/api/storage/genre-tile-map.json
 packages/api/storage/creature-catalogue.json
 packages/api/storage/prop-catalogue.json
 packages/api/storage/planning-stats.json
+# Experiment output: may hold real session transcripts (experiments/transcript-strip).
+packages/api/experiments/*/out/
 packages/api/storage/saved-adventures/
 packages/api/storage/storyboard-archive/
 packages/api/storage/npc-faces/

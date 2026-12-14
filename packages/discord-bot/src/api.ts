@@ -7,6 +7,7 @@ export type GameApi = ReturnType<typeof gameApi>;
 
 export function gameApi({ api, gameId, botKey }: Pick<Config, 'api' | 'gameId' | 'botKey'>) {
   const base = `${api}/api/campaigns/${encodeURIComponent(gameId)}/discord`;
+  const voice = (sessionId: string) => `voice/${encodeURIComponent(sessionId)}`;
   const call = async <T>(path: string, method = 'GET', body?: unknown): Promise<T> => {
     const res = await fetch(`${base}/${path}`, {
       method,
@@ -22,7 +23,10 @@ export function gameApi({ api, gameId, botKey }: Pick<Config, 'api' | 'gameId' |
     mapping: () => call<DiscordMapping>('mapping'),
     saveMapping: (mapping: DiscordMapping) => call<DiscordMapping>('mapping', 'PUT', mapping),
     session: () => call<{ active: boolean; sessionId?: string }>('session'),
-    recording: (sessionId: string) => call<{ ok: true }>('recording', 'POST', { sessionId }),
-    transcript: (sessionId: string, lines: VoiceLine[]) => call<{ ok: true }>('transcript', 'POST', { sessionId, lines }),
+    /** The session is being recorded; `parts` is how many are already in (a restart mid-session carries on after them). */
+    startVoice: (sessionId: string) => call<{ ok: true; parts: number }>(`${voice(sessionId)}/start`, 'POST', {}),
+    sendPart: (sessionId: string, n: number, lines: VoiceLine[]) => call<{ ok: true }>(`${voice(sessionId)}/part/${n}`, 'POST', { lines }),
+    /** END OF SCRIPT: every part is sent, `parts` of them. */
+    endVoice: (sessionId: string, parts: number) => call<{ ok: true }>(`${voice(sessionId)}/end`, 'POST', { parts }),
   };
 }

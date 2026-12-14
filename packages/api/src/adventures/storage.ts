@@ -36,8 +36,11 @@ const PLAY_STATE_FILES = ['chat.json', 'encounter.json', 'world-state.json', 'ne
   // The co-GM's lobby login (coGm/gmLogin.ts): a copy would let it into every game made from the template.
   'gm.json',
   // The Discord bot's key hash and who is who on the call (discord/link.ts): this table's, not the template's.
-  'discord.json'];
-const PLAY_STATE_DIRS = ['party', 'sessions'];
+  'discord.json',
+  // The nemesis gate's recent decisions (nemesis/gate.ts): this table's play.
+  'nemesis-gate.json'];
+// voice: a Discord call's recorded sessions (discord/voiceStore.ts).
+const PLAY_STATE_DIRS = ['party', 'sessions', 'voice'];
 
 async function countEntities(entitiesDir: string): Promise<SavedAdventureMeta['entityCount']> {
   const types = ['npc', 'creature', 'faction', 'location'] as const;

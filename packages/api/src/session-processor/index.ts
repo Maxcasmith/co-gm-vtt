@@ -12,8 +12,9 @@ import { toldBy } from '@/dungeon/facts.ts';
 import { puzzleBlock } from '../dungeon/puzzle.ts';
 import { readChatContext, sceneFor, audienceTracks, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
 import { buildTriagePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, withLanguages, withSpells, withGiverNote, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
-import { GM_SENDER, PLOT_HOOK_TAGS, aiAllowed, isOpenLine, stripDmTags, type VoiceLine } from 'shared';
-import { mergeVoice, recordVoice } from '../discord/voiceTriage.ts';
+import { GM_SENDER, PLOT_HOOK_TAGS, aiAllowed, isOpenLine, stripDmTags } from 'shared';
+import { mergeVoice, recordVoice } from '@/discord/voiceTriage.ts';
+import { earnNemesis } from '@/nemesis/gate.ts';
 import { lightLeak } from '@/clearProse.ts';
 import type { ChatPayload, Dungeon, Quest, Goal, PlotHookTag, DungeonStory } from 'shared';
 import { logError } from '../logger.ts';
@@ -386,8 +387,9 @@ async function reviewSessionGoals(campaignSlug: string, chatLogText: string, pro
   console.log(`[goal-review] ${campaignSlug}: ${vagueCount} flagged vague, ${failedCount} failed, ${newQuests.length} quest(s) created${newQuests.length ? ` (${newQuests.map(q => q.id).join(', ')})` : ''}`);
 }
 
-/** `voice`: what was said on the table's Discord call this session (discord/voiceTriage.ts) — merged into the log first. */
-export async function processSession(campaignSlug: string, voice?: VoiceLine[]): Promise<ProcessResult> {
+/** `voice`: the aggregated lines of the table's Discord call this session (discord/voiceTriage.ts aggregateVoice), in the
+ * chat log's shape — merged into the log first. */
+export async function processSession(campaignSlug: string, voice?: ChatPayload[]): Promise<ProcessResult> {
   if (voice?.length) await mergeVoice(campaignSlug, voice);
   const log = await readChatLog(campaignSlug);
   if (log.length === 0) return { skipped: true, updated: [], created: [], cascaded: [], notes: [] };
@@ -434,17 +436,28 @@ export async function processSession(campaignSlug: string, voice?: VoiceLine[]):
   const created: string[] = [];
   const cascadeQueue: TriageEntity[] = [];
   const processed = new Set<string>();
+  // A nemesis triage (or its cascade) names that isn't one on record yet becomes one only through the nemesis gate
+  // (nemesis/gate.ts) — otherwise it's written up as the person they are. One on record is only written up: never
+  // passed to the gate, where it would count as a return.
+  const nemesisIds = new Set((await readNemeses(campaignSlug)).map(n => n.id));
+  const gateNemesis = async (entity: TriageEntity) => {
+    if (entity.type !== 'nemesis' || nemesisIds.has(entity.slug) || processed.has(`nemesis:${entity.slug}`)) return;
+    const name = entity.slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    if (await earnNemesis(campaignSlug, { name, boundTo: 'party', detail: entity.reason }, log, 'triage')) nemesisIds.add(entity.slug);
+    else entity.type = 'npc';
+  };
 
   // Pass 2 — resolve touched + new entities
   const toResolve = [...triage.touched, ...triage.new];
   for (const entity of toResolve) {
     if (!ENTITY_TYPES.includes(entity.type)) continue;
     await canonicalizeLocation(campaignSlug, entity);
+    await gateNemesis(entity);
     const key = `${entity.type}:${entity.slug}`;
     if (processed.has(key)) continue;
     processed.add(key);
 
-    const { cascade } = await resolveEntity(campaignSlug, entity.type, entity.slug, log, characters, today, provider);
+    const { cascade } = await resolveEntity(campaignSlug, entity.type, entity.slug, log, characters, today, provider, entity.reason);
     (existingSlugs.has(key) ? updated : created).push(`${entity.type}/${entity.slug}`);
     cascadeQueue.push(...cascade);
   }
@@ -454,6 +467,7 @@ export async function processSession(campaignSlug: string, voice?: VoiceLine[]):
   for (const entity of cascadeQueue) {
     if (!ENTITY_TYPES.includes(entity.type)) continue;
     await canonicalizeLocation(campaignSlug, entity);
+    await gateNemesis(entity);
     const key = `${entity.type}:${entity.slug}`;
     if (processed.has(key)) continue;
     processed.add(key);
@@ -462,9 +476,15 @@ export async function processSession(campaignSlug: string, voice?: VoiceLine[]):
     cascaded.push(`${entity.type}/${entity.slug}`);
   }
 
-  // A call's talk never fired the live record tags: written now, while the log the NPC digests read is still there.
+  // A call's talk never fired the live record tags: written now, while the log the NPC digests read is still there. The
+  // people and places this session already has files for go with it, so the tags land on those files, not new ones.
   if (voice?.length) {
-    try { await recordVoice(campaignSlug, chatLogText, provider); } catch (err) { logError('session-processor/index:voiceRecords', err); }
+    const onFile = [
+      ...(['npc', 'location'] as const).flatMap(type => existingEntities[type].map(e => ({ type, slug: e.slug }))),
+      ...[...processed].map(key => key.split(':') as [EntityType, string]).filter(([type]) => type === 'npc' || type === 'location')
+        .map(([type, slug]) => ({ type: type as 'npc' | 'location', slug })),
+    ];
+    try { await recordVoice(campaignSlug, chatLogText, provider, onFile); } catch (err) { logError('session-processor/index:voiceRecords', err); }
   }
 
   await archiveChatLog(campaignSlug);

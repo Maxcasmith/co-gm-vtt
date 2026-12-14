@@ -689,29 +689,55 @@ A table that plays on a Discord call gets its talk into the session notes. Works
 - **Setup**: `/setup` in Discord: Select fields for the voice channel, then each person on the call and the seat they
   play (the GM or a hero, from the game's roster). Each pick saves to the game (`PUT …/discord/mapping`). Only people
   set up are recorded; on joining, the bot says in the channel that it's recording and for whom.
-- **Recording** follows the game's own Start/End Session: the bot asks `GET …/discord/session` every 5 seconds. On
-  start it joins, tells the game (`POST …/discord/recording`), and writes each person's words as their seat to
-  `recordings/<game>/<session>.jsonl` on that machine. Discord sends each person's audio apart, so who said what is
-  never guessed. On end it leaves and hands the lines in (`POST …/discord/transcript`), trying again while the game is
-  unreachable. The local file is kept.
-- **Triage waits** (`api/src/discord/voiceWait.ts`): a session the bot recorded holds `processSession` until its
-  transcript arrives, or 30 minutes, out of sight — nobody at the table sees it wait. A transcript after that is
-  refused (409); the bot keeps the file.
-- **Strip pass** (`api/src/discord/strip.ts`, AI feature `transcriptStrip` in the Session Notes group; unassigned, it
-  runs on the session triage model): the transcript cut to what the notes need, 300 lines a call. The model only picks
-  lines by number and may shorten one to the speaker's own words; a cut with a word that isn't in the line is ignored,
-  and a batch it fails on is kept whole. It judges a line by whether the notes need it, never by its tone or topic.
-  With Session Notes off the transcript goes in as said.
-- **Into the log** (`api/src/discord/voiceTriage.ts mergeVoice`): the lines join the chat log by when they were said,
-  under the hero's name or `Game Master`, before triage reads it — so the archived session, which next session's recap
-  reads, holds them. The Adventure Log never shows them (nobody reads an archived log there).
+- **The bot's one job is recording** (Max, 2026-12-13): transcribe each person as their seat, start and stop with the
+  session, send it to the game. What happens to it after is the game's. It follows the game's own Start/End Session by
+  asking `GET …/discord/session` every 5 seconds. On start it joins and tells the game (`POST …/discord/voice/:session/
+  start`, which answers how many parts are already in, so a bot restarted mid-session numbers on after them). Discord
+  sends each person's audio apart, so who said what is never guessed.
+- **Parts** (`discord-bot/src/record.ts`): every 10 minutes the lines heard since the last part go to the game
+  (`POST …/voice/:session/part/:n`); with nothing new said, nothing is sent. On session end the bot finishes the clips
+  still being said, sends the last part, then **END OF SCRIPT** (`POST …/voice/:session/end`, `{ parts }`). All of it
+  goes through one queue (`outbox.ts`), in order, so END never overtakes a part; an unreachable game is tried again. The
+  game refuses END while the session runs or with a part missing. The bot keeps each line in
+  `recordings/<game>/<session>.jsonl` on its machine until END is accepted, then removes the file.
+- **On the game's disk** (`api/src/discord/voiceStore.ts`): `campaigns/<game>/voice/<session>/` holds `started.json`,
+  `part-NNNN.json`, `end.json` and `aggregated.json`. Files, not memory, so a restart between the session's end and
+  triage loses nothing. A saved adventure drops the folder.
+- **After the end** (`api/src/discord/voicePipeline.ts`): a recorded session's `endSession` doesn't triage; END runs
+  **aggregate → triage → cleanup** in a row, and cleanup removes the session's folder. No END within 30 minutes of the
+  end and it runs on whatever parts came. Nobody at the table sees it wait.
+- **In development** (`NODE_ENV=development`) nothing after the end runs by itself and nothing is removed: each step is
+  run by hand against the running API, so a recording can be aggregated again and again against different models:
+  `pnpm --filter api voice list <game>`, `pnpm --filter api voice aggregate|triage|cleanup <game> <session>`
+  (`api/src/discord/voiceDev.ts`, through dev-only routes that answer only on this machine). Triage archives the chat
+  log and writes entities, so it runs once per session; aggregate any number of times.
+- **Aggregation, the strip pass** (`voiceTriage.ts aggregateVoice` → `strip.ts`, AI feature `transcriptStrip` in the
+  Session Notes group; unassigned, it runs on the session triage model): the parts cut to what the notes need, 300
+  lines a call, saved as `aggregated.json` in the chat log's own shape (`ChatPayload`) — what triage reads. The model
+  only picks lines by number and may shorten one to the speaker's own words; a cut with a word that isn't in the line
+  is ignored, and a batch it fails on is kept whole. It judges a line by whether the notes need it, never by its tone
+  or topic. With Session Notes off the lines go in as said.
+- **Triage**, the same triage as any session, full AI or co-GM (`processSession(cid, aggregated)`): the aggregated
+  lines join the chat log by when they were said (`mergeVoice`), under the hero's name or `Game Master`, before triage
+  reads it — so the archived session, which next session's recap reads, holds them. The Adventure Log never shows them
+  (nobody reads an archived log there).
 - **Record pass** (`recordVoice`): talk on the call never went through the live DM, so none of its record tags fired.
   After triage's entity passes, one call writes them from the merged log: `NPC_MET` (the NPC's memory, read from the
   lines around where they come up, before the log is archived), `NPC_REL`, `NPC_BUILD`/`NPC_STATE`,
   `SCENE_BUILD`/`SCENE_STATE`, `QUEST_ADD`/`QUEST_REVEAL`/`QUEST_UPDATE`, `RUMOR`, `EVENT_ADD`/`EVENT_CANCEL`/
   `EVENT_LEARNED`, `NEMESIS_RETIRE`. Never a reward: no item, coin or XP, no quest closed (that pays XP), no clock
   moved — the GM's controls, or the DM's own tags, settle those. This is what the old session-end triage also wrote
-  (relationships and per-NPC notes, until 2026-09-14) before live tags took it over.
+  (relationships and per-NPC notes, until 2026-09-14) before live tags took it over. It's told the people and places
+  this session already has files for (named in the log, or just written by triage) under names that land on those
+  files (`fileName`), and writes them by those names, so a place triage filed as one name and the log calls another
+  doesn't get a second file (2026-12-14).
+- **Write-ups of entities nobody named** (`session-processor/entitySummaries.ts excerpts`, any session, not only
+  calls): triage often files an entity under a name never said word for word. Its write-up then reads the session with
+  triage's reason why — whole up to 300 lines, else the lines around the words of its name and the reason — instead of
+  no lines, which had it write that the entity was never seen. An entity only a connected one pulled in still gets none.
+- **Nemeses** (any game): triage, the after-fight pass and a fleeing boss make one only through the nemesis gate (20
+  yes/no questions, 15 to pass: CLAUDE-README "Nemesis gate"). A GM making a nemesis by hand (no tool yet) won't go
+  through it.
 - Billed to the game's owner, as triage is.
 
 ## Tests
@@ -722,7 +748,7 @@ rules and AI helpers, boss price, fit, routes, AI helpers and fights, world prof
 the codex, the magic item library, world paint and temperature, world map edits, the GM's party moves, blank towns,
 town edits over the socket, building premises, scenes on the table, scene stairs, scene offers, the catalog's pools
 and routes, a hand-made board at the first session), `api/src/storyboard/editRoutes.test.ts` and `boardAi.test.ts`
-(the storyboard builder's routes and AI help), `api/src/routes/boardMusic.test.ts` (its music), `api/src/discord/*.test.ts` (bot key and routes, the triage wait, the
+(the storyboard builder's routes and AI help), `api/src/routes/boardMusic.test.ts` (its music), `api/src/discord/*.test.ts` (bot key and routes, the recorded session's files, the steps after its end, the
 strip pass, voice triage), `packages/discord-bot/src/*.test.ts` (`pnpm --filter discord-bot test`), `client/src/DiscordBotPanel.test.tsx`, and `client/src/coGm/*.test.tsx`,
 `canvasPress.gm.test.ts`, `create-campaign/CreateCampaignPage.test.tsx`,
 `GameLobbyPage.coGm.test.tsx`, `narration.coGm.test.ts`, `canvas/drawProps.test.ts`, `scenes/SceneOffer.test.tsx`,

@@ -1,27 +1,36 @@
-import { aiAllowed, type ChatPayload, type VoiceLine } from 'shared';
-import { getConfig, getWorldMeta, listCharacters, readChatLog, readQuests, readWorldMap, writeCampaignFile } from '../storage.ts';
-import { getFeatureProvider, getFeatureProviderOr, type StoryProviderAdapter } from '../providers/index.ts';
-import { processVdmResponse, type TagEffect } from '../tag-processor.ts';
-import { applyEffects } from '../effects.ts';
-import { digestNpc, ensureNpc } from '../session-processor/npcMemory.ts';
-import { planningStream } from '../planningProgress.ts';
-import { readEvents } from '../storyEvents/store.ts';
-import { eventLines } from '../storyEvents/context.ts';
+import { aiAllowed, type ChatPayload } from 'shared';
+import { getConfig, getWorldMeta, listCharacters, placeNameKey, readChatLog, readEntity, readQuests, readWorldMap, slugify, writeCampaignFile } from '@/storage.ts';
+import { getFeatureProvider, getFeatureProviderOr, type StoryProviderAdapter } from '@/providers/index.ts';
+import { processVdmResponse, type TagEffect } from '@/tag-processor.ts';
+import { applyEffects } from '@/effects.ts';
+import { digestNpc, ensureNpc } from '@/session-processor/npcMemory.ts';
+import { planningStream } from '@/planningProgress.ts';
+import { readEvents } from '@/storyEvents/store.ts';
+import { eventLines } from '@/storyEvents/context.ts';
 import { stripTranscript } from './strip.ts';
+import { readLines, saveAggregated } from './voiceStore.ts';
 
-// Voice triage (docs/CO-GM.md "Discord bot"). A session played on a Discord call reaches triage as a transcript the
-// bot hands in at session end: stripped, then merged into the chat log by time, so triage — and next session's recap,
-// which reads the archived log — read it with the rest. Talk on the call never went through the live DM, so none of
-// its record-keeping tags fired: the record pass writes those afterwards, and only those — never a reward, a quest
-// closed (that pays XP) or the clock moved. The table's own controls, or the DM's own tags, settle those.
+// Voice triage (docs/CO-GM.md "Discord bot"). The bot's saved parts are aggregated into the lines the notes need, in
+// the chat log's own shape, and saved (aggregateVoice); triage then merges those into the chat log by time, so the same
+// triage as any session — and next session's recap, which reads the archived log — read them with the rest. Talk on
+// the call never went through the live DM, so none of its record-keeping tags fired: the record pass writes those
+// afterwards, and only those — never a reward, a quest closed (that pays XP) or the clock moved. The table's own
+// controls, or the DM's own tags, settle those.
 
-/** Strips the call (with Session Notes on) and merges it into the chat log by when each line was said. */
-export async function mergeVoice(cid: string, voice: VoiceLine[]): Promise<void> {
-  const [config, meta] = await Promise.all([getConfig(), getWorldMeta(cid)]);
-  const lines = aiAllowed(meta, 'sessionTriage')
+/** The aggregation step: a recorded session's lines, stripped (with Session Notes on) to what the notes need, saved as
+ * chat log lines for triage. Run again, it aggregates again from the same saved parts. */
+export async function aggregateVoice(cid: string, sessionId: string): Promise<ChatPayload[]> {
+  const [config, meta, voice] = await Promise.all([getConfig(), getWorldMeta(cid), readLines(cid, sessionId)]);
+  const lines = voice.length && aiAllowed(meta, 'sessionTriage')
     ? await stripTranscript(cid, voice, getFeatureProviderOr(config, 'transcriptStrip', getFeatureProvider(config, 'sessionTriage')))
     : voice;
   const spoken: ChatPayload[] = lines.map(l => ({ text: l.text, senderName: l.who, timestamp: l.at }));
+  await saveAggregated(cid, sessionId, spoken);
+  return spoken;
+}
+
+/** Merges aggregated lines into the chat log by when each was said, before triage reads it. */
+export async function mergeVoice(cid: string, spoken: ChatPayload[]): Promise<void> {
   const merged = [...await readChatLog(cid), ...spoken].sort((a, b) => a.timestamp - b.timestamp);
   await writeCampaignFile(cid, 'chat.json', JSON.stringify(merged, null, 2));
 }
@@ -46,13 +55,17 @@ export function aroundMentions(log: ChatPayload[], name: string, pad = 6, cap = 
   return [...near].sort((a, b) => a - b).slice(-cap).map(i => log[i]!);
 }
 
-interface RecordContext { transcript: string; heroes: string[]; quests: string[]; hooks: string[]; events: string[] }
+interface RecordContext { transcript: string; heroes: string[]; people?: string[]; places?: string[]; quests: string[]; hooks: string[]; events: string[] }
 
-export function buildRecordPrompt({ transcript, heroes, quests, hooks, events }: RecordContext): string {
+export function buildRecordPrompt({ transcript, heroes, people = [], places = [], quests, hooks, events }: RecordContext): string {
   const list = (xs: string[]) => xs.length ? xs.map(x => x.startsWith('- ') ? x : `- ${x}`).join('\n') : '(none)';
   return `You keep the records of a tabletop roleplaying campaign. This session was played aloud, so nothing was written down as it happened. Read the session log and write the record tags below for everything that happened in it — the same tags the game's narrator writes during play.
 
 Heroes: ${heroes.join(', ') || '(none)'}
+People already on file:
+${list(people)}
+Places already on file:
+${list(places)}
 Open quests (id: name):
 ${list(quests)}
 Quests the party has not found yet (id: name):
@@ -76,21 +89,37 @@ Tags, one per line:
 [[EVENT_LEARNED:event-id]] — the party found out when and where a listed event happens.
 [[NEMESIS_RETIRE:Nemesis Name]] — a nemesis is gone from the story for good.
 
-Write a tag only for what the log shows happened in the story. Names exactly as said. Ids only from the lists above. No other tags, no other text.
+Write a tag only for what the log shows happened in the story. A person or place on file above is written with that exact name, even where the log calls them something else; anyone or anywhere else, the name as said. Ids only from the lists above. No other tags, no other text.
 
 Session log:
 ${transcript}`;
 }
 
-/** Writes the record tags the session's talk earned. NPC memory is read from the lines around each NPC, not the last
- * minutes of the log (npcMemory.ts digestNpc), and is written before the log is archived. */
-export async function recordVoice(cid: string, transcript: string, provider: StoryProviderAdapter): Promise<void> {
+/** The name to give the record pass for a file, so a tag written with it lands on that file: its own name when that
+ * maps back to the file (an NPC by its exact slug, a place loosely as every location write does), else the slug's words. */
+export function fileName(type: 'npc' | 'location', slug: string, content: string | null): string {
+  const own = content?.match(/^name:\s*(.+)$/m)?.[1]?.trim() ?? content?.match(/^#\s+(.+)$/m)?.[1]?.trim();
+  const fits = own && (type === 'npc' ? slugify(own) === slug : placeNameKey(own) === placeNameKey(slug));
+  return fits ? own : slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
+export type OnFile = { type: 'npc' | 'location'; slug: string };
+
+/** Writes the record tags the session's talk earned. `onFile`: the people and places this session already has files for
+ * (named in it, or written by triage just before), so the tags land on those, not on new files under another name. NPC
+ * memory is read from the lines around each NPC, not the last minutes of the log (npcMemory.ts digestNpc), and is
+ * written before the log is archived. */
+export async function recordVoice(cid: string, transcript: string, provider: StoryProviderAdapter, onFile: OnFile[] = []): Promise<void> {
   const [heroes, open, hooks, events, map] = await Promise.all([
     listCharacters(cid), readQuests(cid, ['open']), readQuests(cid, ['undiscovered']), readEvents(cid), readWorldMap(cid),
   ]);
+  const unique = [...new Map(onFile.map(f => [`${f.type}:${f.slug}`, f])).values()];
+  const named = await Promise.all(unique.map(async f => ({ ...f, name: fileName(f.type, f.slug, await readEntity(cid, f.type, f.slug)) })));
   const prompt = buildRecordPrompt({
     transcript,
     heroes: heroes.map(c => c.name),
+    people: named.filter(f => f.type === 'npc').map(f => f.name),
+    places: named.filter(f => f.type === 'location').map(f => f.name),
     quests: open.map(q => `${q.id}: ${q.name}`),
     hooks: hooks.map(q => `${q.id}: ${q.name}`),
     events: eventLines(events, map),

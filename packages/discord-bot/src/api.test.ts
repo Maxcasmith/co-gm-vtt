@@ -18,12 +18,16 @@ describe('the game API', () => {
     expect(calls[0]).toEqual({ url: 'http://h:3001/api/campaigns/my%20game/discord/roster', method: 'GET', key: 'k1' });
   });
 
-  it('saves the mapping and hands in a transcript', async () => {
+  it('saves the mapping, then starts a recording, sends a part and END', async () => {
     await api.saveMapping({ speakers: { u1: 'gm' } });
-    await api.transcript('s-1', [{ who: 'Aria', text: 'hi', at: 1 }]);
+    await api.startVoice('s-1');
+    await api.sendPart('s-1', 2, [{ who: 'Aria', text: 'hi', at: 1 }]);
+    await api.endVoice('s-1', 2);
     expect(calls.map(c => [c.method, c.url.split('/discord/')[1], c.body])).toEqual([
       ['PUT', 'mapping', { speakers: { u1: 'gm' } }],
-      ['POST', 'transcript', { sessionId: 's-1', lines: [{ who: 'Aria', text: 'hi', at: 1 }] }],
+      ['POST', 'voice/s-1/start', {}],
+      ['POST', 'voice/s-1/part/2', { lines: [{ who: 'Aria', text: 'hi', at: 1 }] }],
+      ['POST', 'voice/s-1/end', { parts: 2 }],
     ]);
   });
 
