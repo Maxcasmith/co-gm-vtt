@@ -303,14 +303,15 @@ describe('GM view', () => {
     const user = userEvent.setup();
     renderPage();
     const tabs = () => screen.getAllByRole('tab').map(t => t.getAttribute('aria-label'));
-    expect(tabs()).toHaveLength(14);
+    // Every window in the default layout, the Chronicle the last added (2026-12-14).
+    expect(tabs()).toHaveLength(15);
     await user.click(within(screen.getByRole('tab', { name: 'Magic Items' })).getByRole('button'));
     expect(tabs()).not.toContain('Magic Items');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Open a window' }), 'Magic Items');
     expect(screen.getByRole('tab', { name: 'Magic Items' })).toHaveAttribute('aria-selected', 'true');
     await user.click(within(screen.getByRole('tab', { name: 'Scenes' })).getByRole('button'));
     await user.click(screen.getByRole('button', { name: 'Reset Layout' }));
-    expect(tabs()).toHaveLength(14);
+    expect(tabs()).toHaveLength(15);
     expect(screen.getByRole('tab', { name: 'Game' })).toHaveAttribute('aria-selected', 'true');
   });
 

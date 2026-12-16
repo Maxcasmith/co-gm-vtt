@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DockviewApi } from 'dockview-react';
 import { io, type Socket } from 'socket.io-client';
-import { GM_SENDER, PERMANENT_GROUP_TRACKS, isWorldMapPoint, type GmTreeItem, type GmTreeKind, type ChatPayload, type ClientToServerEvents, type Dungeon, type GmPaletteProp, type GmScenes, type GmState, type GroupColor, type TownMap, type WorldMapState } from 'shared';
+import { GM_SENDER, PERMANENT_GROUP_TRACKS, isWorldMapPoint, type ChroniclePage, type GmTreeItem, type GmTreeKind, type ChatPayload, type ClientToServerEvents, type Dungeon, type GmPaletteProp, type GmScenes, type GmState, type GroupColor, type TownMap, type WorldMapState } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { useAppMeta } from '../AppMetaContext.tsx';
 import { setSessionRunning } from '../sessionControl.ts';
@@ -24,6 +24,8 @@ import WorldMapEditor from './WorldMapEditor.tsx';
 import { useWorldMapEditor } from './useWorldMapEditor.ts';
 import GmTownCanvas from './GmTownCanvas.tsx';
 import GmTree from './GmTree.tsx';
+import Chronicle, { ChronicleIndex } from './Chronicle.tsx';
+import { useChronicle } from './useChronicle.ts';
 import GmDock, { type GmWindowBody } from './GmDock.tsx';
 import { openWindow, type GmWindowId } from './gmWindows.ts';
 import TownEditor from './TownEditor.tsx';
@@ -168,6 +170,8 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   // The fight's log, kept here: the Combat Log window is drawn only while it's showing.
   const combatLog = useCombatLogEntries(true);
   const storyboards = useGmStoryboards({ campaignId, platform });
+  // The Chronicle's state, held here: its window and its list in Context both use it, and Folders opens pages in it.
+  const chronicle = useChronicle(campaignId, platform);
   const tracks = [...new Set<GroupColor>([...PERMANENT_GROUP_TRACKS, ...Object.keys(worldMap?.groupHexes ?? {}) as GroupColor[]])];
   // The world map is asked for whenever its window or the Settlements' comes up.
   const mapShowing = showing.includes('world') || showing.includes('town');
@@ -236,6 +240,17 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
       case 'encounter': show('combat'); void encounterDesign.load(item.id); return;
     }
   };
+  // Folders' "Open in Chronicle": a settlement or point of interest is a place page there.
+  const openInChronicle = (item: GmTreeItem) => {
+    show('chronicle');
+    const kind = item.kind === 'settlement' || item.kind === 'poi' ? 'location' : item.kind;
+    chronicle.open(`${kind}/${item.id}`);
+  };
+  // A Chronicle page's Edit: where it's edited — a folder-tree item, or a quest in the catalog.
+  const editFromChronicle = (edit: NonNullable<ChroniclePage['edit']>) => {
+    if (edit.kind === 'quest') show('catalog');
+    else openItem(edit);
+  };
   const turn = fight.inFight ? fight.turn : null;
   const block = turn ? fight.encounter?.find(e => e.id === turn.id) : undefined;
 
@@ -278,7 +293,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
     combatlog: { tools: <GmCombatLog entries={combatLog} /> },
     folders: {
       tools: <GmTree campaignId={campaignId} platform={platform} version={treeBump} onOpen={openItem} onFolder={setNpcFolder}
-        actions={{ campaignId, platform, send }} onChanged={treeChanged} />,
+        actions={{ campaignId, platform, send }} onChanged={treeChanged} onChronicle={openInChronicle} />,
     },
     combat: fight.inFight ? {
       tools: (
@@ -364,6 +379,8 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
       ) : undefined,
     },
     catalog: { mainClass: 'gm-pane', main: <GmCatalog campaignId={campaignId} platform={platform} aiOn={aiOn('world')} /> },
+    // The graph or a page; its list of pages is its tools, so it shows in Context.
+    chronicle: { mainClass: 'gm-pane', main: <Chronicle c={chronicle} onEdit={editFromChronicle} />, tools: <ChronicleIndex c={chronicle} /> },
     storyboards: { main: storyboards.builder, tools: storyboards.list },
     items: { mainClass: 'gm-pane', main: <GmItemBuilder campaignId={campaignId} platform={platform} partyLevel={Math.max(1, ...party.map(p => p.level ?? 1))} /> },
   };

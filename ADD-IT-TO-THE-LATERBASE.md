@@ -4391,3 +4391,27 @@ transcripts read muddy; co-GM text-only tables ask why NPCs don't remember them.
 - 2026-12-13: mitigated. The bot sends parts every 10 minutes and an END OF SCRIPT mark; the game keeps them on disk
   and runs aggregate → triage → cleanup on END. The in-memory wait (`voiceWait.ts`) is gone; only the 30-minute
   fallback timer is still in memory. In development nothing runs by itself (`pnpm --filter api voice …`).
+
+---
+
+### Co-GM Chronicle (2026-12-14)
+
+**What we accepted** (`api/src/coGm/chronicle.ts`, docs/CO-GM.md "Chronicle"):
+- **Every ask reads the whole campaign.** The index and each page re-read every entity, nemesis, hero, quest and
+  session to work out links and backlinks; nothing is cached or stored, so nothing can go stale. Measured 2026-12-14:
+  the largest local campaign (89 pages, 320 links) takes about 0.4 s for the index and 0.2 s a page.
+- **"Mentioned" links are name matches**: a name of 4+ letters found in another page's text links them. A common
+  word used as a name, or two people sharing one, links things that aren't related.
+- **A session's Virtual DM notes are matched by time** (written after its last line, before the next session's first):
+  `notes.json` entries carry no session id. Several sessions ended close together can swap notes.
+- **The graph lays out every linked page at once** (an O(n²) force step, 300 steps, in the browser): fine at ~100
+  pages, slow at many hundreds.
+
+**Why deferred:** each is fine at the size campaigns are today, and the fixes (an index kept as triage writes, a
+session id on notes, a graph that loads by neighbourhood) cost more than these cases.
+
+**Trigger to revisit:** the Chronicle takes over a second to open a page, a campaign passes ~400 pages, the GM sees
+wrong "mentioned" links often, or a session page shows another session's notes.
+
+**Progress log:**
+- 2026-12-14: built with tests; checked read-only against the largest local campaign.

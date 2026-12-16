@@ -17,6 +17,7 @@ export const GM_WINDOWS = [
   { id: 'catalog', title: 'Plot Hooks, Quests & Puzzles' },
   { id: 'storyboards', title: 'Storyboards' },
   { id: 'items', title: 'Magic Items' },
+  { id: 'chronicle', title: 'Chronicle' },
 ] as const;
 export type GmWindowId = (typeof GM_WINDOWS)[number]['id'];
 const IDS = new Set<string>(GM_WINDOWS.map(w => w.id));

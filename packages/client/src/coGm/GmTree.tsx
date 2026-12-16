@@ -21,7 +21,12 @@ interface Props {
   actions: TreeActionsEnv;
   /** Something of this kind was made, renamed or deleted here: the page reads its lists again (and bumps `version`). */
   onChanged: (kind: GmTreeKind) => void;
+  /** The right-click menu's "Open in Chronicle", for an item the Chronicle has a page for (CHRONICLED). */
+  onChronicle?: (item: GmTreeItem) => void;
 }
+
+/** Folder-tree kinds the Chronicle has pages for: people, factions, and places (settlements, points of interest). */
+const CHRONICLED = new Set<GmTreeKind>(['npc', 'faction', 'settlement', 'poi']);
 
 /** An item as the tree lists it: with the folder it shows in. */
 type Filed = Tree['items'][number];
@@ -50,7 +55,7 @@ function readOpen(campaignId: string): Set<string> {
  * empty space for a menu: Create (any kind, by name, into that folder), New Folder, Rename, Delete — an item's delete
  * is the thing itself, asked first. Which folders are open is kept in this browser.
  */
-export default function GmTree({ campaignId, platform, version, onOpen, onFolder, actions, onChanged }: Props) {
+export default function GmTree({ campaignId, platform, version, onOpen, onFolder, actions, onChanged, onChronicle }: Props) {
   const [tree, setTree] = useState<Tree | null>(null);
   const [selected, setSelected] = useState('');
   const [open, setOpen] = useState(() => readOpen(campaignId));
@@ -179,7 +184,9 @@ export default function GmTree({ campaignId, platform, version, onOpen, onFolder
     const into = m.on === 'folder' ? m.path : m.on === 'item' ? m.item.folder : '';
     const make = [{ label: 'Create…', onSelect: () => setCreating(into) }, { label: 'New Folder', onSelect: () => void newFolder(into) }];
     if (m.on === 'folder') return [...make, { label: 'Rename', onSelect: () => setRenaming({ path: m.path, name: m.name }) }, { label: 'Delete Folder', danger: true, onSelect: () => void remove(m.path) }];
-    if (m.on === 'item') return [{ label: 'Open', onSelect: () => onOpen(m.item) }, ...make, { label: 'Rename', onSelect: () => setRenamingItem({ item: m.item, name: m.item.name }) }, { label: 'Delete', danger: true, onSelect: () => setDeleting(m.item) }];
+    const inChronicle = m.on === 'item' && onChronicle && CHRONICLED.has(m.item.kind)
+      ? [{ label: 'Open in Chronicle', onSelect: () => onChronicle(m.item) }] : [];
+    if (m.on === 'item') return [{ label: 'Open', onSelect: () => onOpen(m.item) }, ...inChronicle, ...make, { label: 'Rename', onSelect: () => setRenamingItem({ item: m.item, name: m.item.name }) }, { label: 'Delete', danger: true, onSelect: () => setDeleting(m.item) }];
     return make;
   };
 

@@ -1,0 +1,61 @@
+/* The Chronicle window (coGm/Chronicle.tsx): the graph or a page; its list of pages is in Context (ChronicleIndex). */
+.gm-chronicle { min-height: 0; height: 100%; }
+.gm-chronicle-index { overflow-y: auto; gap: 8px; }
+.gm-chronicle-index .modal-input { margin: 0; }
+.gm-chronicle-group h3 { margin: 4px 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+.gm-chronicle-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.gm-chronicle-group .btn { width: 100%; justify-content: flex-start; text-align: left; }
+.gm-chronicle-main { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+
+/* The bar: square icon buttons, Back and the joined Page/Graph pair on the left, Refresh and Edit pushed right. It
+ * stays put while the page under it scrolls. */
+.gm-chronicle-bar { display: flex; align-items: center; gap: 6px; position: sticky; top: 0; z-index: 1; padding: 4px 0; background: var(--bg); }
+.gm-chronicle-bar-gap { flex: 1; }
+.gm-chronicle-tool.btn { width: 32px; height: 32px; padding: 0; justify-content: center; font-size: 1.05em; line-height: 1; }
+.gm-chronicle-icon { width: 1.15em; height: 1.15em; display: block; }
+.gm-chronicle-views { display: inline-flex; gap: 2px; }
+
+.gm-chronicle-page { display: flex; flex-direction: column; gap: 12px; }
+.gm-chronicle-why { color: var(--text-muted); font-size: 0.8rem; font-weight: normal; }
+.gm-chronicle-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px 16px; margin: 0; }
+.gm-chronicle-facts div { display: flex; flex-direction: column; }
+.gm-chronicle-facts dt { color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+.gm-chronicle-facts dd { margin: 0; }
+.gm-chronicle-section h3 { margin: 0 0 4px; font-size: 0.9rem; color: var(--gold); }
+.gm-chronicle-section p { margin: 0 0 6px; line-height: 1.45; }
+.gm-chronicle-section ul { margin: 0 0 6px; padding-left: 18px; line-height: 1.45; }
+.gm-chronicle-inline.btn { display: inline; padding: 0 2px; min-height: 0; font: inherit; color: var(--cyan); text-decoration: underline; vertical-align: baseline; }
+.gm-chronicle-section .gm-chronicle-links { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.gm-chronicle-links li { display: flex; align-items: center; gap: 6px; }
+
+/* The graph: a colour per kind, the open page and its neighbours lit, the rest dimmed. */
+.gm-chronicle-graph { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 360px; }
+.gm-chronicle-kinds { display: flex; flex-wrap: wrap; gap: 4px 12px; border: none; margin: 0; padding: 0; }
+.gm-chronicle-kinds legend { color: var(--text-muted); font-size: 0.8rem; padding: 0 8px 0 0; float: left; }
+.gm-chronicle-kind { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; }
+/* touch-action: the wheel and drags pan and zoom the graph, not the page. */
+.gm-chronicle-svg { flex: 1; width: 100%; min-height: 340px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; touch-action: none; user-select: none; }
+.gm-chronicle-graph .gm-row { justify-content: space-between; }
+.gm-chronicle-edge { stroke: var(--border); stroke-width: 1.2; }
+.gm-chronicle-edge--lit { stroke: var(--gold); stroke-width: 2; }
+.gm-chronicle-node { cursor: pointer; }
+.gm-chronicle-node circle { stroke: var(--bg); stroke-width: 1.5; }
+.gm-chronicle-node text { fill: var(--text-muted); font-size: 9px; text-anchor: middle; pointer-events: none; }
+.gm-chronicle-node:focus-visible circle, .gm-chronicle-node:hover circle { stroke: var(--text); stroke-width: 2; }
+.gm-chronicle-node--current circle { stroke: var(--gold); stroke-width: 3; }
+.gm-chronicle-node--current text, .gm-chronicle-node--near text { fill: var(--text); font-size: 10px; }
+.gm-chronicle-node--far { opacity: 0.35; }
+.gm-chronicle-node--npc circle { fill: var(--cyan); }
+.gm-chronicle-node--faction circle { fill: var(--purple); }
+.gm-chronicle-node--location circle { fill: var(--sage); }
+.gm-chronicle-node--nemesis circle { fill: var(--danger); }
+.gm-chronicle-node--hero circle { fill: var(--gold); }
+.gm-chronicle-node--quest circle { fill: var(--orange); }
+.gm-chronicle-node--session circle { fill: var(--silver); }
+.gm-chronicle-kind--npc { color: var(--cyan); }
+.gm-chronicle-kind--faction { color: var(--purple); }
+.gm-chronicle-kind--location { color: var(--sage); }
+.gm-chronicle-kind--nemesis { color: var(--danger); }
+.gm-chronicle-kind--hero { color: var(--gold); }
+.gm-chronicle-kind--quest { color: var(--orange); }
+.gm-chronicle-kind--session { color: var(--silver); }

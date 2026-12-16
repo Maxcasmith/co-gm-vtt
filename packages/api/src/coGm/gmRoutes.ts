@@ -12,6 +12,7 @@ import { registerWorldRoutes } from './worldRoutes.ts';
 import { registerItemRoutes } from './itemRoutes.ts';
 import { registerCatalogRoutes } from './catalogRoutes.ts';
 import { registerQuestRoutes } from './questRoutes.ts';
+import { registerChronicleRoutes } from './chronicleRoutes.ts';
 
 /** What only a co-GM game's GM may read (docs/CO-GM.md). Mounted under /api/campaigns, after scopeCampaignRequest. */
 export const gmRouter = Router();
@@ -22,6 +23,7 @@ registerWorldRoutes(gmRouter);
 registerQuestRoutes(gmRouter);
 registerItemRoutes(gmRouter);
 registerCatalogRoutes(gmRouter);
+registerChronicleRoutes(gmRouter);
 
 /** The GM's lobby login: the owner's account password for a token (gmLogin.ts). Open to anyone, like a hero's. */
 gmRouter.post('/:id/gm/login', async (req, res) => {

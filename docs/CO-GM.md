@@ -605,12 +605,12 @@ each change; one that won't load, or names a window the seat no longer has, is d
   (out of a fight the designer with Run an Encounter and the combat log beside it; in one the creature sheet, boss
   controls, End Fight and the log — a fight starting brings it up front), **NPCs and Factions**, **Settlements** (the
   town map and its editor and notes), **World Map** (the map and its editor, and the lore), **Scenes**, **Plot Hooks,
-  Quests & Puzzles**, **Storyboards** (the open board's builder; the list of boards is its tools), **Magic Items**, and
-  **Context**. A window of its own (Folders, the logs, Rewards) lays its tools in itself, below its main area when the
+  Quests & Puzzles**, **Storyboards** (the open board's builder; the list of boards is its tools), **Magic Items**,
+  **Chronicle** (the campaign's records as linked pages and a graph: "Chronicle" below), and **Context**. A window of its own (Folders, the logs, Rewards) lays its tools in itself, below its main area when the
   window is narrow (a container query).
 - **Context** (Max, 2026-12-11): the seat's old right sidebar as its own window, moved wherever the GM likes. It
   shows the tools of the tab picked last — Game (scene picker), Scenes (the scene editor), Encounter
-  Design, NPCs and Factions (its AI tools), Settlements, World Map, Storyboards; one with none says so — named at its top. Picked means its tab
+  Design, NPCs and Factions (its AI tools), Settlements, World Map, Storyboards, Chronicle (its list of pages); one with none says so — named at its top. Picked means its tab
   clicked, a stack's front tab changing, or the page opening it (`show`: a folder item, a fight starting); a click
   inside a window (a press on its map) isn't a pick. Folders, Adventure Log, Rewards and Combat Log are windows of their
   own (`NOT_FOLLOWED`): Context never follows them.
@@ -740,12 +740,42 @@ A table that plays on a Discord call gets its talk into the session notes. Works
   through it.
 - Billed to the game's owner, as triage is.
 
+## Chronicle (Max, 2026-12-14)
+
+One window where the GM reads the campaign's records as linked pages, and sees how they connect as a graph. GM only:
+DM notes and secrets are in it; what players know stays in their codex. Read only: a page's **Edit** opens it where
+it's edited (people and factions in NPCs and Factions, a place as its settlement or point of interest, a quest in Plot
+Hooks, Quests & Puzzles); nemeses, heroes and sessions have no editor.
+
+- **Pages** (`api/src/coGm/chronicle.ts`, `GET …/gm/chronicle` and `…/gm/chronicle/:kind/:entry`): every person,
+  faction and place (entity files), nemesis (`nemeses.json`, and any nemesis file), hero, quest and session (the
+  archived `sessions/*.json`). A page is its facts (a profile's `**Label:**` lines, triage frontmatter's plain fields,
+  a nemesis's status, deaths, stats and gate score), then its parts as sections (current state, background,
+  relationships, conversations, triage's lists — beliefs, secrets, goals — and its notes split at `##` headings), then
+  what it **links to** and what's **linked from** it. A session page is its log and the Virtual DM's notes written when
+  it ended — matched by time (after its last line, before the next session's first), as notes carry no session.
+- **Links**, worked out on every ask from what's already on file, nothing stored: frontmatter `connections:`,
+  `[[slug]]` and `[[NPC:Name]]`, an NPC's faction and place, a faction's seat and region, a quest's giver and place, a
+  nemesis's target, who an NPC has feelings about or talked with, and names written in notes or said in a session.
+  Backlinks are everyone else's links turned round. `chronicleText.ts` reads the markdown: not a renderer, just what
+  these files use.
+- **The window** (`client/src/coGm/Chronicle.tsx`, state in `useChronicle.ts`, held by the page) opens on the
+  **Graph** (`ChronicleGraph.tsx`, Max 2026-12-15): every linked page as a dot coloured by kind — a click opens its
+  page, the open page and its neighbours lit, kinds can be hidden. The wheel zooms round the cursor, a right-drag pans
+  (the browser's menu stays shut there), **Fit** shows it all again (Max, 2026-12-15): the view is the SVG's viewBox
+  (`chronicleLayout.ts` `zoomView`/`panView`), not the maps' canvas camera, which pans on a left-drag. **Page** shows the open page, every link in its text
+  and every link chip opening that page, Back to the one before. The list of pages by kind, with search
+  (`ChronicleIndex`), is the window's tools, so it shows in **Context** (Max, 2026-12-15). Back, Page, Graph, Refresh,
+  Edit and Fit are icons, each named in its tooltip; Edit keeps its place, off where there's nothing to edit. The layout is hand-rolled (`chronicleLayout.ts`, Max: no library): a seeded force simulation run
+  once, so a campaign lays out the same each time. **Refresh** reads it again (after triage, say). Folders' right-click
+  **Open in Chronicle** opens a person, faction, settlement or point of interest there.
+
 ## Tests
 
 `api/src/coGm/*.test.ts` (gate, quiet off paths over real sockets, create route, GM seat, GM events, a player
 joining an empty world, GM fights, GM creature turns, the table tools, the arena compile, storage, routes, edits,
 rules and AI helpers, boss price, fit, routes, AI helpers and fights, world profiles, entities, routes, AI helpers,
-the codex, the magic item library, world paint and temperature, world map edits, the GM's party moves, blank towns,
+the codex, the Chronicle's pages and links, the magic item library, world paint and temperature, world map edits, the GM's party moves, blank towns,
 town edits over the socket, building premises, scenes on the table, scene stairs, scene offers, the catalog's pools
 and routes, a hand-made board at the first session), `api/src/storyboard/editRoutes.test.ts` and `boardAi.test.ts`
 (the storyboard builder's routes and AI help), `api/src/routes/boardMusic.test.ts` (its music), `api/src/discord/*.test.ts` (bot key and routes, the recorded session's files, the steps after its end, the
@@ -754,4 +784,4 @@ strip pass, voice triage), `packages/discord-bot/src/*.test.ts` (`pnpm --filter 
 `GameLobbyPage.coGm.test.tsx`, `narration.coGm.test.ts`, `canvas/drawProps.test.ts`, `scenes/SceneOffer.test.tsx`,
 `PoolEditor.test.tsx`, `storyboard/*.test.ts(x)`, `characterSheet/InfoTab.test.tsx`.
 
-Deferred items: the Laterbase entries "Co-GM chunk 1: what's simplified for now", "Co-GM chunk 2a", "Co-GM chunk 2b", "Co-GM chunk 2c", "Co-GM chunk 3", "Co-GM chunk 4a", "Co-GM chunk 4b", "Co-GM chunk 4c", "Co-GM chunk 5a", "Co-GM chunk 5b", "Co-GM Encounter Design" and "Co-GM Discord bot".
+Deferred items: the Laterbase entries "Co-GM chunk 1: what's simplified for now", "Co-GM chunk 2a", "Co-GM chunk 2b", "Co-GM chunk 2c", "Co-GM chunk 3", "Co-GM chunk 4a", "Co-GM chunk 4b", "Co-GM chunk 4c", "Co-GM chunk 5a", "Co-GM chunk 5b", "Co-GM Encounter Design", "Co-GM Discord bot" and "Co-GM Chronicle".
