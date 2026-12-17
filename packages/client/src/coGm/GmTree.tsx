@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { isRecordKind, type GmFolderOp, type GmTree as Tree, type GmTreeItem, type GmTreeKind } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
+import { Tooltip } from '../components/Tooltip/Tooltip.tsx';
 import type { Platform } from '../AppMetaContext.tsx';
 import { gmFetch, gmPost } from './gmFetch.ts';
-import { buildTree, folderId, visibleRows, type TreeNode } from './gmTreeModel.ts';
+import { buildTree, folderId, kindForFolder, parentOf, visibleRows, type TreeNode } from './gmTreeModel.ts';
 import { createItem, deleteItem, renameItem, type TreeActionsEnv } from './gmTreeActions.ts';
+import { NPC_DRAG } from './npcDrag.ts';
+import { TreeIcon } from './GmTreeIcons.tsx';
 import { ConfirmDelete, CreateItemModal, TreeMenu, type TreeMenuEntry } from './GmTreeMenu.tsx';
 
 interface Props {
@@ -39,7 +42,6 @@ const KIND: Record<GmTreeKind, { icon: string; label: string }> = {
   nemesis: { icon: '☠', label: 'Nemesis' }, quest: { icon: '✦', label: 'Quest' }, session: { icon: '🕮', label: 'Session' },
 };
 const CREATABLE = (Object.keys(KIND) as GmTreeKind[]).filter(kind => !isRecordKind(kind)).map(kind => ({ kind, label: KIND[kind].label }));
-const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
 const join = (parent: string, name: string) => (parent ? `${parent}/${name}` : name);
 const under = (p: string, folder: string) => p === folder || p.startsWith(`${folder}/`);
 const openKey = (campaignId: string) => `gm-tree-open:${campaignId}`;
@@ -52,9 +54,10 @@ function readOpen(campaignId: string): Set<string> {
  * The GM's folder tree (docs/CO-GM.md, Folders): every scene, NPC, faction, settlement, point of interest and encounter
  * in the game, in folders the GM makes — labels only, nothing moves on disk. Click (or Enter) opens an item in its tab;
  * arrows move, Right/Left open and close, F2 or a double-click renames a folder, Delete drops it (what's in it goes up a
- * level); drag items and folders onto a folder, or onto the empty space for the top. Right-click a folder, an item or the
+ * level); drag items and folders onto a folder, or onto the empty space for the top — and a person onto the open scene or
+ * settlement, to stand there (npcDrag.ts). Right-click a folder, an item or the
  * empty space for a menu: Create (any kind, by name, into that folder), New Folder, Rename, Delete — an item's delete
- * is the thing itself, asked first. Which folders are open is kept in this browser.
+ * is the thing itself; either is asked first. Which folders are open is kept in this browser.
  */
 export default function GmTree({ campaignId, platform, version, onOpen, onFolder, actions, onChanged, onGraph }: Props) {
   const [tree, setTree] = useState<Tree | null>(null);
@@ -67,6 +70,7 @@ export default function GmTree({ campaignId, platform, version, onOpen, onFolder
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const [creating, setCreating] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Filed | null>(null);
+  const [deletingFolder, setDeletingFolder] = useState<{ path: string; name: string } | null>(null);
   const [renamingItem, setRenamingItem] = useState<{ item: Filed; name: string } | null>(null);
   const rows = useRef(new Map<string, HTMLLIElement>());
   const seen = useRef<Set<string> | null>(null);
@@ -141,7 +145,9 @@ export default function GmTree({ campaignId, platform, version, onOpen, onFolder
     }
   };
   const remove = async (path: string) => {
-    if (!(await change({ op: 'rmdir', path }))) return;
+    const done = await change({ op: 'rmdir', path });
+    setDeletingFolder(null);
+    if (!done) return;
     pick(path.includes('/') ? folderId(parentOf(path)) : '');
     if (shownFolder !== null && under(shownFolder, path)) setShownFolder(null);
   };
@@ -184,7 +190,7 @@ export default function GmTree({ campaignId, platform, version, onOpen, onFolder
   const menuEntries = (m: MenuAt): TreeMenuEntry[] => {
     const into = m.on === 'folder' ? m.path : m.on === 'item' ? m.item.folder : '';
     const make = [{ label: 'Create…', onSelect: () => setCreating(into) }, { label: 'New Folder', onSelect: () => void newFolder(into) }];
-    if (m.on === 'folder') return [...make, { label: 'Rename', onSelect: () => setRenaming({ path: m.path, name: m.name }) }, { label: 'Delete Folder', danger: true, onSelect: () => void remove(m.path) }];
+    if (m.on === 'folder') return [...make, { label: 'Rename', onSelect: () => setRenaming({ path: m.path, name: m.name }) }, { label: 'Delete Folder', danger: true, onSelect: () => setDeletingFolder({ path: m.path, name: m.name }) }];
     if (m.on !== 'item') return make;
     const see = [{ label: 'Open', onSelect: () => onOpen(m.item) }, ...(onGraph && !OFF_GRAPH.has(m.item.kind) ? [{ label: 'Show on Graph', onSelect: () => onGraph(m.item) }] : [])];
     // A record is play's: opened and filed here, never renamed or deleted.
@@ -228,7 +234,7 @@ export default function GmTree({ campaignId, platform, version, onOpen, onFolder
       },
       Enter: () => { if (row) activate(row.node); },
       F2: () => { if (row?.node.type === 'folder') setRenaming({ path: row.node.path, name: row.node.name }); else if (row && !isRecordKind(row.node.item.kind)) setRenamingItem({ item: row.node.item, name: row.node.item.name }); },
-      Delete: () => { if (row?.node.type === 'folder') void remove(row.node.path); else if (row && !isRecordKind(row.node.item.kind)) setDeleting(row.node.item); },
+      Delete: () => { if (row?.node.type === 'folder') setDeletingFolder({ path: row.node.path, name: row.node.name }); else if (row && !isRecordKind(row.node.item.kind)) setDeleting(row.node.item); },
     };
     const run = keys[e.key];
     if (!run) return;
@@ -246,11 +252,11 @@ export default function GmTree({ campaignId, platform, version, onOpen, onFolder
         aria-selected={selected === node.id} aria-expanded={isFolder ? expanded : undefined} tabIndex={selected === node.id || (!selected && depth === 0 && node === nodes[0]) ? 0 : -1}
         ref={el => { if (el) rows.current.set(node.id, el); else rows.current.delete(node.id); }} className="gm-tree-node">
         <div className={`gm-tree-row${selected === node.id ? ' gm-tree-row--selected' : ''}${dragOver === node.id ? ' gm-tree-row--drop' : ''}`}
-          draggable={!renaming && !renamingItem} onDragStart={e => { e.stopPropagation(); e.dataTransfer.setData('text/plain', node.id); e.dataTransfer.effectAllowed = 'move'; }}
+          draggable={!renaming && !renamingItem} onDragStart={e => { e.stopPropagation(); e.dataTransfer.setData('text/plain', node.id); if (!isFolder && node.item.kind === 'npc') e.dataTransfer.setData(NPC_DRAG, node.item.id); e.dataTransfer.effectAllowed = 'move'; }}
           {...dropOn(dropTo, node.id)}
           onClick={() => activate(node)} onDoubleClick={() => isFolder && setRenaming({ path: node.path, name: node.name })}
           onContextMenu={e => { pick(node.id); openMenu(e, isFolder ? { on: 'folder', path: node.path, name: node.name } : { on: 'item', item: node.item }); }}>
-          <span className="gm-tree-icon" aria-hidden="true">{isFolder ? (expanded ? '▾' : '▸') : KIND[node.item.kind].icon}</span>
+          <span className="gm-tree-icon" aria-hidden="true">{isFolder ? <TreeIcon icon={expanded ? 'folderOpen' : 'folder'} /> : KIND[node.item.kind].icon}</span>
           {isFolder && renaming?.path === node.path ? (
             <input className="modal-input gm-tree-rename" aria-label={`Rename ${node.name}`} autoFocus value={renaming.name}
               onChange={e => setRenaming({ path: node.path, name: e.target.value })} onClick={e => e.stopPropagation()}
@@ -266,13 +272,11 @@ export default function GmTree({ campaignId, platform, version, onOpen, onFolder
     );
   });
 
-  const folderPicked = selected.startsWith('f:') ? selected.slice(2) : null;
   return (
     <section className="gm-panel gm-tree" aria-label="Folders">
       <div className="gm-row">
-        <Button size="sm" variant="outline" onClick={() => void newFolder()}>New Folder</Button>
-        <Button size="sm" variant="ghost" disabled={!folderPicked} onClick={() => folderPicked && setRenaming({ path: folderPicked, name: folderPicked.slice(folderPicked.lastIndexOf('/') + 1) })}>Rename</Button>
-        <Button size="sm" variant="ghost" color="danger" disabled={!folderPicked} onClick={() => folderPicked && void remove(folderPicked)}>Delete Folder</Button>
+        <Tooltip as={Button} text="Create Entity" aria-label="Create Entity" size="sm" variant="ghost" className="gm-tree-tool" onClick={() => setCreating(here)}><TreeIcon icon="filePlus" /></Tooltip>
+        <Tooltip as={Button} text="Create Folder" aria-label="Create Folder" size="sm" variant="ghost" className="gm-tree-tool" onClick={() => void newFolder()}><TreeIcon icon="folderPlus" /></Tooltip>
       </div>
       <input className="modal-input" type="search" aria-label="Search the folders" placeholder="Search" value={query} onChange={e => setQuery(e.target.value)} />
       {error && <p className="gm-refusal" role="alert">{error}</p>}
@@ -282,8 +286,9 @@ export default function GmTree({ campaignId, platform, version, onOpen, onFolder
       </ul>
       {tree && !nodes.length && <p className="gm-hint">{query.trim() ? 'Nothing matches.' : 'Nothing here yet.'}</p>}
       {menu && <TreeMenu x={menu.x} y={menu.y} title={menu.on === 'folder' ? menu.name : menu.on === 'item' ? menu.item.name : 'Folders'} entries={menuEntries(menu)} onClose={() => setMenu(null)} />}
-      {creating !== null && <CreateItemModal kinds={CREATABLE} folder={creating} onCreate={create} onCancel={() => setCreating(null)} />}
+      {creating !== null && <CreateItemModal kinds={CREATABLE} initialKind={tree ? kindForFolder(tree, creating) : undefined} folder={creating} onCreate={create} onCancel={() => setCreating(null)} />}
       {deleting && <ConfirmDelete what={deleting.name} onDelete={() => removeThing(deleting)} onCancel={() => setDeleting(null)} />}
+      {deletingFolder && <ConfirmDelete folder what={deletingFolder.name} onDelete={() => remove(deletingFolder.path)} onCancel={() => setDeletingFolder(null)} />}
     </section>
   );
 }

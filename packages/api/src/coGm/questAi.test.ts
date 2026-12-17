@@ -28,7 +28,7 @@ afterAll(() => deleteCampaign(SLUG).catch(() => {}));
 describe('writing a quest from an idea', () => {
   it('is refused with World Building off', async () => {
     await meta(false);
-    expect(await refusal(writeGmQuest(SLUG, { idea: 'a sunken bell' }))).toMatch(/World Building/);
+    expect(await refusal(writeGmQuest(SLUG, { idea: 'a sunken bell' }))).toMatch(/Quests and Plot Hooks/);
   });
 
   it('returns an unsaved draft: the job, its goals, its pay held to the pay cap', async () => {

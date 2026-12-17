@@ -12,6 +12,7 @@
 import type { ClimaxDraft, CompiledClimax, Dungeon, DungeonStory, FactCondition } from 'shared';
 import { getConfig, listCharacters, saveDungeon } from '@/storage.ts';
 import { milestoneBoss } from './bossBuild.ts';
+import { aiOnFor } from '@/coGm/gate.ts';
 import { getFeatureProvider } from '@/providers/index.ts';
 import { focused } from '@/utils/llmJson.ts';
 import { io, campaignRoom } from '@/state.ts';
@@ -120,11 +121,14 @@ export function checkCompiled(d: Dungeon) {
 
 const drafting = new Map<string, Promise<void>>();
 const compiling = new Map<string, Promise<void>>();
-const planner = async () => getFeatureProvider(await getConfig(), 'dungeonGeneration');
+const planner = async () => getFeatureProvider(await getConfig(), 'dungeonGeneration', 'dungeonRunning');
+/** A co-GM game with Running the Dungeon off: no climax is written, and the place plays on as it was built. */
+const plans = (cid: string) => aiOnFor(cid, 'dungeonGeneration', 'dungeonRunning');
 
 /** Writes the next draft in the background — unless one is being written, or the climax has already begun. */
 export function draftClimax(cid: string, d: Dungeon): Promise<void> {
   const key = keyOf(cid, d), phase = phaseOf(d);
+  if (!plans(cid)) return Promise.resolve();
   if (drafting.has(key) || !phase || phase === 'entrance' || phase === 'climax' || phase === 'reward') return drafting.get(key) ?? Promise.resolve();
   const factCount = d.facts?.length ?? 0;
   const job = (async () => {
@@ -157,12 +161,12 @@ export function compileClimax(cid: string, d: Dungeon): Promise<void> {
   if (d.climax?.compiled || d.climax?.failed) return Promise.resolve();
   const job = (async () => {
     // Nothing drafted yet (the climax came at once): a draft first — the compile is written from it.
-    if (!d.climax?.drafts.length) {
+    if (plans(cid) && !d.climax?.drafts.length) {
       const got = await focused(`climax draft (${d.name})`, await planner(), () => {}, draftPrompt(d), checkDraft(d));
       if (got) d.climax = { drafts: [{ ...got, at: Date.now(), phase: 'climax' }], draftedAtFact: d.facts?.length ?? 0 };
     }
     const draft = d.climax?.drafts.at(-1);
-    const compiled = draft ? await focused(`climax compile (${d.name})`, await planner(), () => {}, compilePrompt(d, draft), checkCompiled(d)) : null;
+    const compiled = draft && plans(cid) ? await focused(`climax compile (${d.name})`, await planner(), () => {}, compilePrompt(d, draft), checkCompiled(d)) : null;
     const climax = d.climax ??= { drafts: [], draftedAtFact: 0 };
     if (compiled) climax.compiled = compiled; else climax.failed = true;
     logDebug(`[climax] ${d.name}: ${compiled ? `compiled — ${compiled.opening.length} opening command(s)` : 'compile failed — plays on from the story as it was'}`);

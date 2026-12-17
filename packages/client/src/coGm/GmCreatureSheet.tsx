@@ -1,4 +1,4 @@
-import type { EnemyStatBlock, GmCreatureTurn } from 'shared';
+import { attackDamageText, type EnemyStatBlock, type GmCreatureTurn } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 
 interface Props {
@@ -30,7 +30,7 @@ export default function GmCreatureSheet({ turn, block, target, onAttack, onActio
       <div className="gm-sheet-moves">
         {block?.attacks.map((a, i) => (
           <Button key={a.name} variant="outline" disabled={!canSwing} onClick={() => onAttack(i)}>
-            {a.name} <span className="gm-move-detail">+{a.bonus} · {a.damage}</span>
+            {a.name} <span className="gm-move-detail">{`${a.bonus < 0 ? '' : '+'}${a.bonus} · ${attackDamageText(a)}`}</span>
           </Button>
         ))}
         {block?.actions?.map(a => {

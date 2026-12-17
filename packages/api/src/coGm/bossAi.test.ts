@@ -59,7 +59,7 @@ describe('POST /gm/bosses/ai', () => {
     const stream = vi.spyOn(stubAdapter, 'stream');
     const res = await ask({ draft: draft(), part: 'setpieces' });
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/Dungeons/);
+    expect(res.body.error).toMatch(/Encounters and Bosses/);
     expect(stream).not.toHaveBeenCalled();
   });
 

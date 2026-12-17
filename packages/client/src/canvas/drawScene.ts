@@ -148,6 +148,9 @@ export interface DrawSceneParams {
   turnActor: { id: string; name: string } | null;
 }
 
+/** A faceless NPC token's disc. */
+const NPC_COLOR = '#8a7350';
+
 /**
  * The whole battle-map render — one call per draw effect run in Canvas.tsx. Pulled out of the
  * component because it's pure imperative canvas painting with no React hooks inside; the params
@@ -285,8 +288,8 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
         // Entity markers
         const entityR = DUNGEON_ENTITY_R * dungeonZoomRef.current;
         for (const entity of dungeon.entities) {
-          // Creatures paint in their own pass below, after props, so a creature never sits under furniture.
-          if (entity.type === 'creature') continue;
+          // Creatures and people paint in their own pass below, after props, so one never sits under furniture.
+          if (entity.type === 'creature' || entity.type === 'npc') continue;
           const ex = entity.x * cellSz + cellSz / 2 + panX;
           const ey = entity.y * cellSz + cellSz / 2 + panY;
           // Party-placed traps (Snare, ...) get their own pip + "X's Snare" hover nameplate,
@@ -323,6 +326,13 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           ctx.stroke();
         }
         for (const entity of dungeon.entities) {
+          // A person the GM stood here; the GM sees a hidden one faded (players aren't sent it).
+          if (entity.type === 'npc') {
+            const c = tokenCentre({ gx: entity.x, gy: entity.y }, undefined, cellSz);
+            drawToken(ctx, c.x + panX, c.y + panY, (entity.name[0] ?? '?').toUpperCase(), entity.name, NPC_COLOR, tokenR, hoveredTokenKey === entity.id, zoom,
+              entity.spriteSrc ? propImgCache.current?.[entity.spriteSrc] : undefined, undefined, entity.discovered ? undefined : { opacity: 0.45 });
+            continue;
+          }
           if (entity.type !== 'creature') continue;
           // Combat token (drawn below) replaces the marker only for a creature actually in the
           // active encounter — a creature that hasn't joined the fight yet (not yet aggro'd, e.g.

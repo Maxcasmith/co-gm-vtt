@@ -39,10 +39,11 @@ interface Props {
 export default function ArenaEditor({ campaignId, platform, map, editor, send, onUndo, arenas, offTable, library, ai }: Props) {
   const { state, set, selected } = editor;
   // Ctrl+Z (Cmd+Z) undoes the scene's last edit, as on the world and town maps; Delete (or Backspace) removes the picked
-  // item; R turns a picked prop a quarter clockwise, Shift+R back. Not while typing.
+  // item; R turns a picked prop a quarter clockwise, Shift+R back. Not while typing; a checkbox isn't typing, and keeps
+  // the focus through presses on the map.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if ((e.target as HTMLElement | null)?.closest('input:not([type="checkbox"]), textarea, select, [contenteditable="true"]')) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); onUndo(); }
       else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && selected?.type === 'object') {
         e.preventDefault();
@@ -64,6 +65,10 @@ export default function ArenaEditor({ campaignId, platform, map, editor, send, o
           <Tooltip as={Button} key={t.tool} text={t.label} aria-label={t.label} size="sm" variant={state.tool === t.tool ? 'fill' : 'outline'} className="gm-icon-tool"
             aria-pressed={state.tool === t.tool} onClick={() => set({ tool: t.tool })}><span aria-hidden="true">{t.icon}</span></Tooltip>
         ))}
+      </div>
+      <div className="gm-row">
+        <label className="gm-check"><input type="checkbox" checked={state.snap} onChange={e => set({ snap: e.target.checked })} /> Snap to grid</label>
+        {state.snap && <span className="gm-hint">Hold Shift for freehand</span>}
       </div>
       {!map.width && <p className="gm-hint">An empty scene: pick a tile and paint anywhere on the map. It grows as you draw, and trims back as you erase.</p>}
       <ArenaPalette campaignId={campaignId} platform={platform} state={state} set={set} />

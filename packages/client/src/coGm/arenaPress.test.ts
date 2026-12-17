@@ -8,7 +8,7 @@ const map = { id: 'm', name: 'm', width: 10, height: 8, cells: [], rooms: [], en
   { id: 'crate', type: 'object', name: 'crate', discovered: true, x: 2, y: 2, width: 2, height: 1, layerId: 'base', transform: { x: 2, y: 2, w: 2, h: 1, rot: 0 } },
   { id: 'door1', type: 'door', name: 'door', discovered: true, x: 6, y: 1, layerId: 'base' },
 ], layers: [{ id: 'base', name: 'Base', tiles: {} }] } as unknown as Dungeon;
-const state = (extra: Partial<EditorState>): EditorState => ({ tool: 'select', layerId: 'base', selectedId: null, tile: { theme: 'crypt', material: 'stone' }, prop: null, image: null, ...extra });
+const state = (extra: Partial<EditorState>): EditorState => ({ tool: 'select', layerId: 'base', selectedId: null, tile: { theme: 'crypt', material: 'stone' }, prop: null, image: null, snap: false, ...extra });
 const run = (s: EditorState, path: { x: number; y: number }[]) => {
   let g = startGesture(map, s, path[0]!);
   for (const p of path.slice(1)) g = moveGesture(g, p);
@@ -81,6 +81,34 @@ describe('select', () => {
     let g = startGesture(locked, state({}), { x: 2.5, y: 2.5 });
     g = moveGesture(g, { x: 5, y: 4 });
     expect(endGesture(g).ops).toEqual([]);
+  });
+});
+
+describe('snap to grid', () => {
+  const image = { file: 'a.webp', url: '/a.webp', width: 1, height: 1 };
+  const drawing = state({ tool: 'image', image, snap: true });
+  const off = { ...map, entities: [{ ...map.entities[0]!, transform: { x: 2.3, y: 2.3, w: 2, h: 1, rot: 0 } }, map.entities[1]!] } as Dungeon;
+
+  it('draws over whole cells, the preview as it will land; Shift at the release draws freehand', () => {
+    let g = moveGesture(startGesture(map, drawing, { x: 1.4, y: 1.6 }), { x: 3.2, y: 2.1 });
+    expect(g.preview).toEqual({ box: { x: 1, y: 1, w: 3, h: 2, rot: 0 } });
+    expect(endGesture(g).ops[0]).toMatchObject({ entity: { transform: { x: 1, y: 1, w: 3, h: 2, rot: 0 } } });
+    g = moveGesture(g, { x: 3.4, y: 2.6 }, true);
+    expect(g.preview).toEqual({ box: { x: 1.4, y: 1.6, w: 2, h: 1, rot: 0 } });
+    expect(endGesture(g).ops[0]).toMatchObject({ entity: { transform: { x: 1.4, y: 1.6, w: 2, h: 1, rot: 0 } } });
+  });
+  it('moves a prop onto the grid, or freely with Shift; a click leaves it where it is', () => {
+    const start = startGesture(off, state({ snap: true }), { x: 3, y: 2.8 });
+    expect(endGesture(moveGesture(start, { x: 4.1, y: 2.8 })).ops).toEqual([{ op: 'update', id: 'crate', patch: { transform: { x: 3, y: 2, w: 2, h: 1, rot: 0 } } }]);
+    expect(endGesture(moveGesture(start, { x: 4.1, y: 2.8 }, true)).ops).toEqual([{ op: 'update', id: 'crate', patch: { transform: { x: 3.4, y: 2.3, w: 2, h: 1, rot: 0 } } }]);
+    const click = moveGesture(start, { x: 3.01, y: 2.8 });
+    expect(click.preview).toEqual({ item: { id: 'crate', box: { x: 2.3, y: 2.3, w: 2, h: 1, rot: 0 } } });
+    expect(endGesture(click).ops).toEqual([]);
+  });
+  it('previews a grid item (a door) on the cell it will land on', () => {
+    const g = moveGesture(startGesture(map, state({ snap: true }), { x: 6.9, y: 1.5 }), { x: 8.1, y: 3.6 });
+    expect(g.preview).toEqual({ item: { id: 'door1', box: { x: 8, y: 3, w: 1, h: 1, rot: 0 } } });
+    expect(endGesture(g).ops).toEqual([{ op: 'update', id: 'door1', patch: { x: 8, y: 3 } }]);
   });
 });
 

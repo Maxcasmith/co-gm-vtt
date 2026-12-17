@@ -177,6 +177,9 @@ export interface CombatLogAttackPayload {
   damageRoll?: number;
   damageType?: string;
   damageFormula?: string;
+  /** The hit's other damage types as rolled, and what landed of each type (AttackResult). */
+  extraDamage?: AttackResult['extraDamage'];
+  dealt?: AttackResult['dealt'];
   /** The ability modifier actually added to damage — undefined for monster/creature attacks, whose damageFormula already bakes it in. See AttackResult's doc for why this isn't the to-hit ability line. */
   damageStatBonus?: number;
   bonusSpellName?: string;

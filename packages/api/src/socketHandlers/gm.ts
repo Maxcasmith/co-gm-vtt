@@ -2,7 +2,7 @@ import { tableScene } from '../coGm/scenes.ts';
 import { linkScene } from '../coGm/sceneOffer.ts';
 import { showScenes } from '../coGm/sceneBoard.ts';
 import type { Socket } from 'socket.io';
-import { AI_GROUPS, GM_SENDER, type AiGroup, type Dungeon, type GmState } from 'shared';
+import { AI_GROUPS, GM_SENDER, isAiArea, type AiGroup, type Dungeon, type GmState } from 'shared';
 import { activeSessions, campaignRoom, gmRoom, io, playerCharIds, playerSocketIds } from '../state.ts';
 import { gmAction, gmAttack, gmAuto, gmEndTurn, gmMove, gmReadySetPiece, handAllToEngine } from '../coGm/creatureTurn.ts';
 import { endGmFight, giveXp, sendGmFight, startGmFight } from '../coGm/fight.ts';
@@ -14,6 +14,7 @@ import { buildArena, dressMap, drawProp } from '../coGm/arenaAi.ts';
 import { gmFireSetback, gmQueueLegendary } from '../coGm/bossControls.ts';
 import { revealCodex } from '../coGm/codex.ts';
 import { editWorldMap } from '../coGm/worldMapEdit.ts';
+import { syncNpc } from '../coGm/npcTokens.ts';
 import { moveParty } from '../coGm/partyMove.ts';
 import { townResident } from '../coGm/townResidents.ts';
 import { editTown, gmTown, undoTown } from '../coGm/townEdit.ts';
@@ -134,12 +135,23 @@ export function registerGmSeat(socket: Socket, cid: string): void {
     await linkScene(cid, place, sceneId);
     await broadcastWorldMap(cid);
   }));
-  socket.on('gm:codex:reveal', ({ key, players } = {} as never) => attempt('codex:reveal', () => revealCodex(cid, key, players)));
+  socket.on('gm:codex:reveal', ({ key, players } = {} as never) => attempt('codex:reveal', async () => {
+    await revealCodex(cid, key, players);
+    if (key.startsWith('npc/')) await syncNpc(cid, key.slice('npc/'.length)); // their token's name
+  }));
   socket.on('gm:creature:legendary', ({ id, option, targetId } = {} as never) => attempt('creature:legendary', () => gmQueueLegendary(cid, id, option, targetId)));
 
   socket.on('gm:ai', ({ group, on } = { group: 'narration', on: false }) => {
     if (!(AI_GROUPS as readonly string[]).includes(group) || typeof on !== 'boolean') return;
     void changeGm(cid, gm => { gm.ai[group as AiGroup] = on; });
+  });
+  // An area inside a section: only its own switch, so a section turned off and on again comes back as it was.
+  socket.on('gm:ai:area', ({ area, on } = {} as never) => {
+    if (!isAiArea(area) || typeof on !== 'boolean') return;
+    void changeGm(cid, gm => {
+      const off = (gm.aiOff ?? []).filter(a => a !== area);
+      gm.aiOff = on ? off : [...off, area];
+    });
   });
 }
 

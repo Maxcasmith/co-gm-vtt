@@ -1,6 +1,7 @@
 import type { HookStage, HookContextMap } from 'shared';
 import { logError } from '../../logger.ts';
 import type { Hook } from './Hook.ts';
+import { runOnLines } from './damageLines.ts';
 
 // Every context type uses a different subset of these — picking opportunistically instead of
 // switching per stage keeps this one line instead of sixteen. Order matters: it's roughly
@@ -174,6 +175,8 @@ export class StateEngine {
       if (!this.has(hook.id)) continue;
       if (scope && !scope.has(hook.ownerId)) continue;
       try {
+        // A hit of several damage types (only a damage stage's context has lines).
+        if ('lines' in ctx && ctx.lines) { if (await runOnLines(hook as Hook<'beforeDamage' | 'afterDamage'>, ctx, this)) fired++; continue; }
         if (!hook.matches(ctx)) continue;
         await hook.apply(ctx, this);
         fired++;

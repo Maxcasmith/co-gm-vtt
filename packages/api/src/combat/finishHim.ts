@@ -1,5 +1,5 @@
 import type { BossLoot } from 'shared';
-import { Weapon, pickRune, runeItem, stampWeaponKind } from 'shared';
+import { attackAverage, attackDamages, Weapon, pickRune, runeItem, stampWeaponKind } from 'shared';
 import type { Creature } from '../domain/creature.ts';
 import type { Encounter, Participant } from '../domain/encounter.ts';
 import { getCharacter, getConfig } from '../storage.ts';
@@ -572,8 +572,8 @@ async function narrate(cid: string, encounter: Encounter, beat: Beat): Promise<v
   let text = '';
   try {
     const config = await getConfig();
-    if (hasFeatureProvider(config, 'combatNarration')) {
-      const provider = getFeatureProvider(config, 'combatNarration');
+    if (hasFeatureProvider(config, 'combatNarration', 'aftermath')) {
+      const provider = getFeatureProvider(config, 'combatNarration', 'aftermath');
       const prompt = await promptFor(cid, c, beat);
       text = (await provider.complete(prompt)).trim();
       // A blank answer is asked again rather than given the canned line — the player asked because they're lost.
@@ -596,12 +596,15 @@ async function hurt(cid: string, p: Participant, dice: string[], sourceId: strin
   return amount;
 }
 
-/** Its hardest single hit, as dice — what a failed beat lands. */
-const bestAttack = (boss: Creature) => [...boss.attacks].sort((a, b) => rollAvg(b.damage) - rollAvg(a.damage))[0]?.damage ?? '1d8';
+/** Its hardest single hit, as dice (every type it deals) — what a failed beat lands. */
+const bestAttack = (boss: Creature): string[] => {
+  const best = [...boss.attacks].sort((a, b) => attackAverage(b) - attackAverage(a))[0];
+  return best ? attackDamages(best).map(d => d.damage) : ['1d8'];
+};
 /** Its biggest blow — its strongest set piece, or two of its hardest hits — what the comeback lands on everyone. */
 const comebackDice = (boss: Creature): string[] => {
   const piece = boss.battlefieldActions.map(a => a.damage).sort((a, b) => rollAvg(b) - rollAvg(a))[0];
-  return piece ? [piece] : [bestAttack(boss), bestAttack(boss)];
+  return piece ? [piece] : [...bestAttack(boss), ...bestAttack(boss)];
 };
 function rollAvg(formula: string): number {
   return [...formula.replace(/\s/g, '').matchAll(/(\d*)d(\d+)|([+-]?\d+)/g)].reduce((s, m) => s + (m[2] ? Number(m[1] || 1) * (Number(m[2]) + 1) / 2 : Number(m[3] ?? 0)), 0);
@@ -689,7 +692,7 @@ export async function answerFinishHim(cid: string, encounter: Encounter, partici
   // The DM is "typing" from the moment a reply lands — through the judging, not only the writing (narrate turns it off).
   toFight(encounter).emit('dm:thinking', true);
   const config = await getConfig();
-  const provider = hasFeatureProvider(config, 'combatNarration') ? getFeatureProvider(config, 'combatNarration') : undefined;
+  const provider = hasFeatureProvider(config, 'combatNarration', 'aftermath') ? getFeatureProvider(config, 'combatNarration', 'aftermath') : undefined;
   // Two passes: a cheap first call says whether it's a question, a move or nothing; a question is answered, the rest judged.
   const kind = provider ? await readReply(provider, said, lastMoment(c)) : 'move';
   if (kind === 'question') {
@@ -716,7 +719,7 @@ export async function answerFinishHim(cid: string, encounter: Encounter, partici
   c.attempts++;
   logDebug(`[finishHim] ${c.bossName} — ${from.name}: "${said}" ${tier} ${judge ? JSON.stringify(judge) : 'no judge'} → meter ${c.meter} (${c.attempts}/${c.cap})`);
   // A weak hit climbs, but the danger lands on the way through — the same blow a miss takes.
-  const hurtBy = tier !== 'strong' ? await hurt(cid, from, [bestAttack(boss)], boss.id) : 0;
+  const hurtBy = tier !== 'strong' ? await hurt(cid, from, bestAttack(boss), boss.id) : 0;
   const capped = c.attempts >= c.cap;
   if (c.meter >= 1 || (capped && c.meter > 0)) {
     c.stage = 'kill';

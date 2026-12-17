@@ -27,6 +27,7 @@ describe('the GM seat windows', () => {
     expect(api.groups).toHaveLength(4);
     expect(groupOf(api, 'game')).toBe(groupOf(api, 'combat'));
     expect(groupOf(api, 'rewards')).toBe(groupOf(api, 'context'));
+    expect(groupOf(api, 'ai')).toBe(groupOf(api, 'context'));
     expect(groupOf(api, 'combatlog')).toBe(groupOf(api, 'adventure'));
     expect(groupOf(api, 'adventure')).not.toBe(groupOf(api, 'folders'));
     expect(api.getPanel('game')!.api.isActive).toBe(true);
@@ -87,6 +88,19 @@ describe('the GM seat windows', () => {
     const third = dock();
     loadLayout(third, 'vale');
     expect(third.getPanel('rewards')).toBeUndefined();
+  });
+
+  it('add the AI window to an older save behind Context, taking no focus', () => {
+    const api = dock();
+    loadLayout(api, 'vale');
+    api.getPanel('ai')!.api.close();
+    api.getPanel('game')!.api.setActive();
+    store.set('gm-layout:vale', JSON.stringify({ ...api.toJSON(), known: GM_WINDOWS.map(w => w.id).filter(id => id !== 'ai') }));
+    const again = dock();
+    loadLayout(again, 'vale');
+    expect(groupOf(again, 'ai')).toBe(groupOf(again, 'context'));
+    expect(again.getPanel('context')!.api.isVisible).toBe(true);
+    expect(again.getPanel('game')!.api.isActive).toBe(true);
   });
 
   it('open a closed one beside the Table, focus an open one, and reset', () => {

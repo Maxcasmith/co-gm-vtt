@@ -1,4 +1,4 @@
-import { BASE_LAYER, compileArena, PROP_CATEGORIES, slugifyTheme, tileKey, type AiFeature, type Dungeon, type DungeonEntity, type GmPaletteProp, type PropCategory } from 'shared';
+import { BASE_LAYER, compileArena, PROP_CATEGORIES, slugifyTheme, tileKey, type AiArea, type AiFeature, type Dungeon, type DungeonEntity, type GmPaletteProp, type PropCategory } from 'shared';
 import { getConfig } from '../storageConfig.ts';
 import { getWorldMeta } from '../storage.ts';
 import { dungeonById } from '../state.ts';
@@ -10,20 +10,20 @@ import { readPropBucket } from '../dungeon/propCatalogue.ts';
 import { buildGenreTileBlock } from '../dungeon/genreTiles.ts';
 import { arenaTerrainFields, normalizeArenaTerrain, type ArenaTerrain } from '../session-processor/encounterEnemies.ts';
 import { readLibraryArena, saveLibraryArena } from '../storageArenas.ts';
-import { aiOnFor } from './gate.ts';
+import { aiOffMessage, aiOnFor } from './gate.ts';
 import { blankArena, checkArenaSize, editArena } from './arenaEdit.ts';
 import { paletteEntry } from './arenaRoutes.ts';
 import { GmRefusal } from './refusal.ts';
 
 // The arena editor's AI helpers (docs/CO-GM.md, chunk 2b). Each one runs the pipeline a generated map already uses —
 // the arena terrain an open-world fight gets, the dungeon prop passes, the prop art — so it improves with them, and
-// each lands through the editor's own checks. Behind the GM's switches: Dungeons for the map, Images for art.
+// each lands through the editor's own checks. Behind the GM's switches: Scenes for the map, Props for art.
 
 const MAX_BRIEF = 1000;
 const MAX_PROP_SIDE = 10;
 
-function needs(cid: string, feature: AiFeature, group: string): void {
-  if (!aiOnFor(cid, feature)) throw new GmRefusal(`AI is off for ${group} in this game`);
+function needs(cid: string, feature: AiFeature, area: AiArea): void {
+  if (!aiOnFor(cid, feature, area)) throw new GmRefusal(aiOffMessage(area));
 }
 
 function briefOf(brief: unknown): string {
@@ -64,12 +64,12 @@ export function readArenaBrief(raw: string): { name?: string; terrain: ArenaTerr
 /** A new library arena from the GM's description: the ground and light read from it, floored wall to wall, then
  * furnished by the dungeon prop passes. Saved, and returned for the editor. */
 export async function buildArena(cid: string, brief: unknown, width: unknown, height: unknown): Promise<Dungeon> {
-  needs(cid, 'arenaBrief', 'Dungeons');
+  needs(cid, 'arenaBrief', 'scenes');
   const text = briefOf(brief);
   checkArenaSize(width, height);
   const genre = (await getWorldMeta(cid))?.genre;
   const config = await getConfig();
-  const adapter = getFeatureProviderOr(config, 'arenaBrief', getFeatureProvider(config, 'dungeonGeneration'));
+  const adapter = getFeatureProviderOr(config, 'arenaBrief', getFeatureProvider(config, 'dungeonGeneration', 'scenes'));
   const prompt = arenaBriefPrompt(text, width, height as number, await buildGenreTileBlock(genre));
   const read = readArenaBrief(await withUsageTags({ campaign: cid }, () => adapter.complete(prompt)));
   if (!read) throw new GmRefusal('The AI gave no ground to build on. Try again, or say what the floor is');
@@ -82,7 +82,7 @@ export async function buildArena(cid: string, brief: unknown, width: unknown, he
   compileArena(arena); // floor everywhere: the one room covering it is what the terrain and props fill
   await withUsageTags({ campaign: cid }, async () => {
     await applyArenaTerrain(arena, terrain, config, genre);
-    await furnishArena(arena, terrain, 0, config, adapter, genre);
+    await furnishArena(arena, terrain, 0, config, adapter, 'scenes', genre);
   });
   for (const e of arena.entities) e.layerId ??= BASE_LAYER;
   compileArena(arena);
@@ -95,7 +95,7 @@ export async function buildArena(cid: string, brief: unknown, width: unknown, he
  * shortcut: furnishes the map's first room only — fine for arenas (one room); a generated dungeon's other rooms need
  * the room picked once the GM asks to dress one. */
 export async function dressMap(cid: string, mapId: unknown, brief: unknown, toGm: (arena: Dungeon) => void): Promise<void> {
-  needs(cid, 'propSelection', 'Dungeons');
+  needs(cid, 'propSelection', 'scenes');
   const text = briefOf(brief);
   const map = typeof mapId === 'string' ? (dungeonById(cid, mapId) ?? await readLibraryArena(cid, mapId)) : null;
   if (!map) throw new GmRefusal('No such map');
@@ -109,7 +109,7 @@ export async function dressMap(cid: string, mapId: unknown, brief: unknown, toGm
   const terrain: ArenaTerrain = { theme: scratch.theme ?? scratch.tilesetSlug ?? '', material: { key: material, description: material, category: 'stone' }, description: text };
   const genre = (await getWorldMeta(cid))?.genre;
   const config = await getConfig();
-  await withUsageTags({ campaign: cid }, () => furnishArena(scratch, terrain, 0, config, getFeatureProvider(config, 'propSelection'), genre));
+  await withUsageTags({ campaign: cid }, () => furnishArena(scratch, terrain, 0, config, getFeatureProvider(config, 'propSelection', 'scenes'), 'scenes', genre));
   const added = scratch.entities.filter(e => !before.has(e.id));
   if (!added.length) throw new GmRefusal('The AI found nothing to add');
   await editArena(cid, map.id, added.map(entity => ({ op: 'place', entity })), toGm);
@@ -117,7 +117,7 @@ export async function dressMap(cid: string, mapId: unknown, brief: unknown, toGm
 
 /** Draws a new prop into the game's setting (or finds it already drawn), for the palette. */
 export async function drawProp(cid: string, spec: { noun?: unknown; description?: unknown; category?: unknown; width?: unknown; height?: unknown }): Promise<GmPaletteProp> {
-  needs(cid, 'propImages', 'Images');
+  needs(cid, 'propImages', 'propArt');
   const noun = typeof spec.noun === 'string' ? slugifyTheme(spec.noun) : '';
   if (!noun || noun.length > 60) throw new GmRefusal('Name the prop in a few words');
   const description = briefOf(spec.description);

@@ -45,13 +45,15 @@ function Modal({ title, children, onCancel }: { title: string; children: ReactNo
 }
 
 /** Create: any kind the tree lists, by name, into `folder`; its own editor fills in the rest once it opens. */
-export function CreateItemModal({ kinds, folder, onCreate, onCancel }: {
+export function CreateItemModal({ kinds, initialKind = kinds[0]!.kind, folder, onCreate, onCancel }: {
   kinds: { kind: GmTreeKind; label: string }[];
+  /** The type it starts on; the first of `kinds` if unset. */
+  initialKind?: GmTreeKind;
   folder: string;
   onCreate: (kind: GmTreeKind, name: string) => Promise<void>;
   onCancel: () => void;
 }) {
-  const [kind, setKind] = useState<GmTreeKind>(kinds[0]!.kind);
+  const [kind, setKind] = useState<GmTreeKind>(initialKind);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,8 +83,8 @@ export function CreateItemModal({ kinds, folder, onCreate, onCancel }: {
   );
 }
 
-/** Deleting a thing (not a folder) can't be undone: asked first. */
-export function ConfirmDelete({ what, onDelete, onCancel }: { what: string; onDelete: () => Promise<void>; onCancel: () => void }) {
+/** Asked before anything is deleted: a thing (gone for good), or a folder (`folder`: what's in it stays, a level up). */
+export function ConfirmDelete({ what, folder = false, onDelete, onCancel }: { what: string; folder?: boolean; onDelete: () => Promise<void>; onCancel: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const remove = async () => {
@@ -91,7 +93,9 @@ export function ConfirmDelete({ what, onDelete, onCancel }: { what: string; onDe
   };
   return (
     <Modal title={`Delete ${what}`} onCancel={onCancel}>
-      <p className="modal-hint">Delete <strong>{what}</strong> from this game? This cannot be undone.</p>
+      <p className="modal-hint">{folder
+        ? <>Delete the folder <strong>{what}</strong>? Anything in it is kept, and moves up a level.</>
+        : <>Delete <strong>{what}</strong> from this game? This cannot be undone.</>}</p>
       {error && <p className="gm-refusal" role="alert">{error}</p>}
       <div className="modal-actions">
         <Button variant="outline" color="secondary" onClick={onCancel} disabled={busy}>Cancel</Button>

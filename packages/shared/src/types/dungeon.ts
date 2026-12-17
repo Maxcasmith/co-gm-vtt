@@ -289,6 +289,8 @@ export interface DungeonRoom {
   width: number;
   height: number;
   role?: "entrance" | "exit";
+  /** Co-GM scenes: the place (its slug) this room is, where a person stood in it is found (api coGm/npcHomes.ts). GM only. */
+  place?: string;
   /** A way out of the dungeon opened here in play (the Director's EXIT) — leaving walks to the nearest of these or the
    * entrance (api dungeon/exitRoute.ts). A plan's "exit" room is not one until it is opened. */
   wayOut?: true;
@@ -382,7 +384,10 @@ export interface DungeonEntity {
   /** GM-built arenas: placed freely. x/y/width/height are then its compiled grid footprint (arenaCompile.ts). */
   transform?: import("./arena.ts").PropTransform;
   id: string;
-  type: "creature" | "loot" | "trap" | "object" | "door" | "stairs";
+  type: "creature" | "loot" | "trap" | "object" | "door" | "stairs" | "npc";
+  /** type === 'npc' only — a person the GM stood here to be seen, never a fighter (api coGm/npcTokens.ts): their slug, and whether players know
+   * their name. Both are the server's and the GM's: a player's copy has neither (toClientDungeon). `discovered` false: hidden. */
+  npc?: string; known?: boolean;
   x: number;
   y: number;
   name: string;

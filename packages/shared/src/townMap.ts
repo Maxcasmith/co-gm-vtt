@@ -80,12 +80,17 @@ export interface TownMap {
   rev?: number;
   /** Where each character's token stands on the town's grid (townGrid.ts), by character name. */
   positions?: Record<string, { gx: number; gy: number }>;
+  /** People the GM stood in the streets (co-GM, api coGm/npcTokens.ts), where in metres. Players get the ones not hidden
+   * as TownState.figures, never this list. */
+  npcs?: TownNpc[];
 }
+
+export interface TownNpc extends TownPoint { slug: string; hidden?: boolean }
 
 /** What a player's browser gets: no seed, no hub junctions, and a building's `place` only when
  * that place is lit — hidden places never leave the server. An unlit point of interest keeps its entry (so building
  * indices match the server's grid) but the map draws nothing for a `poi` entry with no `place`. */
-export interface PlayerTownMap extends Omit<TownMap, "seed" | "hubs"> {
+export interface PlayerTownMap extends Omit<TownMap, "seed" | "hubs" | "npcs"> {
   names: Record<string, string>;
   /** The land of the town's own world-map hex — sets the map's palette, and whether trees grow. */
   terrain: LandTerrain;
@@ -100,7 +105,7 @@ export interface PlayerTownMap extends Omit<TownMap, "seed" | "hubs"> {
 export interface TownState {
   town: PlayerTownMap | null;
   hub: string | null;
-  /** People standing about in the streets right now (a world event's figures): a token each, drawn like a player's.
+  /** People standing about in the streets right now (a world event's figures, the GM's NPC tokens): a token each, drawn like a player's.
    * `name` is theirs once the party has met them, "Someone" before; `portrait` their face, when they have one. */
   figures?: Array<{ name: string; portrait?: string | undefined; gx: number; gy: number }> | undefined;
 }

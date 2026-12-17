@@ -10,7 +10,7 @@ import QuestEditor from './QuestEditor.tsx';
 interface Props {
   campaignId: string;
   platform: Platform;
-  /** The game's World Building switch (or the VDM tagged in): the AI may write a quest. */
+  /** The game's Quests and Plot Hooks area (or the VDM tagged in): the AI may write a quest. */
   aiOn: boolean;
   /** A quest opened from elsewhere (Folders, the graph, a record's link), until the editor has it open. */
   wanted?: string | null;

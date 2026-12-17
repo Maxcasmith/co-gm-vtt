@@ -12,6 +12,7 @@ import { io, campaignRoom, fightOf, toFight, positionsOf, getStateEngine } from 
 import { rollD20, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, fmtMod, resolveHit, rollCritDamage } from '../dice.ts';
 import { conditionModeSources, elusive, targetModeSources } from '../conditions/rollModeFor.ts';
 import { tryEscapeGrapple } from './grapple.ts';
+import { hitDamage, rollExtra } from '../stateEngine/damageLines.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
 import type { TacticalContext } from '../ai/types.ts';
 import { runManoeuvres, runTurn } from '../tactics/executionLoop.ts';
@@ -176,7 +177,7 @@ export async function runPlayerTactics(cid: string, actor: Participant): Promise
  * familiar's Reaction attack (combat:familiar:attack).
  */
 export async function resolveCreatureAttack(
-  cid: string, actor: Participant, creature: Creature, atk: { name: string; bonus: number; damage: string; range?: number; magic?: boolean; silvered?: boolean },
+  cid: string, actor: Participant, creature: Creature, atk: Creature['attacks'][number],
   targetParticipant: Participant, positions: Record<string, { gx: number; gy: number }>, targetPos: { gx: number; gy: number } | undefined,
 ): Promise<void> {
   const encounter = fightOf(cid, actor.id);
@@ -284,6 +285,8 @@ export async function resolveCreatureAttack(
   let damageRoll: number | undefined;
   let critRolls: number[] | undefined;
   let resistances: DamageContext['resistances'];
+  let extraDamage: AttackResult['extraDamage'];
+  let dealt: AttackResult['dealt'];
   let remainingHp: number | undefined;
   let targetDead = false;
   const damageType = attackDamageType(atk);
@@ -293,12 +296,13 @@ export async function resolveCreatureAttack(
   if (hit) {
     if (isCrit) ({ total: damageRoll, critRolls } = rollCritDamage(atk.damage, !!houseRules.perkinsCrit));
     else damageRoll = rollDice(atk.damage);
+    const extra = rollExtra(atk.extra, isCrit, !!houseRules.perkinsCrit);
     const silverSetback = engine.hasHookOwnedBy(actor.id, SILVERED_WEAPONS); // a boss setback's "silvered"
     const dmgCtx = await engine.trigger('beforeDamage', {
       sourceId: actor.id,
       targetId: targetKeyId,
       targetName: targetParticipant.name,
-      amount: damageRoll,
+      ...hitDamage(damageRoll, damageType, extra),
       damageType,
       sourceName: atk.name,
       isMelee: (atk.range ?? 5) <= 10, // a reach (10 ft) attack is melee too — Armor of Agathys, Deflect Attacks' redirect read it
@@ -306,6 +310,7 @@ export async function resolveCreatureAttack(
     });
     damage = Math.max(0, dmgCtx.amount);
     resistances = dmgCtx.resistances;
+    if (extra.length) { extraDamage = extra; dealt = dmgCtx.lines?.map(l => ({ ...l })); }
 
     if (targetParticipant.isPlayer && targetCharForAttack) {
       const playerParticipant = encounter.players.find(p => p.id === targetCharForAttack!.id);
@@ -338,7 +343,7 @@ export async function resolveCreatureAttack(
     attackerName: actor.name, attackerId: actor.id, targetName: targetParticipant.name, targetId,
     // The client picks the swing streak from this when the attack has no damage type (a miss).
     weaponName: atk.name, isMelee: (atk.range ?? 5) <= 10, d20: atkCtx.d20, breakdown, attackBonus: atkCtx.attackBonus, statName: 'Attack', total, ac: targetAc,
-    hit, isCrit, damage, damageRoll, damageType: hit ? damageType : undefined, damageFormula: hit ? atk.damage : undefined, critRolls, resistances, remainingHp, targetDead,
+    hit, isCrit, damage, damageRoll, damageType: hit ? damageType : undefined, damageFormula: hit ? atk.damage : undefined, critRolls, extraDamage, dealt, resistances, remainingHp, targetDead,
   };
   toFight(encounter).emit('combat:attack:result', atkResult);
 

@@ -221,7 +221,7 @@ export const plainSwing = async (targetId: string, weapon: typeof sword = sword)
   return swings[swings.length - 1]!;
 };
 export const turnOf = (id: string) => ({ participantId: id, participantName: id, isPlayer: false, round: 1 });
-export const creatureAttack = (f: ReturnType<typeof fight>, id: string, atk: { name: string; bonus: number; damage: string; damageType?: string; range?: number }) =>
+export const creatureAttack = (f: ReturnType<typeof fight>, id: string, atk: { name: string; bonus: number; damage: string; damageType?: string; extra?: { damage: string; damageType: string }[]; range?: number }) =>
   resolveCreatureAttack(SLUG, f.z[id]!, f.z[id]!.creature!, atk as never, f.aria, dungeon.positions!, dungeon.positions!.Aria);
 /** Answers the next reaction offer with `key`, remembering what was offered. */
 export const answerReaction = (key: string) => {

@@ -1,5 +1,7 @@
 import type { EnemyRole, EnemyStatBlock, PartyMeasure } from "../types/combat.ts";
 import type { EncounterGroup, RosterVariant } from "../types/dungeon.ts";
+import { attackAverage, attackDamages, wardCut } from "./attackDamage.ts";
+import { diceAverage } from "./magicItemPoints.ts";
 import { DIFFICULTY_LABELS, type GmDifficulty, type GmUnit, type GmUnitPrice, type GmUnitUpgrades } from "../types/gmEncounter.ts";
 
 // The threat a body brings against a party, in points of the party's pool, and the purses a fight and each of its
@@ -148,13 +150,24 @@ export function crSpace(cr: number): { hp: number; ac: number; bonus: number; dc
   };
 }
 
+/**
+ * The CR whose plain monster (crSpace) would threaten this party as much: what it deals them a turn for as long as it
+ * stands, hit chances in - what its points are spent on, so everything that raises its threat raises its CR. A GM's creatures
+ * and bosses (Encounter Design) read theirs here; a full-AI one's is crOf / effectiveCr, its HP and damage alone, which
+ * dungeon XP is paced on (this pays about half at level 1 and near double at level 10, 2026-12-17).
+ */
+export function threatCr(threat: number, p: PartyMeasure, min = 0): number {
+  const off = (cr: number) => { const s = crSpace(cr); return Math.abs(Math.log(Math.max(0.001, threat) / (s.dpr * hitOn(s.bonus, p.ac) * s.hp / (p.dpr * hitOn(p.hit, s.ac))))); };
+  return CR_XP.map(([cr]) => cr).filter(cr => cr >= min).reduce((a, b) => (off(b) < off(a) ? b : a));
+}
+/** A GM's ordinary creature's CR (threatCr). */
+export const unitCr = (n: GroupNumbers, p: PartyMeasure) => threatCr(bodyTurn(n, p) * bodyKill(n, p), p);
+
 /** The CR its numbers match (crSpace), so XP, parley and loot read what it really is. */
 export function crOf(n: GroupNumbers): number {
   const off = (cr: number) => { const s = crSpace(cr); return Math.abs(Math.log(n.hp / s.hp)) + Math.abs(Math.log(Math.max(1, n.round) / Math.max(1, s.dpr))); };
   return CR_XP.map(([cr]) => cr).reduce((a, b) => (off(b) < off(a) ? b : a));
 }
-
-const avg = (f: string) => [...f.matchAll(/(\d*)d(\d+)|([+-]?\d+)/g)].reduce((t, m) => t + (m[2] ? (Number(m[1] || 1) * (Number(m[2]) + 1)) / 2 : Number(m[3] ?? 0)), 0);
 
 /**
  * A template's stats against what its CR expects (crSpace), each on its own — tough but easy to hit is HP high and AC
@@ -163,7 +176,7 @@ const avg = (f: string) => [...f.matchAll(/(\d*)d(\d+)|([+-]?\d+)/g)].reduce((t,
 export function weightsOf(b: Pick<EnemyStatBlock, "cr" | "hp" | "ac" | "attacks" | "multiattack">): RosterVariant["weights"] {
   const s = crSpace(b.cr);
   const clamp = (x: number) => Math.round(Math.max(0.5, Math.min(1.5, Number.isFinite(x) ? x : 1)) * 100) / 100;
-  const best = b.attacks.reduce((t, a) => Math.max(t, avg(a.damage)), 0);
+  const best = b.attacks.reduce((t, a) => Math.max(t, attackAverage(a)), 0);
   const bonus = b.attacks.reduce((t, a) => Math.max(t, a.bonus), -Infinity);
   return {
     hp: clamp(b.hp / s.hp),
@@ -175,6 +188,17 @@ export function weightsOf(b: Pick<EnemyStatBlock, "cr" | "hp" | "ac" | "attacks"
 
 // ── A GM's unit (Encounter Design) ─────────────────────────────────────────────────────────────────────────────────
 
+/** Attacks the GM wrote, as numbers against this party: its strongest swing on average (to-hit against their AC, what their
+ * wards cut off each type taken away) made every time it swings. Its save DC moves with that swing's to-hit, as a bought one's does. */
+export function writtenNumbers(b: Pick<EnemyStatBlock, "attacks" | "multiattack">, p: PartyMeasure): Pick<GroupNumbers, "hit" | "dc" | "round" | "attacks"> {
+  const plain = p.ac - 11; // the to-hit a body has with nothing bought (groupNumbers, bossThreat toNumbers)
+  const best = b.attacks
+    .map(a => ({ hit: a.bonus, deals: attackDamages(a).reduce((t, d) => t + Math.max(0, diceAverage(d.damage) - wardCut(p.wards, d.damageType)), 0) }))
+    .reduce((x, y) => (y.deals * hitOn(y.hit, p.ac) > x.deals * hitOn(x.hit, p.ac) ? y : x), { hit: b.attacks[0]?.bonus ?? Math.round(plain), deals: 0 });
+  const attacks = Math.max(1, b.multiattack ?? 1);
+  return { hit: best.hit, dc: Math.round(p.save + 9 + best.hit - plain), round: best.deals * attacks, attacks };
+}
+
 export const UNIT_STEPS: (keyof GmUnitUpgrades)[] = ["hp", "ac", "hit", "dmg", "actions"];
 /** The fewest steps of a stat a GM's unit may take — below zero is weaker than it comes, for more budget elsewhere.
  * HP and damage scale by 1 + 0.15 a step, so -4 leaves 40% of either and never reaches zero. AC is a point a step, so
@@ -183,15 +207,23 @@ export const UNIT_STEP_MIN = -4;
 export const UNIT_AC_STEP_MIN = -40;
 /** The fewest steps `k` may take. */
 export const unitStepFloor = (k: keyof GmUnitUpgrades) => (k === "actions" ? 0 : k === "ac" ? UNIT_AC_STEP_MIN : UNIT_STEP_MIN);
-/** A unit as the shop reads it: a kind of its own, its weights from its block as written, its written actions its ladder. */
-export const optionOf = (u: GmUnit): Option => ({ variant: { id: u.id, rank: u.rank, weights: weightsOf(u.base) }, role: u.role, ladder: u.base.actions?.length ?? 0 });
+/** A unit as the shop reads it: a kind of its own, its weights from its block (its attacks' held where they were once the
+ * GM writes them), its written actions its ladder. */
+export const optionOf = (u: GmUnit): Option => ({ variant: { id: u.id, rank: u.rank, weights: { ...weightsOf(u.base), ...u.attackWeights } }, role: u.role, ladder: u.base.actions?.length ?? 0 });
 /** What it bought, with every action written for it in use — writing one is buying one. */
 export const upgradesOf = (u: GmUnit): GmUnitUpgrades => ({ ...u.upgrades, actions: u.base.actions?.length ?? 0 });
-export const unitNumbers = (u: GmUnit, p: PartyMeasure) => groupNumbers({ upgrades: upgradesOf(u) }, optionOf(u), p);
+/** A unit's numbers with `had` bought. Written attacks are what they are: no cap, and to-hit and damage steps don't apply. */
+function numbersWith(u: GmUnit, had: GmUnitUpgrades, p: PartyMeasure): GroupNumbers {
+  const n = groupNumbers({ upgrades: had }, optionOf(u), p);
+  if (!u.written) return n;
+  const w = writtenNumbers(u.base, p);
+  return { ...n, ...w, actionDamage: Math.min(w.round * 1.25, TURN_CAP * p.heroHp) };
+}
+export const unitNumbers = (u: GmUnit, p: PartyMeasure) => numbersWith(u, upgradesOf(u), p);
 
 /** One ordinary (not boss) unit against its own purse: what one body spends, what each next step adds, its numbers and CR. */
 export function priceUnit(u: GmUnit, p: PartyMeasure, partyPool: number, tier: Tier): GmUnitPrice {
-  const o = optionOf(u), n = groupNumbers({ upgrades: upgradesOf(u) }, o, p), spent = unitThreat(n, p, partyPool), had = upgradesOf(u);
-  const next = Object.fromEntries(UNIT_STEPS.map(k => [k, unitThreat(groupNumbers({ upgrades: { ...had, [k]: had[k] + 1 } }, o, p), p, partyPool) - spent])) as GmUnitPrice["next"];
-  return { budget: unitPurse(o, p, partyPool, tier), spent, next, numbers: { hp: n.hp, ac: n.ac, hit: n.hit, dc: n.dc, attacks: n.attacks, round: Math.round(n.round) }, cr: crOf(n) };
+  const o = optionOf(u), n = unitNumbers(u, p), spent = unitThreat(n, p, partyPool), had = upgradesOf(u);
+  const next = Object.fromEntries(UNIT_STEPS.map(k => [k, unitThreat(numbersWith(u, { ...had, [k]: had[k] + 1 }, p), p, partyPool) - spent])) as GmUnitPrice["next"];
+  return { budget: unitPurse(o, p, partyPool, tier), spent, next, numbers: { hp: n.hp, ac: n.ac, hit: n.hit, dc: n.dc, attacks: n.attacks, round: Math.round(n.round) }, cr: unitCr(n, p) };
 }

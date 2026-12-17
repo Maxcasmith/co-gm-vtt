@@ -4,7 +4,7 @@ import { Button } from '../components/Button/Button.tsx';
 interface Props {
   setbacks: Setback[];
   onChange: (setbacks: Setback[]) => void;
-  /** The AI turns one setback's words into the game's commands; absent while the Dungeons switch is off. */
+  /** The AI turns one setback's words into the game's commands; absent while Encounters and Bosses is off. */
   onAiCommands?: (index: number) => void;
 }
 

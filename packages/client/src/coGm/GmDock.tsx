@@ -5,6 +5,7 @@ import { Button } from '../components/Button/Button.tsx';
 import { GM_WINDOWS, GM_WINDOW_COMPONENT, NOT_FOLLOWED, loadLayout, openWindow, resetLayout, saveLayout, titleOf, type GmWindowId } from './gmWindows.ts';
 import GmInfo from './GmInfo.tsx';
 import '../styles/gm-dock.css';
+import '../styles/gm-ai.css';
 
 /** A window's content: its main area (a map, a grid, a designer) and its tools — what the seat's right sidebar held
  * for that tab. While the Context window is showing, a window's tools are there instead. */
@@ -87,6 +88,14 @@ function tabsFollowShape(group: DockviewGroupPanel) {
   return group.api.onDidDimensionsChange(() => fitTabs(group));
 }
 
+/** A screen this narrow opens the AI window over all of it: docked, it would be a sliver. */
+const PHONE_WIDTH = 640;
+/** Shown as a modal dialog: the browser keeps the focus in it, closes it on Escape and gives the focus back after. */
+const asModal = (el: HTMLDialogElement | null) => {
+  if (!el || el.open) return;
+  if (el.showModal) el.showModal(); else el.setAttribute('open', ''); // jsdom has no showModal
+};
+
 interface Props {
   campaignId: string;
   bodies: Bodies;
@@ -103,6 +112,7 @@ export default function GmDock({ campaignId, bodies, onApi, onShowing }: Props) 
   const showingRef = useRef(onShowing);
   showingRef.current = onShowing;
   const [showing, setShowing] = useState<GmWindowId[]>([]);
+  const [overAll, setOverAll] = useState(false);
   // The window whose tools the Context window shows: the tab picked last that has any, as the old right sidebar did.
   const [followed, setFollowed] = useState<GmWindowId | null>(null);
   const bodiesRef = useRef(bodies);
@@ -138,11 +148,16 @@ export default function GmDock({ campaignId, bodies, onApi, onShowing }: Props) 
     onApi(api, follow);
   };
 
+  const pickWindow = (id: GmWindowId) => {
+    if (id === 'ai' && window.innerWidth <= PHONE_WIDTH) setOverAll(true);
+    else if (apiRef.current) openWindow(apiRef.current, id);
+  };
+
   return (
     <Dock.Provider value={{ bodies, context }}>
       <div className="gm-dock-bar">
         <select className="gm-windows-menu" aria-label="Open a window" value=""
-          onChange={e => apiRef.current && openWindow(apiRef.current, e.target.value as GmWindowId)}>
+          onChange={e => pickWindow(e.target.value as GmWindowId)}>
           <option value="">Windows…</option>
           {GM_WINDOWS.map(w => <option key={w.id} value={w.id}>{w.title}</option>)}
         </select>
@@ -156,6 +171,15 @@ export default function GmDock({ campaignId, bodies, onApi, onShowing }: Props) 
         onPointerUpCapture={e => { if ((e.target as HTMLElement).closest('.dv-tab')) setTimeout(letGoOfTab); }}>
         <DockviewReact theme={themeAbyss} components={COMPONENTS} onReady={e => ready(e.api)} />
       </div>
+      {overAll && (
+        <dialog ref={asModal} className="gm-full" aria-label={titleOf('ai')} onClose={() => setOverAll(false)}>
+          <header className="gm-full-head">
+            <h2>{titleOf('ai')}</h2>
+            <Button variant="outline" onClick={() => setOverAll(false)}>Close</Button>
+          </header>
+          <div className="gm-full-body">{bodies.ai?.tools}</div>
+        </dialog>
+      )}
     </Dock.Provider>
   );
 }

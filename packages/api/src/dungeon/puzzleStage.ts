@@ -11,6 +11,7 @@ import { getFeatureProviderOr, type StoryProviderAdapter } from '../providers/in
 import { getConfig, listCharacters, readPuzzleTemplates } from '../storage.ts';
 import { partyKit, partySilverBullets, silverBulletLog, SILVER_BULLETS_ON } from './puzzleBypass.ts';
 import { focused, parseLlmJson } from '../utils/llmJson.ts';
+import { aiOnFor } from '../coGm/gate.ts';
 import { logDebug } from '../logger.ts';
 import { stageContext, type DoorPlan, type Placement, type PlanRoom, type Skeleton, type StageContext, type PhaseDesign } from './manifestStages.ts';
 import { gamePuzzles, markPuzzleUsed } from './puzzlePool.ts';
@@ -238,6 +239,8 @@ export interface WrittenPuzzle { draft: PuzzleDraft; difficulty: PuzzleDifficult
  * whose call fails is dropped with the ones before it (the chain starts again after it); a failed core, or no anchor,
  * means no puzzle. */
 export async function writePuzzle(c: StageContext, s: Skeleton, phases: PhaseDesign[], plan: PlanRoom[], doors: DoorPlan[], placement: Placement, a: StoryProviderAdapter, onToken: (t: string) => void, progress: (stage: string) => void, campaignId?: string, models: { clues?: StoryProviderAdapter; solver?: StoryProviderAdapter } = {}): Promise<WrittenPuzzle | null> {
+  // A co-GM game with Puzzles off: the place is built without one.
+  if (campaignId && !aiOnFor(campaignId, 'puzzleDesign')) return null;
   const anchor = pickAnchor(s, plan, doors, placement);
   if (!anchor) { logDebug('[puzzle] nothing in this story to guard — no puzzle'); return null; }
   progress('Setting the puzzle…');

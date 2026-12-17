@@ -61,8 +61,10 @@ export default function TownEditor({ campaignId, platform, map, town, hand, setH
   useEffect(() => setPremise(null), [hand.selected, town?.slug]);
 
   const edit = (ops: TownOp[]) => { if (town && ops.length) send('gm:town:edit', { slug: town.slug, ops }); };
+  const stood = town?.town.npcs?.find(n => n.slug === hand.npc);
   const picked = town && hand.selected !== null ? town.town.buildings[hand.selected] : undefined;
-  // Ctrl+Z (Cmd+Z) undoes the town's last edit; Delete (or Backspace) knocks down the picked building. Not while typing.
+  // Ctrl+Z (Cmd+Z) undoes the town's last edit; Delete (or Backspace) knocks down the picked building, or takes the
+  // picked person's token off. Not while typing.
   useEffect(() => {
     if (!town) return;
     const onKey = (e: KeyboardEvent) => {
@@ -70,6 +72,10 @@ export default function TownEditor({ campaignId, platform, map, town, hand, setH
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         send('gm:town:undo', { slug: town.slug });
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && stood) {
+        e.preventDefault();
+        send('gm:town:edit', { slug: town.slug, ops: [{ op: 'unnpc', npc: stood.slug }] });
+        setHand({ npc: null });
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && hand.selected !== null) {
         e.preventDefault();
         send('gm:town:edit', { slug: town.slug, ops: [{ op: 'unbuild', at: hand.selected }] });
@@ -78,7 +84,7 @@ export default function TownEditor({ campaignId, platform, map, town, hand, setH
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [town, hand.selected, send, setHand]);
+  }, [town, hand.selected, stood, send, setHand]);
   const run = async (job: () => Promise<void>) => {
     setBusy(true); setError(null);
     try { await job(); } catch (err) { setError(err instanceof Error ? err.message : String(err)); } finally { setBusy(false); }
@@ -125,9 +131,19 @@ export default function TownEditor({ campaignId, platform, map, town, hand, setH
               {POI_MARKS.map(m => <option key={m} value={m}>{title(m)}</option>)}
             </Select>
           )}
-          {hand.tool === 'select' && !picked && <p className="gm-hint">Click a building to pick it; drag it to move it, its corners to resize, the dot to turn it. Delete knocks it down; Ctrl+Z undoes any change.</p>}
+          {hand.tool === 'select' && !picked && !stood && <p className="gm-hint">Click a building to pick it; drag it to move it, its corners to resize, the dot to turn it. Delete knocks it down; Ctrl+Z undoes any change. Drag a person here from Folders to stand them in the street, or onto a building to put them in it.</p>}
           {hand.tool === 'building' && <p className="gm-hint">Drag out a building, or click for a house-sized one.</p>}
 
+          {stood && (
+            <section className="gm-panel" aria-label="Picked person">
+              <h3 className="gm-panel-title">{people.find(p => p.slug === stood.slug)?.name ?? stood.slug}</h3>
+              <label className="gm-row">
+                <input type="checkbox" aria-label="Hidden" checked={!!stood.hidden} onChange={e => edit([{ op: 'npc:hide', npc: stood.slug, hidden: e.target.checked }])} /> Hidden
+              </label>
+              <p className="gm-hint">Players see “Someone” until one of them knows this person.</p>
+              <Button size="sm" variant="outline" color="danger" onClick={() => { edit([{ op: 'unnpc', npc: stood.slug }]); setHand({ npc: null }); }}>Remove</Button>
+            </section>
+          )}
           {picked && hand.selected !== null && (
             <div className="gm-panel" aria-label="Picked building">
               <Select label="Place in it" value={picked.place ?? ''} onChange={e => edit([{ op: 'assign', at: hand.selected!, place: e.target.value || null }])}>

@@ -28,6 +28,7 @@ const PHYSICAL = ['bludgeoning', 'piercing', 'slashing'];
 
 export class DamageResistanceHook extends Hook<'beforeDamage'> {
   readonly stage = 'beforeDamage' as const;
+  override readonly perType = true;
   private readonly damageType: string | undefined;
   private readonly spellName: string | undefined;
   private readonly mode: 'resistance' | 'vulnerability' | 'immunity' | 'reduceFlat';

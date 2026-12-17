@@ -115,7 +115,7 @@ const sameTalk = (a: string, b: string) => a.replace(/^### (Day \d+), [\d:]+ [AP
 /** `lines`: what to read instead of the chat since the NPC's cursor — a voice session's lines around them (discord/voiceTriage.ts). */
 export async function digestNpc(cid: string, npcSlug: string, npcName: string, participants: string[], audience: ChatAudience, lines?: ChatPayload[]): Promise<void> {
   const config = await getConfig();
-  if (!hasFeatureProvider(config, 'sessionTriage')) return;
+  if (!hasFeatureProvider(config, 'sessionTriage', 'npcMemories')) return;
   const since = (await readEntityMeta(cid, 'npc', npcSlug)).lastDigestAt ?? 0;
   const fresh = lines ?? (await readChatContext(cid, audience)).filter((m: ChatPayload) => m.timestamp > since).slice(-CHAT_WINDOW);
   if (!fresh.length) return;
@@ -131,7 +131,7 @@ export async function digestNpc(cid: string, npcSlug: string, npcName: string, p
   const prior = last && sameTalk(headerOf(last), header) ? last.split('\n').slice(1).join('\n').trim() : null;
 
   const transcript = fresh.map(m => `[${m.senderName}]: ${m.text}`).join('\n');
-  const raw = await planningStream(cid, 'npcDigest', `Remembering ${npcName}`, getFeatureProvider(config, 'sessionTriage'), buildNpcDigestPrompt(npcName, participants, transcript, prior));
+  const raw = await planningStream(cid, 'npcDigest', `Remembering ${npcName}`, getFeatureProvider(config, 'sessionTriage', 'npcMemories'), buildNpcDigestPrompt(npcName, participants, transcript, prior));
   const { summary } = parseLlmJson<{ summary?: string }>(raw);
   if (!summary?.trim()) return;
 

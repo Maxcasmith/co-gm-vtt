@@ -4,7 +4,7 @@ import type { StoryProviderAdapter } from '@/providers/index.ts';
 import { focused } from '@/utils/llmJson.ts';
 import { ROLE_TEMPLATES } from '@/combat/ai/roleTemplates.ts';
 import { resolveCreatures } from './creatureResolve.ts';
-import { bossAttacks, enemyAction } from './bossKit.ts';
+import { bossAttacks, enemyAction, EXTRA_DAMAGE } from './bossKit.ts';
 import { weightsOf } from 'shared';
 import { stageContext, type Skeleton, type StageContext } from './manifestStages.ts';
 import { TEMPERAMENT_FIELD } from './manifest.ts';
@@ -113,7 +113,7 @@ It fights as ${role}: ${t.description}
 ${t.generationPrompt}
 
 YOUR JOB: how ${v.name} fights as ${role} — its own moves, made from what it is, never generic ("Strike", "Slam" alone).
-- "attacks": 1-2 attacks that suit ${role}, each {"name", "damage": dice, "damageType", "range": feet, only for a ranged attack}.
+- "attacks": 1-2 attacks that suit ${role}, each {"name", "damage": dice, "damageType", "range": feet, only for a ranged attack}. ${EXTRA_DAMAGE}
 - "actions": ${castsIn(role) ? `the 1-2 actions ${role} is nothing without, as the guidance above says` : 'none — answer []'}.
 - "upgrades": up to ${LADDER} more actions it could learn as it grows stronger, in order — the first is the one it gains first. Each new, never one of the above again.
 The game sets every number (to-hit, damage, DC) for the party it meets: write dice for their shape only.

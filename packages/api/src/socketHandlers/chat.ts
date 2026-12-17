@@ -225,7 +225,7 @@ export function registerChatHandlers(ctx: JoinContext): void {
               // pays its own cost; only "other" — a stunt, the room, talk — reaches the improvised resolver below.
               if (char) {
                 const improv = getFeatureProvider(config, 'improvisedResolution');
-                const commands = await classifyCombatAction(getFeatureProviderOr(config, 'actionClassifier', improv), buildCombatScene(encounter, char), recent, text);
+                const commands = await classifyCombatAction(getFeatureProviderOr(config, 'actionClassifier', improv, 'improvisedActions'), buildCombatScene(encounter, char), recent, text);
                 if (commands[0]?.cmd !== 'other') {
                   await runCombatCommands(campaignId, encounter, char.id, commands,
                     reason => socket.emit('combat:attack:blocked', { reason }),

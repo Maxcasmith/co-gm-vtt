@@ -3,9 +3,10 @@
 // an NPC token beside the place, drawn like a player's — no marker, nothing says "event": the party sees someone in the
 // street and can go and look. Inside a house it stays theatre of the mind (the planner gives no one outside).
 import type { TownGrid, TownMap, TownState, WorldMapState } from 'shared';
-import { townNeighbours, townZoneAt } from 'shared';
+import { townCellOf, townNeighbours, townZoneAt } from 'shared';
 import { readEntity, readEntityMeta } from './storage.ts';
 import { npcMet } from './worldMap.ts';
+import { npcLook } from './coGm/npcTokens.ts';
 import { gridOf } from './townZones.ts';
 import { hubOf } from './townMap.ts';
 import { logError } from './logger.ts';
@@ -25,15 +26,24 @@ export function cellsNear(grid: TownGrid, from: Cell, n: number, taken: Set<stri
   return out;
 }
 
-/** The figures standing in `settlement` now, as tokens: beside their place's door, named once the party has met them. */
+/** The figures standing in `settlement` now, as tokens: beside their place's door, named once the party has met them —
+ * and the people a co-GM game's GM stood in its streets (coGm/npcTokens.ts), where they were put, the hidden ones left out. */
 export async function townFigures(cid: string, map: WorldMapState, town: TownMap, settlement: string): Promise<NonNullable<TownState['figures']>> {
   try {
     // A room inside an inn stands them outside the inn.
     const here = (map.figures ?? []).map(f => ({ ...f, hub: hubOf(map, settlement, f.place) })).filter(f => f.hub);
-    if (!here.length) return [];
+    const stood = (town.npcs ?? []).filter(n => !n.hidden && !here.some(f => f.npcs.includes(n.slug)));
+    if (!here.length && !stood.length) return [];
     const grid = gridOf(cid, town);
     const taken = new Set(Object.values(town.positions ?? {}).map(p => `${p.gx},${p.gy}`));
     const out: NonNullable<TownState['figures']> = [];
+    for (const n of stood) {
+      const look = await npcLook(cid, n.slug);
+      if (!look) continue;
+      const cell = townCellOf(grid, n);
+      taken.add(`${cell.gx},${cell.gy}`);
+      out.push({ name: look.known ? look.name : 'Someone', ...(look.portrait ? { portrait: look.portrait } : {}), ...cell });
+    }
     for (const f of here) {
       const b = town.buildings.findIndex(x => x.place === f.hub);
       const door = grid.zones.find(z => z.kind === 'door' && z.building === b);

@@ -16,6 +16,7 @@ import { isPartySide, onPartySide } from '../dungeon/narrateEvents.ts';
 import { holdingTalker, hostilityOf, HOSTILITY_MAX } from '../dungeon/hostility.ts';
 import { feelingsOf } from './npcMemory.ts';
 import { toSlug } from '../combat/dice.ts';
+import { aiOnFor } from '../coGm/gate.ts';
 import { withUsageTags } from '../usage.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { logDebug, logError } from '../logger.ts';
@@ -305,7 +306,7 @@ const seen = new Map<string, number>();
  * leaves) instead of the exploring one.
  */
 export async function directDungeon(cid: string, dungeon: Dungeon, players: string[], chat: ChatPayload[], provider: StoryProviderAdapter, force = false, talkingWith?: string): Promise<string[]> {
-  if (!dungeon.questlines?.some(isOpenLine)) return [];
+  if (!aiOnFor(cid, 'dungeonDirector') || !dungeon.questlines?.some(isOpenLine)) return [];
   const key = `${cid}:${dungeon.id}`;
   const prev = running.get(key) ?? Promise.resolve();
   const run = prev.catch(() => undefined).then(async () => {

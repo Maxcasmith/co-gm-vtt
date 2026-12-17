@@ -48,6 +48,8 @@ export interface GmBossDraft {
   bought: Record<BossBrick, number>;
   party: BossParty;
   weakness?: BossWeakness;
+  /** Its attacks and attacks a turn are the GM's: played and priced as they stand. Absent = fitted to what it bought. */
+  written?: true;
 }
 
 /** The parts the AI helper can write, one at a time (api coGm/bossAi.ts). */

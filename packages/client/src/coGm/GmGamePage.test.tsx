@@ -1,7 +1,7 @@
 // The GM's view of a co-GM game: everything said at the table, the Tag VDM button, the AI switches, a line to speak
 // as the Game Master, and Start/End Session.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AI_GROUPS_OFF, type EnemyStatBlock } from 'shared';
 import { dispatch } from '../events.ts';
@@ -108,6 +108,15 @@ describe('GM view', () => {
     platform = 'web';
     renderPage();
     await waitFor(() => expect(ioMock).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ auth: { campaignId: 'ashen-vale', gm: true }, withCredentials: true })));
+  });
+
+  it('reads the people and places again when someone is put somewhere', async () => {
+    renderPage();
+    const reads = (kind: string) => calls.filter(c => c.url.endsWith(`/gm/world/${kind}`)).length;
+    await waitFor(() => expect(reads('npc')).toBeGreaterThan(0));
+    const before = [reads('npc'), reads('location')];
+    serverSends('gm:npcs:changed', {});
+    await waitFor(() => { expect(reads('npc')).toBeGreaterThan(before[0]!); expect(reads('location')).toBeGreaterThan(before[1]!); });
   });
 
   it('shows the table so far, then each new line with who said it', () => {
@@ -360,15 +369,15 @@ describe('GM view', () => {
     const user = userEvent.setup();
     renderPage();
     const tabs = () => screen.getAllByRole('tab').map(t => t.getAttribute('aria-label'));
-    // Every window in the default layout, the Party the last added (2026-12-16).
-    expect(tabs()).toHaveLength(16);
+    // Every window in the default layout, AI the last added (2026-12-17).
+    expect(tabs()).toHaveLength(17);
     await user.click(within(screen.getByRole('tab', { name: 'Magic Items' })).getByRole('button'));
     expect(tabs()).not.toContain('Magic Items');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Open a window' }), 'Magic Items');
     expect(screen.getByRole('tab', { name: 'Magic Items' })).toHaveAttribute('aria-selected', 'true');
     await user.click(within(screen.getByRole('tab', { name: 'Scenes' })).getByRole('button'));
     await user.click(screen.getByRole('button', { name: 'Reset Layout' }));
-    expect(tabs()).toHaveLength(16);
+    expect(tabs()).toHaveLength(17);
     expect(screen.getByRole('tab', { name: 'Game' })).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -384,7 +393,7 @@ describe('GM view', () => {
     expect(document.querySelector('[data-window="context"] .gm-context-title')).toHaveTextContent('World Map');
     // NPCs and Factions has its forms in itself, its AI tools in Context (here off: it says so).
     await openTab(user, 'NPCs and Factions');
-    await waitFor(() => expect(within(document.querySelector<HTMLElement>('[data-window="context"]')!).getByText(/The AI is off for World Building and Images/)).toBeInTheDocument());
+    await waitFor(() => expect(within(document.querySelector<HTMLElement>('[data-window="context"]')!).getByText(/The AI is off for NPCs, Factions and Creature Portraits/)).toBeInTheDocument());
     expect(inWindow('npcs', 'Factions')).not.toBeNull();
     await openTab(user, 'World Map');
     await user.click(within(screen.getByRole('tab', { name: 'Context' })).getByRole('button'));
@@ -449,14 +458,31 @@ describe('GM view', () => {
     expect(sentOf('gm:scene:table')).toEqual([{ track: 'blue', sceneId: 'crypt' }]);
   });
 
-  it('flips an AI switch', async () => {
+  it('switches a section and an area in the AI window, and has no AI button on the bar', async () => {
     const user = userEvent.setup();
     renderPage();
     serverSends('gm:state', { vdmTagged: false, ai: { ...AI_GROUPS_OFF, voices: true } });
-    await user.click(screen.getByRole('button', { name: 'AI Switches' }));
-    expect(screen.getByRole('button', { name: 'Voices' })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getByRole('button', { name: 'Narration' }));
+    expect(screen.queryByRole('button', { name: /AI Switches/ })).toBeNull();
+    await openTab(user, 'AI');
+    expect(screen.getByRole('switch', { name: 'Voices' })).toBeChecked();
+    await user.click(screen.getByRole('switch', { name: 'Narration' }));
     expect(sentOf('gm:ai')).toEqual([{ group: 'narration', on: true }]);
+    await user.click(screen.getByRole('button', { name: /World Building/ }));
+    await user.click(screen.getByRole('switch', { name: 'NPCs' }));
+    expect(sentOf('gm:ai:area')).toEqual([{ area: 'npcs', on: false }]);
+  });
+
+  it('opens the AI window over the whole screen on a phone, and closes it', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('innerWidth', 375);
+    renderPage();
+    serverSends('gm:state', { vdmTagged: false, ai: AI_GROUPS_OFF });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Open a window' }), 'ai');
+    const full = screen.getByRole('dialog', { name: 'AI' });
+    await user.click(within(full).getByRole('switch', { name: 'Recaps' }));
+    expect(sentOf('gm:ai')).toEqual([{ group: 'recaps', on: true }]);
+    await user.click(within(full).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'AI' })).toBeNull();
   });
 
   it('speaks to the table as the Game Master, and never sends a blank line', async () => {
@@ -647,5 +673,21 @@ describe('GM view: running a fight', () => {
     await user.type(screen.getByRole('combobox', { name: 'Item' }), 'Rope');
     await user.click(screen.getByRole('button', { name: 'Give' }));
     expect(sentOf('gm:give')).toEqual([{ player: 'Aria', item: 'Rope' }]);
+  });
+});
+
+describe('NPC tokens', () => {
+  const crypt = { id: 'crypt', name: 'Crypt', width: 8, height: 8, cells: [], rooms: [], entities: [], positions: {} };
+  it('a person dropped on the table\'s map is stood there', async () => {
+    renderPage();
+    serverSends('dungeon:loaded', crypt);
+    await waitFor(() => expect(map.props?.dungeon).toMatchObject({ id: 'crypt' }));
+    const gm = map.props!.gm as { cameraRef: { current: unknown } };
+    gm.cameraRef.current = { toScreen: () => ({ x: 0, y: 0 }), cellPx: () => 50 };
+    const box = document.querySelector('.gm-map')!;
+    const drop = createEvent.drop(box, { dataTransfer: { types: ['application/x-gm-npc'], getData: () => 'odile-varn' } });
+    Object.defineProperty(drop, 'clientX', { value: 120 }); Object.defineProperty(drop, 'clientY', { value: 60 });
+    fireEvent(box, drop);
+    expect(sentOf('gm:arena:edit')).toEqual([{ mapId: 'crypt', ops: [{ op: 'place', entity: expect.objectContaining({ type: 'npc', npc: 'odile-varn', x: 2, y: 1, discovered: true }) }] }]);
   });
 });

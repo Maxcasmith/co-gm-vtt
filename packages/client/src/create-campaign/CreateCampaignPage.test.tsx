@@ -28,7 +28,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const renderPage = () => render(<AppMetaProvider><CreateCampaignPage /></AppMetaProvider>);
 const next = () => screen.getByRole('button', { name: 'Next' });
-const toggle = (label: string) => screen.getByRole('button', { name: label });
+const toggle = (label: string) => screen.getByRole('switch', { name: label });
 
 async function toSwitches(user: ReturnType<typeof userEvent.setup>, name = 'Ashen Vale') {
   await user.click(screen.getByRole('button', { name: /Co-GM/ }));
@@ -82,9 +82,9 @@ describe('co-GM path', () => {
     renderPage();
     await toSwitches(user);
     expect(screen.getByRole('heading', { level: 1, name: 'Pick Your AI Help' })).toBeInTheDocument();
-    const switches = screen.getAllByRole('button', { pressed: false }).filter(b => b.classList.contains('settings-toggle'));
-    expect(switches).toHaveLength(9);
-    expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0);
+    // The nine sections; their areas are folded away.
+    expect(screen.getAllByRole('switch', { checked: false })).toHaveLength(9);
+    expect(screen.queryAllByRole('switch', { checked: true })).toHaveLength(0);
   });
 
   it('makes the game with the picked switches, and never asks for generation', async () => {
@@ -92,15 +92,18 @@ describe('co-GM path', () => {
     renderPage();
     await toSwitches(user);
     await user.click(toggle('Narration'));
-    expect(toggle('Narration')).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle('Narration')).toBeChecked();
+    await user.click(screen.getByRole('button', { name: /^.?Narration/ }));
+    await user.click(toggle('Room Descriptions'));
     await user.click(screen.getByRole('button', { name: 'Create Game' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Enter the Lobby' })).toBeInTheDocument());
 
     const made = calls.find(c => c.url.endsWith('/api/campaigns/co-gm'))!;
     expect(made.init?.method).toBe('POST');
-    const body = JSON.parse(String(made.init?.body)) as { name: string; ai: Record<string, boolean> };
+    const body = JSON.parse(String(made.init?.body)) as { name: string; ai: Record<string, boolean>; aiOff: string[] };
     expect(body.name).toBe('Ashen Vale');
     expect(body.ai.narration).toBe(true);
+    expect(body.aiOff).toEqual(['roomDescriptions']);
     expect(Object.entries(body.ai).filter(([g]) => g !== 'narration').every(([, on]) => on === false)).toBe(true);
     expect(calls.some(c => /\/api\/campaigns\/(generate|concepts)/.test(c.url))).toBe(false);
     // Nothing is generated: the done screen must not say it is.

@@ -26,15 +26,21 @@ export interface GmUnit {
   rank: GmUnitRank;
   role: GmUnitRole;
   /** Its stat block as written — name, look, portrait, ability scores, attacks, actions. Its HP, AC, to-hit and damage
-   * are the engine's, from what it bought, priced for the party at fight time. */
+   * are the engine's, from what it bought, priced for the party at fight time, unless `written`. */
   base: EnemyStatBlock;
+  /** Its attacks and attacks a turn are the GM's, played and priced as they stand in `base` (a boss's too). Absent =
+   * fitted: the engine sets them from what it bought, and they grow with the party. */
+  written?: true;
+  /** The to-hit and damage weights (rules/threat.ts weightsOf) it had when the GM first wrote its attacks: its budget
+   * stays on these, so an attack written stronger never pays for itself. */
+  attackWeights?: Pick<RosterVariant["weights"], "hit" | "dmg">;
   upgrades: GmUnitUpgrades;
   /** A boss: what it bought brick by brick from the boss pool, and its weakness (the boss builder's draft — its
    * block is `base`, its party the encounter's). Always one of it. */
   boss?: GmUnitBoss;
 }
 
-export type GmUnitBoss = Omit<GmBossDraft, "boss" | "party">;
+export type GmUnitBoss = Omit<GmBossDraft, "boss" | "party" | "written">;
 
 export interface GmEncounter {
   id: string;

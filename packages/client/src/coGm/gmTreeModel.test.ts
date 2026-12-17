@@ -1,7 +1,7 @@
 // The folder tree's shape (GmTree.tsx): nested folders first then items, a search, and the rows on screen.
 import { describe, expect, it } from 'vitest';
 import type { GmTree } from 'shared';
-import { buildTree, onlyKind, visibleRows, type TreeNode } from './gmTreeModel.ts';
+import { buildTree, kindForFolder, onlyKind, visibleRows, type TreeNode } from './gmTreeModel.ts';
 
 const TREE: GmTree = {
   folders: ['Act 1/Ashford', 'Act 1', 'Bestiary'],
@@ -34,5 +34,15 @@ describe('the folder tree', () => {
   it('keeps one kind, and only the folders on the way to it', () => {
     expect(onlyKind(TREE, 'scene')).toEqual({ folders: ['Act 1'], items: [TREE.items[2]] });
     expect(onlyKind(TREE, 'npc').folders).toEqual(['Act 1/Ashford', 'Act 1']);
+  });
+
+  it("picks Create's kind from the kind's own folder (renamed, or one inside it), else the one kind in it", () => {
+    const tree: GmTree = { ...TREE, defaults: { npc: 'Cast', faction: 'Cast/Houses', quest: 'Quests', encounter: '' } };
+    expect(kindForFolder(tree, 'Cast')).toBe('npc');
+    expect(kindForFolder(tree, 'Cast/Villains')).toBe('npc');
+    expect(kindForFolder(tree, 'Cast/Houses/Minor')).toBe('faction');
+    expect(kindForFolder(tree, 'Act 1')).toBe('scene');
+    // Mixed, empty, a record's folder, the top: nothing to go on.
+    for (const folder of ['Act 1/Ashford', 'Bestiary', 'Quests', '']) expect(kindForFolder(tree, folder)).toBeUndefined();
   });
 });

@@ -229,7 +229,7 @@ export interface DrawTownInput {
   tokens: Array<{ name: string; at: TownPoint; colour: string; img?: HTMLImageElement | undefined }>;
   /** People in the streets (TownState.figures): a token each, like a player's, with a plain ring; the hovered one's
    * name shows. */
-  figures?: Array<{ name: string; at: TownPoint; img?: HTMLImageElement | undefined }> | undefined;
+  figures?: Array<{ name: string; at: TownPoint; img?: HTMLImageElement | undefined; /** Hidden from players: the GM's map only. */ faded?: boolean | undefined }> | undefined;
   litFigure?: number | undefined;
   tone?: GenreTone | undefined;
   hour?: number | undefined;
@@ -581,11 +581,13 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, grid, sho
   const figureBoxes: TownDrawn['figures'] = [];
   figures.forEach((f, i) => {
     const at = toScreen(cam, width, height, f.at);
-    ctx.beginPath();
-    ctx.arc(at.x, at.y, r + 2, 0, Math.PI * 2);
-    ctx.fillStyle = FIGURE_RING;
-    ctx.fill();
-    drawToken(ctx, at.x, at.y, (f.name[0] ?? '?').toUpperCase(), f.name, FIGURE_RING, r, i === litFigure, 1, f.img);
+    if (!f.faded) {
+      ctx.beginPath();
+      ctx.arc(at.x, at.y, r + 2, 0, Math.PI * 2);
+      ctx.fillStyle = FIGURE_RING;
+      ctx.fill();
+    }
+    drawToken(ctx, at.x, at.y, (f.name[0] ?? '?').toUpperCase(), f.name, FIGURE_RING, r, i === litFigure, 1, f.img, undefined, f.faded ? { opacity: 0.45 } : undefined);
     figureBoxes.push({ x: at.x, y: at.y, r: r + 2 });
   });
   flushNameplates(ctx);

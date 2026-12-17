@@ -16,6 +16,7 @@ import { directStoryboard } from './pipeline.ts';
 import { renderFilm } from './images.ts';
 import { briefPack, campaignPackFor, characterPackFor } from './load.ts';
 import { tokenMatches } from '../characterAuth.ts';
+import { aiOffMessage } from '../coGm/gate.ts';
 import { gmSeat } from '../coGm/owner.ts';
 import { campaignAssetUrl, characterAssetUrl, scenarioSlideUrl } from '../dungeon/storyboard.ts';
 import { getStoryboardProgress } from './progress.ts';
@@ -139,7 +140,7 @@ boardRouter.post('/:id/boards/:who/write', async (req, res) => {
   const board = await boardFor(req, res);
   if (!board) return;
   const { cid, who } = board;
-  if (!aiAllowed(await getWorldMeta(cid), 'storyboardCaptions')) { res.status(400).json({ error: 'AI is off for Recaps in this game' }); return; }
+  if (!aiAllowed(await getWorldMeta(cid), 'storyboardCaptions')) { res.status(400).json({ error: aiOffMessage('captions') }); return; }
   const { material, title } = (req.body ?? {}) as { material?: unknown; title?: unknown };
   if (material !== undefined && (typeof material !== 'string' || material.length > MAX_BRIEF)) { res.status(400).json({ error: `A brief is up to ${MAX_BRIEF} characters` }); return; }
   const hero = who === GAME ? null : await getCharacter(cid, who);
@@ -164,7 +165,7 @@ boardRouter.post('/:id/boards/:who/draw', async (req, res) => {
   const board = await boardFor(req, res);
   if (!board) return;
   const { cid, who } = board;
-  if (!aiAllowed(await getWorldMeta(cid), 'storyboardImages')) { res.status(400).json({ error: 'AI is off for Images in this game' }); return; }
+  if (!aiAllowed(await getWorldMeta(cid), 'storyboardImages')) { res.status(400).json({ error: aiOffMessage('storyboardArt') }); return; }
   const config = await getConfig();
   const generate = imageFeatureOn(config, 'storyboardImages') ? imageGenerator(config, 'storyboardImages') : null;
   if (!generate) { res.status(400).json({ error: 'No image model is set up for storyboards' }); return; }

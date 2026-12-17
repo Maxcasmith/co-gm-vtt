@@ -10,7 +10,7 @@ import { useQuestEditor, type GoalDraft, type QuestDraft } from './useQuestEdito
 interface Props {
   campaignId: string;
   platform: Platform;
-  /** The game's World Building switch (or the VDM tagged in): the AI may write a quest. */
+  /** The game's Quests and Plot Hooks area (or the VDM tagged in): the AI may write a quest. */
   aiOn: boolean;
   /** A quest opened from elsewhere, until it's open here; a questline's store changing; a saved quest's record, under it
    * (GmCatalog). */

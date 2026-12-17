@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { AiGroup, CompendiumMeta, CrawlCombat, PuzzleDifficulty, SavedAdventureMeta, WorldConcept } from 'shared';
+import type { CompendiumMeta, CrawlCombat, GmState, PuzzleDifficulty, SavedAdventureMeta, WorldConcept } from 'shared';
 import { AI_GROUPS_OFF } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { Journey } from '../components/Journey/Journey.tsx';
@@ -11,7 +11,7 @@ import NameStep from './NameStep.tsx';
 import GeneratingStep from './GeneratingStep.tsx';
 import ModeStep, { type GameMode } from './ModeStep.tsx';
 import CoGmNameStep from './CoGmNameStep.tsx';
-import AiSwitches from '../coGm/AiSwitches.tsx';
+import AiSections from '../coGm/AiSections.tsx';
 import { passwordsMismatch } from './passwordUtils.ts';
 import { useAppMeta } from '../AppMetaContext.tsx';
 import { credentialsFor } from '../sessionControl.ts';
@@ -55,7 +55,7 @@ export default function CreateCampaignPage() {
   // A ?tags= hand-off is a full-AI game already described: straight to the prompts.
   const [step, setStep] = useState<Step>(initialTags.length ? 'prompts' : 'mode');
   const [mode, setMode] = useState<GameMode | null>(initialTags.length ? 'full-ai' : null);
-  const [gmAi, setGmAi] = useState<Record<AiGroup, boolean>>(AI_GROUPS_OFF);
+  const [gmAi, setGmAi] = useState<GmState>({ ai: AI_GROUPS_OFF, aiOff: [], vdmTagged: false });
   const [choice, setChoice] = useState<Choice | null>(initialTags.length ? { kind: 'type', type: 'campaign' } : null);
   const [source, setSource] = useState<Source>('new');
   const [campaignType, setCampaignType] = useState<'campaign' | 'dungeon-crawl'>('campaign');
@@ -235,7 +235,7 @@ export default function CreateCampaignPage() {
         method: 'POST',
         credentials,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: campaignName, ai: gmAi }),
+        body: JSON.stringify({ name: campaignName, ai: gmAi.ai, aiOff: gmAi.aiOff }),
       });
       const body = await res.json() as { id?: string; error?: string };
       if (!res.ok || !body.id) { setError(body.error ?? 'Could not create the game'); return; }
@@ -380,9 +380,11 @@ export default function CreateCampaignPage() {
         <div className="create-step">
           <div className="modal-header">
             <h1 className="modal-title">{titleFor('gmAi')}</h1>
-            <p className="modal-hint">All off makes a plain VTT. Change any of these from the game at any time.</p>
+            <p className="modal-hint">All off makes a plain VTT. Open a section to pick its parts. Change any of these from the game at any time.</p>
           </div>
-          <AiSwitches ai={gmAi} onChange={(group, on) => setGmAi(a => ({ ...a, [group]: on }))} />
+          <AiSections gm={gmAi}
+            onSection={(group, on) => setGmAi(g => ({ ...g, ai: { ...g.ai, [group]: on } }))}
+            onArea={(area, on) => setGmAi(g => { const off = (g.aiOff ?? []).filter(a => a !== area); return { ...g, aiOff: on ? off : [...off, area] }; })} />
         </div>
       )}
 

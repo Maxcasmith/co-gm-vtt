@@ -51,6 +51,7 @@ export * from "./magicItemText.ts";
 export { AURA_DEFS, aurasOf, paladinAuraFt, type AuraDef, type AuraEffect, type AuraTarget } from "./auras.ts";
 export * from "./enemySkill.ts";
 export { ENEMY_SKILL_CHOICE, ENEMY_SKILL_KEY } from "./classes/ranger.ts";
+export * from "./attackDamage.ts";
 export * from "./threat.ts";
 export * from "./bossThreat.ts";
 export * from "./unitPrice.ts";

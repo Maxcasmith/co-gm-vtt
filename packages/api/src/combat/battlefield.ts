@@ -199,8 +199,8 @@ async function dress(cid: string, creature: Creature): Promise<void> {
   if (!dungeon || !room || (!creature.battlefieldActions.length && !creature.setbacks.length)) return;
   try {
     const config = await getConfig();
-    if (!hasFeatureProvider(config, 'combatNarration')) return;
-    const provider = getFeatureProvider(config, 'combatNarration');
+    if (!hasFeatureProvider(config, 'combatNarration', 'bossMoments')) return;
+    const provider = getFeatureProvider(config, 'combatNarration', 'bossMoments');
     const prompt = dressPrompt(creature, roomKey(dungeon, room));
     // A small model sometimes answers for only some of them: asked once more, so none keeps a place this room hasn't got.
     for (let tries = 0; tries < 2; tries++) {
@@ -250,8 +250,8 @@ export function applyDress(creature: Creature, text: string): boolean {
 async function reword(boss: string, a: BattlefieldAction): Promise<string> {
   try {
     const config = await getConfig();
-    if (!hasFeatureProvider(config, 'combatNarration')) return a.telegraph;
-    const text = (await getFeatureProvider(config, 'combatNarration').complete(`${LIGHTING}\n\nRewrite this moment from a D&D boss fight in fresh words: ${boss} is readying ${a.name}, and the party sees it coming. Keep exactly what they can see and where it's aimed, so they know what is about to happen — but never reuse its sentences. Present tense, one or two sentences, no game mechanics. Return only the new text.\n\n${a.telegraph}`)).trim();
+    if (!hasFeatureProvider(config, 'combatNarration', 'bossMoments')) return a.telegraph;
+    const text = (await getFeatureProvider(config, 'combatNarration', 'bossMoments').complete(`${LIGHTING}\n\nRewrite this moment from a D&D boss fight in fresh words: ${boss} is readying ${a.name}, and the party sees it coming. Keep exactly what they can see and where it's aimed, so they know what is about to happen — but never reuse its sentences. Present tense, one or two sentences, no game mechanics. Return only the new text.\n\n${a.telegraph}`)).trim();
     return text || a.telegraph;
   } catch (err) {
     logError('combat/battlefield:reword', err);
@@ -399,11 +399,11 @@ async function landingOf(cid: string, creature: Creature, a: BattlefieldAction, 
   const outcome = faredLine(fared);
   try {
     const config = await getConfig();
-    if (!hasFeatureProvider(config, 'combatNarration')) return `${creature.name} unleashes ${a.name}! ${outcome}`;
+    if (!hasFeatureProvider(config, 'combatNarration', 'bossMoments')) return `${creature.name} unleashes ${a.name}! ${outcome}`;
     const dungeon = dungeonOf(cid, creature.id);
     const at = dungeon?.positions?.[creature.id];
     const room = dungeon && at ? resolveRoom(dungeon, at.gx, at.gy).room : undefined;
-    const strike = (await getFeatureProvider(config, 'combatNarration').complete(landingPrompt(creature, a, telling, room && dungeon ? roomKey(dungeon, room) : undefined))).trim();
+    const strike = (await getFeatureProvider(config, 'combatNarration', 'bossMoments').complete(landingPrompt(creature, a, telling, room && dungeon ? roomKey(dungeon, room) : undefined))).trim();
     return `${strike || `${creature.name} unleashes ${a.name}!`} ${outcome}`;
   } catch (err) {
     logError('combat/battlefield:landingOf', err);

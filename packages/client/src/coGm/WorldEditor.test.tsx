@@ -73,7 +73,7 @@ function Npcs({ aiOn }: { aiOn: boolean }) {
     <>
       <GmNpcs npcs={npcs} factions={factions} people={npcs.lists.npc} folder={null} onAll={() => {}} players={['Aria', 'Bex']} />
       {/* Its tools, as the Context window shows them. */}
-      <section aria-label="Context"><GmNpcsAi npcs={npcs} factions={factions} worldOn={aiOn} imagesOn={aiOn} /></section>
+      <section aria-label="Context"><GmNpcsAi npcs={npcs} factions={factions} npcsOn={aiOn} factionsOn={aiOn} portraitsOn={aiOn} /></section>
     </>
   );
 }

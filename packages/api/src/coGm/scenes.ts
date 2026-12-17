@@ -12,6 +12,7 @@ import { standOnFloor } from '../testBattle/fight.ts';
 import { GmRefusal } from './refusal.ts';
 import { offerScenes } from './sceneOffer.ts';
 import { showScenes } from './sceneBoard.ts';
+import { freshNpcs } from './npcTokens.ts';
 
 /** The scene as it stands on the table: live already, or read from the library and made live under its own id. */
 export async function liveScene(cid: string, sceneId: string): Promise<Dungeon> {
@@ -21,6 +22,7 @@ export async function liveScene(cid: string, sceneId: string): Promise<Dungeon> 
   if (!saved) throw new GmRefusal('No such scene');
   // A scene outlives what happens on it: never a fight's throwaway arena (the victory and leaving paths discard those).
   delete saved.arena;
+  await freshNpcs(cid, saved); // met in a session since it was last on the table
   registerDungeon(cid, saved);
   return saved;
 }

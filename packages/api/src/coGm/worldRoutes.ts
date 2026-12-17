@@ -11,6 +11,7 @@ import { isFaceGender, readFaceMap } from '../npcFaces.ts';
 import { premiseFor } from './townPremise.ts';
 import { listSettlements, saveSettlement } from './settlements.ts';
 import { editFolders, listTree } from './gmFolders.ts';
+import { syncNpc } from './npcTokens.ts';
 
 // The world editors' HTTP side (docs/CO-GM.md, chunk 3): people, places and factions as entity files, and world.md's
 // lore sections. Only the GM.
@@ -118,12 +119,21 @@ export function registerWorldRoutes(router: Router): void {
   router.post('/:id/gm/world/:kind', async (req, res) => {
     const cid = req.params.id ?? '';
     if (!(await gmOnly(cid, req, res, NOT_GM))) return;
-    try { res.json({ slug: await saveWorld(cid, worldKind(req.params.kind), req.body ?? {}) }); } catch (err) { failed(res, 'save', err); }
+    try {
+      const kind = worldKind(req.params.kind), slug = await saveWorld(cid, kind, req.body ?? {});
+      if (kind === 'npc') await syncNpc(cid, slug);
+      res.json({ slug });
+    } catch (err) { failed(res, 'save', err); }
   });
 
   router.delete('/:id/gm/world/:kind/:slug', async (req, res) => {
     const cid = req.params.id ?? '';
     if (!(await gmOnly(cid, req, res, NOT_GM))) return;
-    try { await deleteWorld(cid, worldKind(req.params.kind), req.params.slug ?? ''); res.json({ ok: true }); } catch (err) { failed(res, 'delete', err); }
+    try {
+      const kind = worldKind(req.params.kind), slug = req.params.slug ?? '';
+      await deleteWorld(cid, kind, slug);
+      if (kind === 'npc') await syncNpc(cid, slug);
+      res.json({ ok: true });
+    } catch (err) { failed(res, 'delete', err); }
   });
 }

@@ -585,7 +585,7 @@ export function claimVictory(cid: string, encounter: Encounter): void {
     };
     void (async () => {
       const config = await getConfig();
-      const narrated = hasFeatureProvider(config, 'combatNarration');
+      const narrated = hasFeatureProvider(config, 'combatNarration', 'aftermath');
       // The room they fought their way into is told with the fall, not after it as "You step into…".
       const held = narrated && fightMap && !fightMap.arena ? takeFightRoom(cid, fightMap, fightPlayers) : undefined;
       // A boss finale already told its fall: with nothing else to tell, there's no after-fight line at all.
@@ -596,7 +596,7 @@ export function claimVictory(cid: string, encounter: Encounter): void {
       // fallback below sets its own).
       if (narrated) fightAudience.emit('dm:thinking', true);
       const aftermath = narrated
-        ? await generateCombatAftermath(untold, getFeatureProvider(config, 'combatNarration'), held && {
+        ? await generateCombatAftermath(untold, getFeatureProvider(config, 'combatNarration', 'aftermath'), held && {
           name: held.room.name,
           ...(held.room.description ? { brief: held.room.description } : {}),
           // The bodies went into the room's details as already seen — this is the line that tells them.

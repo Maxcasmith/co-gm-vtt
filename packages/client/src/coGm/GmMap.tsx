@@ -5,6 +5,7 @@ import TurnOrderBar from '../TurnOrderBar.tsx';
 import type { CombatSfxPlayer } from '../canvas/sfx/useCombatSfx.ts';
 import type { GmCamera, GmPress } from '../canvasPress.ts';
 import type { GmFight } from './useGmFight.ts';
+import { npcDrop } from './npcDrag.ts';
 
 interface Props {
   campaignId: string;
@@ -19,6 +20,8 @@ interface Props {
   /** The editor's tool draws (all but Select): the pencil cursor. */
   pen?: boolean;
   cameraRef?: { current: GmCamera | null };
+  /** A person dropped here from the Folders window, and the cell they landed on. */
+  onNpc?: (slug: string, cell: { gx: number; gy: number }) => void;
 }
 
 /** A hidden layer (arena editor) is hidden on the GM's map only: its tiles and items are left off here. */
@@ -30,15 +33,21 @@ function withoutHidden(map: Dungeon): Dungeon {
 
 /** The GM's map: the same Canvas a player sees, with no token of their own (so no fog), the creature whose turn waits
  * on the GM draggable, and the turn order across the top. */
-export default function GmMap({ campaignId, fight, map, offTable, onPick, edit, pen, cameraRef }: Props) {
+export default function GmMap({ campaignId, fight, map, offTable, onPick, edit, pen, cameraRef, onNpc }: Props) {
   const noSfx = useRef<CombatSfxPlayer>(() => {}); // the GM's map plays no combat sounds
   const players = offTable ? [] : fight.order.filter(e => e.isPlayer).map(e => e.name);
   const creatureIds = new Set(fight.encounter?.map(e => e.id));
   // Allies on the party's side (a recruited NPC, a familiar): drawn as companions, as on a player's map.
   const companions = fight.order.filter(e => !e.isPlayer && !creatureIds.has(e.id));
   const live = fight.inFight && !offTable;
+  const drop = npcDrop((slug, e) => {
+    const cam = cameraRef?.current;
+    if (!cam) return;
+    const o = cam.toScreen({ x: 0, y: 0 });
+    onNpc?.(slug, { gx: Math.floor((e.clientX - o.x) / cam.cellPx()), gy: Math.floor((e.clientY - o.y) / cam.cellPx()) });
+  });
   return (
-    <div className={`gm-map${map ? '' : ' gm-map--empty'}${pen ? ' gm-map--pen' : ''}`}>
+    <div className={`gm-map${map ? '' : ' gm-map--empty'}${pen ? ' gm-map--pen' : ''}`} {...(map && onNpc ? drop : {})}>
       {map ? <Canvas
         player=""
         characterId=""

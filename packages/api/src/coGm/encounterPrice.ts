@@ -1,9 +1,9 @@
-import { GM_DIFFICULTIES, PICKABLE_ROLES, optionOf, priceUnit, unitStepFloor, UNIT_STEPS as STEPS, unitNumbers, upgradesOf, type BossParty, type Character, type GmPartyMeasure, type EnemyStatBlock, type GmBossDraft, type GmEncounter, type GmEncounterPrice, type GmUnit, type GmUnitPrice, type GmUnitUpgrades } from 'shared';
+import { GM_DIFFICULTIES, PICKABLE_ROLES, optionOf, priceUnit, unitStepFloor, UNIT_STEPS as STEPS, unitCr, unitNumbers, upgradesOf, type BossParty, type Character, type GmPartyMeasure, type EnemyStatBlock, type GmBossDraft, type GmEncounter, type GmEncounterPrice, type GmUnit, type GmUnitPrice, type GmUnitUpgrades } from 'shared';
 import { inflicts, measureParty, poolFor } from '../dungeon/bossBudget.ts';
 import { DIFFICULTY, encounterPurse, expectEncounter, fightThreat, groupNumbers, TIER_BAND, unitPurse, unitThreat, type GroupNumbers } from '../dungeon/encounterBudget.ts';
 import { composeUnit } from '../dungeon/encounterBuild.ts';
 import { settle } from '../dungeon/bossKit.ts';
-import { checkDraft, draftPurchase, partyFor } from './bossPrice.ts';
+import { checkDraft, checkWritten, draftPurchase, partyFor } from './bossPrice.ts';
 import { GmRefusal } from './refusal.ts';
 import { safe } from '../storageArenas.ts';
 
@@ -47,7 +47,7 @@ const bossBody = (n: Awaited<ReturnType<typeof draftPurchase>>['n']): GroupNumbe
   ({ hp: n.hp, ac: n.ac, hit: n.hit, dc: n.dc, round: n.round, attacks: n.attacks, actions: n.actions, actionDamage: n.actionDamage, wards: n.wards });
 
 /** A boss unit as the boss builder's draft: its block, what it bought, the encounter's party. */
-export const bossDraft = (u: GmUnit, enc: Pick<GmEncounter, 'party'>): GmBossDraft => ({ ...u.boss!, boss: { ...u.base, isBoss: true }, party: enc.party });
+export const bossDraft = (u: GmUnit, enc: Pick<GmEncounter, 'party'>): GmBossDraft => ({ ...u.boss!, boss: { ...u.base, isBoss: true }, party: enc.party, ...(u.written ? { written: true } : {}) });
 
 /** An encounter that can be priced, saved and fought — or the reason it can't. */
 export function checkEncounter(raw: unknown): GmEncounter {
@@ -66,6 +66,8 @@ export function checkEncounter(raw: unknown): GmEncounter {
     if (!RANKS.includes(u.rank) || !(ROLES as string[]).includes(u.role)) throw new GmRefusal(`${name}: pick its rank and unit type`);
     if (!Array.isArray(u.base.attacks)) throw new GmRefusal(`${name}: it needs its attacks`);
     if (!STEPS.every(k => Number.isInteger(u.upgrades?.[k]) && u.upgrades[k] >= unitStepFloor(k) && u.upgrades[k] <= 40)) throw new GmRefusal(`${name}: what it bought doesn't add up`);
+    if (u.written) checkWritten(name, u.base);
+    if (u.attackWeights && ![u.attackWeights.hit, u.attackWeights.dmg].every(w => typeof w === 'number' && w >= 0.5 && w <= 1.5)) throw new GmRefusal(`${name}: its budget doesn't add up`);
     if (u.boss) checkDraft(bossDraft(u, e));
     bodies += u.count;
   }
@@ -118,6 +120,7 @@ export async function encounterBlocks(cid: string, enc: GmEncounter, chars: Char
     const b = u.base;
     const who = { name: b.name, appearance: b.appearance ?? b.name, side: b.side ?? '', ...(b.temperament ? { temperament: b.temperament } : {}) };
     const g = { variant: u.id, role: u.role, count: u.count, upgrades: upgradesOf(u) };
-    return { block: composeUnit(b, who, u.role, { attacks: b.attacks, actions: [], ladder: b.actions ?? [] }, g, unitNumbers(u, p)), count: u.count };
+    const block = composeUnit(b, who, u.role, { attacks: b.attacks, actions: [], ladder: b.actions ?? [] }, g, unitNumbers(u, p));
+    return { block: { ...block, cr: unitCr(unitNumbers(u, p), p), ...(u.written ? { attacks: b.attacks } : {}) }, count: u.count };
   });
 }

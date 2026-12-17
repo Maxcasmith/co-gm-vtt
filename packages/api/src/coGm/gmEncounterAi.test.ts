@@ -46,7 +46,7 @@ describe('POST /gm/encounters/ai', () => {
     const stream = vi.spyOn(stubAdapter, 'stream');
     const res = await request(app).post(`/api/campaigns/${SLUG}/gm/encounters/ai`).send({ encounter: encounter(), idea: 'bandits at a river crossing' });
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/Dungeons/);
+    expect(res.body.error).toMatch(/Encounters and Bosses/);
     expect(stream).not.toHaveBeenCalled();
   });
 

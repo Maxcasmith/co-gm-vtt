@@ -1,26 +1,22 @@
 import { useState, type ReactNode } from 'react';
-import type { AiGroup, GmState } from 'shared';
+import type { GmState } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
-import AiSwitches from './AiSwitches.tsx';
 
 interface Props {
   state: GmState | null;
   sessionRunning: boolean;
   onTag: (vdmTagged: boolean) => void;
-  onSwitch: (group: AiGroup, on: boolean) => void;
   onSay: (text: string) => void;
   onSession: (running: boolean) => void;
   /** The Request a Check form, opened from its button beside Say. */
   check: ReactNode;
 }
 
-/** The GM's controls: speak to the table, ask for a check, hand it to the VDM and back, the AI switches, the session. */
-export default function GmBar({ state, sessionRunning, onTag, onSwitch, onSay, onSession, check }: Props) {
+/** The GM's controls: speak to the table, ask for a check, hand it to the VDM and back, the session. */
+export default function GmBar({ state, sessionRunning, onTag, onSay, onSession, check }: Props) {
   const [line, setLine] = useState('');
-  // One popup open at a time, over the windows.
-  const [open, setOpen] = useState<'switches' | 'check' | null>(null);
-  const toggle = (which: 'switches' | 'check') => setOpen(o => (o === which ? null : which));
-  const switchesOpen = open === 'switches';
+  // The check form, opened over the windows.
+  const [checkOpen, setCheckOpen] = useState(false);
   const tagged = !!state?.vdmTagged;
 
   const say = () => {
@@ -32,12 +28,7 @@ export default function GmBar({ state, sessionRunning, onTag, onSwitch, onSay, o
 
   return (
     <div className="gm-bar-wrap">
-      {switchesOpen && state && (
-        <div className="gm-switches">
-          <AiSwitches ai={state.ai} onChange={onSwitch} />
-        </div>
-      )}
-      {open === 'check' && <div className="gm-switches">{check}</div>}
+      {checkOpen && <div className="gm-popup">{check}</div>}
       <div className="gm-bar">
         <div className="gm-say">
           <input
@@ -49,7 +40,7 @@ export default function GmBar({ state, sessionRunning, onTag, onSwitch, onSay, o
             onKeyDown={e => { if (e.key === 'Enter') say(); }}
           />
           <Button onClick={say}>Say</Button>
-          <Button variant="outline" aria-expanded={open === 'check'} onClick={() => toggle('check')}>Request Check</Button>
+          <Button variant="outline" aria-expanded={checkOpen} onClick={() => setCheckOpen(o => !o)}>Request Check</Button>
         </div>
         <Button
           variant="outline"
@@ -58,7 +49,6 @@ export default function GmBar({ state, sessionRunning, onTag, onSwitch, onSay, o
           disabled={!state}
           onClick={() => onTag(!tagged)}
         >{tagged ? 'Tag VDM Out' : 'Tag VDM In'}</Button>
-        <Button variant="outline" color="secondary" aria-expanded={switchesOpen} disabled={!state} onClick={() => toggle('switches')}>AI Switches</Button>
         <Button variant="outline" color="secondary" onClick={() => onSession(!sessionRunning)}>{sessionRunning ? 'End Session' : 'Start Session'}</Button>
       </div>
     </div>

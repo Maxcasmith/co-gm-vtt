@@ -187,3 +187,20 @@ describe('the town editor', () => {
     expect(screen.queryByRole('button', { name: 'AI: Write Places' })).toBeNull();
   });
 });
+
+describe('a person standing in the street', () => {
+  it('picked: named, hidden, and taken off by Remove or Delete', async () => {
+    const user = userEvent.setup();
+    const send = vi.fn(), setHand = vi.fn();
+    render(<TownEditor campaignId="c" platform="web" map={MAP} town={{ slug: 'ferrytown', town: { ...TOWN, npcs: [{ slug: 'hale-morrow', x: 20, y: 0 }] } }}
+      hand={{ ...TOWN_START, npc: 'hale-morrow' }} setHand={setHand} aiOn={false} send={send} onPick={vi.fn()} />);
+    const panel = within(screen.getByRole('region', { name: 'Picked person' }));
+    expect(await panel.findByText('Hale Morrow')).toBeInTheDocument();
+    await user.click(panel.getByRole('checkbox', { name: 'Hidden' }));
+    await user.click(panel.getByRole('button', { name: 'Remove' }));
+    await user.keyboard('{Delete}');
+    const off = { slug: 'ferrytown', ops: [{ op: 'unnpc', npc: 'hale-morrow' }] };
+    expect(send.mock.calls.filter(c => c[0] === 'gm:town:edit').map(c => c[1])).toEqual([{ slug: 'ferrytown', ops: [{ op: 'npc:hide', npc: 'hale-morrow', hidden: true }] }, off, off]);
+    expect(setHand).toHaveBeenCalledWith({ npc: null });
+  });
+});

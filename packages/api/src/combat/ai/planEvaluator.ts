@@ -1,4 +1,4 @@
-import { gap3dFt, gapFt, type CreatureSize, type EnemyAction } from 'shared';
+import { attackAverage, gap3dFt, gapFt, type CreatureSize, type EnemyAction } from 'shared';
 import type { Creature } from '../../domain/creature.ts';
 import type { Participant } from '../../domain/encounter.ts';
 import { charmerIds, pacifiedBy } from '../runtime/statusEffects.ts';
@@ -131,7 +131,7 @@ export function actionRangeFt(creature: Creature, ref: PlanActionRef): number {
 
 /** Best average swing the actor has, used as the representative damage-per-round for buff/debuff/summon maths. */
 export function bestAttackAverage(creature: Creature): number {
-  const best = creature.attacks.reduce((max, a) => Math.max(max, averageDamage(a.damage)), 0);
+  const best = creature.attacks.reduce((max, a) => Math.max(max, attackAverage(a)), 0);
   return best > 0 ? best : DEFAULT_REP_DAMAGE;
 }
 
@@ -243,7 +243,7 @@ export function evaluatePlan(plan: TacticalPlan, ctx: TacticalContext): number {
 
   if (plan.actionRef.source === 'attack') {
     const atk = creature.attacks[plan.actionRef.index];
-    if (atk && target) impact += damageFraction(averageDamage(atk.damage) * FLAT_HIT_CHANCE, target, pool);
+    if (atk && target) impact += damageFraction(attackAverage(atk) * FLAT_HIT_CHANCE, target, pool);
   } else {
     const action = findAction(creature, plan.actionRef);
     switch (action?.kind) {

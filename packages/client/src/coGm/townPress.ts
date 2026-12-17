@@ -12,6 +12,8 @@ export interface TownHand {
   tool: TownTool;
   /** The building picked (a `town.buildings` index). */
   selected: number | null;
+  /** The NPC token picked (a slug), never along with a building. */
+  npc: string | null;
   /** The line being drawn, a point per click — a click on one of its points, or Finish, draws it. */
   draft: TownPoint[];
   mark: PoiMark;
@@ -28,7 +30,7 @@ export interface TownDrag {
   box: TownBox | null;
 }
 
-export const TOWN_START: TownHand = { tool: 'select', selected: null, draft: [], mark: 'well', toward: '' };
+export const TOWN_START: TownHand = { tool: 'select', selected: null, npc: null, draft: [], mark: 'well', toward: '' };
 
 /** Metres per arena-handle unit. */
 export const HANDLE_SCALE = 4;
@@ -44,7 +46,7 @@ export const fromProp = (t: PropTransform): TownBox =>
 const unit = (p: TownPoint) => ({ x: p.x / HANDLE_SCALE, y: p.y / HANDLE_SCALE });
 
 /** The topmost building under `p`. */
-function buildingAt(town: TownMap, p: TownPoint): number {
+export function buildingAt(town: TownMap, p: TownPoint): number {
   for (let i = town.buildings.length - 1; i >= 0; i--) if (handleAt(toProp(town.buildings[i]!), unit(p), 0) === 'move') return i;
   return -1;
 }

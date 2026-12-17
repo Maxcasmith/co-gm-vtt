@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AI_GROUPS_OFF, type AiGroup, type WorldMeta } from 'shared';
+import { AI_GROUPS_OFF, type AiArea, type AiGroup, type WorldMeta } from 'shared';
 import { aria, bootFixture, idOf, chats, creatureHit, fight, shutdownFixture, sleep, swingAt, swings, SLUG } from '@/spells/fixture.ts';
 import { getWorldMeta, writeWorldMeta } from '@/storage.ts';
 import { stubAdapter } from '@/providers/stub.ts';
@@ -22,8 +22,8 @@ const setMode = async (meta: Partial<WorldMeta>) => {
   const { mode: _m, gm: _g, ...rest } = original;
   await writeWorldMeta(SLUG, { ...rest, ...meta });
 };
-const coGm = (ai: Partial<Record<AiGroup, boolean>> = {}, vdmTagged = false) =>
-  setMode({ mode: 'co-gm', gm: { ai: { ...AI_GROUPS_OFF, ...ai }, vdmTagged } });
+const coGm = (ai: Partial<Record<AiGroup, boolean>> = {}, vdmTagged = false, aiOff: AiArea[] = []) =>
+  setMode({ mode: 'co-gm', gm: { ai: { ...AI_GROUPS_OFF, ...ai }, aiOff, vdmTagged } });
 
 const thinking: boolean[] = [];
 /** DM replies reach the table as `session:recap` (the speech view), not as chat lines. */
@@ -165,6 +165,26 @@ describe('co-GM, switches on', () => {
     await coGm({}, false);
     await say('I sit down.');
     expect(dmReplies()).toEqual([]);
+  });
+});
+
+describe('co-GM, one area off in a section that is on', () => {
+  it('opens no DM turn with Answering Players off', async () => {
+    await coGm({ narration: true }, false, ['answering']);
+    await say('I look around the room.');
+    expect(dmReplies()).toEqual([]);
+    expect(thinking).not.toContain(true);
+    expect(stubCalls()).toBe(0);
+  });
+
+  it.each([[['blows'], false], [['bossMoments', 'aftermath'], true]] as const)('tells a blow only with Blows and Spells on (off: %j)', async (aiOff, told) => {
+    await coGm({ combatNarration: true }, false, [...aiOff]);
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    try {
+      await withUsageTags({ campaign: SLUG }, () => creatureHit(f, 'z1'));
+      expect(swings.length).toBeGreaterThan(0);
+      expect(stubCalls() > 0).toBe(told);
+    } finally { unregisterFight(SLUG, f.enc); }
   });
 });
 

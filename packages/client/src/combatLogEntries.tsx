@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CombatLogPayload } from './events.ts';
 import { on } from './events.ts';
-import { coverNote } from 'shared';
+import { coverNote, type AttackResult } from 'shared';
 import { RollRows, fmtBonus } from './RollBreakdown.tsx';
 
 /** Entries kept — older ones are dropped as new ones land, so a long session's log can't slow the table down. */
@@ -36,6 +36,8 @@ export function useCombatLogEntries(showText: boolean): CombatLogPayload[] {
         damageRoll: result.damageRoll,
         damageType: result.damageType,
         damageFormula: result.damageFormula,
+        extraDamage: result.extraDamage,
+        dealt: result.dealt,
         damageStatBonus: result.damageStatBonus,
         bonusSpellName: result.bonusSpellName,
         bonusDamage: result.bonusDamage,
@@ -91,6 +93,9 @@ export function useCombatLogEntries(showText: boolean): CombatLogPayload[] {
 
 /** A crit doubles the dice: "1d8" reads "2d8", "2d6+1" reads "4d6+1". */
 const doubleDice = (formula: string) => formula.replace(/^(\d+)d/, (_, n: string) => `${Number(n) * 2}d`);
+
+/** What landed of each type of a hit that had several: "6 Slashing + 2 Fire". */
+const landedText = (dealt: NonNullable<AttackResult['dealt']>) => dealt.map(d => `${d.amount} ${d.damageType ?? 'damage'}`).join(' + ');
 
 /** The damage-dice line — on a crit, one box per pass of the dice side by side, plus any flat part. */
 function DamageDiceRow({ name, formula, damageRoll, critRolls }: { name: string; formula: string | undefined; damageRoll: number; critRolls: number[] | undefined }) {
@@ -173,10 +178,12 @@ export function CombatLogEntries({ entries }: { entries: CombatLogPayload[] }) {
                 {entry.hit && entry.damage != null && entry.damageRoll != null ? (
                   <div className="combat-log-damage-section">
                     <div className="combat-log-damage-total">
-                      {entry.damage} {entry.damageType ?? 'damage'}
+                      {entry.dealt ? `${entry.damage} damage` : `${entry.damage} ${entry.damageType ?? 'damage'}`}
+                      {entry.dealt && <div className="combat-log-breakdown-row">{landedText(entry.dealt)}</div>}
                     </div>
                     <div className="combat-log-attack-breakdown combat-log-attack-breakdown--damage">
                       <DamageDiceRow name={entry.weaponName} formula={entry.damageFormula} damageRoll={entry.damageRoll} critRolls={entry.critRolls} />
+                      {entry.extraDamage?.map((e, j) => <DamageDiceRow key={j} name={e.damageType} formula={e.formula} damageRoll={e.roll} critRolls={e.critRolls} />)}
                       {entry.damageStatBonus != null && entry.damageStatBonus !== 0 && (
                         <div className="combat-log-breakdown-row">
                           <span>{entry.statName} bonus</span>
@@ -190,7 +197,7 @@ export function CombatLogEntries({ entries }: { entries: CombatLogPayload[] }) {
                         </div>
                       )}
                     </div>
-                    <ResistanceRows resistances={entry.resistances} damage={entry.damage} damageType={entry.damageType} />
+                    <ResistanceRows resistances={entry.resistances} damage={entry.damage} damageType={entry.dealt ? undefined : entry.damageType} />
                   </div>
                 ) : !entry.hit ? (
                   <div className="combat-log-attack-miss">Miss</div>

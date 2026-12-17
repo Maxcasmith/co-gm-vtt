@@ -17,12 +17,12 @@ import { readLines, saveAggregated } from './voiceStore.ts';
 // afterwards, and only those — never a reward, a quest closed (that pays XP) or the clock moved. The table's own
 // controls, or the DM's own tags, settle those.
 
-/** The aggregation step: a recorded session's lines, stripped (with Session Notes on) to what the notes need, saved as
+/** The aggregation step: a recorded session's lines, stripped (with Discord Recordings on) to what the notes need, saved as
  * chat log lines for triage. Run again, it aggregates again from the same saved parts. */
 export async function aggregateVoice(cid: string, sessionId: string): Promise<ChatPayload[]> {
   const [config, meta, voice] = await Promise.all([getConfig(), getWorldMeta(cid), readLines(cid, sessionId)]);
-  const lines = voice.length && aiAllowed(meta, 'sessionTriage')
-    ? await stripTranscript(cid, voice, getFeatureProviderOr(config, 'transcriptStrip', getFeatureProvider(config, 'sessionTriage')))
+  const lines = voice.length && aiAllowed(meta, 'transcriptStrip')
+    ? await stripTranscript(cid, voice, getFeatureProviderOr(config, 'transcriptStrip', getFeatureProvider(config, 'sessionTriage', 'discordRecordings')))
     : voice;
   const spoken: ChatPayload[] = lines.map(l => ({ text: l.text, senderName: l.who, timestamp: l.at }));
   await saveAggregated(cid, sessionId, spoken);

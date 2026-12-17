@@ -50,13 +50,10 @@ function inside(t: PropTransform, p: Pt): boolean {
   return Math.abs(l.x) <= t.w / 2 && Math.abs(l.y) <= t.h / 2;
 }
 
-/** The topmost item (drawn last) under the point. Creatures are the fight's, not the editor's. */
+/** The topmost item (drawn last; a person over any prop) under the point. Creatures are the fight's, not the editor's. */
 export function hitItem(entities: readonly DungeonEntity[], p: Pt): DungeonEntity | undefined {
-  for (let i = entities.length - 1; i >= 0; i--) {
-    const e = entities[i]!;
-    if (e.type !== 'creature' && inside(boxOf(e), p)) return e;
-  }
-  return undefined;
+  const under = entities.filter(e => e.type !== 'creature' && inside(boxOf(e), p));
+  return under.filter(e => e.type === 'npc').at(-1) ?? under.at(-1);
 }
 
 /** A quarter turn of a prop, clockwise (1) or back (-1): a free box turns about its centre; a map's own grid prop turns
@@ -89,10 +86,55 @@ export function dragTransform(t: PropTransform, handle: Handle, from: Pt, to: Pt
     return { ...t, rot: tidy(((deg % 360) + 360) % 360) };
   }
   const [sx, sy] = CORNERS[handle];
-  const fixedOff = turn({ x: (-sx * t.w) / 2, y: (-sy * t.h) / 2 }, t.rot);
-  const fixed = { x: c.x + fixedOff.x, y: c.y + fixedOff.y };
+  const fixed = heldCorner(t, handle);
   const q = turn({ x: to.x - fixed.x, y: to.y - fixed.y }, -t.rot);
-  const w = Math.max(MIN_SIDE, sx * q.x), h = Math.max(MIN_SIDE, sy * q.y);
+  return sized(t, handle, Math.max(MIN_SIDE, sx * q.x), Math.max(MIN_SIDE, sy * q.y));
+}
+
+type Corner = keyof typeof CORNERS;
+
+/** Where the corner opposite `handle` is: the one a resize holds still. */
+function heldCorner(t: PropTransform, handle: Corner): Pt {
+  const [sx, sy] = CORNERS[handle];
+  const c = centre(t), off = turn({ x: (-sx * t.w) / 2, y: (-sy * t.h) / 2 }, t.rot);
+  return { x: c.x + off.x, y: c.y + off.y };
+}
+
+/** The box at a new size, the corner opposite `handle` held. */
+function sized(t: PropTransform, handle: Corner, w: number, h: number): PropTransform {
+  const [sx, sy] = CORNERS[handle];
+  const fixed = heldCorner(t, handle);
   const half = turn({ x: (sx * w) / 2, y: (sy * h) / 2 }, t.rot);
   return { x: tidy(fixed.x + half.x - w / 2), y: tidy(fixed.y + half.y - h / 2), w: tidy(w), h: tidy(h), rot: t.rot };
+}
+
+/** What the turn handle steps by with Snap to grid on, in degrees. */
+const SNAP_TURN = 15;
+
+/** Snap to grid's boxFromDrag: every cell from the press to the release, filled; a click fills its cell. */
+export function snapBoxFromDrag(a: Pt, b: Pt): PropTransform {
+  const ax = Math.floor(a.x), ay = Math.floor(a.y), bx = Math.floor(b.x), by = Math.floor(b.y);
+  return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(ax - bx) + 1, h: Math.abs(ay - by) + 1, rot: 0 };
+}
+
+/** Snap to grid's dragTransform. Square to the grid, a move puts the box's left and top edges on grid lines and a resize
+ * the dragged corner, at least a cell from the held one. At any other angle its edges can't line up: a move snaps its
+ * centre to the nearest half cell, a resize its sides to whole cells. */
+export function snapTransform(t: PropTransform, handle: Handle, from: Pt, to: Pt): PropTransform {
+  const free = dragTransform(t, handle, from, to);
+  if (handle === 'rotate') return { ...free, rot: (Math.round(free.rot / SNAP_TURN) * SNAP_TURN) % 360 };
+  const square = t.rot % 90 === 0;
+  if (handle === 'move') {
+    const c = centre(free);
+    const snap = (mid: number, side: number) => (square ? Math.round(tidy(mid - side / 2)) + side / 2 : Math.round(mid * 2) / 2);
+    // The sides as they lie on the map: a box on its side is as wide as it is high.
+    const [across, down] = t.rot % 180 === 0 ? [t.w, t.h] : [t.h, t.w];
+    return { ...free, x: tidy(snap(c.x, across) - t.w / 2), y: tidy(snap(c.y, down) - t.h / 2) };
+  }
+  if (!square) return sized(t, handle, Math.max(1, Math.round(free.w)), Math.max(1, Math.round(free.h)));
+  const held = heldCorner(t, handle), c = centre(t);
+  const line = (p: number, fixed: number, mid: number) => (mid > fixed
+    ? Math.max(Math.round(p), Math.ceil(tidy(fixed + 1)))
+    : Math.min(Math.round(p), Math.floor(tidy(fixed - 1))));
+  return dragTransform(t, handle, from, { x: line(to.x, held.x, c.x), y: line(to.y, held.y, c.y) });
 }

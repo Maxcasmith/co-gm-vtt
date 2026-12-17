@@ -56,7 +56,7 @@ describe('the plot hook catalog', () => {
     await switches([]);
     const off = await gm().post(url()).send({ rawText: 'A hook.' });
     expect(off.status).toBe(400);
-    expect(off.body.error).toBe('AI is off for World Building in this game');
+    expect(off.body.error).toBe('AI is off for Quests and Plot Hooks in this game');
     expect(await readCampaignFile(SLUG, 'plot-hooks.json')).toBeNull();
     await switches(['world']);
     expect((await gm().post(url()).send({ rawText: ' ' })).status).toBe(400);
@@ -70,7 +70,7 @@ describe('the puzzle catalog', () => {
 
   it("writes the game's own puzzles under the Dungeons switch, never the shared pool", async () => {
     await switches([]);
-    expect((await gm().post(url()).send({ rawText: 'The Brewer. Mix it right.' })).body.error).toBe('AI is off for Dungeons in this game');
+    expect((await gm().post(url()).send({ rawText: 'The Brewer. Mix it right.' })).body.error).toBe('AI is off for Puzzles in this game');
     await switches(['dungeons']);
     const shared = await readPuzzleTemplates();
     const made = await gm().post(url()).send({ rawText: 'The Brewer. Mix it right.' });

@@ -8,7 +8,7 @@ const town: TownMap = {
   buildings: [{ x: 0, y: 0, w: 10, h: 8, a: 0 }, { x: 30, y: 0, w: 6, h: 6, a: Math.PI / 2, place: 'mill' }],
   gates: [{ x: 0, y: -160, toward: 'north' }],
 };
-const hand = (patch: Partial<TownHand> = {}): TownHand => ({ tool: 'select', selected: null, draft: [], mark: 'well', toward: '', ...patch });
+const hand = (patch: Partial<TownHand> = {}): TownHand => ({ tool: 'select', selected: null, npc: null, draft: [], mark: 'well', toward: '', ...patch });
 const TOL = 1;
 
 describe('town boxes and the arena handles', () => {

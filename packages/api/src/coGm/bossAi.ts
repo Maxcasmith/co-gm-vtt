@@ -5,11 +5,11 @@ import { getFeatureProvider } from '../providers/index.ts';
 import { theirDamage } from '../dungeon/bossBudget.ts';
 import { setbackCommandsFor, writeBossConcept, writeHolds, writeLoot, writePieces, writeStats, type BossMissing } from '../dungeon/bossKit.ts';
 import { draftPurchase } from './bossPrice.ts';
-import { aiOnFor } from './gate.ts';
+import { aiOffMessage, aiOnFor } from './gate.ts';
 import { GmRefusal } from './refusal.ts';
 
 // The boss builder's AI helpers (docs/CO-GM.md, chunk 2c): one call fills one part of the GM's boss through the same
-// calls the VDM builds its bosses with (dungeon/bossKit.ts), so they improve together. Behind the Dungeons switch. What
+// calls the VDM builds its bosses with (dungeon/bossKit.ts), so they improve together. Behind Encounters and Bosses. What
 // comes back is the GM's draft with that part added — numbers are only refitted when the GM presses Price.
 
 const MAX_IDEA = 1000;
@@ -28,14 +28,14 @@ function ideaOf(idea: unknown): string {
  * setbacks or lair actions bought and not yet written, a setback's commands from the GM's own words (`index`), its
  * loot, or which part holds what. */
 export async function writeBossPart(cid: string, ask: BossAiAsk): Promise<EnemyStatBlock> {
-  if (!aiOnFor(cid, 'dungeonGeneration')) throw new GmRefusal('AI is off for Dungeons in this game');
+  if (!aiOnFor(cid, 'dungeonGeneration', 'encounters')) throw new GmRefusal(aiOffMessage('encounters'));
   const part = BOSS_AI_PARTS.find(p => p === ask.part) as BossAiPart | undefined;
   if (!part) throw new GmRefusal('Pick a part of the boss to write');
   const idea = ideaOf(ask.idea);
-  const { d, build, n, missing } = await draftPurchase(cid, ask.draft);
+  const { d, build, n, missing } = await draftPurchase(cid, part === 'stats' && ask.draft ? { ...(ask.draft as object), written: undefined } : ask.draft);
   const boss: EnemyStatBlock = { ...d.boss, ...(d.weakness ? { weakness: d.weakness } : {}) };
   const lore = boss.lore ?? boss.appearance ?? boss.name;
-  const adapter = getFeatureProvider(await getConfig(), 'dungeonGeneration');
+  const adapter = getFeatureProvider(await getConfig(), 'dungeonGeneration', 'encounters');
   const quiet = () => {};
   const got = <T>(v: T | null | undefined): T => { if (v === null || v === undefined) throw new GmRefusal(NOTHING); return v; };
   /** Writes `want` of one kind of piece, refusing when every one bought is already written. */

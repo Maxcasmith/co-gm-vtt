@@ -71,6 +71,11 @@ describe('POST /api/campaigns/co-gm (desktop)', () => {
     expect(ai.recaps).toBe(false);
   });
 
+  it('keeps the areas switched off, and only real ones', async () => {
+    const res = await create({ name: 'Areas', ai: { world: true }, aiOff: ['npcs', 'npcs', 'bogus', 7] });
+    expect((await getWorldMeta(res.body.id))!.gm!.aiOff).toEqual(['npcs']);
+  });
+
   it.each([[{}], [{ name: '' }], [{ name: '   ' }], [{ name: 42 }], [{ name: '!!!' }]])('refuses a missing or unusable name: %j', async body => {
     const res = await create(body);
     expect(res.status).toBe(400);

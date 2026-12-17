@@ -20,6 +20,7 @@ import { runDirectorCommands } from '../dungeon/toolkit.ts';
 import { gate, pacingContext } from '../dungeon/pacing.ts';
 import { describeFact } from './director.ts';
 import { DETAIL_TEXT, NO_PRONOUNS } from './directorText.ts';
+import { aiOnFor } from '../coGm/gate.ts';
 import { withUsageTags } from '../usage.ts';
 import { toSlug } from '../combat/dice.ts';
 import { logDebug, logError } from '../logger.ts';
@@ -205,7 +206,7 @@ export interface Adaptation { lines: string[]; summary: string; commands: Direct
  */
 export async function adaptDungeon(cid: string, dungeon: Dungeon, cause: string, facts: RecordedFact[], provider: StoryProviderAdapter): Promise<Adaptation> {
   const story = dungeon.story;
-  if (!story) return { lines: [], summary: '', commands: [] };
+  if (!story || !aiOnFor(cid, 'dungeonAdaptation')) return { lines: [], summary: '', commands: [] };
   const party = await listCharacters(cid);
   const situation = `${storyText(dungeon, story, party)}\n\nWHAT JUST HAPPENED (${cause}):\n${facts.map(f => factLine(dungeon, f)).join('\n')}`;
   try {

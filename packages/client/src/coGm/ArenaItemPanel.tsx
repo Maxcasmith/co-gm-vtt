@@ -28,8 +28,15 @@ export default function ArenaItemPanel({ campaignId, platform, item, map, arenas
   return (
     <section className="gm-panel arena-item" aria-label={`Selected: ${item.name}`}>
       <h3 className="gm-panel-title">{item.name}</h3>
-      <input key={`${item.id}-name`} className="modal-input" aria-label="Name" defaultValue={item.name}
-        onBlur={e => { const name = e.target.value.trim(); if (name && name !== item.name) update({ name }); }} />
+      {/* A person's name is changed on their own form. */}
+      {item.type !== 'npc' && <input key={`${item.id}-name`} className="modal-input" aria-label="Name" defaultValue={item.name}
+        onBlur={e => { const name = e.target.value.trim(); if (name && name !== item.name) update({ name }); }} />}
+      {(item.type === 'npc' || (item.type === 'trap' && item.trap)) && (
+        <label className="gm-row">
+          <input type="checkbox" aria-label="Hidden" checked={!item.discovered} onChange={e => update({ discovered: !e.target.checked })} /> Hidden
+        </label>
+      )}
+      {item.type === 'npc' && !item.known && <p className="gm-hint">Players see “Someone” until one of them knows this person.</p>}
       {item.type === 'object' && (
         <>
           <label className="gm-row">Cover
@@ -65,9 +72,6 @@ export default function ArenaItemPanel({ campaignId, platform, item, map, arenas
       )}
       {item.type === 'trap' && trap && (
         <>
-          <label className="gm-row">
-            <input type="checkbox" aria-label="Hidden" checked={!item.discovered} onChange={e => update({ discovered: !e.target.checked })} /> Hidden
-          </label>
           <label className="gm-row">Spot DC
             <input type="number" className="modal-input" aria-label="Spot DC" defaultValue={item.hideDC ?? 15} onBlur={e => update({ hideDC: num(e.target.value) })} />
           </label>
@@ -94,7 +98,7 @@ export default function ArenaItemPanel({ campaignId, platform, item, map, arenas
         </label>
       )}
       {item.type === 'stairs' && <StairsLink campaignId={campaignId} platform={platform} item={item} map={map} arenas={arenas} send={send} />}
-      <Button size="sm" variant="outline" color="danger" onClick={() => send([{ op: 'remove', id: item.id }])}>Delete</Button>
+      <Button size="sm" variant="outline" color="danger" onClick={() => send([{ op: 'remove', id: item.id }])}>{item.type === 'npc' ? 'Remove' : 'Delete'}</Button>
     </section>
   );
 }

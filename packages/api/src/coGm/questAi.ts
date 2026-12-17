@@ -8,7 +8,7 @@ import { CLEAR_PROSE } from '../clearProse.ts';
 import { writeGoals } from '../quests/plan.ts';
 import { PARTY_JOB } from '../quests/planPrompts.ts';
 import { PAY_CAP_GP_PER_LEVEL } from '../quests/planTypes.ts';
-import { aiOnFor } from './gate.ts';
+import { aiOffMessage, aiOnFor } from './gate.ts';
 import { GmRefusal } from './refusal.ts';
 import { listWorld, readLore } from './worldEntities.ts';
 
@@ -51,7 +51,7 @@ export function checkJob(raw: unknown, payCap: number): Job | string {
 
 /** A questline draft from the GM's idea, unsaved: its name and goals, its first quest with goals, its reward and giver. */
 export async function writeGmQuest(cid: string, ask: { idea?: unknown }): Promise<GmQuestline> {
-  if (!aiOnFor(cid, 'questGeneration')) throw new GmRefusal('AI is off for World Building in this game');
+  if (!aiOnFor(cid, 'questGeneration')) throw new GmRefusal(aiOffMessage('quests'));
   const idea = typeof ask.idea === 'string' ? ask.idea.trim() : '';
   if (!idea || idea.length > MAX_IDEA) throw new GmRefusal(`Describe it in up to ${MAX_IDEA} characters`);
   const [chars, people, places, lore] = await Promise.all([listCharacters(cid), listWorld(cid, 'npc'), listWorld(cid, 'location'), readLore(cid)]);

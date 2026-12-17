@@ -37,6 +37,11 @@ assert.ok(capped.groups.reduce((t, g) => t + g.count, 0) <= 3, 'never more bodie
 const cast = buyEncounter(0.01, poolFor(levels(4, 5)), p4, options, 'low', 8, [options[4]!]);
 assert.ok(cast.groups.some(g => g.variant === 'hulk' && g.count >= 1), 'the story\'s fighter is bought whatever it costs');
 assert.ok(new Set(buyEncounter(roomTarget('moderate', 'x'), poolFor(levels(4, 3)), modelled(3), options, 'moderate', 10).groups.map(g => g.role)).size >= 2, 'two roles above low');
+// It always stops: one weak body can't reach a hard target, and steps past a stat's cap (to-hit 95%, damage 45% of a
+// hero's HP) were once bought forever, which froze the server.
+for (const size of [1, 2, 4]) for (const L of [1, 4, 10]) for (const rank of ['minion', 'regular', 'heavy'] as const) for (const hp of [0.5, 1, 1.5]) for (const tier of TIERS) for (const seed of ['a', 'b', 'c']) {
+  buyEncounter(roomTarget(tier, seed), poolFor(levels(size, L)), modelled(L, size), [mk('lone', rank, 'Infantry', 0, { ...even, hp })], tier, 1);
+}
 // A soft variant buys toughness, not armour: the same rank and role, its AC weight low against high.
 const soft = mk('soft', 'regular', 'Infantry', 0, { hp: 1.4, ac: 0.6, hit: 1, dmg: 1 }), hard = mk('hard', 'regular', 'Infantry', 0, { hp: 0.8, ac: 1.4, hit: 1, dmg: 1 });
 for (const L of [3, 10, 17]) {

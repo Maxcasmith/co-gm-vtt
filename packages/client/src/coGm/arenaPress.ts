@@ -1,5 +1,5 @@
 import type { ArenaCell, ArenaOp, ArenaTile, Dungeon, DungeonEntity, GmPaletteProp, GmUpload, PropTransform } from 'shared';
-import { boxFromDrag, boxOf, dragTransform, handleAt, hitItem, type Handle, type Pt } from './arenaGeometry.ts';
+import { boxFromDrag, boxOf, dragTransform, handleAt, hitItem, snapBoxFromDrag, snapTransform, type Handle, type Pt } from './arenaGeometry.ts';
 
 // What a press on the map does with each arena editor tool (docs/CO-GM.md, chunk 2b): startGesture on the press,
 // moveGesture as it drags (with a preview to draw), endGesture on release — the ops for the server, and what's selected.
@@ -13,6 +13,8 @@ export interface EditorState {
   tile: ArenaTile | null;
   prop: GmPaletteProp | null;
   image: GmUpload | null;
+  /** Snap to grid: props and images are drawn, moved, resized and turned on the grid, unless Shift is held. */
+  snap: boolean;
 }
 
 export type Preview = { box: PropTransform } | { cells: ArenaCell[] } | { item: { id: string; box: PropTransform } };
@@ -25,6 +27,8 @@ export interface Gesture {
   cells: ArenaCell[];
   target: { item: DungeonEntity; handle: Handle; locked: boolean } | null;
   preview: Preview | null;
+  /** Shift was held at the last move: freehand, whatever `state.snap` says. */
+  free: boolean;
 }
 
 /** A press that moves less than this is a click. */
@@ -50,8 +54,25 @@ function strokeCells(map: Dungeon, a: Pt, b: Pt, into: ArenaCell[], anywhere = f
   return out;
 }
 
+const hasMoved = ({ start, last }: Gesture) => Math.abs(last.x - start.x) >= CLICK || Math.abs(last.y - start.y) >= CLICK;
+const snaps = (g: Gesture) => g.state.snap && !g.free;
+
+/** The box a prop or image is being drawn in. */
+const drawnBox = (g: Gesture) => (snaps(g) ? snapBoxFromDrag : boxFromDrag)(g.start, g.last);
+
+/** Where the drag has `target`'s box now. A press that hasn't moved leaves it be, off the grid or not. */
+function draggedBox(g: Gesture, { item, handle }: NonNullable<Gesture['target']>): PropTransform {
+  const box = boxOf(item);
+  if (!snaps(g)) return dragTransform(box, handle, g.start, g.last);
+  if (!hasMoved(g)) return box;
+  if (item.transform) return snapTransform(box, handle, g.start, g.last);
+  // A grid item only ever moves, cell to cell (endGesture).
+  const from = cellOf(g.start), to = cellOf(g.last);
+  return { ...box, x: box.x + to.gx - from.gx, y: box.y + to.gy - from.gy };
+}
+
 export function startGesture(map: Dungeon, state: EditorState, at: Pt): Gesture {
-  const g: Gesture = { map, state, start: at, last: at, cells: [], target: null, preview: null };
+  const g: Gesture = { map, state, start: at, last: at, cells: [], target: null, preview: null, free: false };
   if (state.tool === 'paint' || state.tool === 'erase') {
     g.cells = strokeCells(map, at, at, [], state.tool === 'paint');
     g.preview = { cells: g.cells };
@@ -66,16 +87,17 @@ export function startGesture(map: Dungeon, state: EditorState, at: Pt): Gesture 
   return g;
 }
 
-export function moveGesture(g: Gesture, at: Pt): Gesture {
-  const next: Gesture = { ...g, last: at };
+/** `free`: Shift is held, so nothing snaps. */
+export function moveGesture(g: Gesture, at: Pt, free = false): Gesture {
+  const next: Gesture = { ...g, last: at, free };
   const { tool } = g.state;
   if (tool === 'paint' || tool === 'erase') {
     next.cells = strokeCells(g.map, g.last, at, g.cells, tool === 'paint');
     next.preview = { cells: next.cells };
   } else if (tool === 'prop' || tool === 'image') {
-    next.preview = { box: boxFromDrag(g.start, at) };
+    next.preview = { box: drawnBox(next) };
   } else if (tool === 'select' && g.target && !g.target.locked) {
-    next.preview = { item: { id: g.target.item.id, box: dragTransform(boxOf(g.target.item), g.target.handle, g.start, at) } };
+    next.preview = { item: { id: g.target.item.id, box: draggedBox(next, g.target) } };
   }
   return next;
 }
@@ -95,7 +117,6 @@ export function endGesture(g: Gesture): { ops: ArenaOp[]; selectedId: string | n
   const { state, map, start, last } = g;
   const keep = { ops: [] as ArenaOp[], selectedId: state.selectedId };
   const cell = cellOf(start);
-  const moved = Math.abs(last.x - start.x) >= CLICK || Math.abs(last.y - start.y) >= CLICK;
   switch (state.tool) {
     case 'paint':
       if (!state.tile || !g.cells.length) return keep;
@@ -104,11 +125,11 @@ export function endGesture(g: Gesture): { ops: ArenaOp[]; selectedId: string | n
       return g.cells.length ? { ...keep, ops: [{ op: 'erase', layerId: state.layerId, cells: g.cells }] } : keep;
     case 'prop':
       if (!state.prop) return keep;
-      return place(g, { type: 'object', name: titled(state.prop.noun), x: 0, y: 0, spriteSrc: state.prop.url, transform: boxFromDrag(start, last),
+      return place(g, { type: 'object', name: titled(state.prop.noun), x: 0, y: 0, spriteSrc: state.prop.url, transform: drawnBox(g),
         ...(state.prop.cover ? { cover: state.prop.cover } : {}), ...(state.prop.emission ? { emission: state.prop.emission } : {}) });
     case 'image':
       if (!state.image) return keep;
-      return place(g, { type: 'object', name: 'Image', x: 0, y: 0, cover: 'none', spriteSrc: state.image.url, transform: boxFromDrag(start, last) });
+      return place(g, { type: 'object', name: 'Image', x: 0, y: 0, cover: 'none', spriteSrc: state.image.url, transform: drawnBox(g) });
     case 'door': return onMap(map, cell) ? place(g, { type: 'door', name: 'Door', x: cell.gx, y: cell.gy, doorState: 'closed' }) : keep;
     case 'trap': return onMap(map, cell) ? place(g, { type: 'trap', name: 'Trap', x: cell.gx, y: cell.gy, discovered: false, hideDC: 15, trap: NEW_TRAP }) : keep;
     case 'loot': return onMap(map, cell) ? place(g, { type: 'loot', name: 'Chest', x: cell.gx, y: cell.gy, contents: [] }) : keep;
@@ -117,9 +138,9 @@ export function endGesture(g: Gesture): { ops: ArenaOp[]; selectedId: string | n
       return onMap(map, cell) ? { ...keep, ops: [{ op: 'light:add', light: { gx: cell.gx, gy: cell.gy, rangeFt: LIGHT_FT } }] } : keep;
     case 'select': {
       const t = g.target;
-      if (!moved) return { ops: [], selectedId: t?.item.id ?? null };
+      if (!hasMoved(g)) return { ops: [], selectedId: t?.item.id ?? null };
       if (!t || t.locked) return { ops: [], selectedId: t?.item.id ?? state.selectedId };
-      if (t.item.transform) return { ops: [{ op: 'update', id: t.item.id, patch: { transform: dragTransform(t.item.transform, t.handle, start, last) } }], selectedId: t.item.id };
+      if (t.item.transform) return { ops: [{ op: 'update', id: t.item.id, patch: { transform: draggedBox(g, t) } }], selectedId: t.item.id };
       // A grid item (a door, a map's own prop) moves cell to cell.
       const to = cellOf(last);
       return { ops: [{ op: 'update', id: t.item.id, patch: { x: t.item.x + to.gx - cell.gx, y: t.item.y + to.gy - cell.gy } }], selectedId: t.item.id };

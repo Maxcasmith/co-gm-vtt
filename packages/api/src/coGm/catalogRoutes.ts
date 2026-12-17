@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Router } from 'express';
-import type { AiFeature, PlotHook, PuzzleTemplate } from 'shared';
+import { AI_AREA_OF, type AiFeature, type PlotHook, type PuzzleTemplate } from 'shared';
 import { gmOnly } from './owner.ts';
-import { aiOnFor } from './gate.ts';
+import { aiOffMessage, aiOnFor } from './gate.ts';
 import { gamePlotHooks, normalizePlotHook, saveGamePlotHooks } from '../plotHookPool.ts';
 import { gamePuzzles, normalizePuzzle, saveGamePuzzles } from '../dungeon/puzzlePool.ts';
 import { withUsageTags } from '../usage.ts';
@@ -17,7 +17,6 @@ type Entry = PlotHook | PuzzleTemplate;
 interface Pool<T extends Entry> {
   path: string;
   feature: AiFeature;
-  off: string;
   read: (cid: string) => Promise<T[]>;
   save: (cid: string, all: T[]) => Promise<void>;
   normalize: (rawText: string) => Promise<Omit<T, 'id' | 'rawText' | 'createdAt' | 'usedIn'>>;
@@ -25,8 +24,8 @@ interface Pool<T extends Entry> {
 }
 
 const POOLS = [
-  { path: 'plot-hooks', feature: 'plotHookNormalize', off: 'AI is off for World Building in this game', read: gamePlotHooks, save: saveGamePlotHooks, normalize: normalizePlotHook, missing: 'Plot hook not found' } satisfies Pool<PlotHook>,
-  { path: 'puzzle-templates', feature: 'puzzleNormalize', off: 'AI is off for Dungeons in this game', read: gamePuzzles, save: saveGamePuzzles, normalize: normalizePuzzle, missing: 'Puzzle not found' } satisfies Pool<PuzzleTemplate>,
+  { path: 'plot-hooks', feature: 'plotHookNormalize', read: gamePlotHooks, save: saveGamePlotHooks, normalize: normalizePlotHook, missing: 'Plot hook not found' } satisfies Pool<PlotHook>,
+  { path: 'puzzle-templates', feature: 'puzzleNormalize', read: gamePuzzles, save: saveGamePuzzles, normalize: normalizePuzzle, missing: 'Puzzle not found' } satisfies Pool<PuzzleTemplate>,
 ];
 
 const NOT_GM = "Only this game's GM can keep its catalog";
@@ -36,7 +35,7 @@ function register<T extends Entry>(router: Router, pool: Pool<T>): void {
   /** The prose, normalized as the game's own call — or why not. */
   const normalized = async (cid: string, rawText: unknown): Promise<{ error: string; status: number } | Awaited<ReturnType<Pool<T>['normalize']>>> => {
     if (typeof rawText !== 'string' || !rawText.trim()) return { error: 'rawText is required', status: 400 };
-    if (!aiOnFor(cid, pool.feature)) return { error: pool.off, status: 400 };
+    if (!aiOnFor(cid, pool.feature)) return { error: aiOffMessage(AI_AREA_OF[pool.feature]), status: 400 };
     return withUsageTags({ campaign: cid }, () => pool.normalize(rawText));
   };
   const failed = (x: object): x is { error: string; status: number } => 'error' in x && 'status' in x;

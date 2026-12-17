@@ -30,12 +30,12 @@ beforeAll(async () => {
 afterAll(async () => { await writeWorldMeta(SLUG, original); await shutdownFixture(); });
 beforeEach(async () => {
   await writeWorldMeta(SLUG, { ...original, mode: 'co-gm', gm: { ai: AI_GROUPS_OFF, vdmTagged: false } });
-  crypt = await newArena(SLUG, 'Crypt', 8, 8);
-  hall = await newArena(SLUG, 'Hall', 8, 8);
-  // newArena leaves its floor bare: stone under every cell.
+  crypt = await newArena(SLUG, 'Crypt');
+  hall = await newArena(SLUG, 'Hall');
+  // A new scene is 0 by 0 until it's painted: 8 by 8 of stone, and one room over all of it.
   const tiles: Record<string, { theme: string; material: string }> = {};
   for (let gy = 0; gy < 8; gy++) for (let gx = 0; gx < 8; gx++) tiles[`${gx},${gy}`] = { theme: 'crypt', material: 'stone' };
-  for (const s of [crypt, hall]) { s.layers![0]!.tiles = tiles; await saveLibraryArena(SLUG, compileArena(s)); }
+  for (const s of [crypt, hall]) { Object.assign(s, { width: 8, height: 8, rooms: [] }); s.layers![0]!.tiles = tiles; await saveLibraryArena(SLUG, compileArena(s)); }
   loaded.length = 0; cleared = 0;
 });
 afterEach(async () => {

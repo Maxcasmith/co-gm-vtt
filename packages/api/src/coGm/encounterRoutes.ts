@@ -17,7 +17,7 @@ import { drawPortrait } from '../dungeon/creaturePortraits.ts';
 import { buildEnemy } from '../testBattle/enemies.ts';
 import { logError } from '../logger.ts';
 import { withUsageTags } from '../usage.ts';
-import { aiOnFor } from './gate.ts';
+import { aiOffMessage, aiOnFor } from './gate.ts';
 
 // The encounter designer's HTTP side (docs/CO-GM.md, Encounter Design): the game's saved encounters, Price, the
 // pre-made monster search, a unit type's starting block, and a creature's token picture drawn by the AI.
@@ -92,9 +92,9 @@ export function registerEncounterRoutes(router: Router): void {
     const { name, appearance, isBoss } = (req.body ?? {}) as { name?: unknown; appearance?: unknown; isBoss?: unknown };
     if (typeof name !== 'string' || !name.trim() || name.length > 80) { res.status(400).json({ error: 'It needs a name' }); return; }
     if (typeof appearance !== 'string' || !appearance.trim() || appearance.length > 1000) { res.status(400).json({ error: 'Describe what it looks like first' }); return; }
-    if (!aiOnFor(cid, 'bestiaryPortraits')) { res.status(400).json({ error: 'AI is off for Images in this game — upload one instead' }); return; }
+    if (!aiOnFor(cid, 'bestiaryPortraits')) { res.status(400).json({ error: `${aiOffMessage('creaturePortraits')} — upload one instead` }); return; }
     try {
-      // Tagged with the game: its Images switch is checked again at the call, and the picture is billed to it.
+      // Tagged with the game: its Creature Portraits switch is checked again at the call, and the picture is billed to it.
       const drawn = await withUsageTags({ campaign: cid }, async () => drawPortrait(path.join(CAMPAIGNS_DIR, cid, 'gm-portraits', randomUUID()), name.trim(), appearance.trim(), isBoss === true, await getConfig()));
       if (!drawn) { res.status(400).json({ error: 'Creature portraits are off, or it could not be drawn — upload one instead' }); return; }
       const file = `${randomUUID()}.webp`;

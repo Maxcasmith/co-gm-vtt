@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import type { DockviewApi } from 'dockview-react';
 import { io, type Socket } from 'socket.io-client';
-import { GM_SENDER, PERMANENT_GROUP_TRACKS, chronicleKey, isWorldMapPoint, type ChronicleRef, type GmTreeItem, type GmTreeKind, type ChatPayload, type ClientToServerEvents, type Dungeon, type GmPaletteProp, type GmScenes, type GmState, type GroupColor, type SpellAcEffect, type TownMap, type WorldMapState } from 'shared';
+import { GM_SENDER, PERMANENT_GROUP_TRACKS, areaOn, chronicleKey, isWorldMapPoint, type AiArea, type ChronicleRef, type GmTreeItem, type GmTreeKind, type ChatPayload, type ClientToServerEvents, type Dungeon, type GmPaletteProp, type GmScenes, type GmState, type GroupColor, type SpellAcEffect, type TownMap, type WorldMapState } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { useAppMeta } from '../AppMetaContext.tsx';
 import { setSessionRunning } from '../sessionControl.ts';
 import GmBar from './GmBar.tsx';
+import AiSections from './AiSections.tsx';
 import GmMap from './GmMap.tsx';
 import GmCreatureSheet from './GmCreatureSheet.tsx';
 import GmBossControls from './GmBossControls.tsx';
@@ -100,12 +101,13 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   // The world map (chunk 4a) and the open town (chunk 4b), as last sent.
   const [worldMap, setWorldMap] = useState<WorldMapState | null>(null);
   const [town, setTown] = useState<{ slug: string; town: TownMap } | null>(null);
+  const [peopleMoved, setPeopleMoved] = useState(0);
   const [townHand, setTownHand] = useState<TownHand>(TOWN_START);
   const cameraRef = useRef<GmCamera | null>(null);
   const shown = libraryArena ?? fight.dungeon;
-  const editor = useArenaEditor(shown, ops => shown && send('gm:arena:edit', { mapId: shown.id, ops }));
+  const editor = useArenaEditor(campaignId, shown, ops => shown && send('gm:arena:edit', { mapId: shown.id, ops }));
   const pickProp = editor.set;
-  const aiOn = (group: 'dungeons' | 'images' | 'world') => !!state && (state.vdmTagged || state.ai[group]);
+  const aiOn = (area: AiArea) => !!state && areaOn(state, area);
 
   useEffect(() => {
     void gmFetch<LibraryArena[]>(campaignId, 'arenas', platform).then(list => {
@@ -139,6 +141,13 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
     socket.on('gm:scenes', (board: GmScenes) => setScenes(board));
     socket.on('gm:world', (m: WorldMapState | null) => setWorldMap(m));
     socket.on('gm:town', (t: { slug: string; town: TownMap }) => { setTown(t); setHeldTown(t.slug); });
+    // Someone's Found at changed, or their token did on a library scene or town, by something done elsewhere.
+    socket.on('gm:npcs:changed', (c: { arena?: Dungeon; town?: { slug: string; town: TownMap } }) => {
+      if (c.arena) setLibraryArena(a => (a?.id === c.arena!.id ? c.arena! : a));
+      // A new object either way: the open town's People here is read again.
+      setTown(t => t && (t.slug === c.town?.slug ? c.town : { ...t }));
+      setPeopleMoved(n => n + 1);
+    });
     // A prop the AI just drew: in hand, ready to place.
     socket.on('gm:prop', (prop: GmPaletteProp) => pickProp({ tool: 'prop', prop }));
     const detach = attach(socket);
@@ -168,9 +177,10 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   // The NPCs tab: its grid and the sidebar's form share one editor, on people.
   const reveal = (key: string, players: string[]) => send('gm:codex:reveal', { key, players });
   const npcs = useWorldEditor(campaignId, platform, reveal, 'npc');
-  // A person placed in a settlement's building (gm:town back): the NPC grid and form read their Found at again.
+  // A person put somewhere (gm:town back, or gm:npcs:changed): the NPC grid and form read their Found at again, and the
+  // places, as one may have been made for them.
   const refreshNpcs = npcs.refresh;
-  useEffect(() => { if (town) void refreshNpcs('npc'); }, [town, refreshNpcs]);
+  useEffect(() => { if (town || peopleMoved) { void refreshNpcs('npc'); void refreshNpcs('location'); } }, [town, peopleMoved, refreshNpcs]);
   // The factions (NPCs and Factions) and the lore (World Map) editors, held here so the folder tree can open a faction,
   // and the world map's Factions layer reads the factions as last saved.
   const factionEd = useWorldEditor(campaignId, platform, reveal, 'faction');
@@ -195,7 +205,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   useEffect(() => { if (mapShowing) send('gm:world:get'); }, [mapShowing]); // eslint-disable-line react-hooks/exhaustive-deps
   // A town asked for by the GM (or the folder tree): the Settlements tab then doesn't open on the party's own.
   const townAsked = useRef(false);
-  const pickTown = (slug: string) => { townAsked.current = !!slug; setTownHand(h => ({ ...h, selected: null, draft: [] })); if (slug) send('gm:town:get', { slug }); };
+  const pickTown = (slug: string) => { townAsked.current = !!slug; setTownHand(h => ({ ...h, selected: null, npc: null, draft: [] })); if (slug) send('gm:town:get', { slug }); };
   const setHand = (patch: Partial<TownHand>) => setTownHand(h => ({ ...h, ...patch }));
   // The settlement held from last time, opened again (ahead of the party's own).
   useEffect(() => { if (heldTown) pickTown(heldTown); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -287,11 +297,19 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
 
   // The scene editor draws on the Game's map while the Scenes window is up: a library scene there, else the table's.
   const editing = showing.includes('scenes');
+  /** A person dropped on a scene from Folders stands there, picked if the scene editor is up (it hides and moves them). */
+  const standNpc = (map: Dungeon | null, inEditor: boolean) => (npc: string, { gx, gy }: { gx: number; gy: number }) => {
+    if (!map) return;
+    const id = crypto.randomUUID();
+    // Their name and face are the server's to fill in.
+    send('gm:arena:edit', { mapId: map.id, ops: [{ op: 'place', entity: { id, type: 'npc', npc, name: npc, x: gx, y: gy, discovered: true, ...(inEditor ? { layerId: editor.state.layerId } : {}) } }] });
+    if (inEditor) editor.set({ tool: 'select', selectedId: id });
+  };
   // The map the scene editor works on: drawn in the Game window when it's showing, else in the Scenes window itself
   // (stacked behind the Scenes tab, the Game can't show it). Only one is drawn: they share the camera.
   const editMap = shown ? (
     <>
-      <GmMap campaignId={campaignId} fight={fight} map={shown} offTable={!!libraryArena} onPick={pick} edit={editor.onPress} pen={editor.state.tool !== 'select'} cameraRef={cameraRef} />
+      <GmMap campaignId={campaignId} fight={fight} map={shown} offTable={!!libraryArena} onPick={pick} edit={editor.onPress} pen={editor.state.tool !== 'select'} cameraRef={cameraRef} onNpc={standNpc(shown, true)} />
       <ArenaPreview cameraRef={cameraRef} preview={editor.preview} selected={editor.selected} />
     </>
   ) : <div className="gm-map" />;
@@ -299,7 +317,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   const heroOpen = partyHero ?? party[0]?.id;
   const bodies: Partial<Record<GmWindowId, GmWindowBody>> = {
     game: {
-      main: editing ? editMap : <GmMap campaignId={campaignId} fight={fight} map={fight.dungeon} offTable={false} onPick={pick} cameraRef={cameraRef} />,
+      main: editing ? editMap : <GmMap campaignId={campaignId} fight={fight} map={fight.dungeon} offTable={false} onPick={pick} cameraRef={cameraRef} onNpc={standNpc(fight.dungeon, false)} />,
       // Its tools: the scene picker (the chat, rewards and logs have windows; checks are asked from the bar).
       tools: scenes ? <ScenePicker board={scenes} send={send} /> : undefined,
     },
@@ -352,7 +370,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
       ),
     } : {
       mainClass: 'gm-pane gm-encounter',
-      main: <EncounterDesign campaignId={campaignId} platform={platform} d={encounterDesign} ai={{ dungeons: aiOn('dungeons'), images: aiOn('images') }} onSaved={() => setEncountersSaved(n => n + 1)} />,
+      main: <EncounterDesign campaignId={campaignId} platform={platform} d={encounterDesign} ai={{ encounters: aiOn('encounters'), portraits: aiOn('creaturePortraits') }} onSaved={() => setEncountersSaved(n => n + 1)} />,
       tools: (
         <>
           <RunEncounter key={encountersSaved} campaignId={campaignId} platform={platform} arenas={arenas}
@@ -371,17 +389,18 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
       main: <GmNpcs npcs={npcs} factions={factionEd} people={npcFolder ? npcs.lists.npc.filter(p => npcFolder.keys.includes(`npc/${p.slug}`)) : npcs.lists.npc}
         folder={npcFolder?.path ?? null} onAll={() => setNpcFolder(null)} players={players}
         record={of => record(of, of.startsWith('npc/') ? NPC_FORM : FACTION_FORM)} />,
-      tools: <GmNpcsAi npcs={npcs} factions={factionEd} worldOn={aiOn('world')} imagesOn={aiOn('images')} />,
+      tools: <GmNpcsAi npcs={npcs} factions={factionEd} npcsOn={aiOn('npcs')} factionsOn={aiOn('factions')} portraitsOn={aiOn('creaturePortraits')} />,
     },
     town: {
       // None open: make one or pick one, as Scenes (Max, 2026-12-12).
       ...(town ? {} : { mainClass: 'gm-pane' }),
-      main: town ? <GmTownCanvas town={town.town} map={worldMap} hand={townHand} setHand={setHand} onOps={editTown} />
+      main: town ? <GmTownCanvas town={town.town} map={worldMap} hand={townHand} setHand={setHand} onOps={editTown} people={npcs.lists.npc}
+          onResident={(at, npc) => send('gm:town:resident', { slug: town.slug, at, npc, here: true })} />
         : <PickStart campaignId={campaignId} platform={platform} version={treeBump} kind="settlement" noun="Settlement" onOpen={pickTown}
           onNew={name => createItem({ campaignId, platform, send }, 'settlement', name).then(slug => { bumpTree(); if (slug) pickTown(slug); })} />,
       tools: (
         <>
-          <TownEditor campaignId={campaignId} platform={platform} map={worldMap} town={town} hand={townHand} setHand={setHand} aiOn={aiOn('world')}
+          <TownEditor campaignId={campaignId} platform={platform} map={worldMap} town={town} hand={townHand} setHand={setHand} aiOn={aiOn('places')}
             send={send} onPick={pickTown} onSaved={bumpTree} />
           {town && <SettlementNotes campaignId={campaignId} platform={platform} slug={town.slug} />}
           {town && record(`location/${town.slug}`)}
@@ -392,7 +411,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
       main: <GmWorldCanvas map={worldMap} onHex={worldEditor.onHex} onUndo={worldEditor.undo} onRelease={worldEditor.onRelease} picked={worldEditor.picked} selecting={worldEditor.hand.tool === 'select'} layer={worldEditor.hand.layer} onLayer={worldEditor.setLayer} factions={factions} />,
       tools: (
         <>
-          <WorldMapEditor campaignId={campaignId} platform={platform} map={worldMap} editor={worldEditor} aiOn={aiOn('world')} tracks={tracks}
+          <WorldMapEditor campaignId={campaignId} platform={platform} map={worldMap} editor={worldEditor} aiOn={aiOn('places')} tracks={tracks}
             scenes={scenes?.scenes ?? arenas} factions={factions} onPlacesSaved={bumpTree} send={send} />
           {worldPlace && record(`location/${worldPlace}`)}
           <WorldEditor w={loreEd} players={players} />
@@ -411,7 +430,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
           onUndo={() => send('gm:arena:undo', { mapId: shown.id })}
           library={library}
           ai={{
-            dungeonsOn: aiOn('dungeons'), imagesOn: aiOn('images'),
+            scenesOn: aiOn('scenes'), propsOn: aiOn('propArt'),
             onBuild: (brief, width, height) => send('gm:arena:ai:build', { brief, width, height }),
             onDress: brief => send('gm:arena:ai:dress', { mapId: shown.id, brief }),
             onDrawProp: prop => send('gm:arena:ai:prop', prop),
@@ -419,7 +438,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
         />
       ) : undefined,
     },
-    catalog: { mainClass: 'gm-pane', main: <GmCatalog campaignId={campaignId} platform={platform} aiOn={aiOn('world')} wanted={wantedQuest} onWantedOpen={() => setWantedQuest(null)}
+    catalog: { mainClass: 'gm-pane', main: <GmCatalog campaignId={campaignId} platform={platform} aiOn={aiOn('quests')} wanted={wantedQuest} onWantedOpen={() => setWantedQuest(null)}
       onSaved={bumpTree} record={id => record(`quest/${id}`, QUEST_FORM)} /> },
     // The graph; beside it, in Context, the record of one with no window of its own, and the Discord bot's link, whose
     // recordings become the sessions here.
@@ -435,6 +454,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
         </>
       ),
     },
+    ai: { tools: state ? <AiSections gm={state} onSection={(group, on) => send('gm:ai', { group, on })} onArea={(area, on) => send('gm:ai:area', { area, on })} /> : undefined },
     storyboards: { main: storyboards.builder, tools: storyboards.list },
     items: { mainClass: 'gm-pane', main: <GmItemBuilder campaignId={campaignId} platform={platform} partyLevel={Math.max(1, ...party.map(p => p.level ?? 1))} /> },
   };
@@ -462,7 +482,6 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
         state={state}
         sessionRunning={sessionRunning}
         onTag={vdmTagged => send('gm:tag', { vdmTagged })}
-        onSwitch={(group, on) => send('gm:ai', { group, on })}
         onSay={text => send('gm:say', { text })}
         onSession={running => void setSessionRunning(campaignId, running, platform)}
         check={<RequestCheck party={party} onRequest={req => send('gm:check', req)} />}

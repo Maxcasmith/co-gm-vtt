@@ -1,4 +1,4 @@
-import { hasLineOfSight, closedDoorCells, type Spell, type CreatureType, type Dungeon } from 'shared';
+import { attackDamages, hasLineOfSight, closedDoorCells, type Spell, type CreatureType, type Dungeon } from 'shared';
 import { spellTypeOf } from '@/combat/runtime/magicAura.ts';
 import { fightOf, dungeonOf, positionsOf, getStateEngine } from '../../state.ts';
 import { findSpell } from '../../routes/spells.ts';
@@ -29,13 +29,13 @@ function candidates(cid: string, casterId: string, casterName: string): { from: 
   if (fight) {
     const found = [...fight.enemies, ...fight.players].filter(p => p.id !== casterId && !p.isDead()).flatMap(p => {
       const at = positionsOf(cid, casterName)[tokenKey(p)];
-      return at ? [{ id: p.id, name: p.name, at, type: spellTypeOf(cid, p), poisonous: !!p.creature?.attacks.some(a => a.damageType?.toLowerCase() === 'poison'), thinking: thinks(cid, p.id) }] : [];
+      return at ? [{ id: p.id, name: p.name, at, type: spellTypeOf(cid, p), poisonous: !!p.creature?.attacks.some(a => attackDamages(a).some(d => d.damageType?.toLowerCase() === 'poison')), thinking: thinks(cid, p.id) }] : [];
     });
     return { from, found, dungeon };
   }
   const found = (dungeon?.entities ?? []).filter(e => e.type === 'creature' && e.statBlock).map(e => ({
     id: e.id, name: e.name, at: { gx: e.x, gy: e.y }, type: (e.statBlock!.creatureType ?? 'Humanoid') as CreatureType,
-    poisonous: e.statBlock!.attacks.some(a => a.damageType?.toLowerCase() === 'poison'),
+    poisonous: e.statBlock!.attacks.some(a => attackDamages(a).some(d => d.damageType?.toLowerCase() === 'poison')),
     thinking: e.statBlock!.languages ? e.statBlock!.languages.length > 0 : !['Beast', 'Ooze', 'Plant', 'Construct'].includes(e.statBlock!.creatureType ?? 'Humanoid'),
   }));
   return { from, found, dungeon };

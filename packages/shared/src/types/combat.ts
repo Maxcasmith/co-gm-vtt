@@ -195,10 +195,13 @@ export type EnemyAction =
   | { id: string; kind: "debuff"; name: string; range: number; durationRounds: number; saveAbility?: AbilityKey; saveDC?: number; rollPenaltyDie?: number; acPenalty?: number; recharge?: number }
   | { id: string; kind: "summon"; name: string; templateRole: EnemyRole; count: number; triggerRoundsUnchallenged: number };
 
+/** Damage of another type an attack deals on the same hit, beside its own (a burning blade's "1d8" Fire). */
+export interface ExtraDamage { damage: string; damageType: string }
+
 /** A move a Hunter's Echo can learn (rules/enemySkill.ts): one of a creature's attacks[], or an actions[]
  * entry other than a summon. */
 export type EnemyMove =
-  | { kind: "attack"; name: string; bonus: number; damage: string; damageType?: string; range?: number }
+  | { kind: "attack"; name: string; bonus: number; damage: string; damageType?: string; extra?: ExtraDamage[]; range?: number }
   | Exclude<EnemyAction, { kind: "summon" }>;
 
 /** A learned Hunter's Echo, kept on the character (`enemySkills`) until replaced. */
@@ -458,6 +461,8 @@ export interface PartyMeasure {
 
 /** A boss's point-buy: its pool, what its weakness gave back, and how many of each brick it bought. */
 export interface BossBuild {
+  /** Its attacks are a GM's, written by hand: a refit never touches them (docs/CO-GM.md, Encounter Design). */
+  written?: true;
   pool: number;
   refund: number;
   bought: Record<string, number>;
@@ -529,7 +534,9 @@ export interface EnemyStatBlock {
   speed: number;
   stats: CharacterStats;
   /** damageType is optional — most generated blocks predate it; see attackDamageType for the fallback. */
-  attacks: { name: string; bonus: number; damage: string; damageType?: string; /** Feet. Omitted = melee (5ft); a bow or thrown weapon sets its real range. */ range?: number;
+  attacks: { name: string; bonus: number; damage: string; damageType?: string;
+    /** More damage on the same hit, each of its own type; absent = one type. Read them all with attackDamages (rules/attackDamage.ts). */ extra?: ExtraDamage[];
+    /** Feet. Omitted = melee (5ft); a bow or thrown weapon sets its real range. */ range?: number;
     /** Hidden: a silvered weapon (Cursed Blood's werewolf can't heal after its hit). */ silvered?: boolean;
     /** Hidden: a magic weapon — no werewolf resistance against it. */ magic?: boolean }[];
   /** An attack it never makes on its own turn — only when its owner forgoes one of theirs (Pact of the Chain familiar), spending its Reaction. The AI never sees it. */
@@ -665,6 +672,9 @@ export interface TokenPosition {
   teleport?: boolean;
 }
 
+/** One extra type of damage in a hit, rolled. */
+export interface ExtraDamageRoll { damageType: string; formula: string; roll: number; critRolls?: number[] | undefined }
+
 export interface AttackResult {
   /** Cover the target had against this attack (already in `ac`). Omitted = none. */
   cover?: CoverDegree | undefined;
@@ -692,6 +702,10 @@ export interface AttackResult {
   damageRoll?: number | undefined;
   damageType?: string | undefined;
   damageFormula?: string | undefined;
+  /** The hit's other types of damage as rolled (a creature attack's `extra`) — `damageRoll` is its own type's alone. */
+  extraDamage?: ExtraDamageRoll[] | undefined;
+  /** What landed of each type, after resistances, when the hit had more than one — `damage` is their sum. */
+  dealt?: { damageType?: string | undefined; amount: number }[] | undefined;
   remainingHp?: number | undefined;
   targetDead: boolean;
   /**

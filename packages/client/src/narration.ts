@@ -1,5 +1,5 @@
-import type { AiWorkflow, AudioFeature, CustomProvider, VoiceTier } from 'shared';
-import { lineVoiceName, narratorWorkflow, speechSegments } from 'shared';
+import type { AiWorkflow, AudioFeature, CustomProvider, GmState, VoiceTier } from 'shared';
+import { aiAllowed, lineVoiceName, narratorWorkflow, speechSegments } from 'shared';
 import { API } from './characterSheet/helpers.tsx';
 import { adminTokenHeader } from './adminAuth.ts';
 
@@ -18,11 +18,11 @@ interface State {
   providers: CustomProvider[];
   /** This game's narrator voice name (HouseRules.narratorVoice); undefined = the global narrator. */
   gameNarrator: string | undefined;
-  /** False while a co-GM game has its Voices switch off (gm:state): nothing is read aloud. */
-  gameVoices: boolean;
+  /** A co-GM game's AI settings (gm:state): a voice whose section or area is off isn't read aloud. Null: full AI. */
+  gm: GmState | null;
 }
 
-const state: State = { voices: {}, queue: [], playing: false, current: null, exclusive: null, workflows: [], providers: [], gameNarrator: undefined, gameVoices: true };
+const state: State = { voices: {}, queue: [], playing: false, current: null, exclusive: null, workflows: [], providers: [], gameNarrator: undefined, gm: null };
 
 export function initNarration(workflows: AiWorkflow[], providers: CustomProvider[]): void {
   state.workflows = workflows;
@@ -39,13 +39,13 @@ export function setGameNarrator(voiceName: string | undefined): void {
   state.gameNarrator = voiceName;
 }
 
-/** A co-GM game's Voices switch: off silences the game's narration until it's back on. */
-export function setGameVoices(on: boolean): void {
-  state.gameVoices = on;
+/** A co-GM game's AI settings: the voices switched off are silent until they're back on. */
+export function setGameVoices(gm: GmState | null): void {
+  state.gm = gm;
 }
 
 /** Whether an enabled audio workflow owns `feature` (and the game allows voices) — nothing is spoken for it otherwise. */
-export const hasVoice = (feature: AudioFeature) => state.gameVoices && !!state.voices[feature];
+export const hasVoice = (feature: AudioFeature) => (!state.gm || aiAllowed({ mode: 'co-gm', gm: state.gm }, feature)) && !!state.voices[feature];
 
 /** A line the DM wrote — "<NPC> (Virtual DM)" is still the DM. */
 export const isDmLine = (senderName: string) => senderName === 'Virtual DM' || senderName.endsWith('(Virtual DM)');

@@ -25,6 +25,7 @@ export const isWet = async (cid: string, targetId: string): Promise<boolean> =>
 
 class WetHook extends Hook<'beforeDamage'> {
   readonly stage = 'beforeDamage' as const;
+  override readonly perType = true;
 
   matches(ctx: DamageContext): boolean {
     return ctx.targetId === this.ownerId && ctx.amount > 0 && /^(fire|cold|lightning)$/i.test(ctx.damageType ?? '');

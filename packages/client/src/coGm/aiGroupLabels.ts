@@ -1,6 +1,6 @@
-import type { AiGroup } from 'shared';
+import type { AiArea, AiGroup } from 'shared';
 
-/** What each AI switch is called and does, for the GM (create journey, GM bar). Order: how often a GM reaches for it. */
+/** What each AI section is called and does, for the GM (create journey, AI window). Order: how often a GM reaches for it. */
 export const AI_GROUP_LABELS: { group: AiGroup; label: string; description: string }[] = [
   { group: 'narration', label: 'Narration', description: 'The VDM answers players in chat, describes scenes and rules on what they try.' },
   { group: 'combatNarration', label: 'Combat Narration', description: 'Each blow, spell and fall is told in a line or two.' },
@@ -12,3 +12,44 @@ export const AI_GROUP_LABELS: { group: AiGroup; label: string; description: stri
   { group: 'images', label: 'Images', description: 'Portraits, tiles, props, item icons and cover art painted for you.' },
   { group: 'characterHelpers', label: 'Character Helpers', description: 'Players get backstory and build suggestions when making characters.' },
 ];
+
+/** What each area inside a section does (its name: shared AI_AREA_NAMES). */
+export const AI_AREA_DESCRIPTIONS: Record<AiArea, string> = {
+  answering: 'The VDM replies to players and rules on what they try.',
+  improvisedActions: 'Stunts and odd ideas in a fight are turned into rules.',
+  roomDescriptions: 'A room is described as the party walks in.',
+  blows: 'Each attack and spell gets a line of its own.',
+  bossMoments: "A boss's big moves are told to fit the room.",
+  aftermath: 'Killing blows, and how the field looks after.',
+  npcs: 'People written from your idea, or their empty fields filled.',
+  factions: 'Factions, their people and their rivals.',
+  places: 'Places written for the map and inside settlements.',
+  quests: 'Quests from your idea, new ones in play, and your plot hooks sorted.',
+  nemeses: 'Enemies who got away come back stronger.',
+  worldMoves: 'Events elsewhere move on while the party rests.',
+  backstoryLore: "People and places from a hero's backstory are added to the world.",
+  scenes: 'Maps built and furnished from your description.',
+  encounters: 'Fights, creatures and bosses written for the party.',
+  dungeonBuilding: 'Whole dungeons made during play.',
+  puzzles: 'Puzzles in dungeons, and your own puzzles sorted.',
+  dungeonRunning: 'The dungeon reacts to what the party does.',
+  sessionFiling: 'What happened is written into your NPCs, places and factions.',
+  discordRecordings: 'A recorded call is cut down to what matters.',
+  npcMemories: 'NPCs remember what was said to them.',
+  sessionRecap: 'Each session opens with what happened last time.',
+  captions: 'Storyboard shots and captions are written for you.',
+  narratorVoice: "The narrator's and NPCs' lines.",
+  combatVoices: 'How a fight ended, and who joins one.',
+  roomVoice: 'Room descriptions.',
+  storyboardVoices: 'Storyboard captions.',
+  backstoryVoices: "A hero's backstory.",
+  creaturePortraits: 'Faces for creatures and people.',
+  propArt: 'Furniture and objects on your maps.',
+  tiles: 'Ground and wall textures for new places.',
+  storyboardArt: 'The pictures in storyboards.',
+  coverArt: "The game's cover.",
+  concepts: 'Ideas for a class and species from a few words.',
+  autoBuild: 'A character built step by step from an idea.',
+  backstoryWriting: 'Backstories written or rewritten.',
+  backstoryChecks: 'Checks that a backstory fits your world.',
+};

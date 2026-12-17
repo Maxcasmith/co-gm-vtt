@@ -1,4 +1,4 @@
-import { wandCoreSpellBonus, ABILITY_DEFS, aiCastRoute, consumableHealDice, spellcastingAbilityFor, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, hasFightingStyle, spellSlotsLeft, statMod } from 'shared';
+import { attackAverage, wandCoreSpellBonus, ABILITY_DEFS, aiCastRoute, consumableHealDice, spellcastingAbilityFor, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, hasFightingStyle, spellSlotsLeft, statMod } from 'shared';
 import type { AbilityKey, Character, Directive, RollModeSource, Spell, Weapon } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
@@ -58,7 +58,7 @@ function danger(character: Character): number {
 
 /** One round of `p`'s best swing at the actor, after the actor's AC. Players on the other side have no stat-block attacks here and read 0. */
 function threatOf(p: Participant, myAc: number): number {
-  return (p.creature?.attacks ?? []).reduce((best, a) => Math.max(best, hitChance(a.bonus, myAc) * averageDamage(a.damage)), 0);
+  return (p.creature?.attacks ?? []).reduce((best, a) => Math.max(best, hitChance(a.bonus, myAc) * attackAverage(a)), 0);
 }
 
 /** Summed threat of every living hostile within melee reach of the actor right now. */

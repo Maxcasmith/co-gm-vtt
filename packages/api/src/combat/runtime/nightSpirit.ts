@@ -47,6 +47,7 @@ export class MergeWithShadowsHook extends Hook<'afterTurn'> {
  */
 export class ShadowyFormHook extends Hook<'beforeDamage'> {
   readonly stage = 'beforeDamage' as const;
+  override readonly perType = true;
 
   constructor(props: HookProps) {
     super({ priority: -3, ...props });

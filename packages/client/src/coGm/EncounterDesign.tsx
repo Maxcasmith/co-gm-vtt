@@ -4,6 +4,7 @@ import { Button } from '../components/Button/Button.tsx';
 import type { Platform } from '../AppMetaContext.tsx';
 import type { useEncounterDesign } from './useEncounterDesign.ts';
 import PurseBar from './PurseBar.tsx';
+import NumberField from './NumberField.tsx';
 import UnitEditor from './UnitEditor.tsx';
 
 interface Props {
@@ -11,10 +12,13 @@ interface Props {
   platform: Platform;
   /** The designer's state: the page holds it, so the folder tree can open an encounter in it. */
   d: ReturnType<typeof useEncounterDesign>;
-  ai: { dungeons: boolean; images: boolean };
+  ai: { encounters: boolean; portraits: boolean };
   /** A save or delete: the sidebar's list of encounters to fight fetches again. */
   onSaved: () => void;
 }
+
+/** Most bodies of one kind (api coGm/encounterPrice.ts MAX_BODIES). */
+const MAX_COUNT = 30;
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -59,7 +63,7 @@ export default function EncounterDesign({ campaignId, platform, d, ai, onSaved }
             </select>
           </label>
         </div>
-        {ai.dungeons && (
+        {ai.encounters && (
           <div className="gm-row">
             <label className="gm-field">Idea for the AI
               <input className="modal-input" maxLength={1000} placeholder="Who the party meets, and where" value={idea} onChange={e => setIdea(e.target.value)} />
@@ -79,8 +83,11 @@ export default function EncounterDesign({ campaignId, platform, d, ai, onSaved }
             <li key={u.id}>
               <button type="button" className="gm-unit-row" aria-current={d.unit?.id === u.id} onClick={() => d.select(u.id)}>
                 <span>{`${u.base.name}${u.boss ? ' (boss)' : ''}`}</span>
-                <span className="gm-unit-count">{`×${u.count}`}</span>
               </button>
+              {/* A boss is always one of it. */}
+              {u.boss
+                ? <span className="gm-unit-count">×1</span>
+                : <label className="gm-unit-count">×<NumberField label={`How many ${u.base.name}`} value={u.count} min={1} max={MAX_COUNT} onChange={n => d.setCount(u.id, n)} /></label>}
             </li>
           ))}
         </ul>

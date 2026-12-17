@@ -1,9 +1,12 @@
+import { attackDamageText, type ExtraDamage } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 
 interface EnemyAttack {
   name: string;
   bonus: number;
   damage: string;
+  damageType?: string;
+  extra?: ExtraDamage[];
 }
 
 /** One creature-catalogue template, as listed by /api/creatures/manifest. */
@@ -99,7 +102,7 @@ export default function CreatureDetailModal({ creature, onClose, onDelete, delet
                 <div className="admin-section-title">Attacks</div>
                 {creature.attacks.map((a, i) => (
                   <p key={i}>
-                    <strong>{a.name}</strong> — {a.bonus >= 0 ? `+${a.bonus}` : a.bonus} to hit, {a.damage} damage
+                    <strong>{a.name}</strong> — {a.bonus >= 0 ? `+${a.bonus}` : a.bonus} to hit, {attackDamageText(a)} damage
                   </p>
                 ))}
               </div>

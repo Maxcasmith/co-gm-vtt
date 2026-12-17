@@ -68,12 +68,12 @@ beforeEach(async () => {
 afterEach(() => { for (const s of open.splice(0)) s.close(); vi.restoreAllMocks(); });
 
 describe('an arena from the GM\'s brief', () => {
-  it('is refused, with no model call, while Dungeons is switched off', async () => {
+  it('is refused, with no model call, while its section is switched off', async () => {
     const complete = vi.spyOn(stubAdapter, 'complete');
     const gm = await gmSeat();
     gm.s.emit('gm:arena:ai:build', { brief: 'a mill by a river', width: 12, height: 10 });
     await sleep(400);
-    expect(gm.refused.at(-1)).toMatch(/off for dungeons/i);
+    expect(gm.refused.at(-1)).toMatch(/off for scenes/i);
     expect(complete).not.toHaveBeenCalled();
   });
 
@@ -138,7 +138,7 @@ describe('dressing a map with props', () => {
     const gm = await gmSeat();
     gm.s.emit('gm:arena:ai:dress', { mapId: dungeon.id, brief: 'a storeroom' });
     await sleep(400);
-    expect(gm.refused.at(-1)).toMatch(/off for dungeons/i);
+    expect(gm.refused.at(-1)).toMatch(/off for scenes/i);
     expect(furnished.seen).toEqual([]);
   });
 });
@@ -158,7 +158,7 @@ describe('new prop art', () => {
     const gm = await gmSeat();
     gm.s.emit('gm:arena:ai:prop', { noun: 'sack', description: 'a sack', category: 'container', width: 1, height: 1 });
     await sleep(300);
-    expect(gm.refused.at(-1)).toMatch(/off for images/i);
+    expect(gm.refused.at(-1)).toMatch(/off for props/i);
     await switches({ images: true });
     gm.s.emit('gm:arena:ai:prop', { noun: 'sack', description: 'a sack', category: 'not-a-category', width: 1, height: 1 });
     await sleep(300);

@@ -171,6 +171,11 @@ function handleMouseMove(e: React.MouseEvent<HTMLCanvasElement>) {
       }
     }
     if (!hovered && dungeon) {
+      // A person the GM stood there. The GM's seat has no eyes of its own, so it names them all.
+      hovered = dungeon.entities.find(e => e.type === 'npc' && (!player || isCellVisible(e.x, e.y))
+        && Math.hypot(mx - (e.x + 0.5) * grabCellSz, my - (e.y + 0.5) * grabCellSz) <= TOKEN_R)?.id ?? null;
+    }
+    if (!hovered && dungeon) {
       for (const entity of dungeon.entities) {
         if (entity.type !== 'trap' || !entity.placedBy) continue;
         const tx = entity.x * grabCellSz + grabCellSz / 2;

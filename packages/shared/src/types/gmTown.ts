@@ -27,6 +27,10 @@ export type TownOp =
   /** Building `at` made a home of its own: a place named by its address ("3 Mill Street"), put in it. Its people are
    * placed there with gm:town:resident. */
   | { op: "house"; at: number }
+  /** An NPC's token stood in the street, or moved there (off every other map: api coGm/npcTokens.ts). */
+  | { op: "npc"; npc: string; x: number; y: number }
+  | { op: "npc:hide"; npc: string; hidden: boolean }
+  | { op: "unnpc"; npc: string }
   /** Everything drawn gone but the gates. */
   | { op: "clear" };
 

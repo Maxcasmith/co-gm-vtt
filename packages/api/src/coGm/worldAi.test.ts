@@ -32,7 +32,7 @@ describe('behind the World Building switch', () => {
   it('refuses with it off, and calls no model', async () => {
     await writeWorldMeta(SLUG, meta(false));
     const spy = reply('{}');
-    await expect(writeWorldPart(SLUG, { kind: 'npc', part: 'whole', idea: 'a toll collector' })).rejects.toThrow('AI is off for World Building in this game');
+    await expect(writeWorldPart(SLUG, { kind: 'npc', part: 'whole', idea: 'a toll collector' })).rejects.toThrow('AI is off for NPCs in this game');
     expect(spy).not.toHaveBeenCalled();
   });
 });

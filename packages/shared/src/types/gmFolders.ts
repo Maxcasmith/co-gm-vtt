@@ -27,8 +27,9 @@ export const GM_TREE_DEFAULTS: Record<GmTreeKind, string> = {
   nemesis: "Nemeses", quest: "Quests", session: "Sessions",
 };
 
-/** What `GET /gm/tree` sends: the folders, and every item in the game with the folder it's in ('' the top). */
-export interface GmTree { folders: string[]; items: (GmTreeItem & { folder: string })[] }
+/** What `GET /gm/tree` sends: the folders, every item in the game with the folder it's in ('' the top), and each kind's
+ * own folder (GmFolders `defaults`). */
+export interface GmTree { folders: string[]; items: (GmTreeItem & { folder: string })[]; defaults?: GmFolders["defaults"] }
 
 /** One change to the tree (`POST /gm/tree`). `rename` moves a folder too: its subfolders and items go with it. `rmdir`
  * hands what's inside up to the parent. `move` files an item under a folder ('' the top). */

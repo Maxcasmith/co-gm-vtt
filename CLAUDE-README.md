@@ -822,7 +822,7 @@ unless Max asks for one.
 A **co-GM** game (`mode: 'co-gm'`, decided with Max 2026-12-03) is run by its owner as a human GM, with each AI
 group switched on or off and a Tag VDM button that hands the table to the VDM and back. Everything about it (the
 switches, the gate in front of every model call, the GM's socket seat) is in `docs/CO-GM.md`. Two things are
-intentional, don't re-flag them: in a co-GM game with a switch off, a model call is *refused* (`AiOffError`) and the
+intentional, don't re-flag them: in a co-GM game with a section or area off, a model call is *refused* (`AiOffError`) and the
 caller's own failed-call fallback runs, unlogged; and the GM's socket hears every player's private events too.
 Also intentional (chunk 2a): in a co-GM game with the VDM not tagged in, **every creature turn waits on the GM**
 (`coGm/creatureTurn.ts`) — a creature that "never acts" there is waiting for its GM, not stuck. An ally with an owner
@@ -858,6 +858,12 @@ player** (they join a group there, or split off as a new one, or take their grou
 refused mid-fight; **arriving at a place with a scene only offers it** — going in (the whole group) is the player's
 Enter or the GM's move; players leave a scene only by stairs or the GM; a fight started on a scene nobody is on is
 still a fresh copy.
+Also intentional (NPC tokens, 2026-12-17): **a person the GM stands on a map is never a fighter** and blocks no movement;
+players see **"Someone"** until any one of them knows the person (codex, or met), then the whole table sees the name;
+they're **in one spot at a time**, so put somewhere else they leave the other map, and undo there doesn't bring them back;
+dropped on a town building they're its People here (Found at), with no token. **Dragging them changes their file's Found
+at**: a street is the settlement, a scene is its room's place, and a scene with none gets a place by its name, pinned
+nowhere. Hide and Remove leave the file alone.
 Also intentional (chunk 5a, the catalog): **a co-GM game's plot hooks and puzzles live in its own copy of each pool**
 (`plot-hooks.json` / `puzzle-templates.json` in the game's folder, the pool's own format), made on the GM's first save
 from the shared pool's entries; from then on that game reads and marks only its copy, and later admin additions to the
@@ -1106,6 +1112,10 @@ clues — is phased; this is only the skeleton). Intentional, don't re-flag:
   felled target hands the rest to the next foe in reach. **Recharge** (`recharge` on an action, 5 = Recharge 5–6):
   spent on use, rolled back at the start of the creature's turn (`Creature.rechargeActions`). Engine support is
   for every creature; only the Boss prompt asks for them.
+- **A creature's hit may deal several damage types** (`attacks[].extra`, 2026-12-17): one hit, one Reaction, one
+  concentration check; each type meets its own resistances and wards (`combat/stateEngine/damageLines.ts`). A new
+  damage hook that turns on the type must set `perType`. A GM's `written` attacks skip fitting and the damage caps on
+  purpose (docs/CO-GM.md, Encounter Design).
 - Castle Black's Pale Count (`saved-adventures/castle-black`, `pendingSpawns`) is the hand-set fixture: Boss role,
   Multiattack 2, Grave Chill Recharge 5. `combat/tactics/creatureKit.selfcheck.ts` covers all of the above.
 

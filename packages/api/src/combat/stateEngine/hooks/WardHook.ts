@@ -13,6 +13,7 @@ import { rollDice } from '@/combat/dice.ts';
  */
 export class WardHook extends Hook<'beforeDamage'> {
   readonly stage = 'beforeDamage' as const;
+  override readonly perType = true;
 
   constructor(props: HookProps) {
     super({ priority: 5, ...props });

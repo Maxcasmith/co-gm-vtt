@@ -1,7 +1,19 @@
-import type { GmTree } from 'shared';
+import { GM_TREE_KINDS, isRecordKind, type GmTree, type GmTreeKind } from 'shared';
 
 /** A row's id in the tree: a folder by its path, an item by its key. */
 export const folderId = (path: string) => `f:${path}`;
+export const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
+
+/** The kind Create starts on in `folder`: the one whose own folder it is, or is inside (nearest first, renamed or not);
+ * else the one kind filed straight in it. Undefined when neither says, or it's a kind the GM can't make. */
+export function kindForFolder(tree: GmTree, folder: string): GmTreeKind | undefined {
+  for (let path = folder; path; path = parentOf(path)) {
+    const own = GM_TREE_KINDS.find(k => !isRecordKind(k) && tree.defaults?.[k] === path);
+    if (own) return own;
+  }
+  const [kind, ...others] = new Set(tree.items.filter(i => folder && i.folder === folder).map(i => i.kind));
+  return kind && !others.length && !isRecordKind(kind) ? kind : undefined;
+}
 
 export type TreeNode =
   | { type: 'folder'; id: string; path: string; name: string; children: TreeNode[] }
@@ -17,7 +29,6 @@ export function buildTree(tree: GmTree, query = ''): TreeNode[] {
   const q = query.trim().toLowerCase();
   const folders = new Map<string, TreeNode & { type: 'folder' }>();
   const root: TreeNode[] = [];
-  const parentOf = (path: string) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
   const childrenOf = (path: string) => (path ? folders.get(path)?.children : root) ?? root;
   for (const path of [...tree.folders].sort((a, b) => a.split('/').length - b.split('/').length)) {
     const node = { type: 'folder' as const, id: folderId(path), path, name: path.slice(path.lastIndexOf('/') + 1), children: [] };

@@ -1,0 +1,33 @@
+/* The AI window's sections and areas (coGm/AiSections.tsx), also the create journey's AI step. Laid out for a phone
+   first: one column, every switch at least 44px tall, the whole row pressable. */
+.ai-sections { display: flex; flex-direction: column; gap: 8px; width: 100%; container-type: inline-size; text-align: left; }
+.ai-sections-note { margin: 0; padding: 10px 12px; border: 1px solid var(--cyan); border-radius: 8px; font-size: 13px; line-height: 1.5; color: var(--text); }
+.ai-section { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.ai-section-head { display: flex; align-items: stretch; }
+.ai-section .btn { font-family: inherit; text-transform: none; letter-spacing: normal; white-space: normal; text-align: left; color: var(--text); }
+.ai-section .ai-section-open { flex: 1; min-width: 0; min-height: 56px; padding: 8px 4px 8px 12px; display: flex; align-items: center; justify-content: flex-start; gap: 10px; }
+.ai-section-arrow { flex: none; font-size: 20px; line-height: 1; color: var(--text-muted); transition: transform 0.15s; }
+.ai-section-open[aria-expanded='true'] .ai-section-arrow { transform: rotate(90deg); }
+.ai-section-name { font-size: 15px; font-weight: 600; }
+.ai-section .ai-switch { flex: none; min-width: 64px; min-height: 44px; padding: 0 12px; display: flex; align-items: center; justify-content: center; }
+.ai-section .settings-toggle { margin-top: 0; }
+.ai-section .settings-toggle-label { font-size: 14px; }
+.ai-section .settings-toggle-desc { font-size: 12px; }
+.ai-areas { padding: 0 0 4px; border-top: 1px solid var(--border); }
+.ai-areas > p { margin: 0; padding: 10px 12px; }
+.ai-section .ai-area { width: 100%; min-height: 52px; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 0; }
+/* Off as a whole: its areas keep their own switches, dimmed. */
+.ai-section--off .ai-area, .ai-section--off .ai-section-name { opacity: 0.6; }
+@container (min-width: 640px) {
+  .ai-areas { display: grid; grid-template-columns: 1fr 1fr; }
+  .ai-areas[hidden] { display: none; }
+  .ai-areas > p { grid-column: 1 / -1; }
+}
+
+/* A window over the whole screen, on a phone (GmDock): docked beside the others it would be a sliver. */
+.gm-full { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: none; background: var(--bg); color: var(--text); }
+.gm-full[open] { display: flex; flex-direction: column; }
+.gm-full-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.gm-full-head h2 { margin: 0; font-size: 1.1rem; }
+.gm-full-head .btn { min-height: 44px; }
+.gm-full-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; }

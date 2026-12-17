@@ -10,6 +10,7 @@ import { cachedMeta } from './gateCache.ts';
 import { GmRefusal } from './refusal.ts';
 import { tableScene, toPlayers } from './scenes.ts';
 import { showScenes } from './sceneBoard.ts';
+import { linkRoom } from './npcHomes.ts';
 
 /** Where the group is on the world map: its scene's current place. */
 export async function placeOf(cid: string, track: GroupColor): Promise<string | null> {
@@ -53,6 +54,7 @@ export async function linkScene(cid: string, place: unknown, sceneId: unknown): 
     return true;
   });
   if (!linked) throw new GmRefusal('No such place');
+  if (typeof sceneId === 'string') await linkRoom(cid, sceneId, place);
   const groups = await getPartyGroups(cid);
   const here: GroupColor[] = [];
   for (const t of groups.tracks) if (await placeOf(cid, t) === place) here.push(t);

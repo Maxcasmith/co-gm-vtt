@@ -1,10 +1,9 @@
-import { attackDamageType, type Character, type Dungeon, type DungeonEntity, type DungeonRoom, type EnemyAction, type EnemyStatBlock, type Manoeuvre, type RosterKit, type RosterVariant } from 'shared';
+import { fitAttacks, fitBodyDice, type Character, type Dungeon, type DungeonEntity, type DungeonRoom, type EnemyAction, type EnemyStatBlock, type Manoeuvre, type RosterKit, type RosterVariant } from 'shared';
 import { crOf } from 'shared';
 import { randomUUID } from 'node:crypto';
 import { tacticsForRole } from '@/combat/ai/roleTemplates.ts';
 import { measureParty, poolFor, wardCut } from './bossBudget.ts';
 import { buyEncounter, groupNumbers, roomTarget, type Bought, type GroupNumbers, type Option } from './encounterBudget.ts';
-import { fitDice } from './bossKit.ts';
 // crOf is shared (shared/src/rules/threat.ts), so the browser reads a GM's creature's CR live.
 export { crOf } from 'shared';
 import { castsIn, weightsOf } from './rosterStage.ts';
@@ -45,26 +44,18 @@ function optionsFor(d: Dungeon, room: DungeonRoom): Option[] {
 /** The room's limit: a body to about every six floor cells, and never more than the party's size twice over and two. */
 const maxBodies = (room: DungeonRoom, heroes: number) => Math.max(1, Math.min(heroes * 2 + 2, Math.floor((room.width * room.height) / 6)));
 
-/** Dice for `target` on the model's die, stepped down while it's far bigger than the target — "1d8-4" averages 0.5 but
- * crits for 12, a one-shot on a 7 HP hero; "1d4-2" averages the same and never can. */
-function fitTo(dice: string, target: number): string {
-  let die = Number(dice.match(/d(\d+)/)?.[1] ?? 6);
-  for (const step of [12, 10, 8, 6, 4]) if (step < die && (die + 1) / 2 > target * 1.5) die = step;
-  return fitDice(`1d${die}`, target);
-}
-
 /** The boss's cast-only manoeuvres — a fighter that bought an action uses it before it swings (its role has none). */
 const CASTS = (): Manoeuvre[] => tacticsForRole('Boss').filter(m => m.id === 'boss-unleash' || m.id === 'boss-rally');
 
 /** One group's stat block: its base (the catalogue block), its kit at what it bought, the engine's numbers. */
 export function composeUnit(base: EnemyStatBlock, who: Pick<RosterVariant, 'name' | 'appearance' | 'side' | 'temperament'>, role: Option['role'], kit: RosterKit, g: Bought, n: GroupNumbers): EnemyStatBlock {
   const fit = (a: EnemyAction): EnemyAction =>
-    a.kind === 'aoe' ? { ...a, damage: fitTo(a.damage, n.actionDamage + wardCut(n.wards, a.damageType)), saveDC: n.dc }
+    a.kind === 'aoe' ? { ...a, damage: fitBodyDice(a.damage, n.actionDamage + wardCut(n.wards, a.damageType)), saveDC: n.dc }
       : a.kind === 'debuff' ? { ...a, saveDC: n.dc }
-        : a.kind === 'heal' ? { ...a, healFormula: fitTo(a.healFormula, n.actionDamage) } : a;
+        : a.kind === 'heal' ? { ...a, healFormula: fitBodyDice(a.healFormula, n.actionDamage) } : a;
   const actions = [...kit.actions, ...kit.ladder.slice(0, g.upgrades.actions)].map(fit);
   // Each blow fitted with what the party's wards cut off its type added back (wardCut), as a boss's are.
-  const attacks = kit.attacks.map(a => ({ ...a, bonus: n.hit, damage: fitTo(a.damage, n.round / n.attacks + wardCut(n.wards, attackDamageType(a))) }));
+  const attacks = fitAttacks(kit.attacks, n);
   const { multiattack: _m, actions: _a, tactics: _t, meets: _me, regard: _r, temperament: _te, ...rest } = base;
   return {
     ...rest, name: who.name, appearance: who.appearance, role, side: who.side, ...(who.temperament ? { temperament: who.temperament } : {}),

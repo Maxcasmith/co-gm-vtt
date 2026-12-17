@@ -1,4 +1,4 @@
-import type { AppConfig, StoryProvider, ModelTier, TextFeature, TextWorkflow, CustomProvider, ImageFeature } from 'shared';
+import type { AiArea, AppConfig, StoryProvider, ModelTier, TextFeature, TextWorkflow, CustomProvider, ImageFeature } from 'shared';
 import { claudeComplete, claudeStream, claudeValidateKey, claudeChat } from './claude.ts';
 import { openaiComplete, openaiStream, openaiValidateKey, openaiChat } from './openai.ts';
 import { deepseekComplete, deepseekStream, deepseekValidateKey, deepseekChat } from './deepseek.ts';
@@ -189,29 +189,30 @@ export function getWorkflowForFeature(config: AppConfig, feature: TextFeature): 
   return config.workflows.find((w): w is TextWorkflow => w.type === 'text' && w.enabled && w.features.includes(feature));
 }
 
-export function hasFeatureProvider(config: AppConfig, feature: TextFeature): boolean {
-  if (!aiAllowedHere(feature)) return false;
+export function hasFeatureProvider(config: AppConfig, feature: TextFeature, area?: AiArea): boolean {
+  if (!aiAllowedHere(feature, area)) return false;
   if (LLM_STUB) return true;
   const workflow = getWorkflowForFeature(config, feature);
   return !!workflow && workflow.models.length > 0;
 }
 
-export function getFeatureProvider(config: AppConfig, feature: TextFeature): StoryProviderAdapter {
-  // A co-GM game with this feature's group off (coGm/gate.ts): a provider that refuses every call rather than a throw
+/** `area`: the GM's switch the call runs under, when it isn't the feature's own (shared AI_AREA_OF). */
+export function getFeatureProvider(config: AppConfig, feature: TextFeature, area?: AiArea): StoryProviderAdapter {
+  // A co-GM game with this feature's area off (coGm/gate.ts): a provider that refuses every call rather than a throw
   // here, so a caller that builds an eager fallback (getFeatureProviderOr(…, getFeatureProvider(…))) takes its own
   // failed-call path, as for any model that failed. hasFeatureProvider says false, for callers that skip up front.
-  const base = !aiAllowedHere(feature) ? refusing(feature) : LLM_STUB ? stubAdapter : taggedChain(config, feature);
-  // Checked again as each call runs: the GM may have switched the group off since this provider was taken.
+  const base = !aiAllowedHere(feature, area) ? refusing(feature, area) : LLM_STUB ? stubAdapter : taggedChain(config, feature);
+  // Checked again as each call runs: the GM may have switched the area off since this provider was taken.
   return {
-    complete: async p => { await assertAiAllowed(feature); return base.complete(p); },
-    stream: async (p, cb) => { await assertAiAllowed(feature); return base.stream(p, cb); },
-    chat: async (sys, msgs, json) => { await assertAiAllowed(feature); return base.chat(sys, msgs, json); },
+    complete: async p => { await assertAiAllowed(feature, area); return base.complete(p); },
+    stream: async (p, cb) => { await assertAiAllowed(feature, area); return base.stream(p, cb); },
+    chat: async (sys, msgs, json) => { await assertAiAllowed(feature, area); return base.chat(sys, msgs, json); },
     validateKey: base.validateKey,
   };
 }
 
-function refusing(feature: TextFeature): StoryProviderAdapter {
-  const refuse = () => Promise.reject(new AiOffError(feature));
+function refusing(feature: TextFeature, area?: AiArea): StoryProviderAdapter {
+  const refuse = () => Promise.reject(new AiOffError(feature, area));
   return { complete: refuse, stream: refuse, chat: refuse, validateKey: async () => false };
 }
 
@@ -230,9 +231,10 @@ function taggedChain(config: AppConfig, feature: TextFeature): StoryProviderAdap
 
 /** `feature`'s own model when a workflow has it ticked, otherwise `fallback`. For features split out
  * of a bigger one (furnishing out of dungeon generation) — saved configs never pick up a newly added
- * feature, so an unticked one keeps running on the model it always did. */
-export function getFeatureProviderOr(config: AppConfig, feature: TextFeature, fallback: StoryProviderAdapter): StoryProviderAdapter {
-  return hasFeatureProvider(config, feature) ? getFeatureProvider(config, feature) : fallback;
+ * feature, so an unticked one keeps running on the model it always did. Switched off by a co-GM game's GM, it refuses
+ * instead: off never runs on the fallback. A fallback feature of another area is built with this one's area. */
+export function getFeatureProviderOr(config: AppConfig, feature: TextFeature, fallback: StoryProviderAdapter, area?: AiArea): StoryProviderAdapter {
+  return !aiAllowedHere(feature, area) || hasFeatureProvider(config, feature, area) ? getFeatureProvider(config, feature, area) : fallback;
 }
 
 /** Whether an enabled image workflow ticks `feature` — the gate every image pipeline checks before generating.

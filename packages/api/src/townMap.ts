@@ -531,7 +531,7 @@ export function townTier(map: WorldMapState, settlement: string, md: string | nu
 
 /** What players may see of a town: lit places named, everything else just a building. */
 export function playerTownMap(town: TownMap, map: WorldMapState, board: string | null = null): PlayerTownMap {
-  const { seed: _seed, hubs: _hubs, ...rest } = town;
+  const { seed: _seed, hubs: _hubs, npcs: _npcs, ...rest } = town;
   const lit = (slug?: string) => !!slug && !!map.locations[slug] && isVisibleLocation(map.locations[slug]!);
   const hex = map.locations[town.slug]?.hex;
   // A settlement's hex is a terrain anchor, so always land — the fallback only satisfies the type.

@@ -59,7 +59,7 @@ export async function castOmen(cid: string, casterId: string, casterName: string
   let omen: Omen | null = null;
   try {
     const config = await getConfig();
-    const adapter = getFeatureProviderOr(config, 'improvisedResolution', getFeatureProvider(config, 'dmChatResponse'));
+    const adapter = getFeatureProviderOr(config, 'improvisedResolution', getFeatureProvider(config, 'dmChatResponse', 'improvisedActions'));
     omen = readOmen(await adapter.chat(system, [{ role: 'user', content: user }], SCHEMA));
   } catch (err) { logError('augury', err); }
   await say(omen ? `${casterName} casts ${spell.name} about "${question}" — the omen: **${omen}** (${MEANS[omen]}).` : `${casterName} casts ${spell.name} about "${question}" — the signs are unclear; no answer comes.`);

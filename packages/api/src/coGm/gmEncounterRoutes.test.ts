@@ -9,6 +9,7 @@ import { deleteCampaign, writeCharacter, writeWorldMeta } from '@/storage.ts';
 import { poolFor } from '@/dungeon/bossBudget.ts';
 import { DIFFICULTY } from '@/dungeon/encounterBudget.ts';
 import { gmRouter } from '@/coGm/gmRoutes.ts';
+import { encounterBlocks } from '@/coGm/encounterPrice.ts';
 import { rankFor, searchProblem } from '@/coGm/encounterRoutes.ts';
 
 const SLUG = '__test-gm-encounter-routes__';
@@ -105,6 +106,70 @@ describe('a stat sold below what it comes with', () => {
   });
 });
 
+describe('attacks the GM wrote', () => {
+  const blade = (damage: string, extra?: { damage: string; damageType: string }[], bonus = 6) => [{ name: 'Blade', bonus, damage, damageType: 'Slashing', range: 5, ...(extra ? { extra } : {}) }];
+  const written = (attacks: EnemyStatBlock['attacks'], multiattack = 1, more: Partial<GmUnit> = {}) =>
+    unit('u1', { written: true, attackWeights: { hit: 1, dmg: 1 }, base: block('Raider', { attacks, multiattack }), ...more });
+  const priced = async (u: GmUnit) => (await price(encounter([u]))).body.price.units.u1;
+  const bricks = { ...Object.fromEntries(BOSS_BRICKS.map(b => [b, 0])), hp: 2 } as never;
+
+  for (const [kind, more] of [['a unit', {}], ['a boss', { boss: { bought: bricks } }]] as [string, Partial<GmUnit>][]) {
+    it(`cost ${kind} more for more dice, a second type, a better to-hit or another swing, its budget unmoved`, async () => {
+      const base = await priced(written(blade('3d6'), 2, more));
+      for (const stronger of [written(blade('6d6'), 2, more), written(blade('3d6', [{ damage: '3d6', damageType: 'Fire' }]), 2, more), written(blade('3d6', undefined, 9), 2, more), written(blade('3d6'), 3, more)]) {
+        const p = await priced(stronger);
+        expect(p.spent).toBeGreaterThan(base.spent);
+        expect(p.budget).toBe(base.budget);
+      }
+    });
+  }
+
+  it('reach the fight as written, whoever it meets; the browser and server agree on the price', async () => {
+    const attacks = blade('2d6+3', [{ damage: '1d8', damageType: 'Fire' }]);
+    const u = written(attacks, 3), boss = { ...written(attacks, 3, { boss: { bought: bricks } }), id: 'b1' };
+    const party = (await host().get(`/api/campaigns/${SLUG}/gm/encounters/party`)).body as GmPartyMeasure;
+    const served = (await price(encounter([u, boss]))).body.price.units;
+    for (const x of [u, boss]) expect(priceGmUnit(x, party, 'high').spent).toBe(served[x.id].spent);
+    for (const level of [1, 12]) {
+      const blocks = await encounterBlocks(SLUG, encounter([u, boss]), [hero('x', 'Xan', level)]);
+      for (const { block: b } of blocks) expect([b.attacks, b.multiattack]).toEqual([attacks, 3]);
+    }
+  });
+
+  it("refuses what can't be rolled", async () => {
+    const bad = [blade('lots'), blade('99d6'), blade('1d6', [{ damage: '1d6', damageType: 'Cheese' }]), blade('1d6', undefined, 1.5), []];
+    for (const attacks of bad) expect((await price(encounter([written(attacks)]))).status).toBe(400);
+    expect((await price(encounter([written(blade('1d6'), 11)]))).status).toBe(400);
+  });
+});
+
+describe('CR', () => {
+  const zero = Object.fromEntries(BOSS_BRICKS.map(b => [b, 0]));
+  const crs = async (units: GmUnit[]) => { const { units: got } = (await price(encounter(units))).body.price; return units.map(u => got[u.id].cr as number); };
+  const climbs = (list: number[]) => { expect([...list].sort((a, b) => a - b)).toEqual(list); expect(list.at(-1)!).toBeGreaterThan(list[0]!); };
+
+  it('climbs with whatever the points go on: HP, AC, actions, or harder written attacks', async () => {
+    const act = (i: number) => ({ id: `x${i}`, kind: 'aoe' as const, name: 'Burst', range: 30, radius: 10, damage: '2d6', saveAbility: 'dex' as const });
+    climbs(await crs([0, 12, 30].map((hp, i) => unit(`h${i}`, { upgrades: { ...none, hp } }))));
+    climbs(await crs([0, 6, 12].map((ac, i) => unit(`a${i}`, { upgrades: { ...none, ac } }))));
+    climbs(await crs([0, 1, 3].map(n => unit(`s${n}`, { upgrades: { ...none, hp: 12 }, base: block('Hexer', { actions: Array.from({ length: n }, (_, i) => act(i)) }) }))));
+    climbs(await crs(['2d6', '4d6', '8d6'].map((damage, i) => unit(`w${i}`, { written: true, base: block('Raider', { attacks: [{ name: 'Blade', bonus: 6, damage, damageType: 'Slashing', range: 5 }] }) }))));
+  });
+
+  it("climbs with a boss's bricks too", async () => {
+    const of = (b: string) => crs([0, 8, 20].map((n, i) => unit(`${b}${i}`, { boss: { bought: { ...zero, [b]: n } as never } })));
+    for (const b of ['hp', 'ac', 'dmg', 'setback']) climbs(await of(b));
+    const hit = await of('hit'); // a hit chance tops out at 95%: it may stay on its rung, never drop
+    expect([...hit].sort((a, b) => a - b)).toEqual(hit);
+  });
+
+  it('is the one the fight pays XP on', async () => {
+    const units = [unit('u1', { upgrades: { ...none, hp: 6, ac: 4 } }), unit('b1', { boss: { bought: { ...zero, hp: 4, ac: 3 } as never } })];
+    const chars = ['a', 'b', 'c', 'd'].map(id => hero(id, id, 4));
+    expect((await encounterBlocks(SLUG, encounter(units), chars)).map(x => x.block.cr)).toEqual(await crs(units));
+  });
+});
+
 describe('GET /gm/encounters/party', () => {
   it("measures the party once, and the browser's price of a creature from it is the server's own", async () => {
     const res = await host().get(`/api/campaigns/${SLUG}/gm/encounters/party`);
@@ -172,6 +237,6 @@ describe('a token picture drawn by the AI', () => {
   it("draws nothing while the game's Images switch is off", async () => {
     const res = await host().post(`/api/campaigns/${SLUG}/gm/encounters/portrait`).send({ name: 'Raider', appearance: 'a mud-caked raider', isBoss: false });
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/Images/);
+    expect(res.body.error).toMatch(/Creature Portraits/);
   });
 });

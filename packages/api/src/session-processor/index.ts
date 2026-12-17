@@ -399,7 +399,7 @@ export async function processSession(campaignSlug: string, voice?: ChatPayload[]
   // goal-seeded quests to grow — the crawl recap reads only the archived log and the dungeon itself.
   // The dev toggle skips the same LLM passes during testing; ignored outside development.
   const devSkip = process.env.NODE_ENV === 'development' && config.devSkipSessionProcessing;
-  // A co-GM game with Triage off keeps the same archive, with no model pass (coGm/gate.ts).
+  // A co-GM game with Filing the Session off keeps the same archive, with no model pass (coGm/gate.ts).
   if (meta?.type === 'dungeon-crawl' || devSkip || !aiAllowed(meta, 'sessionTriage')) {
     await archiveChatLog(campaignSlug);
     return { updated: [], created: [], cascaded: [], notes: [] };

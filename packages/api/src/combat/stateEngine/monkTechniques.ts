@@ -59,7 +59,7 @@ export class DeflectAttacksHook extends Hook<'beforeDamage'> {
     if (!owner?.hasResource('reaction') || engine.hasHookOwnedBy(this.ownerId, 'reactionLock')) return;
     const char = await getCharacter(cid, this.ownerId);
     if (!char || !hasFeature(char, DEFLECT)) return;
-    if (!hasFeature(char, 'Deflect Energy') && !PHYSICAL.includes(ctx.damageType ?? '')) return;
+    if (!hasFeature(char, 'Deflect Energy') && !(ctx.lines ?? [ctx]).some(l => PHYSICAL.includes(l.damageType ?? ''))) return;
     const attacker = fight?.findParticipant(ctx.sourceId);
     const base = { spellName: DEFLECT, kind: 'deflect' as const, attackerName: attacker?.name ?? ctx.sourceName, sourceName: ctx.sourceName, attackTotal: ctx.amount };
     if (await offerReaction(cid, this.ownerId, [{ ...base, key: DEFLECT }]) !== DEFLECT) return;

@@ -75,7 +75,7 @@ describe('the folder tree', () => {
     const user = userEvent.setup();
     show();
     await user.click(within(await screen.findByRole('treeitem', { name: 'Act 1' })).getByText('Act 1'));
-    await user.click(screen.getByRole('button', { name: 'New Folder' }));
+    await user.click(screen.getByRole('button', { name: 'Create Folder' }));
     const name = await screen.findByRole('textbox', { name: 'Rename New Folder' });
     await user.clear(name);
     await user.type(name, 'Bestiary{Enter}');
@@ -95,6 +95,8 @@ describe('the folder tree', () => {
     await waitFor(() => expect(posts).toEqual([{ op: 'rename', from: 'Act 1', to: 'Prologue' }]));
     await screen.findByRole('treeitem', { name: 'Prologue' });
     fireEvent.keyDown(tree, { key: 'Delete' });
+    expect(posts).toHaveLength(1);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete Prologue' })).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(posts[1]).toEqual({ op: 'rmdir', path: 'Prologue' }));
   });
 
@@ -135,7 +137,14 @@ describe('the folder tree', () => {
     await user.keyboard('{Escape}');
     fireEvent.contextMenu(within(row('Act 1')).getByText('Act 1'));
     await user.click(within(screen.getByRole('menu')).getByRole('button', { name: 'Delete Folder' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete Act 1' })).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(posts).toEqual([]);
+    fireEvent.contextMenu(within(row('Act 1')).getByText('Act 1'));
+    await user.click(within(screen.getByRole('menu')).getByRole('button', { name: 'Delete Folder' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete Act 1' })).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(posts).toEqual([{ op: 'rmdir', path: 'Act 1' }]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('Create makes any kind by name, files it in the folder right-clicked and opens it', async () => {
@@ -153,6 +162,26 @@ describe('the folder tree', () => {
     expect(posts).toEqual([{ op: 'move', key: 'faction/ash-court', to: 'Act 1' }]);
     expect(onChanged).toHaveBeenCalledWith('faction');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it("Create starts on the type of the folder right-clicked", async () => {
+    const user = userEvent.setup();
+    tree = { ...tree, folders: [...tree.folders, 'Cast'], defaults: { npc: 'Cast' } };
+    show();
+    fireEvent.contextMenu(within(await screen.findByRole('treeitem', { name: 'Cast' })).getByText('Cast'));
+    await user.click(within(screen.getByRole('menu')).getByRole('button', { name: 'Create…' }));
+    expect(screen.getByRole('combobox', { name: 'Type' })).toHaveValue('npc');
+  });
+
+  it('the Create Entity button opens Create for the folder picked', async () => {
+    const user = userEvent.setup();
+    tree = { ...tree, folders: [...tree.folders, 'Cast'], defaults: { npc: 'Cast' } };
+    show();
+    await user.click(within(await screen.findByRole('treeitem', { name: 'Cast' })).getByText('Cast'));
+    await user.click(screen.getByRole('button', { name: 'Create Entity' }));
+    const dialog = screen.getByRole('dialog', { name: 'Create' });
+    expect(within(dialog).getByRole('combobox', { name: 'Type' })).toHaveValue('npc');
+    expect(within(dialog).getByText(/Goes in Cast\./)).toBeInTheDocument();
   });
 
   it('right-click an item: open, rename it in place, delete it once asked', async () => {
@@ -204,5 +233,20 @@ describe('the folder tree', () => {
     show();
     fireEvent.contextMenu(await screen.findByRole('tree'));
     expect(within(screen.getByRole('menu', { name: 'Folders' })).getAllByRole('button').map(b => b.textContent)).toEqual(['Create…', 'New Folder']);
+  });
+});
+
+describe('a person dragged out of the tree', () => {
+  it('carries their slug for a map to take; anything else only files', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(within(await screen.findByRole('treeitem', { name: 'Act 1' })).getByText('Act 1'));
+    await user.click(within(row('Ashford')).getByText('Ashford'));
+    const setData = vi.fn();
+    fireEvent.dragStart(within(row('Odile Varn, NPC')).getByText('Odile Varn'), { dataTransfer: { setData, effectAllowed: '' } });
+    expect(setData.mock.calls).toEqual([['text/plain', 'npc/odile'], ['application/x-gm-npc', 'odile']]);
+    setData.mockClear();
+    fireEvent.dragStart(within(row('Crypt, Scene')).getByText('Crypt'), { dataTransfer: { setData, effectAllowed: '' } });
+    expect(setData.mock.calls).toEqual([['text/plain', 'scene/crypt']]);
   });
 });

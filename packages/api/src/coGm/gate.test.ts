@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AI_GROUPS_OFF, type AiGroup, type AppConfig, type WorldMeta } from 'shared';
+import { AI_GROUPS_OFF, type AiArea, type AiGroup, type AppConfig, type WorldMeta } from 'shared';
 import { deleteCampaign, writeWorldMeta } from '@/storage.ts';
 import { withUsageTags } from '@/usage.ts';
-import { getFeatureProvider, hasFeatureProvider, imageFeatureOn } from '@/providers/index.ts';
+import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider, imageFeatureOn } from '@/providers/index.ts';
 import { stubAdapter } from '@/providers/stub.ts';
 import { AiOffError, clearGate, primeGate } from '@/coGm/gate.ts';
 
@@ -92,6 +92,32 @@ describe('gate: co-GM games', () => {
     await primeGate();
     expect(inGame(FULL, () => hasFeatureProvider(config, 'dmChatResponse'))).toBe(true);
     expect(inGame(COGM, () => hasFeatureProvider(config, 'dmChatResponse'))).toBe(false);
+  });
+});
+
+describe('gate: areas', () => {
+  const areasOff = (ai: Partial<Record<AiGroup, boolean>>, ...aiOff: AiArea[]): WorldMeta => { const m = coGmMeta(ai); return { ...m, gm: { ...m.gm!, aiOff } }; };
+  const told = { ...stubAdapter, complete: vi.fn(async () => 'fallback') };
+  beforeEach(() => told.complete.mockClear());
+
+  it('refuses an area switched off, by name, with its section on', async () => {
+    await writeWorldMeta(COGM, areasOff({ world: true }, 'npcs'));
+    expect(inGame(COGM, () => hasFeatureProvider(config, 'worldGeneration', 'npcs'))).toBe(false);
+    expect(inGame(COGM, () => hasFeatureProvider(config, 'worldGeneration', 'factions'))).toBe(true);
+    await expect(inGame(COGM, () => getFeatureProvider(config, 'worldGeneration', 'npcs').complete('x'))).rejects.toThrow('AI is off for NPCs in this game');
+    await expect(inGame(COGM, () => getFeatureProvider(config, 'worldGeneration', 'factions').complete('x'))).resolves.toBeTypeOf('string');
+  });
+  it('never runs an area switched off on its fallback', async () => {
+    await writeWorldMeta(COGM, areasOff({ dungeons: true, characterHelpers: true }, 'puzzles', 'autoBuild'));
+    for (const f of ['puzzleDesign', 'characterBuildPick'] as const)
+      await expect(inGame(COGM, () => getFeatureProviderOr(config, f, told).complete('x'))).rejects.toBeInstanceOf(AiOffError);
+    expect(told.complete).not.toHaveBeenCalled();
+  });
+  it('checks the area again as the call runs', async () => {
+    await writeWorldMeta(COGM, areasOff({ world: true }));
+    const npcs = inGame(COGM, () => getFeatureProvider(config, 'worldGeneration', 'npcs'));
+    await writeWorldMeta(COGM, areasOff({ world: true }, 'npcs'));
+    await expect(inGame(COGM, () => npcs.complete('x'))).rejects.toBeInstanceOf(AiOffError);
   });
 });
 

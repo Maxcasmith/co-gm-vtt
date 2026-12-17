@@ -189,10 +189,8 @@ export function measureHero(c: Character) {
   return { hp: c.maxHp ?? calcMaxHp(c), ac: calcACBreakdown(c, dayLongAc(c)).total, hit: best.hit, save, dpr, type: best.type, wards };
 }
 
-/** What the party's wards cut off one blow of `type` (WardHook) — added to a blow's dice when they're fitted, so wards
- * are paid for like AC, by bosses (bossKit) and every other fight (encounterBuild). */
-export const wardCut = (wards: Record<string, number> | undefined, type: string | undefined): number =>
-  (type && wards?.[type.toLowerCase()]) || 0;
+// What the party's wards cut off one blow (wardCut): shared rules/attackDamage.ts.
+export { wardCut } from 'shared';
 
 /** The party that reached the boss, measured: totals for HP and damage, averages for the rest. */
 export function measureParty(chars: Character[]): PartyMeasure {

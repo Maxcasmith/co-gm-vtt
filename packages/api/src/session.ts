@@ -112,7 +112,7 @@ dungeonEvents.on('questlines_closed', ({ cid, dungeon }) => {
     io.to(campaignRoom(cid)).emit('game:complete', ending);
     endSession(cid);
     const config = await getConfig();
-    const provider = getFeatureProviderOr(config, 'dungeonEpilogue', getFeatureProvider(config, 'dmChatResponse'));
+    const provider = getFeatureProviderOr(config, 'dungeonEpilogue', getFeatureProvider(config, 'dmChatResponse', 'dungeonRunning'));
     const prompt = buildDungeonEpiloguePrompt({ dungeonName: dungeon.name, synopsis: meta.scenarioSynopsis ?? '', threads: lines, facts: dungeon.facts ?? [], changes: dungeon.story?.changes ?? [] });
     let epilogue = '';
     try {
@@ -154,7 +154,7 @@ function wakeDirector(cid: string, dungeonId: string, lines: string[] = []): voi
       // roll's own turn (or the speaker's next line, which drops the button) wakes us again — nothing queued is lost.
       if (awaitingRecruitRoll(cid, players)) return;
       const config = await getConfig();
-      const provider = getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse'));
+      const provider = getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse', 'dungeonRunning'));
       const tracks = await audienceTracks(cid, players);
       // Queued lines are taken only once the narration can go out — mid-fight they wait for fight_over's wake.
       const queued = queuedWorld.get(key) ?? [];
@@ -164,7 +164,7 @@ function wakeDirector(cid: string, dungeonId: string, lines: string[] = []): voi
       const story = pendingAdapt.get(key);
       const adapted = story && !turnsInFlight.has(key)
         ? (pendingAdapt.delete(key), (await adaptDungeon(cid, dungeon, story.causes.join('; '), story.facts,
-            getFeatureProviderOr(config, 'dungeonAdaptation', getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse'))))).lines)
+            getFeatureProviderOr(config, 'dungeonAdaptation', getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse', 'dungeonRunning'))))).lines)
         : [];
       // The adaptation thinks for a minute or more: the session may have ended, or a fight begun, since the check above.
       // Castle Black test 3 narrated a world change mid-fight and another after End Session.
@@ -216,7 +216,7 @@ dungeonEvents.on('questline_closed', ({ cid, dungeon, questline }) => {
 dungeonEvents.on('story_triggers', ({ cid, dungeon, triggers }) => {
   void (async () => {
     const config = await getConfig();
-    const provider = getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse'));
+    const provider = getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse', 'dungeonRunning'));
     // Authored content, told like a turn's — whatever moved it.
     const commands = triggers.flatMap(t => t.then);
     // They start their cooldowns, so the Director can't undo them at once (dungeon/pacing.ts noteStoryUsed).
@@ -505,7 +505,7 @@ export function lockpickChecksToItemUse(
  * track(s) see the reply, and the DM only sees the chat those tracks saw. */
 export function dispatchDMResponse(cid: string, audience: ChatAudience, combatEndedNear?: { gx: number; gy: number }[]): void {
   if (!activeSessions.has(cid)) return;
-  // A co-GM game with Narration off: the GM answers the table, so no DM turn opens (and nobody sees it "thinking").
+  // A co-GM game with Answering Players off: the GM answers the table, so no DM turn opens (and nobody sees it "thinking").
   if (!aiOnFor(cid, 'dmChatResponse')) return;
   void audienceTracks(cid, audience).then(async tracks => {
     const to = await toTracks(cid, tracks);
@@ -662,7 +662,7 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       // The climax still being written: the turn waits for it, behind the loading screen (dungeon/climax.ts).
       if (dungeon && !world) await waitForClimax(cid, dungeon);
       const directed = world ?? (dungeon && !beat && !combatActive && !combatEndedNear && !awaitingRecruitRoll(cid, ourPlayers)
-        ? await reacting.run('turn', async () => directDungeon(cid, dungeon, ourPlayers, await readChatContext(cid, audience), getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse')), !verdict || ('note' in verdict && !('question' in verdict)), await talkingWith(cid, tracks)))
+        ? await reacting.run('turn', async () => directDungeon(cid, dungeon, ourPlayers, await readChatContext(cid, audience), getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse', 'dungeonRunning')), !verdict || ('note' in verdict && !('question' in verdict)), await talkingWith(cid, tracks)))
         : []);
       if (talkTurn?.turned) directed.push(`${talkTurn.npc} has had enough of talk — they attack ${said!.speaker}`);
       const game = beat ? { speaker: 'the party', note: BEAT_NOTE } : directed.length ? { ...(turn ?? { speaker: 'the party' }), world: directed, fallback: turn?.fallback ?? 'Something in the dungeon changes.' } : turn;

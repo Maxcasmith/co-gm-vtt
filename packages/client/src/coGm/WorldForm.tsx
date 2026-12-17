@@ -42,10 +42,11 @@ export default function WorldForm({ kind, slug, form, places, people, factions, 
       {GM_WORLD_FIELDS[kind].filter(key => !hide.includes(key)).map(key => {
         const f = FIELD[key]!;
         if (f.place) {
-          // A person's Found at is where the GM places them (a settlement's building): shown, never picked here.
+          // A person's Found at is where the GM last put them, as the list has it now: shown, never picked here.
           const placed = kind === 'npc' && key === 'foundAt';
+          const person = placed ? people.find(p => p.slug === slug) : undefined;
           return (
-            <Select key={key} label={f.label} value={values[key]} disabled={placed} hint={placed ? 'Place them in a building in the Settlements tab.' : undefined} onChange={e => set(key, e.target.value)}>
+            <Select key={key} label={f.label} value={person ? person.foundAt ?? '' : values[key]} disabled={placed} hint={placed ? 'Drag them from Folders onto a scene or settlement.' : undefined} onChange={e => set(key, e.target.value)}>
               <option value="">None</option>
               {places.filter(p => !(kind === 'location' && p.slug === slug)).map(p => <option key={p.slug} value={p.slug}>{p.name}</option>)}
             </Select>

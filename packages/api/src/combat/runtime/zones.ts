@@ -58,6 +58,7 @@ export async function placeZone(cid: string, casterId: string, spell: Spell, at:
 /** A zone's damage immunity (Silence: Thunder) for whoever stands in it. One hook for every campaign. */
 class ZoneImmunityHook extends Hook<'beforeDamage'> {
   readonly stage = 'beforeDamage' as const;
+  override readonly perType = true;
   constructor(props: HookProps) { super({ priority: -2, ...props }); }
   matches(ctx: DamageContext): boolean { return ctx.amount > 0 && !!ctx.damageType; }
   apply(ctx: DamageContext, engine: StateEngine): void {

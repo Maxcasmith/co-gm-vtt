@@ -91,6 +91,9 @@ export interface DamageContext {
   // exactOptionalPropertyTypes and build these contexts straight from optional sources
   // such as `rolledDamage?.damageType` — same convention as AttackResult in combat.ts.
   damageType?: string | undefined;
+  /** Every type one hit deals, its own (`damageType`) first; `amount` is their sum. Set only when there's more than one. The
+   * engine keeps it: hooks read and write `amount`, one that turns on the type getting each line in turn (api Hook.perType). */
+  lines?: { amount: number; damageType: string | undefined }[] | undefined;
   /** Display name of the weapon, spell, or effect dealing the damage. */
   sourceName: string;
   /** The damage comes from a saving throw the target made (half damage) — a Wet creature that saved against Cold doesn't freeze. */

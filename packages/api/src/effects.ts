@@ -508,7 +508,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         const judge = async () => {
           const config = await getConfig();
           return directDungeon(cid, dungeon, leavers, await readChatContext(cid, audience),
-            getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse')), true);
+            getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse', 'dungeonRunning')), true);
         };
         await leaveDungeon(cid, dungeon, leavers, last, judge);
         if (crawl) { if (!last || !dungeon.questlines?.length) leaving.emit('game:left'); continue; }

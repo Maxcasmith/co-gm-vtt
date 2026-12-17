@@ -4065,6 +4065,8 @@ untagged entry point); a GM asks to see private events, or finds them noisy; a p
 - 2026-12-03: chunk 1 built: create route, per-game gate, GM socket seat, `gm:*` events, create journey, GM view.
 - 2026-12-03: chunk 2a hands creature turns to the GM (that item is done) and gives the GM view a map. The map
   shows fights only; towns and dungeons wait for the editors.
+- 2026-12-17: the switches became sections with areas. Voices are now muted per area, still only on the players'
+  clients. Players' character-creation AI buttons still show while their area is off, and answer with an error naming it.
 
 ### Co-GM chunk 2a: running fights by hand, what's simplified (2026-12-03)
 
@@ -4159,6 +4161,11 @@ a GM reports a queued legendary action "not happening"; a recharge ability retur
 - **The boss library has no UI of its own.** Saved bosses load through "Start from a saved boss"; renaming or deleting
   one needs the old routes.
 - **Deleting an encounter asks nothing.**
+- **Written attacks price as the strongest one, every swing** - as multiattack plays. No fixed mixes ("one Bite and two
+  Claws"); see "Bosses: Multiattack and Recharge".
+- **Only attacks deal several damage types.** Set pieces, lair actions and other area actions still deal one.
+- **The prompt line offering a second damage type (`EXTRA_DAMAGE`) hasn't been probed** on the local model: it may be
+  used on too many attacks, or never.
 
 **Why deferred:** each needs real GM use to show it matters; designing, pricing, saving and running encounters work
 without them.
@@ -4169,6 +4176,9 @@ when touching them); a GM asks to manage saved bosses; a GM loses an encounter t
 
 **Progress log:**
 - 2026-12-05: built, with tests.
+- 2026-12-17: attacks fitted or written by the GM, several damage types a hit, how many moved to the encounter list.
+- 2026-12-17: a GM creature's CR follows its whole threat (`threatCr`). Full-AI dungeons still read HP and damage alone:
+  switching them would about halve monster XP at level 1 and near double it at level 10, so XP needs retuning with it.
 
 ### Co-GM chunk 3: the world editors, the codex and GM magic items, what's simplified (2026-12-04)
 

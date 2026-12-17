@@ -7,6 +7,7 @@ import { MAX_ZOOM, MIN_ZOOM, drawTownMap, fitZoom, placeCentre, type TownDrawn }
 import { useScreenVfx } from '../canvas/environmentVfx.ts';
 import { useEasedHour } from '../canvas/useEasedHour.ts';
 import { on } from '../events.ts';
+import { API } from '../characterSheet/helpers.tsx';
 import LocationPanel from '../worldMap/LocationPanel.tsx';
 import StreetInfo from './StreetInfo.tsx';
 import { STREETS_Z } from './streetLabels.ts';
@@ -142,7 +143,7 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
       if (faceImgs.current[url]) continue;
       const img = new Image();
       img.onload = () => { faceImgs.current[url] = img; setStep(s => s + 1); };
-      img.src = url;
+      img.src = `${API}${url}`; // a path on the API, which is on its own port
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [facesKey]);

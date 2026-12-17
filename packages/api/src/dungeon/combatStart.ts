@@ -87,14 +87,14 @@ export async function generateAndBroadcastEnemies(campaignId: string, encounter:
     // generating when it fires — the party enters a finished arena, never one that fills in around
     // them. Furnishing is the dungeon pipeline (furnishArena): its Prop Selection / Room Layout models,
     // falling back to the dungeon model.
-    const furnishAdapter = hasFeatureProvider(config, 'dungeonGeneration') ? getFeatureProvider(config, 'dungeonGeneration') : adapter;
+    const furnishAdapter = hasFeatureProvider(config, 'dungeonGeneration', 'encounters') ? getFeatureProvider(config, 'dungeonGeneration', 'encounters') : adapter;
     await Promise.all([
       timed('encounter: side assignment', assignSides(campaignId, encounter, uniqueStatBlocks, encounter.players.map(p => p.id))),
       ...(arena.arena ? [
         timed('encounter: portraits', generateCreaturePortraits(arena.entities, config, worldMeta?.genre)),
         terrain && !reused ? timed('encounter: floor tiles', applyArenaTerrain(arena, terrain, config, worldMeta?.genre)) : Promise.resolve(),
         // A furnishing failure costs the arena its props, never the fight.
-        terrain && !reused ? timed('encounter: furnishing (total)', furnishArena(arena, terrain, encounter.players.length, config, furnishAdapter, worldMeta?.genre)).catch(err => logError('dungeon/runtime:furnishArena', err)) : Promise.resolve(),
+        terrain && !reused ? timed('encounter: furnishing (total)', furnishArena(arena, terrain, encounter.players.length, config, furnishAdapter, 'encounters', worldMeta?.genre)).catch(err => logError('dungeon/runtime:furnishArena', err)) : Promise.resolve(),
       ] : []),
     ]);
 

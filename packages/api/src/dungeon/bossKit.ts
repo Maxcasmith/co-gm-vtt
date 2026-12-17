@@ -1,10 +1,10 @@
-import type { BattlefieldAction, BodyPartSpec, BossBuild, BossLoot, BossWeakness, Character, EnemyAction, EnemyStatBlock, Moveset, PartyMeasure, Setback } from 'shared';
-import { BODY_PLANS, PICKABLE_ROLES, ROOM_AIR_KINDS, SETBACK_LIGHTS, anatomyOf, attackDamageType, bodyPlanFor, DAMAGE_TYPES } from 'shared';
+import type { BattlefieldAction, BodyPartSpec, BossBuild, BossLoot, BossWeakness, Character, EnemyAction, EnemyStatBlock, ExtraDamage, Moveset, PartyMeasure, Setback } from 'shared';
+import { BODY_PLANS, PICKABLE_ROLES, ROOM_AIR_KINDS, SETBACK_LIGHTS, anatomyOf, bodyPlanFor, DAMAGE_TYPES, fitAttacks, fitDice, wardCut } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { focused, parseLlmJson } from '../utils/llmJson.ts';
 import { logError, logDebug } from '../logger.ts';
 import { effectiveCr } from 'shared';
-import { budgetFor, theirDamage, wardCut, type BossNumbers } from './bossBudget.ts';
+import { budgetFor, theirDamage, type BossNumbers } from './bossBudget.ts';
 import { readCommands } from '@/combat/setbackCommands.ts';
 import { PARTS_RULE, bossParts } from './parts.ts';
 import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
@@ -133,6 +133,16 @@ export function bossClues(raw: unknown, rooms: string[]): BossClue[] {
   }).slice(0, 3);
 }
 
+/** What the attack prompts say of a second damage type: the dice are its share of the hit, which the engine sizes. */
+export const EXTRA_DAMAGE = 'An attack may also have "extra": [{"damage": dice, "damageType"}], a second, different kind of damage on the same hit, only where what the creature is or fights with plainly gives it one - most attacks have none.';
+/** The one other damage type a model may give an attack, or undefined: real dice and a real type, not its own again. */
+function secondType(raw: unknown, own: string | undefined): ExtraDamage | undefined {
+  const e = (Array.isArray(raw) ? raw[0] : raw) as Partial<Record<string, unknown>> | null | undefined;
+  const damage = dice(e?.damage), type = text(e?.damageType)?.toLowerCase();
+  const damageType = DAMAGE_TYPES.find(t => t.toLowerCase() === type);
+  return DICE.test(damage) && damageType && type !== own?.toLowerCase() ? { damage, damageType } : undefined;
+}
+
 /** Its own signature attacks as the engine runs them: a name, a to-hit bonus, real dice. */
 export function bossAttacks(raw: unknown): EnemyStatBlock['attacks'] {
   return (Array.isArray(raw) ? raw : []).flatMap((a: Partial<Record<string, unknown>> | null) => {
@@ -141,7 +151,8 @@ export function bossAttacks(raw: unknown): EnemyStatBlock['attacks'] {
     const bonus = typeof a!.bonus === 'number' ? a!.bonus : typeof a!.bonus === 'string' ? parseInt(a!.bonus, 10) : NaN;
     if (!name || !DICE.test(damage) || !Number.isFinite(bonus)) return [];
     const range = typeof a!.range === 'number' && a!.range > 5 ? { range: clampFt(a!.range, 10, 150) } : {};
-    return [{ name, bonus: Math.max(0, Math.min(15, Math.round(bonus))), damage, ...(text(a!.damageType) ? { damageType: text(a!.damageType)! } : {}), ...range }];
+    const extra = secondType(a!.extra, text(a!.damageType));
+    return [{ name, bonus: Math.max(0, Math.min(15, Math.round(bonus))), damage, ...(text(a!.damageType) ? { damageType: text(a!.damageType)! } : {}), ...(extra ? { extra: [extra] } : {}), ...range }];
   }).slice(0, 3);
 }
 
@@ -217,6 +228,7 @@ const statsPrompt = (boss: EnemyStatBlock, lore: string, n: BossNumbers, notResi
 Your job: its OWN signature attacks${n.actions ? ' and actions' : ''}, and its ability scores — made from who it is above, never generic ("Slam", "Strike", "Claw" alone) and never borrowed from another creature.
 ${numbersLine(n)}
 ${n.resistances ? `It may resist ${n.resistances === 1 ? 'one damage type' : `up to ${n.resistances} damage types`} that fit it${notResist.length ? ` — never ${notResist.join(' or ')}` : ''}.` : 'It resists nothing.'}
+${EXTRA_DAMAGE}
 ${INT_KEY}
 Return ONLY JSON: {"speed": feet, "stats": {"str", "dex", "con", "int", "wis", "cha"}, ${n.resistances ? '"damageResistances": [types], ' : ''}"damageVulnerabilities": [types, optional — never one of its own attacks' types], "attacks": [1-3 of {${MOVE_NAME}, "damage": dice, "damageType", "range": feet, only for a ranged attack}]${n.actions ? `, "actions": [exactly ${n.actions} of {${MOVE_NAME}, "kind": aoe|debuff|buff, "range": feet, and for aoe "radius", "damage": dice averaging about ${Math.round(n.actionDamage)}, "damageType", "saveAbility"; for debuff "durationRounds", "saveAbility", and "rollPenaltyDie" (4-8) or "acPenalty" (1-4); for buff "durationRounds", and "rollBonusDie" (4-8) or "acBonus" (1-4)}]` : ''}}`;
 
@@ -471,18 +483,8 @@ export async function writeBossClues(boss: EnemyStatBlock, rooms: string[], adap
   return clues ?? [];
 }
 
-/**
- * A model's dice refitted to the number it was bought (dungeon/bossBudget.ts): its own die kept (a greataxe's d12 stays a
- * d12), the count and the bonus set so they average that. 20b wrote near the number but outside any tolerance a fair
- * share of the time (5 for 4, 11 for 15, 28 for 20 — 2026-10-23); the numbers are the engine's, so the engine fits them.
- */
-export function fitDice(dice: string, target: number): string {
-  const die = Number(dice.match(/d(\d+)/)?.[1] ?? 6);
-  const each = (die + 1) / 2;
-  const count = Math.max(1, Math.floor(target / each));
-  const bonus = Math.round(target - count * each);
-  return `${count}d${die}${bonus > 0 ? `+${bonus}` : bonus < 0 ? bonus : ''}`;
-}
+// A model's dice refitted to the number it was bought (fitDice), and a whole attack's (fitAttacks): shared rules/attackDamage.ts.
+export { fitDice } from 'shared';
 
 /** `fitDice` for one blow of `type`: what the party's wards cut off it (bossBudget measureParty) is added back, so the
  * damage it bought still lands — wards are paid for like AC. */
@@ -490,8 +492,7 @@ const fitBlow = (dice: string, target: number, type: string | undefined, n: Boss
   fitDice(dice, target + wardCut(n.wards, type));
 
 /** Its attacks at what it bought: its to-hit, and dice averaging its share of the round. */
-const boughtAttacks = (attacks: EnemyStatBlock['attacks'], n: BossNumbers): EnemyStatBlock['attacks'] =>
-  attacks.map(a => ({ ...a, bonus: n.hit, damage: fitBlow(a.damage, n.round / n.attacks, attackDamageType(a), n) }));
+const boughtAttacks = (attacks: EnemyStatBlock['attacks'], n: BossNumbers): EnemyStatBlock['attacks'] => fitAttacks(attacks, n, true);
 /** An action at what it bought: an area's dice to its action damage, a save at its DC. */
 const fitAction = (a: EnemyAction, n: BossNumbers): EnemyAction =>
   ({ ...a, ...(a.kind === 'aoe' && a.damage ? { damage: fitBlow(a.damage, n.actionDamage, a.damageType, n) } : {}), ...(a.kind !== 'buff' ? { saveDC: n.dc } : {}) }) as EnemyAction;
@@ -669,7 +670,8 @@ export async function writeBossBuild(concept: EnemyStatBlock, party: Character[]
  * purchase pays for that was never written — fillBoss writes it.
  */
 export function refitBoss(boss: EnemyStatBlock, party: Character[], lair: boolean): { boss: EnemyStatBlock; numbers: BossNumbers; missing: BossMissing } {
-  const { build, numbers: n } = budgetFor(party, boss.weakness, lair);
+  const { build: bought, numbers: n } = budgetFor(party, boss.weakness, lair);
+  const build: BossBuild = { ...bought, ...(boss.build?.written ? { written: true } : {}) };
   return { numbers: n, ...fitToPurchase(boss, build, n, lair) };
 }
 
@@ -704,7 +706,9 @@ export function fitToPurchase(boss: EnemyStatBlock, build: BossBuild, n: BossNum
     missing: { actions: n.actions - actions.length, setPieces: n.setPieces - pieces.length, setbacks: n.setbacks - setbacks.length, lairActions: lair ? n.lairActions - lairs.length : 0 },
     boss: {
       ...rest,
-      hp: n.hp, ac: n.ac, cr: effectiveCr(n, build.party), multiattack: n.attacks, attacks: boughtAttacks(boss.attacks, n),
+      hp: n.hp, ac: n.ac, cr: effectiveCr(n, build.party),
+      // A GM's written attacks stay as they are, whoever it meets.
+      ...(build.written ? { multiattack: boss.multiattack ?? 1, attacks: boss.attacks } : { multiattack: n.attacks, attacks: boughtAttacks(boss.attacks, n) }),
       damageResistances: resist,
       ...(actions.length ? { actions: actions.map(a => fitAction(a, n)) } : {}),
       ...(pieces.length ? { battlefieldActions: pieces.map(p => ({ ...p, damage: fitBlow(p.damage, n.setPieceDamage, p.damageType, n), dc: n.dc })) } : {}),

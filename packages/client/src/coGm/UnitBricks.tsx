@@ -1,8 +1,8 @@
 import { UNIT_AC_MIN, unitStepFloor, type GmUnitPrice, type GmUnitUpgrades } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 
-/** What a unit's own purse buys by hand; its actions are bought by writing them. */
-const STEPS: [Exclude<keyof GmUnitUpgrades, 'actions'>, string][] = [['hp', 'HP'], ['ac', 'AC'], ['hit', 'To-hit'], ['dmg', 'Damage']];
+/** What a unit's own purse buys by hand; its attacks and actions are bought by writing them. */
+const STEPS: [Exclude<keyof GmUnitUpgrades, 'actions'>, string][] = [['hp', 'HP'], ['ac', 'AC']];
 
 interface Props {
   upgrades: GmUnitUpgrades;

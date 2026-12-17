@@ -280,8 +280,8 @@ useEffect(() => {
     });
 
     socket.on('session:state', setSessionActive);
-    // A co-GM game: the GM's Voices switch, or the VDM tagged in, decides whether anything is read aloud.
-    socket.on('gm:state', gm => { setGameVoices(gm.vdmTagged || gm.ai.voices); dispatch('vtt:coGm', {}); });
+    // A co-GM game: the GM's Voices section and areas, or the VDM tagged in, decide what is read aloud.
+    socket.on('gm:state', gm => { setGameVoices(gm); dispatch('vtt:coGm', {}); });
     socket.on('session:first', setFirstSession);
     socket.on('session:ready', () => setIntroDone(true));
     socket.on('storyboard:queue', setStoryboardQueue);

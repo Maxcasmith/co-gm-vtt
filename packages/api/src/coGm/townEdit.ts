@@ -13,6 +13,8 @@ import { nameTown } from '../townAddresses.ts';
 import { forgetTownGrids, openCellNear } from '../townZones.ts';
 import { editWorldMap } from './worldMapEdit.ts';
 import { GmRefusal } from './refusal.ts';
+import { takeFromMaps } from './npcTokens.ts';
+import { setHome, undoHomes, type HomeMove } from './npcHomes.ts';
 
 /** A co-GM town before anything is drawn in it. Off the world map (a settlement the GM made in the Settlements tab and
  * hasn't pinned) it has no roads in, so no gates: the GM draws them. */
@@ -145,6 +147,26 @@ async function apply(cid: string, map: WorldMapState, t: TownMap, op: TownOp, pe
       b.place = slug;
       return;
     }
+    case 'npc': {
+      if (typeof op.npc !== 'string' || !(await readWorld(cid, 'npc', op.npc))) throw new GmRefusal('No such person');
+      if (!isPoint(op)) throw new GmRefusal('That placement is off the map');
+      const grid = townGrid(t), cell = townCellOf(grid, op);
+      if (grid.cells[cell.gy]?.[cell.gx] !== 1) throw new GmRefusal('No one can stand there');
+      const was = t.npcs?.find(n => n.slug === op.npc), others = (t.npcs ?? []).filter(n => n !== was);
+      const here = (c: { gx: number; gy: number }) => c.gx === cell.gx && c.gy === cell.gy;
+      if (Object.values(t.positions ?? {}).some(here) || others.some(n => here(townCellOf(grid, n)))) throw new GmRefusal('Someone is standing there');
+      t.npcs = [...others, { slug: op.npc, ...townPointOf(grid, cell), ...(was?.hidden ? { hidden: true } : {}) }];
+      return;
+    }
+    case 'npc:hide': {
+      const n = t.npcs?.find(x => x.slug === op.npc);
+      if (!n) throw new GmRefusal("They aren't on this map");
+      if (op.hidden === true) n.hidden = true; else delete n.hidden;
+      return;
+    }
+    case 'unnpc':
+      t.npcs = (t.npcs ?? []).filter(n => n.slug !== op.npc);
+      return;
     case 'clear':
       Object.assign(t, { streets: [], lanes: [], walls: [], water: [], buildings: [] });
       return;
@@ -168,6 +190,13 @@ function rename(t: TownMap): void {
 
 /** Each token back on the ground it stood on — the grid's cells shift when the drawing grows — or beside it. */
 function reseat(t: TownMap, before: TownMap): void {
+  if (t.npcs?.length) {
+    const grid = townGrid(t);
+    for (const n of t.npcs) {
+      const at = townCellOf(grid, n);
+      if (grid.cells[at.gy]?.[at.gx] !== 1) Object.assign(n, townPointOf(grid, openCellNear(grid, n)));
+    }
+  }
   if (!t.positions) return;
   const was = townGrid(before), now = townGrid(t);
   for (const [name, cell] of Object.entries(t.positions)) {
@@ -188,7 +217,20 @@ export async function gmTown(cid: string, slug: string): Promise<TownMap> {
  * back — a place an edit made and pinned stays made. shortcut: in memory, so a restart forgets it; persist it if GMs
  * expect undo across restarts. */
 const UNDO_DEPTH = 50;
-const undoStack = new Map<string, TownMap[]>();
+/** `homes`: whose Found at the edit changed. */
+interface UndoStep { town: TownMap; homes: HomeMove[] }
+const undoStack = new Map<string, UndoStep[]>();
+
+/** These people stood somewhere else (npcTokens.ts): no undo but `keep`'s brings their tokens back. */
+export function forgetTownNpcs(cid: string, people: Set<string>, keep?: string): void {
+  for (const [key, stack] of undoStack) {
+    if (!key.startsWith(`${cid}/`) || key === `${cid}/${keep}`) continue;
+    for (const step of stack) {
+      if (step.town.npcs) step.town.npcs = step.town.npcs.filter(n => !people.has(n.slug));
+      step.homes = step.homes.filter(h => !people.has(h.npc));
+    }
+  }
+}
 
 export async function editTown(cid: string, slug: string, ops: unknown): Promise<TownMap> {
   if (!Array.isArray(ops) || !ops.length) throw new GmRefusal('Nothing to change');
@@ -200,6 +242,7 @@ export async function editTown(cid: string, slug: string, ops: unknown): Promise
   const at = map.locations[slug];
   const pending: Pending = { pins: [], made: [] };
   const fresh = (await readTownMap(cid, slug)) === null ? await newTown(cid, map, slug) : null;
+  const homes: HomeMove[] = [];
   const town = await updateTownMap(cid, slug, async current => {
     const before = current ?? fresh!;
     const t = structuredClone(before);
@@ -208,22 +251,27 @@ export async function editTown(cid: string, slug: string, ops: unknown): Promise
     reseat(t, before);
     t.rev = (t.rev ?? 0) + 1;
     // Kept only once the whole batch applied: a refused edit leaves nothing to undo.
-    undoStack.set(`${cid}/${slug}`, [...undoStack.get(`${cid}/${slug}`) ?? [], before].slice(-UNDO_DEPTH));
+    undoStack.set(`${cid}/${slug}`, [...undoStack.get(`${cid}/${slug}`) ?? [], { town: before, homes }].slice(-UNDO_DEPTH));
     return t;
   });
   forgetTownGrids(cid, slug);
   // A place put in a building that was on no map is pinned inside the town, hidden until the party finds it.
   for (const m of pending.made) await writeEntityPart(cid, 'location', m.slug, 'profile', m.md);
   if (at && pending.pins.length) await editWorldMap(cid, pending.pins.map(p => ({ op: 'pin', slug: p, hex: at.hex, kind: 'site', parent: slug })));
+  const stood = (ops as TownOp[]).flatMap(op => (op.op === 'npc' ? [op.npc] : []));
+  await takeFromMaps(cid, stood, { town: slug });
+  // In its street, they're found in the settlement.
+  for (const npc of stood) { const move = await setHome(cid, npc, slug); if (move) homes.push(move); }
   return town!;
 }
 
 /** Undoes the town's last edit (the GM's Ctrl+Z): the town as it stood before it, as a new revision. */
 export async function undoTown(cid: string, slug: string): Promise<TownMap> {
   const stack = undoStack.get(`${cid}/${slug}`);
-  const back = stack?.pop();
-  if (!back) throw new GmRefusal('Nothing to undo');
-  const town = await updateTownMap(cid, slug, async current => ({ ...structuredClone(back), rev: (current?.rev ?? 0) + 1 }));
+  const step = stack?.pop();
+  if (!step) throw new GmRefusal('Nothing to undo');
+  const town = await updateTownMap(cid, slug, async current => ({ ...structuredClone(step.town), rev: (current?.rev ?? 0) + 1 }));
   forgetTownGrids(cid, slug);
+  await undoHomes(cid, step.homes);
   return town!;
 }

@@ -1,6 +1,6 @@
 import type { Character } from "../types/character.ts";
 import type { EnemyMove, EnemySkill, EnemyStatBlock } from "../types/combat.ts";
-import { attackDamageType } from "../types/combat.ts";
+import { attackDamages, attackDamageText } from "./attackDamage.ts";
 import type { Spell } from "../types/spells.ts";
 import { characterClasses, classLevel, statMod } from "../types/character.ts";
 import { levelGains } from "./classProgression.ts";
@@ -65,7 +65,7 @@ export function learnEnemySkill(known: EnemySkill[], skill: EnemySkill, slots: n
 export function enemyMoveSummary(move: EnemyMove): string {
   const type = (t: string | undefined) => (t ? ` ${t}` : "");
   switch (move.kind) {
-    case "attack": return `Attack · ${move.damage}${type(move.damageType)} · ${move.range ?? 5} ft`;
+    case "attack": return `Attack · ${move.extra ? attackDamageText(move) : `${move.damage}${type(move.damageType)}`} · ${move.range ?? 5} ft`;
     case "aoe": return `${move.radius} ft area within ${move.range} ft · ${move.damage}${type(move.damageType)}${move.saveAbility ? ` · ${move.saveAbility.toUpperCase()} save` : ""}`;
     case "heal": return `Heal ${move.healFormula} · ${move.range} ft`;
     case "buff": return `Buff ${move.durationRounds} rounds${move.rollBonusDie ? ` · +1d${move.rollBonusDie} to rolls` : ""}${move.acBonus ? ` · +${move.acBonus} AC` : ""} · ${move.range} ft`;
@@ -99,7 +99,7 @@ export function enemySkillSpell(skill: EnemySkill): Spell {
       const reach = m.range ?? 5;
       return { ...base, range: `${reach} feet`, combat: {
         resolution: "attack", attackType: reach > 5 ? "ranged" : "melee", targetsMin: 1, targetsMax: 1, excludesCaster: true,
-        onHit: [{ type: "damage", ...(attackDamageType(m) ? { damageType: attackDamageType(m) } : {}), scaling: dice(m.damage) }],
+        onHit: attackDamages(m).map(d => ({ type: "damage" as const, ...(d.damageType ? { damageType: d.damageType } : {}), scaling: dice(d.damage) })),
       } };
     }
     case "aoe":

@@ -2,7 +2,7 @@
 // moves, turns or resizes them — all in cells, fractions allowed.
 import { describe, expect, it } from 'vitest';
 import type { DungeonEntity } from 'shared';
-import { boxFromDrag, cellsInRect, dragTransform, handleAt, hitItem, ROTATE_HANDLE_OFFSET, quarterTurn } from './arenaGeometry.ts';
+import { boxFromDrag, cellsInRect, dragTransform, handleAt, hitItem, ROTATE_HANDLE_OFFSET, quarterTurn, snapBoxFromDrag, snapTransform } from './arenaGeometry.ts';
 
 const item = (id: string, extra: Partial<DungeonEntity>) => ({ id, type: 'object', name: id, discovered: true, x: 0, y: 0, ...extra }) as DungeonEntity;
 
@@ -69,6 +69,37 @@ describe('dragTransform', () => {
   });
   it('never shrinks a box past a quarter cell', () => {
     expect(dragTransform(t, 'se', { x: 4, y: 3 }, { x: 0, y: 0 })).toMatchObject({ w: 0.25, h: 0.25 });
+  });
+});
+
+describe('snap to grid', () => {
+  const at = { x: 0, y: 0 };
+  it('draws every cell from the press to the release, whichever way; a click is its cell', () => {
+    expect(snapBoxFromDrag({ x: 4.5, y: 3.2 }, { x: 2.9, y: 1.25 })).toEqual({ x: 2, y: 1, w: 3, h: 3, rot: 0 });
+    expect(snapBoxFromDrag({ x: 2.9, y: 1.7 }, { x: 2.9, y: 1.7 })).toEqual({ x: 2, y: 1, w: 1, h: 1, rot: 0 });
+  });
+  it('moves the edges onto grid lines, keeping the size, on its side too', () => {
+    expect(snapTransform({ x: 2.3, y: 2.3, w: 1.5, h: 1, rot: 0 }, 'move', at, { x: 1, y: 0.4 })).toEqual({ x: 3, y: 3, w: 1.5, h: 1, rot: 0 });
+    // 2x1 on its side covers 1x2: left edge on 3, top on 2.
+    expect(snapTransform({ x: 2.3, y: 2.3, w: 2, h: 1, rot: 90 }, 'move', at, at)).toEqual({ x: 2.5, y: 2.5, w: 2, h: 1, rot: 90 });
+  });
+  it('resizes to a grid line, the held corner staying put, never under a cell', () => {
+    expect(snapTransform({ x: 2, y: 2, w: 2, h: 1, rot: 0 }, 'se', at, { x: 5.4, y: 4.6 })).toEqual({ x: 2, y: 2, w: 3, h: 3, rot: 0 });
+    expect(snapTransform({ x: 2.5, y: 2, w: 2, h: 1, rot: 0 }, 'se', at, { x: 0, y: 0 })).toEqual({ x: 2.5, y: 2, w: 1.5, h: 1, rot: 0 });
+    expect(snapTransform({ x: 2, y: 2, w: 2, h: 2, rot: 0 }, 'nw', at, { x: 9, y: 9 })).toEqual({ x: 3, y: 3, w: 1, h: 1, rot: 0 });
+    // On its side the box's own top-right is the map's bottom-right; its bottom-left (2, 2) holds.
+    expect(snapTransform({ x: 2, y: 2, w: 2, h: 2, rot: 90 }, 'ne', at, { x: 5.2, y: 3.8 })).toEqual({ x: 2.5, y: 1.5, w: 2, h: 3, rot: 90 });
+  });
+  it('turns in 15° steps, wrapping to 0', () => {
+    const t = { x: 2, y: 2, w: 2, h: 2, rot: 0 };
+    expect(snapTransform(t, 'rotate', at, { x: 5, y: 1.2 }).rot).toBe(45);
+    expect(snapTransform(t, 'rotate', at, { x: 2.95, y: 0 }).rot).toBe(0);
+  });
+  it('at an odd angle moves its centre by half cells and resizes by whole ones', () => {
+    const t = { x: 2, y: 2, w: 2, h: 2, rot: 45 };
+    expect(snapTransform(t, 'move', at, { x: 0.6, y: 0.1 })).toEqual({ ...t, x: 2.5, y: 2 });
+    expect(snapTransform(t, 'se', at, { x: 3, y: 5 })).toMatchObject({ w: 2, h: 2, rot: 45 });
+    expect(snapTransform(t, 'se', at, { x: 3, y: 0 })).toMatchObject({ w: 1, h: 1, rot: 45 });
   });
 });
 

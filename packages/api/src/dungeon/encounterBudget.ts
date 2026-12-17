@@ -1,5 +1,5 @@
 import type { Bought, Character, EncounterTier, EnemyRole, Option, PartyMeasure } from 'shared';
-import { encounterPurse, expectEncounter, fightThreat, groupNumbers, noUpgrades as none, seededRandom, TIER_BAND, UNIT_RANKS as RANKS, unitPurse, unitThreat } from 'shared';
+import { bodyKill, bodyTurn, encounterPurse, expectEncounter, fightThreat, groupNumbers, noUpgrades as none, seededRandom, TIER_BAND, UNIT_RANKS as RANKS, unitPurse, unitThreat } from 'shared';
 import { measureParty, poolFor } from './bossBudget.ts';
 
 // The pure threat math — bodies' numbers, the purses, the fight model — is shared (shared/src/rules/threat.ts), so
@@ -88,9 +88,16 @@ export function buyEncounter(target: number, partyPool: number, p: PartyMeasure,
   /** `own`: an upgrade a body pays from its own purse (unitPurse) — bought before any that spill into the fight's. */
   type Buy = { cost: number; value: number; own?: boolean; take: () => void; undo: () => void };
   const bodyBuys = (): Buy[] => bodies() >= maxBodies ? [] : options.map(o => ({ cost: bodyCost(o), value: BODY_VALUE[o.role] ?? 5, take: () => { group(o).count++; }, undo: () => { group(o).count--; } }));
+  /** Whether one more step of a stat still does anything: to-hit, damage and the AC the party can miss all top out, and
+   * a step past that would be bought forever, as it never brings the fight nearer its target. HP always counts. */
+  const works = (g: Bought & { o: Option }, s: Stat) => {
+    if (s === 'hp') return true;
+    const was = groupNumbers(g, g.o, p), now = groupNumbers({ upgrades: { ...g.upgrades, [s]: g.upgrades[s] + 1 } }, g.o, p);
+    return bodyTurn(now, p) > bodyTurn(was, p) || bodyKill(now, p) > bodyKill(was, p);
+  };
   const upgradeBuys = (): Buy[] => live().flatMap(g => {
     const lean = RANKS[g.o.variant.rank].upgrade;
-    const stats = STATS.map(s => ({ cost: brickCost(g, s), value: BRICKS[s].value * g.o.variant.weights[s] * lean * g.count, take: () => { g.upgrades[s]++; }, undo: () => { g.upgrades[s]--; } }));
+    const stats = STATS.filter(s => works(g, s)).map(s => ({ cost: brickCost(g, s), value: BRICKS[s].value * g.o.variant.weights[s] * lean * g.count, take: () => { g.upgrades[s]++; }, undo: () => { g.upgrades[s]--; } }));
     const action = g.upgrades.actions < g.o.ladder ? [{ cost: brickCost(g, 'action'), value: BRICKS.action.value * lean * g.count, take: () => { g.upgrades.actions++; }, undo: () => { g.upgrades.actions--; } }] : [];
     const purse = unitPurse(g.o, p, partyPool, tier);
     return [...stats, ...action].map(b => { b.take(); const own = unitThreat(groupNumbers(g, g.o, p), p, partyPool) <= purse; b.undo(); return { ...b, own }; });

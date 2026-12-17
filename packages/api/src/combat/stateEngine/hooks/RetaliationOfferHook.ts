@@ -18,6 +18,12 @@ import { rollApplicableDamage } from '../../dice.ts';
 import { findSpell } from '../../../routes/spells.ts';
 import { registerSpellHooks } from '../registerSpellHooks.ts';
 
+/** The type of this damage one of `options` names — of a hit of several types, the one that hurt most. No options: its own. */
+function typeTaken(ctx: DamageContext, options: string[] | undefined): string | undefined {
+  if (!options) return ctx.damageType;
+  return (ctx.lines ?? [ctx]).filter(l => l.amount > 0 && !!l.damageType && options.includes(l.damageType)).sort((a, b) => b.amount - a.amount)[0]?.damageType;
+}
+
 /**
  * Interrupts damage resolution to offer its owner every "retaliate" reaction spell (Hellish
  * Rebuke, ...) currently eligible against whoever just damaged them, and applies whichever one
@@ -75,7 +81,7 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
     // No list on the effect = no restriction (every 'retaliate' spell today has none).
     const triggerTypeAllowed = (spell: Spell): boolean => {
       const options = spell.combat?.onHit?.[0]?.damageTypeOptions;
-      return !options || (!!ctx.damageType && options.includes(ctx.damageType));
+      return !options || !!typeTaken(ctx, options);
     };
 
     const candidates: Spell[] = [];
@@ -191,7 +197,7 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
    * second reactive-resistance spell shows up.
    */
   private async resolveResist(spell: Spell, ctx: DamageContext, engine: StateEngine, casterLevel: number, slotLevel: number): Promise<void> {
-    const damageType = ctx.damageType;
+    const damageType = typeTaken(ctx, spell.combat?.onHit?.[0]?.damageTypeOptions);
     if (!damageType) return;
     const cid = engine.campaignId;
 
@@ -221,6 +227,6 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
       validOnRound: ownerIdx > actorIdx ? round : round + 1,
     };
     pendingWeaponBonuses.set(cid, bonuses);
-    console.log(`[reaction] ${this.ownerId} resists ${ctx.damageType} and arms bonus damage via ${spell.name}`);
+    console.log(`[reaction] ${this.ownerId} resists ${damageType} and arms bonus damage via ${spell.name}`);
   }
 }

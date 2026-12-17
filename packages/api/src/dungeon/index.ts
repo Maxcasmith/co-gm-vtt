@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import type { AppConfig, Dungeon, DungeonEntity, DungeonMaterialSpec, DungeonRoom, DungeonQuestline, EnemyStatBlock, PendingSpawn, CampaignGenre, ClientToServerEvents, FactCondition, ServerToClientEvents, CrawlCombat, PuzzleDifficulty } from 'shared';
+import type { AiArea, AppConfig, Dungeon, DungeonEntity, DungeonMaterialSpec, DungeonRoom, DungeonQuestline, EnemyStatBlock, PendingSpawn, CampaignGenre, ClientToServerEvents, FactCondition, ServerToClientEvents, CrawlCombat, PuzzleDifficulty } from 'shared';
 import type { Socket } from 'socket.io';
 import { toDungeon, occupantsOf, PLAYER_SIGHT_RADIUS, gmRoom, io, type Audience } from '../state.ts';
 import { slugifyTheme, hasLineOfSight, closedDoorCells, daylightAt, findRoomAt, inRoom } from 'shared';
@@ -339,15 +339,20 @@ export function broadcastDungeon(cid: string, dungeon: Dungeon, audience: Audien
   io.to(gm).emit('dungeon:loaded', { ...toClientDungeon(dungeon, true), occupants });
 }
 
+/** An NPC's token as players get it: no slug (it spells the name), and their name only once it's known. */
+function npcAsSeen({ npc: _npc, known, ...e }: DungeonEntity): DungeonEntity {
+  return { ...e, name: known ? e.name : 'Someone' };
+}
+
 /** `everything`: the GM's seat — hidden entities too, still without the spoiler data the client never uses. */
 export function toClientDungeon(dungeon: Dungeon, everything = false): Dungeon {
   // Party-placed traps skip the discovered gate — you always know where your own trap is.
   // pendingSpawns, questlines, facts, the story, the phase and climax, the pacing, the roster, the documents' text, the puzzle and each room's fight and
   // phase are spoiler data (who's coming, what the story is) — never sent.
   const { pendingSpawns: _pendingSpawns, questlines: _questlines, facts: _facts, story: _story, phase: _phase, climax: _climax, pacing: _pacing, roster: _roster, documents: _documents, puzzle: _puzzle, ...visible } = dungeon;
-  const rooms = dungeon.rooms.map(({ encounter: _encounter, phase: _roomPhase, ...room }) => room);
+  const rooms = dungeon.rooms.map(({ encounter: _encounter, phase: _roomPhase, place, ...room }) => (everything && place ? { ...room, place } : room));
   // An illusion's DC is the caster's secret — only who has seen through it (and whether it can be moved) goes out.
-  const entities = dungeon.entities.filter(e => everything || e.discovered || e.placedBy).map(e => e.illusion ? { ...e, illusion: { seenBy: e.illusion.seenBy, moveRangeFt: e.illusion.moveRangeFt } } : e);
+  const entities = dungeon.entities.filter(e => everything || e.discovered || e.placedBy).map(e => (e.type === 'npc' && !everything ? npcAsSeen(e) : e)).map(e => e.illusion ? { ...e, illusion: { seenBy: e.illusion.seenBy, moveRangeFt: e.illusion.moveRangeFt } } : e);
   return { ...visible, rooms, entities };
 }
 
@@ -380,14 +385,16 @@ export async function applyArenaTerrain(arena: Dungeon, terrain: ArenaTerrain, c
  *
  * `partySize` keeps the room centre clear, because that is where the client spreads the party
  * (GamePage's entrance placement) — props there would sit under the players' tokens.
+ *
+ * `area` is the GM's switch it runs under: a scene the GM builds, or a fight's own ground.
  */
-export async function furnishArena(arena: Dungeon, terrain: ArenaTerrain, partySize: number, config: AppConfig, adapter: StoryProviderAdapter, genre?: CampaignGenre): Promise<void> {
+export async function furnishArena(arena: Dungeon, terrain: ArenaTerrain, partySize: number, config: AppConfig, adapter: StoryProviderAdapter, area: AiArea, genre?: CampaignGenre): Promise<void> {
   const room = arena.rooms[0];
   if (!room) return;
   if (!terrain.description) logDebug(`arena: encounter call gave no scene description — furnishing from the floor alone`);
   const description = terrain.description ?? `A fight on ${terrain.material.description}.`;
   const manifestRoom: ManifestRoom = { name: room.name, size: 'large', description };
-  const plan = await timed('encounter: furnishing — prop picker', generatePropDressing(arena.rooms, [manifestRoom], arena.cells, terrain.theme, getFeatureProviderOr(config, 'propSelection', adapter), await readPropBucket(genre), genre));
+  const plan = await timed('encounter: furnishing — prop picker', generatePropDressing(arena.rooms, [manifestRoom], arena.cells, terrain.theme, getFeatureProviderOr(config, 'propSelection', adapter, area), await readPropBucket(genre), genre));
   if (!plan.props.length) return;
 
   // A stand-in footprint over the party's spawn area, only so furnishRooms counts those cells as
@@ -399,7 +406,7 @@ export async function furnishArena(arena: Dungeon, terrain: ArenaTerrain, partyS
     y: room.y + Math.floor(room.height / 2) - Math.floor(side / 2),
   };
   const [props] = await Promise.all([
-    timed('encounter: furnishing — layout', furnishRooms(arena.rooms, plan, arena.cells, [...arena.entities, partyArea], getFeatureProviderOr(config, 'roomLayout', adapter), new Map([[room.name, description]]), genre)),
+    timed('encounter: furnishing — layout', furnishRooms(arena.rooms, plan, arena.cells, [...arena.entities, partyArea], getFeatureProviderOr(config, 'roomLayout', adapter, area), new Map([[room.name, description]]), genre)),
     timed('encounter: furnishing — prop art', generatePropSprites(plan.props, config, genre)),
   ]);
   arena.entities.push(...props);

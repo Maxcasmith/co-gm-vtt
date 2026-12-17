@@ -6,6 +6,8 @@ import { broadcastDungeon } from '../dungeon/index.ts';
 import { saveDungeon } from '../storage.ts';
 import { deleteLibraryArena, readLibraryArena, saveLibraryArena } from '../storageArenas.ts';
 import { GmRefusal } from './refusal.ts';
+import { freshNpcs, npcLook, takeFromMaps, wearLook, type NpcLook } from './npcTokens.ts';
+import { homeOnScene, renamePlace, sceneTurn, undoHomes, type HomeMove } from './npcHomes.ts';
 
 // The GM's arena editor (docs/CO-GM.md, chunk 2b). An edit is a batch of ops applied to a copy, compiled
 // (arenaCompile.ts), checked, and only then put in place — refused whole or applied whole. A live map (one in the
@@ -16,6 +18,8 @@ const PLACEABLE = new Set<DungeonEntity['type']>(['object', 'door', 'trap', 'loo
  * pair, which only linkStairs makes, so both sides always agree. */
 const EDITABLE: readonly (keyof DungeonEntity)[] = ['name', 'x', 'y', 'width', 'height', 'transform', 'rotation', 'layerId', 'cover', 'hp', 'emission',
   'spriteSrc', 'discovered', 'hideDC', 'locked', 'contents', 'trap'];
+/** What an `update` may change on an NPC's token: its name and face are the person's. */
+const NPC_EDITABLE: readonly (keyof DungeonEntity)[] = ['x', 'y', 'layerId', 'discovered'];
 /** Cells one op may touch: a whole map at the largest size. */
 const MAX_CELLS = MAX_ARENA_SIDE * MAX_ARENA_SIDE;
 const MAX_NAME = 80;
@@ -98,7 +102,20 @@ function unpair(maps: Maps, m: Dungeon, s: DungeonEntity): void {
   delete s.linkTo; delete s.linkScene;
 }
 
-function applyOp(cid: string, d: Dungeon, op: ArenaOp, maps: Maps): void {
+/** Stands a person on the map, or moves them there if they're on it already. */
+function placeNpc(d: Dungeon, e: DungeonEntity, npcs: Looks): void {
+  const look = npcs.get(e.npc ?? '');
+  if (!look) throw new GmRefusal('No such person');
+  if (!Number.isInteger(e.x) || !Number.isInteger(e.y)) throw new GmRefusal('That placement is off the map');
+  const was = d.entities.find(x => x.type === 'npc' && x.npc === e.npc);
+  d.entities = d.entities.filter(x => x !== was);
+  const token: DungeonEntity = { id: typeof e.id === 'string' && /^[\w-]{1,64}$/.test(e.id) && !d.entities.some(x => x.id === e.id) ? e.id : randomUUID(),
+    type: 'npc', npc: e.npc!, name: look.name, x: e.x, y: e.y, discovered: was ? was.discovered : e.discovered !== false, layerId: layerOf(d, e.layerId ?? ensureLayers(d).at(-1)!.id).id };
+  wearLook(token, look);
+  d.entities.push(token);
+}
+
+function applyOp(cid: string, d: Dungeon, op: ArenaOp, maps: Maps, npcs: Looks): void {
   switch (op?.op) {
     case 'paint': {
       const layer = layerOf(d, op.layerId);
@@ -114,6 +131,7 @@ function applyOp(cid: string, d: Dungeon, op: ArenaOp, maps: Maps): void {
     case 'place': {
       const e = { ...op.entity } as DungeonEntity;
       if (!e || typeof e !== 'object') throw new GmRefusal('Nothing to place');
+      if (e.type === 'npc') { placeNpc(d, e, npcs); return; }
       if (!PLACEABLE.has(e.type)) throw new GmRefusal(e.type === 'creature' ? 'Creatures join through a fight, not the editor' : 'That can\'t be placed');
       e.id = typeof e.id === 'string' && /^[\w-]{1,64}$/.test(e.id) ? e.id : randomUUID();
       if (d.entities.some(x => x.id === e.id)) throw new GmRefusal('Something with that id is already on the map');
@@ -133,7 +151,8 @@ function applyOp(cid: string, d: Dungeon, op: ArenaOp, maps: Maps): void {
       checkTransform(patch.transform);
       if (patch.name !== undefined) patch.name = text(patch.name, 'It');
       if (typeof patch.layerId === 'string') layerOf(d, patch.layerId);
-      for (const key of EDITABLE) if (key in patch) (e as unknown as Record<string, unknown>)[key] = patch[key];
+      if (e.type === 'npc' && (['x', 'y'] as const).some(k => k in patch && !Number.isInteger(patch[k]))) throw new GmRefusal('That placement is off the map');
+      for (const key of e.type === 'npc' ? NPC_EDITABLE : EDITABLE) if (key in patch) (e as unknown as Record<string, unknown>)[key] = patch[key];
       return;
     }
     case 'remove': {
@@ -216,8 +235,8 @@ function applyOp(cid: string, d: Dungeon, op: ArenaOp, maps: Maps): void {
   }
 }
 
-/** Nobody may end up inside a wall or a solid prop. */
-function checkStanding(d: Dungeon): void {
+/** Nobody may end up inside a wall or a solid prop, nor an NPC just put down (`moved`: token ids and people) on top of someone. */
+function checkStanding(d: Dungeon, moved: Set<string>): void {
   const solid = new Set<string>();
   for (const e of d.entities) {
     if (e.type !== 'object' || !SOLID.has(propCover(e))) continue;
@@ -226,21 +245,39 @@ function checkStanding(d: Dungeon): void {
   for (const pos of Object.values(d.positions ?? {})) {
     if (d.cells[pos.gy]?.[pos.gx] !== 1 || solid.has(tileKey(pos.gx, pos.gy))) throw new GmRefusal('Someone is standing there');
   }
+  for (const e of d.entities) {
+    if (e.type !== 'npc') continue;
+    if (d.cells[e.y]?.[e.x] !== 1 || solid.has(tileKey(e.x, e.y))) throw new GmRefusal(`${e.name} can't stand there`);
+    if (!moved.has(e.id) && !moved.has(e.npc ?? '')) continue;
+    if (Object.values(d.positions ?? {}).some(p => p.gx === e.x && p.gy === e.y) || d.entities.some(o => o !== e && (o.type === 'npc' || o.type === 'creature') && o.x === e.x && o.y === e.y)) throw new GmRefusal('Someone is standing there');
+  }
 }
 
 /** Applies `ops` to the copy `d`, compiles and checks it. Throws a GmRefusal for the GM to read. */
-function applyAll(cid: string, d: Dungeon, ops: unknown, others: Maps = new Map()): Dungeon {
+function applyAll(cid: string, d: Dungeon, ops: unknown, others: Maps, npcs: Looks): Dungeon {
   if (!Array.isArray(ops) || !ops.length || ops.length > 500) throw new GmRefusal('Nothing to change');
   ensureLayers(d);
   const maps: Maps = new Map([...others, [d.id, d]]);
-  for (const op of ops as ArenaOp[]) applyOp(cid, d, op, maps);
+  for (const op of ops as ArenaOp[]) applyOp(cid, d, op, maps, npcs);
   // Painting and erasing size the scene to its tiles; other edits leave a map's size as it is.
   if ((ops as ArenaOp[]).some(op => op.op === 'paint' || op.op === 'erase')) {
     fitArena(d, fightsIn(cid).some(f => !f.ended && fightDungeon(cid, f)?.id === d.id));
   }
   compileArena(d);
-  checkStanding(d);
+  checkStanding(d, new Set((ops as ArenaOp[]).flatMap(op => (op.op === 'place' && op.entity.npc ? [op.entity.npc] : op.op === 'update' && (op.patch?.x !== undefined || op.patch?.y !== undefined) ? [op.id] : []))));
   return d;
+}
+
+/** The people a batch puts on the map, read before it runs, since an op can't wait on storage. */
+type Looks = Map<string, NpcLook>;
+async function loadNpcs(cid: string, ops: unknown): Promise<Looks> {
+  const out: Looks = new Map();
+  for (const op of Array.isArray(ops) ? ops as ArenaOp[] : []) {
+    const slug = op?.op === 'place' && op.entity?.type === 'npc' ? op.entity.npc : undefined;
+    const look = slug && !out.has(slug) ? await npcLook(cid, slug) : null;
+    if (slug && look) out.set(slug, look);
+  }
+  return out;
 }
 
 /** Copies of the other maps a batch's stairs reach — the scene paired to, and whatever either side was paired with
@@ -286,11 +323,26 @@ async function savePartners(cid: string, others: Maps): Promise<void> {
  * paired onto another map stay paired there. shortcut: in memory, and a live map's play since the edit (a door opened,
  * loot taken) is undone with it; keep editor-only fields apart if that bites mid-session. */
 const UNDO_DEPTH = 50;
-const undoStack = new Map<string, Dungeon[]>();
-const remember = (cid: string, map: Dungeon) => {
+/** `homes`: whose Found at the edit changed. */
+interface UndoStep { map: Dungeon; homes: HomeMove[] }
+const undoStack = new Map<string, UndoStep[]>();
+const remember = (cid: string, map: Dungeon): UndoStep => {
   const key = `${cid}/${map.id}`;
-  undoStack.set(key, [...undoStack.get(key) ?? [], structuredClone(map)].slice(-UNDO_DEPTH));
+  const step: UndoStep = { map: structuredClone(map), homes: [] };
+  undoStack.set(key, [...undoStack.get(key) ?? [], step].slice(-UNDO_DEPTH));
+  return step;
 };
+
+/** These people stood somewhere else (npcTokens.ts): no undo but `keep`'s brings their tokens back. */
+export function forgetArenaNpcs(cid: string, people: Set<string>, keep?: string): void {
+  for (const [key, stack] of undoStack) {
+    if (!key.startsWith(`${cid}/`) || key === `${cid}/${keep}`) continue;
+    for (const step of stack) {
+      step.map.entities = step.map.entities.filter(e => !(e.type === 'npc' && people.has(e.npc ?? '')));
+      step.homes = step.homes.filter(h => !people.has(h.npc));
+    }
+  }
+}
 
 /** Puts `next` in as the map: the live one in place (every player sees it), else the library copy. */
 async function put(cid: string, live: Dungeon | undefined, next: Dungeon, toGm: (arena: Dungeon) => void): Promise<void> {
@@ -305,28 +357,56 @@ async function put(cid: string, live: Dungeon | undefined, next: Dungeon, toGm: 
   }
 }
 
-export async function editArena(cid: string, mapId: unknown, ops: unknown, toGm: (arena: Dungeon) => void): Promise<void> {
+/** The people this batch put down or moved on the map. */
+function movedNpcs(d: Dungeon, ops: ArenaOp[]): Set<string> {
+  return new Set(ops.flatMap(op => {
+    if (op.op === 'place') return op.entity.npc ? [op.entity.npc] : [];
+    if (op.op !== 'update' || (op.patch?.x === undefined && op.patch?.y === undefined)) return [];
+    const npc = d.entities.find(e => e.id === op.id)?.npc;
+    return npc ? [npc] : [];
+  }));
+}
+
+export const editArena = (cid: string, mapId: unknown, ops: unknown, toGm: (arena: Dungeon) => void): Promise<void> => sceneTurn(cid, async () => {
   if (typeof mapId !== 'string') throw new GmRefusal('No such map');
   const live = dungeonById(cid, mapId);
   const base = live ?? await readLibraryArena(cid, mapId);
   if (!base) throw new GmRefusal('No such map');
   const others = await loadPartners(cid, base, ops);
+  const npcs = await loadNpcs(cid, ops);
   // Kept only once the whole batch applied: a refused edit leaves nothing to undo.
-  const next = applyAll(cid, structuredClone(base), ops, others);
-  remember(cid, base);
+  const next = applyAll(cid, structuredClone(base), ops, others, npcs);
+  const step = remember(cid, base);
   await put(cid, live, next, toGm);
   await savePartners(cid, others);
-}
+  // In one spot at a time — but a fight's throwaway copy of a scene isn't one to move to for good.
+  if (live?.arena) return;
+  await takeFromMaps(cid, [...npcs.keys()], { map: mapId });
+  const map = live ?? next;
+  await renamePlace(cid, map, step.map.name);
+  step.homes = await homeOnScene(cid, map, movedNpcs(map, ops as ArenaOp[]));
+});
 
 /** Undoes the map's last edit (the GM's Ctrl+Z). */
-export async function undoArena(cid: string, mapId: unknown, toGm: (arena: Dungeon) => void): Promise<void> {
+export const undoArena = (cid: string, mapId: unknown, toGm: (arena: Dungeon) => void): Promise<void> => sceneTurn(cid, async () => {
   if (typeof mapId !== 'string') throw new GmRefusal('No such map');
-  const back = undoStack.get(`${cid}/${mapId}`)?.pop();
-  if (!back) throw new GmRefusal('Nothing to undo');
-  const live = dungeonById(cid, mapId);
-  if (!live && !(await readLibraryArena(cid, mapId))) throw new GmRefusal('No such map');
+  const step = undoStack.get(`${cid}/${mapId}`)?.pop();
+  if (!step) throw new GmRefusal('Nothing to undo');
+  const back = step.map, live = dungeonById(cid, mapId);
+  const now = live ?? await readLibraryArena(cid, mapId);
+  if (!now) throw new GmRefusal('No such map');
+  const was = now.name;
+  // The places its rooms are stay: one made since is on file, and undo doesn't unmake it.
+  for (const r of back.rooms) {
+    const place = now.rooms.find(o => o.id === r.id)?.place;
+    if (place) r.place = place; else delete r.place;
+  }
+  await freshNpcs(cid, back); // renamed, revealed or given a face since
   await put(cid, live, back, toGm);
-}
+  if (live?.arena) return;
+  await renamePlace(cid, back, was);
+  await undoHomes(cid, step.homes);
+});
 
 export function checkArenaSize(width: unknown, height: unknown): asserts width is number {
   if (!Number.isInteger(width) || !Number.isInteger(height) || (width as number) < 1 || (height as number) < 1 || (width as number) > MAX_ARENA_SIDE || (height as number) > MAX_ARENA_SIDE) {
@@ -365,6 +445,7 @@ export async function saveArenaCopy(cid: string, mapId: unknown, name: unknown):
   ensureLayers(copy);
   copy.id = randomUUID();
   copy.arena = true;
+  for (const r of copy.rooms) delete r.place; // a scene of its own, so a place of its own
   if (name !== undefined) copy.name = text(name, 'The arena');
   await saveLibraryArena(cid, compileArena(copy));
   return copy;

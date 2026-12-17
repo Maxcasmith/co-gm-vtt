@@ -11,13 +11,13 @@ import { buyEncounter, DIFFICULTY, roomTarget, type Option } from '../dungeon/en
 import { fillPurse, MAX_UNITS } from './encounterPrice.ts';
 import { partyFor } from './bossPrice.ts';
 import { writeBossPart } from './bossAi.ts';
-import { aiOnFor } from './gate.ts';
+import { aiOffMessage, aiOnFor } from './gate.ts';
 import { GmRefusal } from './refusal.ts';
 
 // Encounter Design's AI buttons (docs/CO-GM.md): a whole fight, or one creature, written through the calls a full-AI
 // dungeon's roster is written with (dungeon/rosterStage.ts) and bought with its shop — so a GM's generated fight is
 // built the way the VDM's are, and both improve together. A boss is the boss builder's parts, every one in a row.
-// Behind the Dungeons switch.
+// Behind Encounters and Bosses.
 
 const MAX_IDEA = 1000;
 const NOTHING = 'The AI gave nothing usable. Try again';
@@ -68,14 +68,14 @@ function unitOf(v: RosterVariant, role: GmUnitRole, count: number, upgrades: GmU
 }
 
 async function setup(cid: string, ask: EncounterAiAsk) {
-  if (!aiOnFor(cid, 'dungeonGeneration')) throw new GmRefusal('AI is off for Dungeons in this game');
+  if (!aiOnFor(cid, 'dungeonGeneration', 'encounters')) throw new GmRefusal(aiOffMessage('encounters'));
   const enc = shapeOf(ask.encounter), idea = ideaOf(ask.idea);
   const chars = await partyFor(cid, enc.party);
   if (!chars.length) throw new GmRefusal('There is no one to build it for');
   const levels = chars.map(c => c.level ?? 1);
   return {
     enc, idea, chars, p: measureParty(chars), pool: poolFor(levels), level: Math.round(levels.reduce((t, l) => t + l, 0) / levels.length),
-    adapter: getFeatureProvider(await getConfig(), 'dungeonGeneration'), genre: (await getWorldMeta(cid))?.genre,
+    adapter: getFeatureProvider(await getConfig(), 'dungeonGeneration', 'encounters'), genre: (await getWorldMeta(cid))?.genre,
   };
 }
 
@@ -120,7 +120,8 @@ export async function writeUnit(cid: string, ask: EncounterAiAsk): Promise<GmUni
         weakness = base.weakness ?? weakness;
       } catch (err) { if (!(err instanceof GmRefusal)) throw err; }
     }
-    return { ...unit, count: 1, base, boss: { bought, ...(weakness ? { weakness } : {}) } };
+    const { written: _w, attackWeights: _a, ...rest } = unit; // its attacks are the AI's now, fitted to the party
+    return { ...rest, count: 1, base, boss: { bought, ...(weakness ? { weakness } : {}) } };
   }
   return withUsageTags({ campaign: cid }, async () => {
     const [kind] = await writeKinds(s, 'ONE kind of enemy for this fight.', 'Exactly 1 variant. Its roles are only the ways that same creature could fight.', 1, 1, s.enc.units.filter(u => u.id !== unit.id));

@@ -417,6 +417,22 @@ describe('Level 5', () => {
     f.teardown();
   });
 
+  check('Uncanny Dodge: a hit of two damage types is one hit — one offer, halved whole, then only the Fire resisted', async () => {
+    await as('Rogue', 5);
+    const f = myTurn();
+    registerReactionOffers(SLUG, await sheet());
+    getStateEngine(SLUG).register(new DamageResistanceHook({ id: 'test-resist-fire', ownerId: ARIA, source: 'test', kind: 'damageResistance', damageType: 'Fire', mode: 'resistance' }));
+    const ans = answerReaction('Uncanny Dodge');
+    const before = swings.length;
+    await withDice(0.5, async () => { await creatureAttack(f, 'z1', { name: 'Brand', bonus: 20, damage: '12', damageType: 'Slashing', extra: [{ damage: '8', damageType: 'Fire' }], range: 5 }); await sleep(1200); });
+    ans.stop();
+    assert.strictEqual(ans.offers.filter(o => o.options.some(x => x.spellName === 'Uncanny Dodge')).length, 1);
+    assert.strictEqual(f.aria.currentHp, 40 - (6 + 2), '20 halved to 6 slashing and 4 fire, the fire halved again');
+    const hit = swings.slice(before).at(-1) as unknown as { damage: number; damageRoll: number; extraDamage: unknown; dealt: unknown };
+    assert.deepStrictEqual([hit.damage, hit.damageRoll, hit.extraDamage, hit.dealt], [8, 12, [{ damageType: 'Fire', formula: '8', roll: 8 }], [{ amount: 6, damageType: 'Slashing' }, { amount: 2, damageType: 'Fire' }]]);
+    f.teardown();
+  });
+
   // ── Rogue: Cunning Strike ──
   const dagger = { ...sword, id: 'dagger', name: 'Dagger', damage: '1d4', damageType: 'Piercing', isFinesse: true, properties: ['finesse', 'light', 'thrown'] };
   /** A Rogue's dagger hit on z1 with Bex beside it (Sneak Attack), answering the Cunning Strike offer with `answer`. */

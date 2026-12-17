@@ -1,4 +1,4 @@
-import type { AiGroup, GmState } from "./aiGroups.ts";
+import type { AiArea, AiGroup, GmState } from "./aiGroups.ts";
 import type { Coins } from "./characterTraits.ts";
 import type { GmCreatureTurn, GmFightEnd, GmFightPick } from "./coGmFight.ts";
 import type { LegendaryOption } from "./gmBoss.ts";
@@ -240,6 +240,8 @@ export interface ServerToClientEvents {
   "gm:world": (map: WorldMapState | null) => void;
   /** A town as the GM sees it (chunk 4b): every building and place — blank, unsaved, before anything is drawn. */
   "gm:town": (payload: { slug: string; town: TownMap }) => void;
+  /** The GM's seat only: someone's Found at changed, or NPC tokens did on a library scene or a town by something done elsewhere — shown if it's open. */
+  "gm:npcs:changed": (payload: { arena?: Dungeon; town?: { slug: string; town: TownMap } }) => void;
   /** The GM's scene picker (chunk 4c): every scene, and where each group is. */
   "gm:scenes": (payload: GmScenes) => void;
   /** The scene (chunk 4c) waiting at the place my group is at — `arrived` when it just got there (ask), else a reminder
@@ -609,8 +611,10 @@ export interface ClientToServerEvents {
   "gm:say": (payload: { text: string }) => void;
   /** The GM's seat only: hand the table to the VDM (true) or take it back (false). */
   "gm:tag": (payload: { vdmTagged: boolean }) => void;
-  /** The GM's seat only: switch one AI group on or off. */
+  /** The GM's seat only: switch one AI section on or off, its areas left as they are. */
   "gm:ai": (payload: { group: AiGroup; on: boolean }) => void;
+  /** The GM's seat only: switch one area inside a section on or off. */
+  "gm:ai:area": (payload: { area: AiArea; on: boolean }) => void;
   /** The GM's seat only: start a fight with these creatures, for every connected player not already fighting. */
   "gm:fight:start": (payload: { picks: GmFightPick[]; /** A library arena (chunk 2b); omitted: a fresh battle room. */ arenaId?: string }) => void;
   /** The GM's seat only: end the GM's fight. */
@@ -655,9 +659,9 @@ export interface ClientToServerEvents {
   /** The GM's seat only: save a map (live or library) into the library as a new arena. */
   "gm:arena:save": (payload: { mapId: string; name?: string }) => void;
   "gm:arena:delete": (payload: { arenaId: string }) => void;
-  /** The GM's seat only, AI helpers (Dungeons switch): a new library arena from a description, sent back as `gm:arena`. */
+  /** The GM's seat only, AI helpers (Scenes area): a new library arena from a description, sent back as `gm:arena`. */
   "gm:arena:ai:build": (payload: { brief: string; width: number; height: number }) => void;
-  /** The GM's seat only, AI helpers (Dungeons switch): furnish a map (live or library) from a description. */
+  /** The GM's seat only, AI helpers (Scenes area): furnish a map (live or library) from a description. */
   "gm:arena:ai:dress": (payload: { mapId: string; brief: string }) => void;
   /** The GM's seat only, AI helpers (Images switch): draw a new prop into the game's setting, sent back as `gm:prop`. */
   "gm:arena:ai:prop": (payload: { noun: string; description: string; category: string; width: number; height: number }) => void;

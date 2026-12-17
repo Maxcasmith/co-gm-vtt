@@ -1,14 +1,14 @@
-import { GM_WORLD_AI_PARTS, GM_WORLD_FIELDS, blankWorldForm, type GmFormOf, type GmWorldAiPart, type GmWorldForm, type GmWorldKind } from 'shared';
+import { GM_WORLD_AI_PARTS, GM_WORLD_FIELDS, blankWorldForm, type AiArea, type GmFormOf, type GmWorldAiPart, type GmWorldForm, type GmWorldKind } from 'shared';
 import { getConfig } from '../storageConfig.ts';
 import { withUsageTags } from '../usage.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { focused } from '../utils/llmJson.ts';
-import { aiOnFor } from './gate.ts';
+import { aiOffMessage, aiOnFor } from './gate.ts';
 import { GmRefusal } from './refusal.ts';
 import { listWorld, readLore, worldKind } from './worldEntities.ts';
 
-// The world editors' AI helpers (docs/CO-GM.md, chunk 3), behind World Building (the Planning VDM's feature
-// worldGeneration): a whole entry from the GM's idea, the open entry's empty fields or one field again, three of a
+// The world editors' AI helpers (docs/CO-GM.md, chunk 3), each behind its own editor's World Building area (the Planning
+// VDM's feature worldGeneration): a whole entry from the GM's idea, the open entry's empty fields or one field again, three of a
 // faction's people, three people from an idea, or a faction that stands against the open one.
 // What comes back is forms for the GM to change and save — nothing is written here. Links the model makes to places
 // that don't exist are dropped, never invented.
@@ -39,6 +39,8 @@ const SHAPE: Record<GmWorldKind, Record<string, string>> = {
     methods: 'how it goes about getting it', region: 'the slug of the listed place it holds sway over, or ""', seat: 'the slug of the listed place it is run from, or ""',
   },
 };
+/** The switch each editor's AI is behind: the editor that asked, whatever it writes (a faction's people: Factions). */
+const AREA: Record<GmWorldKind, AiArea> = { npc: 'npcs', location: 'places', faction: 'factions' };
 const REFS: Partial<Record<string, true>> = { foundAt: true, in: true, region: true, seat: true };
 
 /** `slug`: the saved place the `places` part writes inside. */
@@ -105,10 +107,11 @@ export function worldPrompt(kind: GmWorldKind, part: GmWorldAiPart, world: World
 
 /** Writes one part with the model. Returns forms to show in the editor, unsaved. */
 export async function writeWorldPart(cid: string, ask: WorldAiAsk): Promise<{ forms: GmWorldForm[] }> {
-  if (!aiOnFor(cid, 'worldGeneration')) throw new GmRefusal('AI is off for World Building in this game');
+  const kind = worldKind(ask.kind);
+  const area = AREA[kind];
+  if (!aiOnFor(cid, 'worldGeneration', area)) throw new GmRefusal(aiOffMessage(area));
   const part = GM_WORLD_AI_PARTS.find(p => p === ask.part);
   if (!part) throw new GmRefusal('Pick what to write');
-  const kind = worldKind(ask.kind);
   if ((part === 'factionNpcs' || part === 'rival') && kind !== 'faction') throw new GmRefusal('Pick a faction first');
   if (part === 'people' && kind !== 'npc') throw new GmRefusal('People are written as NPCs');
   const field = part === 'field' ? ask.field : '';
@@ -123,7 +126,7 @@ export async function writeWorldPart(cid: string, ask: WorldAiAsk): Promise<{ fo
   if (part === 'places' && (kind !== 'location' || typeof inside !== 'string' || !slugs.has(inside))) throw new GmRefusal('Pick a place to fill');
   const prompt = worldPrompt(kind, part, { overview: lore.Overview, places, factions: factions.map(f => f.name), people: people.map(p => p.name) }, mine, idea, field as string);
 
-  const adapter = getFeatureProvider(await getConfig(), 'worldGeneration');
+  const adapter = getFeatureProvider(await getConfig(), 'worldGeneration', area);
   return withUsageTags({ campaign: cid }, async () => {
     if (part === 'factionNpcs' || part === 'people') {
       const faction = mine as GmFormOf['faction'] | null;

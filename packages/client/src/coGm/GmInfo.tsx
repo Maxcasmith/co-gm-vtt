@@ -8,6 +8,7 @@ export const GM_WINDOW_INFO: Partial<Record<GmWindowId, { lead: string; text: st
   town: { lead: 'Settlements are the towns, villages and cities of your world.', text: 'Draw streets and buildings, name the places in them, and put people in the houses. Pin a settlement on the World Map so the party can travel there.' },
   scenes: { lead: 'Scenes are the maps the party plays on.', text: "A scene can be a dungeon to explore or a battle map for a fight. Paint the floor and walls, then add props, lights, doors, traps, loot and stairs. Put a scene on the table from the Game window's Context, or tie one to a point of interest on the World Map." },
   catalog: { lead: 'Plot Hooks, Quests & Puzzles are the story ideas for your game.', text: 'Write them in your own words. The AI can pick from them when you tag it in.' },
+  ai: { lead: 'AI is where you choose what the AI does in your game.', text: 'Turn a whole section on or off, or open it and pick the parts you want. A section you turn off keeps your picks.' },
   storyboards: { lead: 'Storyboards are the picture stories shown to players.', text: "The game's opening and each hero's story. Build one by hand, or let the AI draw it." },
 };
 

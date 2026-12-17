@@ -71,7 +71,7 @@ export async function listTree(cid: string): Promise<GmTree> {
     const at = i.key in placed ? placed[i.key]! : defaults[i.kind] ?? '';
     return known.has(at) ? at : '';
   };
-  return { folders: [...folders].sort(), items: items.map(i => ({ ...i, folder: folderOf(i) })) };
+  return { folders: [...folders].sort(), items: items.map(i => ({ ...i, folder: folderOf(i) })), defaults };
 }
 
 /** A folder path as given, checked: names 1–80 characters, no slashes inside one, not too deep. */

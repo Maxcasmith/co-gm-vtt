@@ -3,6 +3,7 @@ import type { GmTree, GmTreeKind } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import type { Platform } from '../AppMetaContext.tsx';
 import { gmFetch } from './gmFetch.ts';
+import { TreeIcon } from './GmTreeIcons.tsx';
 import { buildTree, onlyKind, type TreeNode } from './gmTreeModel.ts';
 
 interface Props {
@@ -49,7 +50,7 @@ export default function PickStart({ campaignId, platform, version, kind, noun, o
     return (
       <li key={node.id} className="gm-tree-node">
         <button type="button" className="gm-tree-row gm-start-open" aria-expanded={open} disabled={searching} onClick={() => toggle(node.path)}>
-          <span className="gm-tree-icon" aria-hidden="true">{open ? '▾' : '▸'}</span><span className="gm-tree-name">{node.name}</span>
+          <span className="gm-tree-icon" aria-hidden="true"><TreeIcon icon={open ? 'folderOpen' : 'folder'} /></span><span className="gm-tree-name">{node.name}</span>
         </button>
         {open && <ul className="gm-tree-group" aria-label={node.name}>{render(node.children)}</ul>}
       </li>

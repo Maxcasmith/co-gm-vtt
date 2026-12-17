@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { priceGmUnit, type BossAiPart, type BossParty, type EnemyStatBlock, type GmBossDraft, type GmBossEntry, type GmDifficulty, type GmEncounter, type GmEncounterEntry, type GmEncounterPrice, type GmPartyMeasure, type GmUnit, type GmUnitRole, type GmUpload } from 'shared';
+import { priceGmUnit, unitAttacks as attacksOf, weightsOf, type BossAiPart, type BossParty, type EnemyStatBlock, type GmBossDraft, type GmBossEntry, type GmDifficulty, type GmEncounter, type GmEncounterEntry, type GmEncounterPrice, type GmPartyMeasure, type GmUnit, type GmUnitRole, type GmUpload } from 'shared';
 import type { Platform } from '../AppMetaContext.tsx';
 import { gmFetch, gmPost } from './gmFetch.ts';
 import { useHeld } from './useHeld.ts';
@@ -9,6 +9,8 @@ type Priced = { price: GmEncounterPrice; bosses: Record<string, EnemyStatBlock> 
 
 const fresh = (): GmEncounter => ({ id: '', name: '', difficulty: 'moderate', party: { kind: 'all' }, units: [] });
 export const NO_UPGRADES: GmUnit['upgrades'] = { hp: 0, ac: 0, hit: 0, dmg: 0, actions: 0 };
+/** The creature with its attacks the engine's to set again, its old ones' budget weights forgotten: for new attacks. */
+const refitted = ({ written: _written, attackWeights: _weights, ...u }: GmUnit): GmUnit => u;
 
 /**
  * The encounter designer's state (docs/CO-GM.md, Encounter Design): the game's saved encounters, the one open, its last
@@ -43,6 +45,9 @@ export function useEncounterDesign(campaignId: string, platform: Platform) {
   // The open creature against its own purse, as it is right now: pure math on the party measured above, no request.
   const unitPrice = useMemo(() => (unit && measure ? priceGmUnit(unit, measure, encounter.difficulty) : null), [unit, measure, encounter.difficulty]);
 
+  /** Its attacks as the fight would roll them against that party; null until it's measured. */
+  const unitAttacks = useMemo(() => (unit && (measure || unit.written) ? (unit.written ? { attacks: unit.base.attacks, multiattack: unit.base.multiattack ?? 1 } : attacksOf(unit, measure!, encounter.difficulty)) : null), [unit, measure, encounter.difficulty]);
+
   /** Runs one request, showing what it's doing and why it failed. */
   const run = async (what: string, job: () => Promise<void>) => {
     setBusy(what); setError(null);
@@ -55,7 +60,7 @@ export function useEncounterDesign(campaignId: string, platform: Platform) {
   const open = (enc: GmEncounter) => { setEncounter(enc); setPrice(null); setUnit(null); setError(null); };
 
   return {
-    entries, groups, bosses, encounter, price, unit, unitPrice, busy, error,
+    entries, groups, bosses, encounter, price, unit, unitPrice, unitAttacks, busy, error,
     newEncounter: () => open(fresh()),
     load: (id: string) => run('open', async () => open(await gmFetch<GmEncounter>(campaignId, `encounters/${id}`, platform))),
     setName: (name: string) => setEncounter(e => ({ ...e, name })),
@@ -83,10 +88,21 @@ export function useEncounterDesign(campaignId: string, platform: Platform) {
     select: (id: string) => setUnit(encounter.units.find(u => u.id === id) ?? null),
     /** Changes the open creature's draft only. */
     editUnit: edit,
+    /** How many of a creature the encounter has: the list's, so saving the creature open never changes it. */
+    setCount: (id: string, count: number) => change({ units: encounter.units.map(u => (u.id === id ? { ...u, count } : u)) }),
+    /** A name is only a name: its numbers stay fitted if they were. */
+    renameAttack: (i: number, name: string) => edit(u => ({ ...u, base: { ...u.base, attacks: u.base.attacks.map((a, j) => (j === i ? { ...a, name } : a)) } })),
+    /** The GM's own attacks from here on, its budget held at what it was when first written. */
+    writeAttacks: (attacks: EnemyStatBlock['attacks'], multiattack: number) => edit(u => {
+      const { hit, dmg } = weightsOf(u.base);
+      return { ...u, written: true, attackWeights: u.attackWeights ?? { hit, dmg }, base: { ...u.base, attacks, multiattack } };
+    }),
+    /** Back to numbers the engine sets from its budget, for whatever party it meets. */
+    fitAttacks: () => edit(({ written: _written, ...u }) => u),
     /** A pre-made monster's block, rank and type in place of the draft's — still the same creature in the list. */
     pickMonster: (key: string) => run('monster', async () => {
       const m = await gmFetch<Omit<GmUnit, 'id' | 'count' | 'upgrades'>>(campaignId, `monsters/${key}`, platform);
-      edit(u => ({ ...u, ...m, boss: u.boss }));
+      edit(u => ({ ...refitted(u), ...m, boss: u.boss }));
     }),
     /** A unit type's moves and stats in place of the draft's, its name, look and picture kept. A boss may be several
      * types at once: the first sets its stats, every one adds its attacks and actions. */
@@ -95,7 +111,7 @@ export function useEncounterDesign(campaignId: string, platform: Platform) {
       const blocks = await Promise.all(roles.map(r => gmFetch<{ base: EnemyStatBlock }>(campaignId, `unit-types/${r}`, platform).then(x => x.base)));
       const first = blocks[0]!;
       edit(u => ({
-        ...u, role: roles[0]!,
+        ...refitted(u), role: roles[0]!,
         base: {
           ...u.base, stats: first.stats, speed: first.speed, tactics: first.tactics, multiattack: first.multiattack,
           attacks: blocks.flatMap(b => b.attacks),
@@ -106,7 +122,7 @@ export function useEncounterDesign(campaignId: string, platform: Platform) {
     /** A boss from the game's boss library as this creature: its block, what it bought, its weakness. */
     loadBoss: (id: string) => run('boss', async () => {
       const draft = await gmFetch<GmBossDraft>(campaignId, `bosses/${id}`, platform);
-      edit(u => ({ ...u, count: 1, base: { ...draft.boss, id: u.base.id }, boss: { bought: draft.bought, ...(draft.weakness ? { weakness: draft.weakness } : {}) } }));
+      edit(u => ({ ...refitted(u), ...(draft.written ? { written: true as const } : {}), base: { ...draft.boss, id: u.base.id }, boss: { bought: draft.bought, ...(draft.weakness ? { weakness: draft.weakness } : {}) } }));
     }),
     /** The AI writes a whole fight from the GM's idea, bought for the party at its difficulty — its creatures replace the
      * encounter's (api coGm/encounterAi.ts). Priced at once, as Calculate Budget would. */
@@ -124,9 +140,9 @@ export function useEncounterDesign(campaignId: string, platform: Platform) {
     /** The AI writes one part of a boss (api coGm/bossAi.ts), priced against the encounter's party. */
     bossAi: (part: BossAiPart, extra: { idea?: string; index?: number } = {}) => run(`ai:${part}`, async () => {
       if (!unit?.boss) return;
-      const draft: GmBossDraft = { ...unit.boss, boss: { ...unit.base, isBoss: true }, party: encounter.party };
+      const draft: GmBossDraft = { ...unit.boss, boss: { ...unit.base, isBoss: true }, party: encounter.party, ...(unit.written ? { written: true } : {}) };
       const { boss } = await gmPost<{ boss: EnemyStatBlock }>(campaignId, 'bosses/ai', { draft, part, ...extra }, platform);
-      edit(u => ({ ...u, base: boss, ...(u.boss && boss.weakness ? { boss: { ...u.boss, weakness: boss.weakness } } : {}) }));
+      edit(u => ({ ...(part === 'stats' ? refitted(u) : u), base: boss, ...(u.boss && boss.weakness ? { boss: { ...u.boss, weakness: boss.weakness } } : {}) }));
     }),
     /** Its token picture: an image of the GM's (cropped, base64 JPEG), kept with the game's uploads… */
     uploadPicture: (base64image: string) => run('picture', async () => {
@@ -142,7 +158,8 @@ export function useEncounterDesign(campaignId: string, platform: Platform) {
     /** Puts the draft in the encounter and reprices both. */
     saveUnit: () => run('save-unit', async () => {
       if (!unit) return;
-      const next = { ...encounter, units: encounter.units.some(u => u.id === unit.id) ? encounter.units.map(u => (u.id === unit.id ? unit : u)) : [...encounter.units, unit] };
+      const saved = (count: number) => ({ ...unit, count: unit.boss ? 1 : count });
+      const next = { ...encounter, units: encounter.units.some(u => u.id === unit.id) ? encounter.units.map(u => (u.id === unit.id ? saved(u.count) : u)) : [...encounter.units, saved(unit.count)] };
       setEncounter(next);
       setPrice((await priced(next)).price);
     }),

@@ -329,6 +329,10 @@ async function engine() {
   await writeEntityPart(SLUG, 'npc', 'hilda-far', 'profile', '# Hilda Far\n**Found at:** [[the-far-mill]]\n');
   const away = await runActions(SLUG, 'all', { ...scene, here: scene.here.filter(t => t.kind !== 'person') }, [{ cmd: 'talk', to: 'Hilda Far' }], stubAdapter);
   assert.ok(away.results.some(r => r.includes("isn't here")), 'an absent NPC is not conjured');
+  // Unless the GM stood her on the group's map, in sight (coGm/npcTokens.ts).
+  const stood = (discovered: boolean) => ({ ...dungeon, entities: [{ id: 'tok', type: 'npc', npc: 'hilda-far', name: 'Hilda Far', x: 0, y: 0, discovered }] }) as unknown as Dungeon;
+  const talkTo = async (d: Dungeon) => (await runActions(SLUG, 'all', { ...scene, here: scene.here.filter(t => t.kind !== 'person') }, [{ cmd: 'talk', to: 'Hilda Far' }], stubAdapter, d)).results.some(r => r.includes("isn't here"));
+  assert.deepStrictEqual([await talkTo(stood(false)), await talkTo(stood(true))], [true, false], 'a visible token is someone here; a hidden one is not');
 
   // A typed cast (Castle Black 2026-10-19, Luna): refused before the narration with sword and shield in hand — nothing
   // spent — then, with a hand free, Magic Initiate's charge pays for it and the temp HP land.

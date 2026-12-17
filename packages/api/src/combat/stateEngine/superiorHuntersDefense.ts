@@ -19,6 +19,7 @@ const DEFENSE = "Superior Hunter's Defense";
  */
 export class SuperiorHuntersDefenseHook extends Hook<'beforeDamage'> {
   readonly stage = 'beforeDamage' as const;
+  override readonly perType = true;
   private resisting: { type: string; turn: string } | undefined;
 
   constructor(props: HookProps) {

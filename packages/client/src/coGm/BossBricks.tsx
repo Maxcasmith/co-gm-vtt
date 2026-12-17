@@ -13,11 +13,14 @@ interface Props {
   onBuy: (brick: BossBrick, by: 1 | -1) => void;
 }
 
+/** To-hit and damage are bought by writing its attacks (UnitAttacks): their cost is shown, not a step to buy. */
+const BOUGHT_HERE = BOSS_BRICKS.filter(b => b !== 'hit' && b !== 'dmg');
+
 /** What the GM buys, brick by brick: any count, none capped (docs/CO-GM.md, chunk 2c). */
 export default function BossBricks({ bought, price, onBuy }: Props) {
   return (
     <div className="gm-boss-bricks">
-      {BOSS_BRICKS.map(b => {
+      {BOUGHT_HERE.map(b => {
         const label = BRICK_LABEL[b];
         return (
           <div key={b} className="gm-boss-brick">
@@ -29,6 +32,7 @@ export default function BossBricks({ bought, price, onBuy }: Props) {
           </div>
         );
       })}
+      {price && <p className="gm-hint">{`Its attacks: ${price.spentOn.hit + price.spentOn.dmg} spent`}</p>}
     </div>
   );
 }

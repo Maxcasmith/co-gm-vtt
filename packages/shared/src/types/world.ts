@@ -6,7 +6,7 @@ import type { CalendarStart } from "../calendar.ts";
 import type { TempUnit } from "../climate.ts";
 import type { PuzzleDifficulty } from "./puzzles.ts";
 import type { StoryboardMusic } from "./storyboard.ts";
-import type { AiGroup } from "./aiGroups.ts";
+import type { AiArea, AiGroup } from "./aiGroups.ts";
 
 export interface WorldConcept {
   name: string;
@@ -129,9 +129,10 @@ export interface WorldMeta {
   /** 'co-gm': a human GM (the owner) runs the table, with AI only where `gm` switches it on (docs/CO-GM.md).
    * Unset means a full-AI game — every game made before co-GM existed, and every one made the old way. */
   mode?: "co-gm";
-  /** Co-GM games only. `ai`: the GM's switch per AiGroup. `vdmTagged`: the VDM has taken over — every feature runs
+  /** Co-GM games only. `ai`: the GM's switch per AiGroup. `aiOff`: the areas inside them switched off, kept while their
+   * section is off (unset: every area on, as in games made before areas). `vdmTagged`: the VDM has taken over — every feature runs
    * as in a full-AI game until the GM tags back out, which restores `ai` as it was. */
-  gm?: { ai: Record<AiGroup, boolean>; vdmTagged: boolean };
+  gm?: { ai: Record<AiGroup, boolean>; aiOff?: AiArea[]; vdmTagged: boolean };
 }
 
 /** Which ability-score generation methods a game's character creation offers. At least one

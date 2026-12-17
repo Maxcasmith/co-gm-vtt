@@ -22,6 +22,7 @@ const REDIRECT = 'Energy Redirection';
  */
 export class EnergyRedirectionHook extends Hook<'afterDamage'> {
   readonly stage = 'afterDamage' as const;
+  override readonly perType = true;
 
   matches(ctx: DamageContext): boolean {
     return ctx.targetId === this.ownerId && ctx.amount > 0 && !!ctx.damageType && ctx.sourceName !== REDIRECT;

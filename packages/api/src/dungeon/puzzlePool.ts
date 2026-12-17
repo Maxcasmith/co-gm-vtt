@@ -66,7 +66,7 @@ export function parseNormalizedPuzzle(raw: string): NormalizedPuzzle {
 export async function normalizePuzzle(rawText: string): Promise<NormalizedPuzzle> {
   // Unticked in a saved config (every one, until set): the plot hooks' own normalizer.
   const config = await getConfig();
-  const raw = await getFeatureProviderOr(config, 'puzzleNormalize', getFeatureProvider(config, 'plotHookNormalize')).complete(buildPuzzleNormalizePrompt(rawText));
+  const raw = await getFeatureProviderOr(config, 'puzzleNormalize', getFeatureProvider(config, 'plotHookNormalize', 'puzzles')).complete(buildPuzzleNormalizePrompt(rawText));
   return parseNormalizedPuzzle(raw);
 }
 

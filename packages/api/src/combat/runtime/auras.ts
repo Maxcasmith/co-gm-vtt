@@ -105,6 +105,7 @@ export async function auraCover(cid: string, targetId: string, cover: CoverDegre
  */
 class AuraResistanceHook extends Hook<'beforeDamage'> {
   readonly stage = 'beforeDamage' as const;
+  override readonly perType = true;
 
   constructor(props: HookProps) {
     super({ priority: -1, ...props });

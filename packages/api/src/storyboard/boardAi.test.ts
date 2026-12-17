@@ -58,7 +58,7 @@ afterAll(() => deleteCampaign(SLUG).catch(() => {}));
 describe('writing a board', () => {
   it("is refused with Recaps off, and writes from the hero's own backstory with it on", async () => {
     const off = await gm().post(`/api/campaigns/${SLUG}/boards/fixture-aria/write`).send({});
-    expect(off.body.error).toBe('AI is off for Recaps in this game');
+    expect(off.body.error).toBe('AI is off for Storyboard Captions in this game');
     await switches(['recaps']);
     const res = await gm().post(`/api/campaigns/${SLUG}/boards/fixture-aria/write`).send({});
     expect(res.body.film.shots).toHaveLength(1);
@@ -77,7 +77,7 @@ describe('writing a board', () => {
 describe('drawing a picture', () => {
   it('is refused with Images off, and draws just that one with it on, keeping what is drawn already', async () => {
     await switches([]);
-    expect((await gm().post(`/api/campaigns/${SLUG}/boards/fixture-aria/draw`).send({ film: film(), asset: 'ship' })).body.error).toBe('AI is off for Images in this game');
+    expect((await gm().post(`/api/campaigns/${SLUG}/boards/fixture-aria/draw`).send({ film: film(), asset: 'ship' })).body.error).toBe('AI is off for Storyboard Pictures in this game');
     await switches(['images']);
     await writeCharacterImage(SLUG, 'fixture-aria', 'storyboard-harbour.jpg', Buffer.from('ffd8ff', 'hex'));
     const res = await gm().post(`/api/campaigns/${SLUG}/boards/fixture-aria/draw`).send({ film: film(`${base}storyboard-harbour.jpg`), asset: 'ship' });

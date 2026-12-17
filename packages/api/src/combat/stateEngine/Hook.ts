@@ -40,6 +40,9 @@ export abstract class Hook<S extends HookStage = HookStage> {
   readonly spentWithAttack: boolean;
   readonly ownTurnOnly: boolean;
 
+  /** On a damage stage: it turns on the damage's type, so a hit of several types runs it once for each (damageLines.ts). */
+  readonly perType: boolean = false;
+
   /** The stage this hook fires on. Declared by the subclass, not the caller. */
   abstract readonly stage: S;
 

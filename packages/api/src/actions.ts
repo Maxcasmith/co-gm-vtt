@@ -108,8 +108,11 @@ export function dropRepeats(turn: TwoPassTurn, effects: TagEffect[], checkReques
 
 /** A known NPC addressed by name whose home ("Found at") is another place than the group's — or null when they could
  * be here (no notes, no home, or home is here or inside here). */
-async function awayNpc(cid: string, said: string, audience: ChatAudience): Promise<{ name: string; at: string } | null> {
-  const md = await readEntity(cid, 'npc', toSlug(said.replace(/^the\s+/i, '')), ['profile']);
+async function awayNpc(cid: string, said: string, audience: ChatAudience, dungeon?: Dungeon): Promise<{ name: string; at: string } | null> {
+  const slug = toSlug(said.replace(/^the\s+/i, ''));
+  // Stood by the GM where the group can see them (coGm/npcTokens.ts).
+  if (dungeon?.entities.some(e => e.type === 'npc' && e.npc === slug && e.discovered)) return null;
+  const md = await readEntity(cid, 'npc', slug, ['profile']);
   const home = md?.match(/\*\*Found at:\*\*\s*\[\[([^\]]+)\]\]/)?.[1];
   const manifest = await readManifest(cid);
   if (!md || !home || !manifest) return null;
@@ -403,7 +406,7 @@ export async function runActions(
       const here = scene.here.find(t => t.kind === 'person' && !t.party && namesPlace(c.to!, t.name))?.name;
       // Someone the world knows, whose home is elsewhere, isn't conjured into the scene by being addressed ("Hilda, I'll
       // find your bell" said at the board brought the notice's poster to the party — autoplay 2026-11-23).
-      const away = here ? null : await awayNpc(cid, c.to!, audience);
+      const away = here ? null : await awayNpc(cid, c.to!, audience, dungeon);
       if (away) { out.results.push(`${speaker} spoke to ${away.name}, who isn't here — ${away.name} is found at ${away.at}; nobody here answers for them`); continue; }
       const who = here ?? await firstMeeting(cid, c.to!.trim(), await audienceTracks(cid, audience), audience);
       await applyEffects(cid, [{ type: 'conversation_enter', npcName: who }], audience);

@@ -94,7 +94,7 @@ async function setPresent(cid: string, place: string, npc: string, here: boolean
 export interface WorldSave { slug?: unknown; form?: unknown; notes?: unknown }
 
 /** Writes the entity — new, or over `slug` — and returns its slug. A person saved over keeps the Found at they have:
- * only `placing` (a settlement's building, townResidents.ts) moves them (Max, 2026-12-11). */
+ * only `placing` (put in a building or on a map, npcHomes.ts) moves them (Max, 2026-12-11). */
 export async function saveWorld(cid: string, kind: GmWorldKind, save: WorldSave, { placing = false } = {}): Promise<string> {
   const form = formOf(kind, save.form);
   const colour = kind === 'faction' ? (save.form as { colour?: unknown } | null)?.colour : undefined;

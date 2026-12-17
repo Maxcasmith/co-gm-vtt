@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { BOSS_BRICKS, priceGmUnit, type EnemyStatBlock, type GmEncounter, type GmPartyMeasure, type GmUnit } from 'shared';
+import { BOSS_BRICKS, priceGmUnit, unitAttacks, weightsOf, type EnemyStatBlock, type GmEncounter, type GmPartyMeasure, type GmUnit } from 'shared';
 // The crop modal draws on a <canvas> jsdom hasn't got: a stand-in that hands back a cropped picture.
 vi.mock('../character-creation/ImageCropModal.tsx', () => ({
   default: ({ file, onConfirm }: { file: File | null; onConfirm: (b: string) => void }) => (file ? <button type="button" onClick={() => onConfirm('Y3JvcHBlZA==')}>Use Crop</button> : null),
@@ -68,11 +68,11 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 /** Encounter Design as the game page holds it: the page owns its state. */
-function Design({ ai, onSaved }: { ai: { dungeons: boolean; images: boolean }; onSaved: () => void }) {
+function Design({ ai, onSaved }: { ai: { encounters: boolean; portraits: boolean }; onSaved: () => void }) {
   const d = useEncounterDesign('vale', 'web');
   return <EncounterDesign campaignId="vale" platform="web" d={d} ai={ai} onSaved={onSaved} />;
 }
-const open = (ai = { dungeons: false, images: false }, onSaved = () => {}) => render(<Design ai={ai} onSaved={onSaved} />);
+const open = (ai = { encounters: false, portraits: false }, onSaved = () => {}) => render(<Design ai={ai} onSaved={onSaved} />);
 const posted = (path: string) => calls.filter(c => c.method === 'POST' && c.url.endsWith(path));
 const left = () => screen.getByRole('region', { name: 'Encounter' });
 const right = () => screen.getByRole('region', { name: 'Creature' });
@@ -99,7 +99,7 @@ describe('the encounter column', () => {
     open();
     await openSaved(user);
     expect(screen.getByRole('textbox', { name: 'Encounter name' })).toHaveValue('Ambush at the ford');
-    expect(within(left()).getByText('×3')).toBeTruthy();
+    expect(within(left()).getByRole('spinbutton', { name: 'How many Raider' })).toHaveValue(3);
     expect(screen.getByRole('combobox', { name: 'Difficulty' })).toHaveValue('high');
   });
 
@@ -143,29 +143,58 @@ describe('the creature column', () => {
     expect(await within(right()).findByRole('status', { name: 'Creature budget' })).toHaveTextContent(budgetLine({ ...raiders, upgrades: { ...raiders.upgrades, hp: 1 } }));
     expect(posted('/gm/encounters/price')).toHaveLength(0); // priced in the browser, no request
     expect(screen.queryByRole('status', { name: 'Encounter budget' })).toBeNull();
-    fireEvent.change(within(right()).getByRole('spinbutton', { name: 'How many' }), { target: { value: '5' } });
+    // How many is the list's: saving the creature open keeps it.
+    fireEvent.change(within(left()).getByRole('spinbutton', { name: 'How many Raider' }), { target: { value: '5' } });
+    expect(within(right()).queryByRole('spinbutton', { name: /How many/ })).toBeNull();
     await user.click(within(right()).getByRole('button', { name: 'Save Creature' }));
     expect(await screen.findByRole('status', { name: 'Encounter budget' })).toBeTruthy();
-    expect(within(left()).getByText('×5')).toBeTruthy();
+    expect(within(left()).getByRole('spinbutton', { name: 'How many Raider' })).toHaveValue(5);
     expect(posted('/gm/encounters/price').at(-1)!.body!.encounter).toMatchObject({ units: [{ count: 5, upgrades: { hp: 1 } }] });
   });
 
-  it("picks an attack's die and damage type from lists", async () => {
+  it("shows its attacks fitted to the party, and plays them as written once the GM changes one", async () => {
     const user = userEvent.setup();
     open();
     await openSaved(user);
-    await within(right()).findByRole('status', { name: 'Creature budget' });
-    const type = within(right()).getByRole('combobox', { name: 'Spear damage type' });
-    expect(type).toHaveValue('Piercing');
-    // The die is a dropdown; another die keeps the same average (1d6+2 is 5.5: 1d10), so the budget doesn't move.
-    const budget = within(right()).getByRole('status', { name: 'Creature budget' }).textContent;
-    const die = within(right()).getByRole('combobox', { name: 'Spear die' });
-    expect(die).toHaveValue('6');
-    await user.selectOptions(die, '10');
-    expect(within(right()).getByRole('status', { name: 'Creature budget' }).textContent).toBe(budget);
-    await user.selectOptions(type, 'Fire');
+    const fitted = unitAttacks(raiders, PARTY, 'high');
+    expect(await within(right()).findByRole('spinbutton', { name: 'Spear to hit' })).toHaveValue(fitted.attacks[0]!.bonus);
+    expect(within(right()).getByRole('spinbutton', { name: 'Attacks per turn' })).toHaveValue(fitted.multiattack);
+    expect(within(right()).queryByRole('button', { name: 'Fit to Party' })).toBeNull();
+    const set = (name: string, value: string) => fireEvent.change(within(right()).getByRole('spinbutton', { name }), { target: { value } });
+    set('Spear to hit', '7');
+    set('Spear damage dice', '2');
+    await user.selectOptions(within(right()).getByRole('combobox', { name: 'Spear damage die' }), '8');
+    set('Spear damage bonus', '-');  // half typed: nothing happens yet
+    set('Spear damage bonus', '3');
+    set('Attacks per turn', '2');
+    await user.click(within(right()).getByRole('button', { name: 'Add damage type to Spear' }));
+    await user.selectOptions(within(right()).getByRole('combobox', { name: 'Spear damage 2 type' }), 'Cold');
+    const { hit, dmg } = weightsOf(raiders.base);
+    const attack = { name: 'Spear', bonus: 7, damage: '2d8+3', damageType: 'Piercing', range: 5, extra: [{ damage: '1d6', damageType: 'Cold' }] };
+    const written: GmUnit = { ...raiders, written: true, attackWeights: { hit, dmg }, base: { ...raiders.base, attacks: [attack], multiattack: 2 } };
+    expect(within(right()).getByRole('status', { name: 'Creature budget' })).toHaveTextContent(budgetLine(written));
+    expect(priceGmUnit(written, PARTY, 'high').budget).toBe(priceGmUnit(raiders, PARTY, 'high').budget); // stronger costs more; it never pays for itself
+    expect(priceGmUnit(written, PARTY, 'high').spent).toBeGreaterThan(priceGmUnit(raiders, PARTY, 'high').spent);
     await user.click(within(right()).getByRole('button', { name: 'Save Creature' }));
-    await waitFor(() => expect(posted('/gm/encounters/price').at(-1)!.body!.encounter).toMatchObject({ units: [{ base: { attacks: [{ name: 'Spear', damage: '1d10', damageType: 'Fire' }] } }] }));
+    await waitFor(() => expect(posted('/gm/encounters/price').at(-1)!.body!.encounter).toMatchObject({ units: [{ written: true, base: { multiattack: 2, attacks: [attack] } }] }));
+    // Dropping its own type leaves the other as its own.
+    await user.click(within(right()).getByRole('button', { name: 'Remove Spear damage 1' }));
+    expect(within(right()).getByRole('combobox', { name: 'Spear damage type' })).toHaveValue('Cold');
+    await user.click(within(right()).getByRole('button', { name: 'Fit to Party' }));
+    expect(within(right()).getByRole('spinbutton', { name: 'Spear to hit' })).toHaveValue(fitted.attacks[0]!.bonus);
+    expect(within(right()).getByRole('status', { name: 'Creature budget' })).toHaveTextContent(budgetLine(raiders));
+  });
+
+  it('a new name alone leaves its attacks fitted', async () => {
+    const user = userEvent.setup();
+    open();
+    await openSaved(user);
+    await user.type(await within(right()).findByRole('textbox', { name: 'Attack 1 name' }), ' Thrust');
+    await user.click(within(right()).getByRole('button', { name: 'Save Creature' }));
+    await waitFor(() => expect(posted('/gm/encounters/price')).toHaveLength(1));
+    const [u] = (posted('/gm/encounters/price')[0]!.body!.encounter as GmEncounter).units;
+    expect(u!.written).toBeUndefined();
+    expect(u!.base.attacks).toEqual([{ ...raiders.base.attacks[0], name: 'Spear Thrust' }]);
   });
 
   it('a unit type sets its moves and stats; its name and look stay', async () => {
@@ -200,7 +229,7 @@ describe('the creature column', () => {
 
   it('takes a token picture from a click on its square, cropped, and draws one only with the Images switch on', async () => {
     const user = userEvent.setup();
-    open({ dungeons: false, images: true });
+    open({ encounters: false, portraits: true });
     await openSaved(user);
     expect(within(right()).getByText('+ Token')).toBeTruthy();
     await user.upload(within(right()).getByLabelText('Token picture'), new File(['x'], 'raider.png', { type: 'image/png' }));
@@ -230,7 +259,7 @@ describe('a boss', () => {
     open();
     await openSaved(user);
     await user.click(within(right()).getByRole('checkbox', { name: /Is boss/ }));
-    expect(within(right()).queryByRole('spinbutton', { name: 'How many' })).toBeNull();
+    expect(within(right()).queryByRole('button', { name: 'Buy Damage' })).toBeNull(); // its attacks are written, not bought in steps
     await user.click(within(right()).getByRole('button', { name: 'Buy Setback' }));
     await user.click(within(right()).getByRole('checkbox', { name: 'Brute' }));
     expect(await within(right()).findByRole('textbox', { name: 'Attack 2 name' })).toHaveValue('Brute Strike');
@@ -239,6 +268,7 @@ describe('a boss', () => {
     await user.click(within(right()).getByRole('button', { name: 'Save Creature' }));
     await waitFor(() => expect(posted('/gm/encounters/price').at(-1)!.body!.encounter).toMatchObject({ units: [{ count: 1, role: 'Infantry', boss: { bought: { setback: 1 } } }] }));
     expect(within(left()).getByText('Raider (boss)')).toBeTruthy();
+    expect(within(left()).getByText('×1')).toBeTruthy();
   });
 
   it("starts from a saved boss, sets a setback's threshold and drops one of its commands", async () => {
@@ -259,9 +289,9 @@ describe('a boss', () => {
     expect(u!.base.setbacks![0]!.commands).toHaveLength(1);
   });
 
-  it('with the Dungeons switch on, the AI writes one part, priced against the encounter\'s party', async () => {
+  it('with Encounters and Bosses on, the AI writes one part, priced against the encounter\'s party', async () => {
     const user = userEvent.setup();
-    open({ dungeons: true, images: false });
+    open({ encounters: true, portraits: false });
     await openSaved(user);
     await user.click(within(right()).getByRole('checkbox', { name: /Is boss/ }));
     await user.click(within(right()).getByRole('button', { name: 'AI: Loot' }));
@@ -273,10 +303,10 @@ describe('a boss', () => {
 describe('the AI buttons', () => {
   it("generate a whole encounter from the GM's idea, priced at once", async () => {
     const user = userEvent.setup();
-    open({ dungeons: true, images: false });
+    open({ encounters: true, portraits: false });
     await user.type(within(left()).getByRole('textbox', { name: 'Idea for the AI' }), 'bandits at a ford');
     await user.click(screen.getByRole('button', { name: 'AI: Generate Encounter' }));
-    expect(await within(left()).findByText('×4')).toBeTruthy();
+    expect(await within(left()).findByRole('spinbutton', { name: 'How many Reed Cutter' })).toHaveValue(4);
     expect(within(left()).getByText('Reed Cutter')).toBeTruthy();
     expect(await screen.findByRole('status', { name: 'Encounter budget' })).toBeTruthy();
     expect(posted('/gm/encounters/ai')[0]!.body).toMatchObject({ idea: 'bandits at a ford', encounter: { difficulty: 'moderate', units: [] } });
@@ -284,7 +314,7 @@ describe('the AI buttons', () => {
 
   it('generate the open creature again, whole — kept only once it is saved', async () => {
     const user = userEvent.setup();
-    open({ dungeons: true, images: false });
+    open({ encounters: true, portraits: false });
     await openSaved(user);
     await user.type(within(right()).getByRole('textbox', { name: 'Idea for the AI' }), 'the toll taker');
     await user.click(within(right()).getByRole('button', { name: 'AI: Generate Creature' }));
@@ -302,11 +332,11 @@ describe('the creature budget', () => {
     const user = userEvent.setup();
     open();
     await openSaved(user);
-    const sell = within(right()).getByRole('button', { name: 'Sell Damage' });
+    const sell = within(right()).getByRole('button', { name: 'Sell HP' });
     for (let i = 0; i < 4; i++) await user.click(sell);
-    expect(within(right()).getByLabelText('Damage bought').textContent).toBe('-4');
+    expect(within(right()).getByLabelText('HP bought').textContent).toBe('-4');
     expect(sell).toBeDisabled();
-    const weaker = { ...raiders, upgrades: { ...raiders.upgrades, dmg: -4 } };
+    const weaker = { ...raiders, upgrades: { ...raiders.upgrades, hp: -4 } };
     expect(within(right()).getByRole('status', { name: 'Creature budget' })).toHaveTextContent(budgetLine(weaker));
     const [plain, sold] = [raiders, weaker].map(u => priceGmUnit(u, PARTY, 'high'));
     expect(sold!.budget - sold!.spent).toBeGreaterThan(plain!.budget - plain!.spent);

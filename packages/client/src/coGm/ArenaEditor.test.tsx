@@ -139,6 +139,20 @@ describe('the arena editor', () => {
     expect(lastEdit()?.ops).toEqual([{ op: 'place', entity: expect.objectContaining({ name: 'Iron Crate', cover: 'half', transform: { x: 5, y: 5, w: 2, h: 1, rot: 0 } }) }]);
   });
 
+  it('Snap to grid, off to start, moves props onto the grid; R still turns the picked one after ticking it', async () => {
+    const panel = await openEditor();
+    const snap = within(panel).getByRole('checkbox', { name: 'Snap to grid' });
+    expect(snap).not.toBeChecked();
+    expect(within(panel).queryByText('Hold Shift for freehand')).toBeNull();
+    await userEvent.click(snap);
+    expect(within(panel).getByText('Hold Shift for freehand')).toBeInTheDocument();
+    press({ x: 2.5, y: 2.5 }, { x: 4.8, y: 2.6 });
+    expect(lastEdit()?.ops).toEqual([{ op: 'update', id: 'crate', patch: { transform: { x: 4, y: 2, w: 1, h: 1, rot: 0 } } }]);
+    await userEvent.keyboard('r');
+    expect(lastEdit()?.ops).toEqual([{ op: 'update', id: 'crate', patch: { transform: { x: 2, y: 2, w: 1, h: 1, rot: 90 } } }]);
+    await userEvent.click(snap); // held per game: off again for the next test
+  });
+
   it('selects an item and edits it in its panel: cover, then delete', async () => {
     const panel = await openEditor();
     press({ x: 2.5, y: 2.5 });
@@ -263,8 +277,8 @@ describe('the AI helpers', () => {
     const ai = within(panel).getByRole('region', { name: 'AI helpers' });
     expect(within(ai).getByRole('button', { name: 'Build Scene' })).toBeDisabled();
     expect(within(ai).getByRole('button', { name: 'Draw Prop' })).toBeDisabled();
-    expect(within(ai).getByText(/switch on dungeons/i)).toBeInTheDocument();
-    expect(within(ai).getByText(/switch on images/i)).toBeInTheDocument();
+    expect(within(ai).getByText(/switch on scenes/i)).toBeInTheDocument();
+    expect(within(ai).getByText(/switch on props/i)).toBeInTheDocument();
   });
 
   it('build an arena and dress this map from a description; draw a prop and pick it to place', async () => {
@@ -301,5 +315,19 @@ describe('starting a fight', () => {
     await userEvent.selectOptions(within(run).getByRole('combobox', { name: 'Arena' }), 'pit');
     await userEvent.click(within(run).getByRole('button', { name: 'Start Encounter' }));
     expect(sentOf('gm:fight:start').at(-1)).toEqual({ picks: [{ encounterId: 'ambush', count: 1 }], arenaId: 'pit' });
+  });
+});
+
+describe('NPC tokens', () => {
+  it('a token changed by something done elsewhere shows on the open scene, and only on that one', async () => {
+    render(<AppMetaProvider><GmGamePage campaignId="vale" /></AppMetaProvider>);
+    await openTab(userEvent.setup(), 'Scenes');
+    const pit = hall({ id: 'pit', name: 'The Pit', entities: [{ id: 't', type: 'npc', npc: 'odile', name: 'Odile Varn', x: 1, y: 1, discovered: true }] });
+    serverSends('gm:arena', pit);
+    await waitFor(() => expect(map.props?.dungeon).toMatchObject({ id: 'pit', entities: [{ name: 'Odile Varn' }] }));
+    serverSends('gm:npcs:changed', { arena: { ...pit, id: 'another', entities: [] } });
+    expect(map.props?.dungeon).toMatchObject({ id: 'pit', entities: [{ name: 'Odile Varn' }] });
+    serverSends('gm:npcs:changed', { arena: { ...pit, entities: [] } });
+    expect(map.props?.dungeon).toMatchObject({ id: 'pit', entities: [] });
   });
 });

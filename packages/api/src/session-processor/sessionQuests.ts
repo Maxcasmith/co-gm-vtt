@@ -86,7 +86,7 @@ export async function ensureSessionQuests(campaignSlug: string): Promise<void> {
   // orphaned since there's no open-world narration path left to discover it through either.
   const meta = await getWorldMeta(campaignSlug);
   if (meta?.type === 'dungeon-crawl') return;
-  // A co-GM game with World gen off: the GM writes the quests (pool hooks included), not this pass.
+  // A co-GM game with Quests and Plot Hooks off: the GM writes the quests (pool hooks included), not this pass.
   if (!aiAllowed(meta, 'questGeneration')) return;
 
   const undiscoveredIds = await listQuestIds(campaignSlug, 'undiscovered');

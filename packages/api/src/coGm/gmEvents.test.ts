@@ -9,7 +9,7 @@ import { httpServer } from '@/state.ts';
 import { issueToken } from '@/characterAuth.ts';
 import { buildChatMessages, isDmSender } from '@/session-processor/index.ts';
 
-type GmState = { vdmTagged: boolean; ai: Record<string, boolean> };
+type GmState = { vdmTagged: boolean; ai: Record<string, boolean>; aiOff?: string[] };
 let url = '';
 let original: WorldMeta;
 const open: Socket[] = [];
@@ -156,6 +156,41 @@ describe('gm:ai', () => {
     aria.emit('gm:ai' as never, { group: 'narration', on: true } as never);
     await sleep(400);
     expect((await gmOf()).ai.narration).toBe(false);
+  });
+});
+
+describe('gm:ai:area', () => {
+  it('switches one area off and on, and tells the table', async () => {
+    await coGm({ world: true });
+    const gm = await gmSeat();
+    gm.emit('gm:ai:area', { area: 'npcs', on: false });
+    await sleep(400);
+    expect((await gmOf()).aiOff).toEqual(['npcs']);
+    expect(playerStates.at(-1)?.aiOff).toEqual(['npcs']);
+    gm.emit('gm:ai:area', { area: 'npcs', on: true });
+    await sleep(400);
+    expect((await gmOf()).aiOff).toEqual([]);
+  });
+
+  it('is kept through its section going off and on, and the VDM tagged in and out', async () => {
+    await coGm({ world: true });
+    const gm = await gmSeat();
+    gm.emit('gm:ai:area', { area: 'quests', on: false });
+    await sleep(400);
+    for (const on of [false, true]) { gm.emit('gm:ai', { group: 'world', on }); await sleep(400); }
+    for (const vdmTagged of [true, false]) { gm.emit('gm:tag', { vdmTagged }); await sleep(400); }
+    const after = await gmOf();
+    expect(after.aiOff).toEqual(['quests']);
+    expect(after.ai.world).toBe(true);
+  });
+
+  it('ignores an unknown area, a value that is not true/false, and a player', async () => {
+    const gm = await gmSeat();
+    gm.emit('gm:ai:area', { area: 'everything', on: false } as never);
+    gm.emit('gm:ai:area', { area: 'npcs', on: 0 } as never);
+    aria.emit('gm:ai:area' as never, { area: 'npcs', on: false } as never);
+    await sleep(400);
+    expect((await gmOf()).aiOff ?? []).toEqual([]);
   });
 });
 

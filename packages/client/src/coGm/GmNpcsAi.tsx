@@ -11,19 +11,20 @@ type Editor = ReturnType<typeof useWorldEditor>;
 interface Props {
   npcs: Editor;
   factions: Editor;
-  /** The game's World Building switch (or the VDM tagged in): the AI may write people and factions. */
-  worldOn: boolean;
-  /** The game's Images switch: the AI may draw a person's picture. */
-  imagesOn: boolean;
+  /** The game's AI areas (docs/CO-GM.md; on while the VDM is tagged in): the AI may write people, write factions with
+   * their people and rivals, and draw a person's picture. */
+  npcsOn: boolean;
+  factionsOn: boolean;
+  portraitsOn: boolean;
 }
 
 /** The NPCs and Factions window's AI tools, in the Context window (docs/CO-GM.md, NPCs; Max 2026-12-11): new people and
  * factions from an idea, and for the open one its empty fields, one field again, its picture, a faction's people or a
  * rival. Nothing is saved till the GM saves it; what the AI writes opens in the window's form. */
-export default function GmNpcsAi({ npcs, factions, worldOn, imagesOn }: Props) {
+export default function GmNpcsAi({ npcs, factions, npcsOn, factionsOn, portraitsOn }: Props) {
   const [idea, setIdea] = useState('');
   const busy = !!npcs.busy || !!factions.busy;
-  if (!worldOn && !imagesOn) return <p className="gm-hint">The AI is off for World Building and Images. Turn them on in AI Switches.</p>;
+  if (!npcsOn && !factionsOn && !portraitsOn) return <p className="gm-hint">The AI is off for NPCs, Factions and Creature Portraits. Turn them on in the AI window.</p>;
   const person = npcs.entry?.kind === 'npc' ? npcs.entry : null;
   const faction = factions.entry?.kind === 'faction' ? factions.entry : null;
   const members = [...npcs.members, ...factions.members] as GmNpcForm[];
@@ -36,20 +37,20 @@ export default function GmNpcsAi({ npcs, factions, worldOn, imagesOn }: Props) {
     <div className="gm-npcs-ai">
       {err && <p className="gm-refusal" role="alert">{err}</p>}
       {busy && <p className="gm-hint">Working…</p>}
-      {worldOn && (
+      {(npcsOn || factionsOn) && (
         <section className="gm-npcs-ai-part" aria-label="New from an idea">
           <h3 className="gm-panel-title">New from an idea</h3>
           <Textarea label="Idea for the AI" rows={3} maxLength={1000} value={idea} onChange={ev => setIdea(ev.target.value)} />
           <div className="gm-row">
-            {btn('Write a Person', () => npcs.ai('whole', idea), !idea.trim())}
-            {btn('Write Three People', () => npcs.ai('people', idea), !idea.trim())}
-            {btn('Write a Faction', () => factions.ai('whole', idea), !idea.trim())}
+            {npcsOn && btn('Write a Person', () => npcs.ai('whole', idea), !idea.trim())}
+            {npcsOn && btn('Write Three People', () => npcs.ai('people', idea), !idea.trim())}
+            {factionsOn && btn('Write a Faction', () => factions.ai('whole', idea), !idea.trim())}
           </div>
         </section>
       )}
-      {person && <OpenOne title={person.form.name.trim() || 'The new person'} w={npcs} form={person.form} btn={btn} worldOn={worldOn}
-        extra={imagesOn && btn('Draw Picture', npcs.drawPortrait, !person.form.name.trim())} />}
-      {faction && worldOn && <OpenOne title={faction.form.name.trim() || 'The new faction'} w={factions} form={faction.form} btn={btn} worldOn
+      {person && <OpenOne title={person.form.name.trim() || 'The new person'} w={npcs} form={person.form} btn={btn} writeOn={npcsOn}
+        extra={portraitsOn && btn('Draw Picture', npcs.drawPortrait, !person.form.name.trim())} />}
+      {faction && factionsOn && <OpenOne title={faction.form.name.trim() || 'The new faction'} w={factions} form={faction.form} btn={btn} writeOn
         extra={<>{btn('Write Its People', () => factions.ai('factionNpcs', ''), !faction.form.name.trim())}{btn('Write a Rival', () => factions.ai('rival', ''), !faction.form.name.trim())}</>} />}
       {members.length > 0 && (
         <section className="gm-npcs-ai-part" aria-label="Written people">
@@ -72,8 +73,8 @@ export default function GmNpcsAi({ npcs, factions, worldOn, imagesOn }: Props) {
 }
 
 /** The open person's or faction's own tools. */
-function OpenOne({ title, w, form, btn, worldOn, extra }: {
-  title: string; w: Editor; form: GmWorldForm; worldOn: boolean; extra: ReactNode;
+function OpenOne({ title, w, form, btn, writeOn, extra }: {
+  title: string; w: Editor; form: GmWorldForm; writeOn: boolean; extra: ReactNode;
   btn: (label: string, run: () => unknown, off?: boolean) => ReactNode;
 }) {
   const kind = w.entry!.kind;
@@ -84,10 +85,10 @@ function OpenOne({ title, w, form, btn, worldOn, extra }: {
     <section className="gm-npcs-ai-part" aria-label={`For ${title}`}>
       <h3 className="gm-panel-title">{title}</h3>
       <div className="gm-row">
-        {worldOn && btn('Fill Empty Fields', () => w.ai('fill', ''))}
+        {writeOn && btn('Fill Empty Fields', () => w.ai('fill', ''))}
         {extra}
       </div>
-      {worldOn && (
+      {writeOn && (
         <div className="gm-row">
           <Select label="Field" value={field} onChange={e => setField(e.target.value)}>
             {fields.map(f => <option key={f} value={f}>{FIELD[f]!.label}</option>)}
