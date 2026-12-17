@@ -47,6 +47,14 @@ describe('the quest editor', () => {
     expect(screen.queryByRole('button', { name: 'Resolve and Pay' })).toBeNull();
   });
 
+  it('opens the questline of a quest asked for from elsewhere, its record under it, and says when it is done', async () => {
+    const onWantedOpen = vi.fn();
+    render(<QuestEditor campaignId="c2" platform="desktop" aiOn={false} wanted="q1" onWantedOpen={onWantedOpen} record={id => <p>{`On file: ${id}`}</p>} />);
+    expect(((await screen.findByLabelText('Questline name')) as HTMLInputElement).value).toBe('The Broken Bridge');
+    expect(screen.getByText('On file: q1')).toBeTruthy();
+    expect(onWantedOpen).toHaveBeenCalled();
+  });
+
   it('fills the draft from the AI with World Building on', async () => {
     const user = userEvent.setup();
     render(<QuestEditor campaignId="c1" platform="desktop" aiOn />);

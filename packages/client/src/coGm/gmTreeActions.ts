@@ -1,4 +1,4 @@
-import { blankWorldForm, type ClientToServerEvents, type GmEncounter, type GmTreeItem, type GmTreeKind, type GmWorldEntity, type GmWorldKind } from 'shared';
+import { blankWorldForm, isRecordKind, type ClientToServerEvents, type GmEncounter, type GmTreeItem, type GmTreeKind, type GmWorldEntity, type GmWorldKind } from 'shared';
 import type { Platform } from '../AppMetaContext.tsx';
 import { gmFetch, gmPost } from './gmFetch.ts';
 import { saveSettlement } from './settlementSave.ts';
@@ -14,8 +14,12 @@ export interface TreeActionsEnv {
 /** The world entity behind a kind: a point of interest and a settlement are both places. */
 const WORLD: Partial<Record<GmTreeKind, GmWorldKind>> = { npc: 'npc', faction: 'faction', poi: 'location' };
 
+/** Nemeses, quests and sessions are play's records: the tree lists them, and never changes them. */
+const noRecords = (kind: GmTreeKind) => { if (isRecordKind(kind)) throw new Error(`The folder tree can't change a ${kind}`); };
+
 /** Makes a blank one with this name. Returns its id once known (a scene's comes back over the socket: null). */
 export async function createItem({ campaignId, platform, send }: TreeActionsEnv, kind: GmTreeKind, name: string): Promise<string | null> {
+  noRecords(kind);
   const world = WORLD[kind];
   if (world) return (await gmPost<{ slug: string }>(campaignId, `world/${world}`, { form: { ...blankWorldForm(world), name } }, platform)).slug;
   switch (kind) {
@@ -30,6 +34,7 @@ export async function createItem({ campaignId, platform, send }: TreeActionsEnv,
 
 /** Gives it a new name, everything else as stored. */
 export async function renameItem({ campaignId, platform, send }: TreeActionsEnv, item: GmTreeItem, name: string): Promise<void> {
+  noRecords(item.kind);
   const world = WORLD[item.kind];
   if (world) {
     const stored = await gmFetch<GmWorldEntity>(campaignId, `world/${world}/${item.id}`, platform);
@@ -49,6 +54,7 @@ export async function renameItem({ campaignId, platform, send }: TreeActionsEnv,
 
 /** Deletes it. A place still linked from elsewhere is refused by the server, as in its editor. */
 export async function deleteItem({ campaignId, platform, send }: TreeActionsEnv, item: GmTreeItem): Promise<void> {
+  noRecords(item.kind);
   // shortcut: a settlement goes as its place entity; its drawn town map stays on disk, unlisted. Add a settlement delete
   // route if those pile up.
   const world = item.kind === 'settlement' ? 'location' : WORLD[item.kind];

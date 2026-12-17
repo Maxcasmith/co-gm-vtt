@@ -390,7 +390,8 @@ place shown) with `WorldMapEditor` beside it. A click on a hex uses the tool in 
   stay in map.json but aren't drawn.
 - **Roads** are drawn over the ground they cross: a road hex takes the colour of the terrain under it (`TerrainAt.under`)
   with the track on top, on every map, players' too. A road over sea keeps the plain colour. Travel still reads the hex
-  as road.
+  as road, a settlement's or point of interest's too (Max, 2026-12-16): drawn through one, going there costs the road's
+  hour, not its terrain's. Its town map and the AI still go by the land underneath.
 - **The party** (`coGm/partyMove.ts`, `gm:party:move { track, to }`): onto any land hex (out of any town), to a place
   (into its town, via `travelTo`), or out of town. No march, no hours, no travel event; what it lands next to is lit.
   Players travel and walk as they always have.
@@ -603,14 +604,14 @@ each change; one that won't load, or names a window the seat no longer has, is d
   denomination) or Item (a search over the shops' list and the game's magic items); Give), **Combat Log** (the fight's rolls — the page collects them, so a hidden window misses
   none), **Folders**, **Encounter Design**
   (out of a fight the designer with Run an Encounter and the combat log beside it; in one the creature sheet, boss
-  controls, End Fight and the log — a fight starting brings it up front), **NPCs and Factions**, **Settlements** (the
+  controls, End Fight and the log — a fight starting brings it up front), **Party** (the heroes' sheets: "Party" below), **NPCs and Factions**, **Settlements** (the
   town map and its editor and notes), **World Map** (the map and its editor, and the lore), **Scenes**, **Plot Hooks,
   Quests & Puzzles**, **Storyboards** (the open board's builder; the list of boards is its tools), **Magic Items**,
-  **Chronicle** (the campaign's records as linked pages and a graph: "Chronicle" below), and **Context**. A window of its own (Folders, the logs, Rewards) lays its tools in itself, below its main area when the
+  **Chronicle** (the graph of everything on file: "Records and the Chronicle" below), and **Context**. A window of its own (Folders, the logs, Rewards) lays its tools in itself, below its main area when the
   window is narrow (a container query).
 - **Context** (Max, 2026-12-11): the seat's old right sidebar as its own window, moved wherever the GM likes. It
   shows the tools of the tab picked last — Game (scene picker), Scenes (the scene editor), Encounter
-  Design, NPCs and Factions (its AI tools), Settlements, World Map, Storyboards, Chronicle (its list of pages); one with none says so — named at its top. Picked means its tab
+  Design, NPCs and Factions (its AI tools), Settlements, World Map, Storyboards, Chronicle (the record of one with no window of its own); one with none says so — named at its top. Picked means its tab
   clicked, a stack's front tab changing, or the page opening it (`show`: a folder item, a fight starting); a click
   inside a window (a press on its map) isn't a pick. Folders, Adventure Log, Rewards and Combat Log are windows of their
   own (`NOT_FOLLOWED`): Context never follows them.
@@ -636,16 +637,16 @@ each change; one that won't load, or names a window the seat no longer has, is d
 ## Folders (Max, 2026-12-11)
 
 One folder tree (`coGm/GmTree.tsx`, `gmTreeModel.ts`) over the game's scenes, NPCs, factions, settlements, points of
-interest and encounters, in its own Folders window (see Windows below). A folder can hold any kind. Folders are labels only: nothing moves on disk.
+interest, encounters, nemeses, quests and sessions, in its own Folders window (see Windows above). A folder can hold any kind. Folders are labels only: nothing moves on disk.
 
 - **Storage** (`api coGm/gmFolders.ts`): `gm-folders.json` — `folders` (every path, "Act 1/Ashford", empty ones too) and
   `placed` (item key `<kind>/<id>` to its folder, '' the top) and `defaults` (each kind's folder). Every game starts with
-  one folder per kind — Scenes, NPCs, Factions, Settlements, Points of Interest, Encounters (shared `GM_TREE_DEFAULTS`),
-  made on the first read (an existing one by that name is used) — and an item the GM hasn't filed shows in its kind's.
+  one folder per kind — Scenes, NPCs, Factions, Settlements, Points of Interest, Encounters, Nemeses, Quests, Sessions (shared `GM_TREE_DEFAULTS`),
+  made on the first read, or the next one for a kind added since (an existing one by that name is used) — and an item the GM hasn't filed shows in its kind's.
   They're ordinary folders: renamed, the kind follows; deleted, its unfiled items go up a level and it isn't made again.
   GM-only, never sent to players. `GET /gm/tree` lists every item
   (`listItems`: library arenas, `listWorld` people and factions, `listSettlements`, shared `pointsOfInterest`,
-  `listGmEncounters`) with its folder; an item deleted since it was filed is gone, one under a folder that's gone sits
+  `listGmEncounters`, `listRecords`) with its folder; an item deleted since it was filed is gone, one under a folder that's gone sits
   in its kind's folder (or the top, that one gone). `POST /gm/tree` takes one op: `mkdir`, `rename` (moves the folder, what's under it goes along — dragging a
   folder is a rename), `rmdir` (what was inside goes up a level; a same-named folder there merges), `move` (an item to a
   folder, '' the top). Names 1–80 characters, no slash, 10 deep, 500 folders; a refused op saves nothing.
@@ -657,7 +658,9 @@ interest and encounters, in its own Folders window (see Windows below). A folder
   there on the tree's next fetch; anything else new (the AI's, in play) starts in its kind's folder.
 - **Right-click** (Max, 2026-12-11; `GmTreeMenu.tsx`): on a folder — Create…, New Folder, Rename, Delete Folder; on an
   item — Open, Create…, New Folder, Rename (in place, as a folder's), Delete (the thing itself, asked first: it can't be
-  undone); on the empty space — Create…, New Folder. F2 and Delete do the same on a picked item. **Create…** opens a
+  undone); on the empty space — Create…, New Folder. F2 and Delete do the same on a picked item. Nemeses, quests and
+  sessions are play's records (`GM_RECORD_KINDS`, 2026-12-16): opened and filed here, never made, renamed or deleted.
+  Anything but a scene or encounter also has Show on Graph. **Create…** opens a
   modal: any kind the tree lists, by name, made blank in the folder right-clicked (an item's: its folder) and opened in
   its window to fill in. `gmTreeActions.ts` does each kind through the request its own editor uses: NPCs, factions and
   points of interest `world/<kind>`, settlements `settlements`, encounters `encounters`, scenes `gm:arena:new` /
@@ -666,7 +669,8 @@ interest and encounters, in its own Folders window (see Windows below). A folder
   (`saveWorld`). A settlement deleted from the tree goes as its place entity; its drawn town map stays on disk, unlisted.
 - **Opening** (`GmGamePage` `openItem`): the item's window brought up front (opened if closed), and the item in it — a scene in Scenes (`gm:arena:open`), a person or faction in NPCs and Factions,
   a settlement in Settlements, a point of interest on the World Map (Select on it, or the Points of Interest tool holding
-  it when it isn't on the map), an encounter in Encounter Design. The faction and lore editors and Encounter Design's
+  it when it isn't on the map), an encounter in Encounter Design; the rest, and each one's record, in "Records and the
+  Chronicle" below. The faction and lore editors and Encounter Design's
   state are held by the page for this (`WorldEditor` takes `w`, `EncounterDesign` takes `d`).
 - **What it replaced**: the scene list (Delete for the scene open is in the library panel now), the faction list
   (Delete for the entry open is beside Save), and the settlement dropdown (the open settlement is named, with the groups
@@ -683,7 +687,7 @@ A table that plays on a Discord call gets its talk into the session notes. Works
 - **Runs on the game owner's own machine**, with their own Discord app and token. Speech to text is whisper.cpp on
   that machine: no model call, nothing paid.
 - **Linking**: the owner makes a bot key in the game: the **Discord Bot** panel (`client/src/DiscordBotPanel.tsx`) from
-  the game menu (full AI, the session owner only) or the GM bar (co-GM). Shown once; only its hash is kept, in
+  the game menu (full AI, the session owner only) or the Chronicle's tools, in Context (co-GM; Max, 2026-12-16). Shown once; only its hash is kept, in
   `discord.json` in the game folder (`api/src/discord/link.ts`), which a saved adventure drops. A new key stops the old
   one; the mapping stays.
 - **Setup**: `/setup` in Discord: Select fields for the voice channel, then each person on the call and the seat they
@@ -740,35 +744,57 @@ A table that plays on a Discord call gets its talk into the session notes. Works
   through it.
 - Billed to the game's owner, as triage is.
 
-## Chronicle (Max, 2026-12-14)
+## Records and the Chronicle (Max, 2026-12-14; joined with Folders 2026-12-16)
 
-One window where the GM reads the campaign's records as linked pages, and sees how they connect as a graph. GM only:
-DM notes and secrets are in it; what players know stays in their codex. Read only: a page's **Edit** opens it where
-it's edited (people and factions in NPCs and Factions, a place as its settlement or point of interest, a quest in Plot
-Hooks, Quests & Puzzles); nemeses, heroes and sessions have no editor.
+What play and triage wrote about a thing is its **record**, shown in that thing's own window, next to where it's edited;
+**Folders** is the one list of everything but the heroes, who are always on the graph (Max, 2026-12-16), and the **Chronicle** window is the graph of how it all connects. GM only: DM
+notes and secrets are in it; what players know stays in their codex. A view over the files as they are: nothing about
+what they hold, how they're saved or what the AI reads changes for it, in co-GM or full-AI games.
 
-- **Pages** (`api/src/coGm/chronicle.ts`, `GET …/gm/chronicle` and `…/gm/chronicle/:kind/:entry`): every person,
-  faction and place (entity files), nemesis (`nemeses.json`, and any nemesis file), hero, quest and session (the
-  archived `sessions/*.json`). A page is its facts (a profile's `**Label:**` lines, triage frontmatter's plain fields,
-  a nemesis's status, deaths, stats and gate score), then its parts as sections (current state, background,
-  relationships, conversations, triage's lists — beliefs, secrets, goals — and its notes split at `##` headings), then
-  what it **links to** and what's **linked from** it. A session page is its log and the Virtual DM's notes written when
-  it ended — matched by time (after its last line, before the next session's first), as notes carry no session.
+- **A record** (`api/src/coGm/chronicle.ts`, `GET …/gm/chronicle/:kind/:entry`): every person, faction and place (entity
+  files), nemesis (`nemeses.json`, and any nemesis file), hero, quest and session (the archived `sessions/*.json`) has
+  one. Its facts (a profile's `**Label:**` lines, triage frontmatter's plain fields, a nemesis's status, deaths, stats
+  and gate score), then its parts as sections (current state, background, relationships, conversations, triage's lists —
+  beliefs, secrets, goals — and its notes split at `##` headings), then what it **links to** and what's **linked from**
+  it. A session's is its log and the Virtual DM's notes written when it ended — matched by time (after its last line,
+  before the next session's first), as notes carry no session.
 - **Links**, worked out on every ask from what's already on file, nothing stored: frontmatter `connections:`,
   `[[slug]]` and `[[NPC:Name]]`, an NPC's faction and place, a faction's seat and region, a quest's giver and place, a
   nemesis's target, who an NPC has feelings about or talked with, and names written in notes or said in a session.
   Backlinks are everyone else's links turned round. `chronicleText.ts` reads the markdown: not a renderer, just what
   these files use.
-- **The window** (`client/src/coGm/Chronicle.tsx`, state in `useChronicle.ts`, held by the page) opens on the
-  **Graph** (`ChronicleGraph.tsx`, Max 2026-12-15): every linked page as a dot coloured by kind — a click opens its
-  page, the open page and its neighbours lit, kinds can be hidden. The wheel zooms round the cursor, a right-drag pans
-  (the browser's menu stays shut there), **Fit** shows it all again (Max, 2026-12-15): the view is the SVG's viewBox
-  (`chronicleLayout.ts` `zoomView`/`panView`), not the maps' canvas camera, which pans on a left-drag. **Page** shows the open page, every link in its text
-  and every link chip opening that page, Back to the one before. The list of pages by kind, with search
-  (`ChronicleIndex`), is the window's tools, so it shows in **Context** (Max, 2026-12-15). Back, Page, Graph, Refresh,
-  Edit and Fit are icons, each named in its tooltip; Edit keeps its place, off where there's nothing to edit. The layout is hand-rolled (`chronicleLayout.ts`, Max: no library): a seeded force simulation run
-  once, so a campaign lays out the same each time. **Refresh** reads it again (after triage, say). Folders' right-click
-  **Open in Chronicle** opens a person, faction, settlement or point of interest there.
+- **Where each opens** (`GmGamePage` `openRef`), the same from Folders, a dot on the graph or a record's link:
+  - a person or faction: NPCs and Factions, the record under its form, without what the form shows;
+  - a settlement: Settlements, the record in Context under its DM notes;
+  - a point of interest: the World Map, the record in Context;
+  - a quest: Plot Hooks, Quests & Puzzles, on its questline, the record under the quest;
+  - a hero: the Party window, on their sheet, the record in Context (Party, below);
+  - a nemesis or session, or a place with no window (a building inside a town; `ChronicleRef.opens` unset): the
+    Chronicle, the record in Context beside the graph.
+- **The record on screen** (`client/src/coGm/EntityRecord.tsx`) is read only and reads itself. A link in it opens the
+  other thing in its window; **Back** (`useRecordTrail.ts`, held by the page) shows only on the record the last link led
+  to, and retraces them. The raw notes of a person or faction are behind **Edit Notes** on their form (`WorldEntry`),
+  saved with it as before. A place's DM notes box stays: it's a section of its profile, its record's notes are
+  `notes.md`, and both show.
+- **The graph** (`Chronicle.tsx`, `ChronicleGraph.tsx`, `GET …/gm/chronicle`): everything linked as a dot coloured by
+  kind, the one opened last and its neighbours lit, or while the cursor's on a dot that one and its, the rest faded. Kinds can be hidden; the wheel zooms round the cursor, a right-drag
+  pans (the browser's menu stays shut there), **Fit** shows it all again, **Refresh** reads everything again, Folders and
+  records too (after triage, say). How it was left is held by the page (`GraphLook`), as a click on a dot leaves the
+  window. Folders' right-click **Show on Graph** lights an item there; one with no links isn't drawn, and says so, but for a hero. The view is the SVG's
+  viewBox (`chronicleLayout.ts` `zoomView`/`panView`), not the maps' canvas camera, which pans on a left-drag. The
+  layout is hand-rolled (`chronicleLayout.ts`, Max: no library): a seeded force simulation run once, so a campaign lays
+  out the same each time.
+
+## Party (Max, 2026-12-16)
+
+The heroes' own window (`client/src/coGm/GmParty.tsx`): each one to pick, this session's fallen too, and the open one's
+character sheet (`GmCharacterSheet.tsx`): Stats, Inventory (what's packed in containers too, what's equipped, coin),
+Spells (slots left, each spell's text), Features and Backstory, under their HP, AC, initiative, speed and XP. The numbers
+are the player sheet's (`characterSheet/sheetNumbers.ts`, shared rules), so the two agree; it's read only, since
+rolling, casting and equipping are the player's (gifts are Rewards, checks are Request Check). What play wrote about the
+open one, and their links, is their record in Context. Read again on every line said and roll made at the table, and on
+a save in the GM seat. A spell holding
+AC up (`character:acEffects`) counts from when the GM sat down: one already up before that isn't in it.
 
 ## Tests
 

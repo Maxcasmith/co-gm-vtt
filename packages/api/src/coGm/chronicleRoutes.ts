@@ -4,7 +4,7 @@ import { gmOnly } from './owner.ts';
 import { chronicleIndex, chroniclePage } from './chronicle.ts';
 import { logError } from '@/logger.ts';
 
-// The Chronicle's HTTP side (docs/CO-GM.md "Chronicle"): every page and the graph, and one page. Only the GM — DM notes
+// The Chronicle's HTTP side (docs/CO-GM.md "Records and the Chronicle"): every page and the graph, and one page. Only the GM — DM notes
 // and secrets are in it; what players know stays in their codex.
 
 const NOT_GM = "Only this game's GM can read its chronicle";

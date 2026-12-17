@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DENOMINATIONS, type CurrencyDenomination, type GmWorldListing, type Quest, type QuestlineStatus } from 'shared';
 import type { Platform } from '../AppMetaContext.tsx';
 import { Button } from '../components/Button/Button.tsx';
@@ -12,6 +12,12 @@ interface Props {
   platform: Platform;
   /** The game's World Building switch (or the VDM tagged in): the AI may write a quest. */
   aiOn: boolean;
+  /** A quest opened from elsewhere, until it's open here; a questline's store changing; a saved quest's record, under it
+   * (GmCatalog). */
+  wanted?: string | null;
+  onWantedOpen?: () => void;
+  onSaved?: () => void;
+  record?: (questId: string) => ReactNode;
 }
 
 const QUEST_STATUS: { value: Quest['status']; label: string }[] = [
@@ -58,8 +64,11 @@ const pickOf = (list: GmWorldListing[], label: string, value: string | undefined
  * saved into the stores the VDM writes. A quest is hidden from players until set Open; Resolve and Pay hands the
  * questline in and pays its coin to the party, once.
  */
-export default function QuestEditor({ campaignId, platform, aiOn }: Props) {
-  const q = useQuestEditor(campaignId, platform);
+export default function QuestEditor({ campaignId, platform, aiOn, record, ...asked }: Props) {
+  const q = useQuestEditor(campaignId, platform, asked);
+  const sections = useRef(new Map<string, HTMLElement>());
+  // A questline holds several quests: the one asked for is brought into view.
+  useEffect(() => { if (q.shown) sections.current.get(q.shown)?.scrollIntoView?.({ block: 'nearest' }); }, [q.shown]);
   const [idea, setIdea] = useState('');
   const o = q.open;
   const line = o?.line;
@@ -112,7 +121,8 @@ export default function QuestEditor({ campaignId, platform, aiOn }: Props) {
             </div>
 
             {o.quests.map((x, i) => (
-              <section key={x.id || i} className="gm-panel" aria-label={`Quest ${i + 1}`}>
+              <section key={x.id || i} className="gm-panel" aria-label={`Quest ${i + 1}`}
+                ref={el => { if (el && x.id) sections.current.set(x.id, el); else if (x.id) sections.current.delete(x.id); }}>
                 <div className="gm-row">
                   <Input label="Quest name" value={x.name} onChange={e => editQuest(i, { name: e.target.value })} />
                   <Select label="Status" value={x.status ?? 'undiscovered'} onChange={e => editQuest(i, { status: e.target.value as Quest['status'] })}>
@@ -125,6 +135,7 @@ export default function QuestEditor({ campaignId, platform, aiOn }: Props) {
                   {pickOf(q.places, 'Where', x.relatedLocation, v => editQuest(i, { relatedLocation: v || undefined }))}
                 </div>
                 <Goals label="Quest goals" goals={x.goals} withTask onChange={goals => editQuest(i, { goals })} />
+                {x.id && record?.(x.id)}
               </section>
             ))}
 

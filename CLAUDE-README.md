@@ -150,6 +150,7 @@ have none and show no map). From 2026-11-01 the map sits on continents — see "
   places are never sent to the browser (only an anonymous terrain anchor). The whole party shares
   one map even while split.
 - **Travel:** hours per hex entered are fixed (road 1, plains/hills/beach 2, desert 3, forest/bog 4, mountain 8),
+  a place's hex costs 1 too when a road runs through it (the GM draws those; generated roads stop beside their towns),
   snow is difficult terrain that doesn't stack — doubles a hex's hours up to 4 (`terrainHours`: snowy road 2,
   plains/hills/beach 4, forest/bog/mountain unchanged);
   water is impassable. Map travel advances the shared clock and the Virtual DM posts a fixed line

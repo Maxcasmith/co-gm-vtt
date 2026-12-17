@@ -14,10 +14,14 @@ const blankLine = (): QuestlineDraft => ({ line: { id: '', name: '', status: 'do
 
 /**
  * The quest editor's state (docs/CO-GM.md, Quests): the game's questlines, the one open (a draft until Save), and the
- * people and places a questline is handed in to. The AI only ever fills the draft.
+ * people and places a questline is handed in to. The AI only ever fills the draft. `wanted`: a quest to open the
+ * questline of, once the lines are read; `onWantedOpen` says it's been dealt with. `onSaved`: the stored lines changed.
  */
-export function useQuestEditor(campaignId: string, platform: Platform) {
+export function useQuestEditor(campaignId: string, platform: Platform, { wanted, onWantedOpen, onSaved }: { wanted?: string | null | undefined; onWantedOpen?: (() => void) | undefined; onSaved?: (() => void) | undefined } = {}) {
   const [lines, setLines] = useState<GmQuestline[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  /** The quest last opened by `wanted`: the form brings it into view. */
+  const [shown, setShown] = useState<string | null>(null);
   // Held on this device (useHeld): the questline open and whether it has edits not saved. A saved one with none is read
   // again on coming back (the VDM may have moved it on since); one with edits comes back as it was left.
   const [open, setOpen] = useHeld<QuestlineDraft | null>(campaignId, 'quest:open', null);
@@ -33,10 +37,21 @@ export function useQuestEditor(campaignId: string, platform: Platform) {
     void refresh().then(list => {
       // A held questline saved and not edited since: as stored now (gone: closed).
       if (list && open?.line.id && !dirty) { const now = list.find(l => l.line.id === open.line.id); keep(now ? structuredClone(now) : null); }
+      setLoaded(!!list);
     });
     void gmFetch<GmWorldListing[]>(campaignId, 'world/npc', platform).then(setPeople, () => {});
     void gmFetch<GmWorldListing[]>(campaignId, 'world/location', platform).then(setPlaces, () => {});
   }, [campaignId, platform, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!wanted || !loaded) return;
+    const line = lines.find(l => l.quests.some(q => q.id === wanted));
+    // Already open: left as it is, edits and all.
+    if (line && line.line.id !== open?.line.id) keep(structuredClone(line));
+    setError(line ? null : 'That quest is in no questline here.');
+    setShown(line ? wanted : null);
+    onWantedOpen?.();
+  }, [wanted, loaded, lines]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = async (what: string, job: () => Promise<void>) => {
     setBusy(what); setError(null);
@@ -45,17 +60,18 @@ export function useQuestEditor(campaignId: string, platform: Platform) {
   const id = open?.line.id ?? '';
 
   return {
-    lines, open, people, places, busy, error,
+    lines, open, shown, people, places, busy, error,
     newLine: () => { keep(blankLine()); setError(null); },
     pick: (l: GmQuestline) => { keep(structuredClone(l)); setError(null); },
     edit: (next: QuestlineDraft) => { setOpen(next); setDirty(true); },
     addQuest: () => { setOpen(o => o && { ...o, quests: [...o.quests, blankQuest()] }); setDirty(true); },
-    save: () => open && run('save', async () => { keep(await gmPost<GmQuestline>(campaignId, 'questlines', open, platform)); await refresh(); }),
-    resolve: () => id && run('resolve', async () => { keep(await gmPost<GmQuestline>(campaignId, `questlines/${id}/resolve`, {}, platform)); await refresh(); }),
+    save: () => open && run('save', async () => { keep(await gmPost<GmQuestline>(campaignId, 'questlines', open, platform)); await refresh(); onSaved?.(); }),
+    resolve: () => id && run('resolve', async () => { keep(await gmPost<GmQuestline>(campaignId, `questlines/${id}/resolve`, {}, platform)); await refresh(); onSaved?.(); }),
     remove: () => run('delete', async () => {
       if (id) await gmPost(campaignId, `questlines/${id}`, {}, platform, 'DELETE');
       keep(null);
       await refresh();
+      onSaved?.();
     }),
     /** A whole draft from the GM's idea, unsaved, in place of the one open. */
     ai: (idea: string) => run('ai', async () => { setOpen(await gmPost<GmQuestline>(campaignId, 'questlines/ai', { idea }, platform)); setDirty(true); }),

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import type { DockviewApi } from 'dockview-react';
 import { io, type Socket } from 'socket.io-client';
-import { GM_SENDER, PERMANENT_GROUP_TRACKS, isWorldMapPoint, type ChroniclePage, type GmTreeItem, type GmTreeKind, type ChatPayload, type ClientToServerEvents, type Dungeon, type GmPaletteProp, type GmScenes, type GmState, type GroupColor, type TownMap, type WorldMapState } from 'shared';
+import { GM_SENDER, PERMANENT_GROUP_TRACKS, chronicleKey, isWorldMapPoint, type ChronicleRef, type GmTreeItem, type GmTreeKind, type ChatPayload, type ClientToServerEvents, type Dungeon, type GmPaletteProp, type GmScenes, type GmState, type GroupColor, type SpellAcEffect, type TownMap, type WorldMapState } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { useAppMeta } from '../AppMetaContext.tsx';
 import { setSessionRunning } from '../sessionControl.ts';
@@ -24,8 +24,11 @@ import WorldMapEditor from './WorldMapEditor.tsx';
 import { useWorldMapEditor } from './useWorldMapEditor.ts';
 import GmTownCanvas from './GmTownCanvas.tsx';
 import GmTree from './GmTree.tsx';
-import Chronicle, { ChronicleIndex } from './Chronicle.tsx';
-import { useChronicle } from './useChronicle.ts';
+import Chronicle from './Chronicle.tsx';
+import { GRAPH_START, type GraphLook } from './ChronicleGraph.tsx';
+import EntityRecord from './EntityRecord.tsx';
+import GmParty from './GmParty.tsx';
+import { useRecordTrail } from './useRecordTrail.ts';
 import GmDock, { type GmWindowBody } from './GmDock.tsx';
 import { openWindow, type GmWindowId } from './gmWindows.ts';
 import TownEditor from './TownEditor.tsx';
@@ -55,6 +58,12 @@ import '../styles/co-gm.css';
 const API = `http://${window.location.hostname}:3001`;
 
 type Line = Pick<ChatPayload, 'text' | 'senderName' | 'timestamp'>;
+
+/** What each form already shows of its record: left out of the record beside it. */
+const NPC_FORM = { facts: ['Role', 'Race', 'Gender', 'Occupation', 'Found at', 'Personality', 'Motivation', 'Secret', 'Faction', 'Cross-faction tie'], sections: ['Profile'] };
+const FACTION_FORM = { facts: ['Region', 'Seat', 'Goals', 'Methods'], sections: ['Profile'] };
+const HERO_SHEET = { facts: ['Species', 'Class', 'Level'] };
+const QUEST_FORM = { facts: ['Status'], sections: ['The job'] };
 
 /** /:campaignId/gm — the GM's seat in a co-GM game (docs/CO-GM.md). No character: the socket is the GM's, proven by
  * the login cookie (web) or by being the host machine (desktop), and hears everything the table says. */
@@ -122,6 +131,8 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
     // A player's check or save comes as its own event, not a chat line: the GM reads it here and says how it went.
     socket.on('roll:result', (r: { description: string }) => add({ text: r.description, senderName: 'Roll', timestamp: Date.now() }));
     socket.on('gm:state', (s: GmState) => setState(s));
+    // A spell holding a hero's AC up (Mage Armor, Shield): on their sheet in the Party window.
+    socket.on('character:acEffects', ({ characterId, effects }: { characterId: string; effects: SpellAcEffect[] }) => setAcEffects(m => ({ ...m, [characterId]: effects })));
     socket.on('session:state', (on: boolean) => setRunning(on));
     socket.on('gm:arena', (arena: Dungeon | null) => { setLibraryArena(arena); setHeldScene(arena?.id ?? null); });
     socket.on('gm:arenas', (list: LibraryArena[]) => setArenas(list));
@@ -170,8 +181,14 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   // The fight's log, kept here: the Combat Log window is drawn only while it's showing.
   const combatLog = useCombatLogEntries(true);
   const storyboards = useGmStoryboards({ campaignId, platform });
-  // The Chronicle's state, held here: its window and its list in Context both use it, and Folders opens pages in it.
-  const chronicle = useChronicle(campaignId, platform);
+  // Records (docs/CO-GM.md): the one opened last (lit on the graph), the one shown beside the graph (it has no window of
+  // its own), the hero open in the Party window, a quest for the quest editor to open, and how the graph was left.
+  const [lit, setLit] = useState<string | null>(null);
+  const [besideGraph, setBesideGraph] = useState<string | null>(null);
+  const [acEffects, setAcEffects] = useState<Record<string, SpellAcEffect[]>>({});
+  const [partyHero, setPartyHero] = useState<string | null>(null);
+  const [wantedQuest, setWantedQuest] = useState<string | null>(null);
+  const [graphLook, setGraphLook] = useState<GraphLook>(GRAPH_START);
   const tracks = [...new Set<GroupColor>([...PERMANENT_GROUP_TRACKS, ...Object.keys(worldMap?.groupHexes ?? {}) as GroupColor[]])];
   // The world map is asked for whenever its window or the Settlements' comes up.
   const mapShowing = showing.includes('world') || showing.includes('town');
@@ -214,9 +231,9 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
   // clicked in it filters the NPC grid.
   const [treeBump, setTreeBump] = useState(0);
   const bumpTree = () => setTreeBump(n => n + 1);
-  useEffect(bumpTree, [arenas, encountersSaved, npcs.lists.npc, factions]);
+  // A session starting or ending too: an ended one is a new record.
+  useEffect(bumpTree, [arenas, encountersSaved, npcs.lists.npc, factions, sessionRunning]);
   const [npcFolder, setNpcFolder] = useState<{ path: string; keys: string[] } | null>(null);
-  /** An item clicked in the tree: its window up front, and it open there. */
   /** The folder tree made, renamed or deleted one: the lists that show that kind read again. A scene's come back over
    * the socket (gm:arenas), which bumps the tree itself. */
   const treeChanged = (kind: GmTreeKind) => {
@@ -226,31 +243,45 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
     if (kind === 'encounter') setEncountersSaved(n => n + 1);
     if (kind !== 'scene') bumpTree();
   };
-  const openItem = (item: GmTreeItem) => {
-    switch (item.kind) {
-      case 'scene': show('scenes'); library.onOpen(item.id); return;
-      case 'npc': show('npcs'); void npcs.open(item.id); return;
-      case 'faction': show('npcs'); void factionEd.open(item.id); return;
-      case 'settlement': show('town'); pickTown(item.id); return;
-      case 'poi':
-        show('world');
-        // On the map: picked with Select. Not yet: in hand to pin.
-        worldEditor.set(worldMap && isWorldMapPoint(worldMap, item.id) ? { layer: 'world', tool: 'select', selected: item.id, group: '' } : { layer: 'world', tool: 'poi', poi: item.id });
-        return;
-      case 'encounter': show('combat'); void encounterDesign.load(item.id); return;
+  /** Anything on file, opened in its own window, its record with it: from Folders, a dot on the graph or a record's link.
+   * One with no window (a nemesis, a session, a building inside a town) shows its record beside the graph. */
+  const openRef = (ref: ChronicleRef) => {
+    setLit(chronicleKey(ref));
+    if (ref.kind === 'npc') { show('npcs'); void npcs.open(ref.id); return; }
+    if (ref.kind === 'faction') { show('npcs'); void factionEd.open(ref.id); return; }
+    if (ref.kind === 'hero') { show('party'); setPartyHero(ref.id); return; }
+    if (ref.kind === 'quest') { show('catalog'); setWantedQuest(ref.id); return; }
+    if (ref.opens === 'settlement') { show('town'); pickTown(ref.id); return; }
+    if (ref.opens === 'poi') {
+      show('world');
+      // On the map: picked with Select. Not yet: in hand to pin.
+      worldEditor.set(worldMap && isWorldMapPoint(worldMap, ref.id) ? { layer: 'world', tool: 'select', selected: ref.id, group: '' } : { layer: 'world', tool: 'poi', poi: ref.id });
+      return;
     }
-  };
-  // Folders' "Open in Chronicle": a settlement or point of interest is a place page there.
-  const openInChronicle = (item: GmTreeItem) => {
+    setBesideGraph(chronicleKey(ref));
+    // Its record is all there is to see, and it's in Context: brought up too.
+    if (dockRef.current) openWindow(dockRef.current, 'context');
     show('chronicle');
-    const kind = item.kind === 'settlement' || item.kind === 'poi' ? 'location' : item.kind;
-    chronicle.open(`${kind}/${item.id}`);
   };
-  // A Chronicle page's Edit: where it's edited — a folder-tree item, or a quest in the catalog.
-  const editFromChronicle = (edit: NonNullable<ChroniclePage['edit']>) => {
-    if (edit.kind === 'quest') show('catalog');
-    else openItem(edit);
+  /** A folder-tree item as the thing on file it is (a settlement or point of interest is a place); null: no record. */
+  const refOf = ({ kind, id, name }: GmTreeItem): ChronicleRef | null => {
+    if (kind === 'scene' || kind === 'encounter') return null;
+    return kind === 'settlement' || kind === 'poi' ? { kind: 'location', id, name, opens: kind } : { kind, id, name };
   };
+  const openItem = (item: GmTreeItem) => {
+    const ref = refOf(item);
+    if (ref) openRef(ref);
+    else if (item.kind === 'scene') { show('scenes'); library.onOpen(item.id); }
+    else { show('combat'); void encounterDesign.load(item.id); }
+  };
+  const trail = useRecordTrail(openRef);
+  const record = (of: string, hide?: ComponentProps<typeof EntityRecord>['hide']) => (
+    <EntityRecord campaignId={campaignId} platform={platform} of={of} version={treeBump} trail={trail} {...(hide ? { hide } : {})} />
+  );
+  // The place the World Map's tool is on: picked on the map, or in hand to pin.
+  const { tool: worldTool, selected: worldPicked, poi: worldPoi } = worldEditor.hand;
+  const worldPlace = worldTool === 'select' ? worldPicked : worldTool === 'poi' ? worldPoi : '';
+  const showOnGraph = (item: GmTreeItem) => { const ref = refOf(item); if (ref) { setLit(chronicleKey(ref)); show('chronicle'); } };
   const turn = fight.inFight ? fight.turn : null;
   const block = turn ? fight.encounter?.find(e => e.id === turn.id) : undefined;
 
@@ -265,6 +296,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
     </>
   ) : <div className="gm-map" />;
   const players = party.map(p => p.name);
+  const heroOpen = partyHero ?? party[0]?.id;
   const bodies: Partial<Record<GmWindowId, GmWindowBody>> = {
     game: {
       main: editing ? editMap : <GmMap campaignId={campaignId} fight={fight} map={fight.dungeon} offTable={false} onPick={pick} cameraRef={cameraRef} />,
@@ -293,7 +325,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
     combatlog: { tools: <GmCombatLog entries={combatLog} /> },
     folders: {
       tools: <GmTree campaignId={campaignId} platform={platform} version={treeBump} onOpen={openItem} onFolder={setNpcFolder}
-        actions={{ campaignId, platform, send }} onChanged={treeChanged} onChronicle={openInChronicle} />,
+        actions={{ campaignId, platform, send }} onChanged={treeChanged} onGraph={showOnGraph} />,
     },
     combat: fight.inFight ? {
       tools: (
@@ -328,10 +360,17 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
         </>
       ),
     },
+    party: {
+      // Read again on whatever the table says or rolls: that's when a hero's hit points, coin and things change.
+      main: <GmParty campaignId={campaignId} version={`${treeBump}/${lines.length}/${combatLog.length}`} acEffects={acEffects} open={partyHero} onOpen={setPartyHero} />,
+      // What play wrote about the open one, and its links.
+      tools: heroOpen ? record(`hero/${heroOpen}`, HERO_SHEET) : undefined,
+    },
     npcs: {
       // The grids and the open one's form in the window itself; its AI tools in Context (Max, 2026-12-11).
       main: <GmNpcs npcs={npcs} factions={factionEd} people={npcFolder ? npcs.lists.npc.filter(p => npcFolder.keys.includes(`npc/${p.slug}`)) : npcs.lists.npc}
-        folder={npcFolder?.path ?? null} onAll={() => setNpcFolder(null)} players={players} />,
+        folder={npcFolder?.path ?? null} onAll={() => setNpcFolder(null)} players={players}
+        record={of => record(of, of.startsWith('npc/') ? NPC_FORM : FACTION_FORM)} />,
       tools: <GmNpcsAi npcs={npcs} factions={factionEd} worldOn={aiOn('world')} imagesOn={aiOn('images')} />,
     },
     town: {
@@ -345,6 +384,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
           <TownEditor campaignId={campaignId} platform={platform} map={worldMap} town={town} hand={townHand} setHand={setHand} aiOn={aiOn('world')}
             send={send} onPick={pickTown} onSaved={bumpTree} />
           {town && <SettlementNotes campaignId={campaignId} platform={platform} slug={town.slug} />}
+          {town && record(`location/${town.slug}`)}
         </>
       ),
     },
@@ -354,6 +394,7 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
         <>
           <WorldMapEditor campaignId={campaignId} platform={platform} map={worldMap} editor={worldEditor} aiOn={aiOn('world')} tracks={tracks}
             scenes={scenes?.scenes ?? arenas} factions={factions} onPlacesSaved={bumpTree} send={send} />
+          {worldPlace && record(`location/${worldPlace}`)}
           <WorldEditor w={loreEd} players={players} />
         </>
       ),
@@ -378,9 +419,22 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
         />
       ) : undefined,
     },
-    catalog: { mainClass: 'gm-pane', main: <GmCatalog campaignId={campaignId} platform={platform} aiOn={aiOn('world')} /> },
-    // The graph or a page; its list of pages is its tools, so it shows in Context.
-    chronicle: { mainClass: 'gm-pane', main: <Chronicle c={chronicle} onEdit={editFromChronicle} />, tools: <ChronicleIndex c={chronicle} /> },
+    catalog: { mainClass: 'gm-pane', main: <GmCatalog campaignId={campaignId} platform={platform} aiOn={aiOn('world')} wanted={wantedQuest} onWantedOpen={() => setWantedQuest(null)}
+      onSaved={bumpTree} record={id => record(`quest/${id}`, QUEST_FORM)} /> },
+    // The graph; beside it, in Context, the record of one with no window of its own, and the Discord bot's link, whose
+    // recordings become the sessions here.
+    chronicle: {
+      main: <Chronicle campaignId={campaignId} platform={platform} version={treeBump} current={lit} look={graphLook} onLook={setGraphLook} onOpen={openRef} onRefresh={bumpTree} />,
+      tools: (
+        <>
+          {besideGraph ? record(besideGraph) : <p className="gm-hint">Pick a nemesis or session and its record shows here. Anything else opens in its own window.</p>}
+          <section className="gm-panel gm-record">
+            <h2 className="gm-panel-title">Discord Bot</h2>
+            <DiscordBotPanel campaignId={campaignId} platform={platform} />
+          </section>
+        </>
+      ),
+    },
     storyboards: { main: storyboards.builder, tools: storyboards.list },
     items: { mainClass: 'gm-pane', main: <GmItemBuilder campaignId={campaignId} platform={platform} partyLevel={Math.max(1, ...party.map(p => p.level ?? 1))} /> },
   };
@@ -412,7 +466,6 @@ export default function GmGamePage({ campaignId }: { campaignId: string }) {
         onSay={text => send('gm:say', { text })}
         onSession={running => void setSessionRunning(campaignId, running, platform)}
         check={<RequestCheck party={party} onRequest={req => send('gm:check', req)} />}
-        discord={<DiscordBotPanel campaignId={campaignId} platform={platform} />}
       />
     </div>
   );

@@ -1,13 +1,14 @@
 // The GM's folder tree (docs/CO-GM.md, Folders): gm-folders.json files the game's scenes, NPCs, factions, settlements,
-// points of interest and encounters under folders the GM makes. Labels only — no entity, scene or encounter moves on
+// points of interest, encounters, nemeses, quests and sessions under folders the GM makes. Labels only — no entity, scene or encounter moves on
 // disk. GM-only: never sent to players.
-import { GM_FOLDER_LIMITS, GM_TREE_DEFAULTS, pointsOfInterest, type GmTreeKind, type GmFolderOp, type GmFolders, type GmTree, type GmTreeItem } from 'shared';
+import { GM_FOLDER_LIMITS, GM_TREE_DEFAULTS, GM_TREE_KINDS, pointsOfInterest, type GmTreeKind, type GmFolderOp, type GmFolders, type GmTree, type GmTreeItem } from 'shared';
 import { readCampaignFile, readWorldMap } from '../storageWorld.ts';
 import { updateCampaignFile } from '../storage.ts';
 import { listLibraryArenas } from '../storageArenas.ts';
 import { listGmEncounters } from '../storageEncounters.ts';
 import { listWorld } from './worldEntities.ts';
 import { listSettlements } from './settlements.ts';
+import { listRecords } from './chronicle.ts';
 import { GmRefusal } from './refusal.ts';
 
 const FILE = 'gm-folders.json';
@@ -22,17 +23,21 @@ const parse = (raw: string | null): GmFolders => {
   } catch { return { folders: [], placed: {} }; } // a broken file starts over
 };
 
+/** The kinds with no folder of their own yet: all of them in a new file, or those added to the tree since it was made. A
+ * kind whose folder the GM deleted still has an entry (''), so it isn't made again. */
+const unmade = (f: GmFolders) => GM_TREE_KINDS.filter(k => f.defaults?.[k] === undefined);
+
 /** The file, with a folder per kind made the first time (GM_TREE_DEFAULTS): one the GM already has by that name is
  * taken as it. */
 export async function readFolders(cid: string): Promise<GmFolders> {
   const now = parse(await readCampaignFile(cid, FILE));
-  if (now.defaults) return now;
+  if (!unmade(now).length) return now;
   let made = now;
   await updateCampaignFile(cid, FILE, current => {
     made = parse(current);
-    if (!made.defaults) {
-      made.defaults = { ...GM_TREE_DEFAULTS };
-      made.folders = [...new Set([...made.folders, ...Object.values(GM_TREE_DEFAULTS)])];
+    for (const kind of unmade(made)) {
+      made.defaults = { ...made.defaults, [kind]: GM_TREE_DEFAULTS[kind] };
+      if (!made.folders.includes(GM_TREE_DEFAULTS[kind])) made.folders.push(GM_TREE_DEFAULTS[kind]);
     }
     return JSON.stringify(made);
   });
@@ -41,9 +46,9 @@ export async function readFolders(cid: string): Promise<GmFolders> {
 
 /** Every item in the game, by kind, as the tree shows it. */
 async function listItems(cid: string): Promise<GmTreeItem[]> {
-  const [arenas, npcs, factions, places, settlements, encounters, map] = await Promise.all([
+  const [arenas, npcs, factions, places, settlements, encounters, map, records] = await Promise.all([
     listLibraryArenas(cid), listWorld(cid, 'npc'), listWorld(cid, 'faction'), listWorld(cid, 'location'),
-    listSettlements(cid), listGmEncounters(cid), readWorldMap(cid),
+    listSettlements(cid), listGmEncounters(cid), readWorldMap(cid), listRecords(cid),
   ]);
   const item = (kind: GmTreeItem['kind'], id: string, name: string): GmTreeItem => ({ key: `${kind}/${id}`, kind, id, name });
   return [
@@ -53,6 +58,7 @@ async function listItems(cid: string): Promise<GmTreeItem[]> {
     ...settlements.map(s => item('settlement', s.slug, s.name)),
     ...pointsOfInterest(map, places, settlements).map(p => item('poi', p.slug, p.name)),
     ...encounters.map(e => item('encounter', e.id, e.name)),
+    ...records.flatMap(r => (r.kind === 'hero' ? [] : [item(r.kind, r.id, r.name)])),
   ];
 }
 

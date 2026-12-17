@@ -19,7 +19,7 @@ file's path.
 
 ## 3. Link the game
 
-In the game, open **Discord Bot** (the game menu, or the GM bar in a co-GM game) and press **Make Bot Key**. Copy the
+In the game, open **Discord Bot** (the game menu, or in a co-GM game the Chronicle window, in Context) and press **Make Bot Key**. Copy the
 game id into `GAME_ID` and the key into `BOT_KEY`. Set `API_URL` to the game's API (`http://localhost:3001` when the
 game runs on this machine).
 

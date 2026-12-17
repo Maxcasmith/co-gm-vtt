@@ -739,13 +739,15 @@ export function insideSettlement(map: WorldMapState, slug: string): boolean {
 export function mapContext(map: WorldMapState, track: GroupColor): string {
   const hex = trackHex(map, track);
   const terrainAt = terrainFor(map);
-  const terrain = `${terrainAt.snowy(hex) ? 'snowy ' : ''}${terrainAt(hex)}`;
+  const at = placeAt(map, hex);
+  // A place on a road: the land it stands on, and the road.
+  const onRoad = !!at && terrainAt(hex) === 'road' && terrainAt.under(hex) !== 'water';
+  const terrain = `${terrainAt.snowy(hex) ? 'snowy ' : ''}${onRoad ? `${terrainAt.under(hex)}, on a road` : terrainAt(hex)}`;
   const riverSides = hexNeighbours(hex).filter(n => terrainAt.river(hex, n));
   const river = riverSides.length
     ? ` A river runs along the ${riverSides.map(n => compassBearing(hex, n)).join(', ')} side${riverSides.length === 1 ? '' : 's'}${riverSides.some(n => terrainAt.crosses(hex, n)) ? ' (bridged where the road crosses)' : ' — no bridge here'}.`
     : '';
   const region = regionAt(map, hex);
-  const at = placeAt(map, hex);
   const nearby = Object.entries(map.locations)
     .filter(([slug, l]) => l.kind !== 'region' && slug !== at && (l.revealed || l.known) && hexDistance(l.hex, hex) > 0 && hexDistance(l.hex, hex) <= 8)
     .sort(([, a], [, b]) => hexDistance(a.hex, hex) - hexDistance(b.hex, hex))

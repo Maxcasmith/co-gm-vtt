@@ -176,6 +176,30 @@ describe('the folder tree', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it("opens, files and shows a record on the graph, but never renames or deletes it", async () => {
+    const user = userEvent.setup();
+    tree = { ...tree, items: [...tree.items, { key: 'nemesis/vask', kind: 'nemesis', id: 'vask', name: 'Vask', folder: '' }] };
+    const onGraph = vi.fn();
+    vi.mocked(deleteItem).mockClear();
+    render(<GmTree campaignId="vale" platform="web" version={0} onOpen={vi.fn()} onFolder={vi.fn()} actions={actions} onChanged={vi.fn()} onGraph={onGraph} />);
+    fireEvent.contextMenu(within(await screen.findByRole('treeitem', { name: 'Vask, Nemesis' })).getByText('Vask'));
+    const labels = within(screen.getByRole('menu', { name: 'Vask' })).getAllByRole('button').map(b => b.textContent);
+    expect(labels.slice(0, 2)).toEqual(['Open', 'Show on Graph']);
+    expect(labels).not.toContain('Rename');
+    expect(labels).not.toContain('Delete');
+    await user.click(screen.getByRole('button', { name: 'Show on Graph' }));
+    expect(onGraph).toHaveBeenCalledWith(expect.objectContaining({ key: 'nemesis/vask' }));
+    // Nor by the keys.
+    fireEvent.keyDown(screen.getByRole('tree'), { key: 'Delete' });
+    fireEvent.keyDown(screen.getByRole('tree'), { key: 'F2' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Rename Vask' })).toBeNull();
+    // A scene has no record: not on the graph.
+    await user.click(within(row('Act 1')).getByText('Act 1'));
+    fireEvent.contextMenu(within(row('Crypt, Scene')).getByText('Crypt'));
+    expect(screen.queryByRole('button', { name: 'Show on Graph' })).toBeNull();
+  });
+
   it('right-click the empty space: create at the top, or a new folder', async () => {
     show();
     fireEvent.contextMenu(await screen.findByRole('tree'));

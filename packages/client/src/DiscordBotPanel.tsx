@@ -64,7 +64,7 @@ export default function DiscordBotPanel({ campaignId, platform }: Props) {
   );
 }
 
-/** The panel in its own window, from a full-AI game's menu (a co-GM GM opens it from the GM bar). */
+/** The panel in its own window, from a full-AI game's menu (a co-GM GM has it in Context, beside the Chronicle). */
 export function DiscordBotOverlay({ open, onClose, ...panel }: Props & { open: boolean; onClose: () => void }) {
   if (!open) return null;
   return (

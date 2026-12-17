@@ -20,8 +20,12 @@ export default function WorldEntry({ w, players }: Props) {
   const [cropFile, setCropFile] = useState<File | null>(null);
   // Pick a Face: the face set's faces for their race and gender, null till asked for.
   const [faces, setFaces] = useState<string[] | null>(null);
+  // The notes as written, opened to edit: the record under the form shows them made readable. A new entry has no record.
+  const [notesOf, setNotesOf] = useState(''); // the entry whose raw notes are open
   const e = w.entry;
   if (!e) return null;
+  const key = `${e.kind}/${e.slug}`;
+  const notesOpen = !e.slug || notesOf === key;
   const known = w.codex[`${e.kind}/${e.slug}` as keyof typeof w.codex] ?? [];
   return (
     <div className="gm-world-entry">
@@ -57,8 +61,9 @@ export default function WorldEntry({ w, players }: Props) {
         </>
       )}
       <WorldForm kind={e.kind as GmWorldKind} slug={e.slug} form={e.form} places={w.lists.location} people={w.lists.npc} factions={w.lists.faction} onChange={w.edit} />
-      <Textarea label="Notes" rows={3} value={e.notes} onChange={ev => w.setNotes(ev.target.value)} />
+      {notesOpen && <Textarea label="Notes" rows={e.slug ? 10 : 3} value={e.notes} onChange={ev => w.setNotes(ev.target.value)} />}
       <div className="gm-row">
+        {e.slug && <Button variant="outline" aria-expanded={notesOpen} onClick={() => setNotesOf(notesOpen ? '' : key)}>{notesOpen ? 'Hide Notes' : 'Edit Notes'}</Button>}
         <Button disabled={!e.form.name.trim() || !!w.busy} onClick={w.save}>Save</Button>
         {e.slug && <Button variant="ghost" color="danger" disabled={!!w.busy} onClick={() => w.remove(e.kind, e.slug)}>{`Delete ${e.form.name}`}</Button>}
       </div>

@@ -1,6 +1,4 @@
-import type { GmTreeItem } from "./gmFolders.ts";
-
-// The Chronicle (docs/CO-GM.md "Chronicle"): the GM seat's read-only view of the campaign's records as linked pages,
+// The Chronicle (docs/CO-GM.md "Records and the Chronicle"): the GM seat's read-only view of the campaign's records as linked pages,
 // and the graph of how they connect. Built by api coGm/chronicle.ts from what's already on file; nothing is stored.
 
 export const CHRONICLE_KINDS = ["npc", "faction", "location", "nemesis", "hero", "quest", "session"] as const;
@@ -11,6 +9,8 @@ export interface ChronicleRef {
   kind: ChronicleKind;
   id: string;
   name: string;
+  /** A place's own window: the Settlements or the World Map. Unset on one with neither (a building inside a town). */
+  opens?: "settlement" | "poi";
 }
 
 /** A run of text with the pages it names marked, in order: plain text, or a link to another page. */
@@ -40,8 +40,6 @@ export interface ChroniclePage {
   links: ChronicleLink[];
   /** The pages that point at this one. */
   backlinks: ChronicleLink[];
-  /** Where the GM edits it: a folder-tree item (people, factions, settlements, points of interest), or "quest". */
-  edit?: GmTreeItem | { kind: "quest"; id: string };
 }
 
 export interface ChronicleEdge {

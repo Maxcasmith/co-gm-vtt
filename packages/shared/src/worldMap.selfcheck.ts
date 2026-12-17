@@ -65,6 +65,12 @@ check(roaded({ q: 1, r: 0 }) === 'road', 'road hexes read as road');
 check(roaded.under({ q: 1, r: 0 }) === createTerrain(input)({ q: 1, r: 0 }), 'under a road is the ground it would be with none');
 check(roaded.under({ q: 0, r: 0 }) === roaded({ q: 0, r: 0 }), 'under any other hex is the hex itself');
 check(routeHours(roaded, { q: 0, r: 0 }, [{ q: 1, r: 0 }]) === TRAVEL_HOURS.road, 'a road hex costs 1h');
+// A place on a road costs the road's hour, and keeps its own ground underneath.
+const peak = state.locations['peak-hold']!.hex;
+const throughPeak = createTerrain({ ...input, roads: [hexKey(peak)] });
+check(routeHours(throughPeak, hexNeighbours(peak)[0]!, [peak]) === TRAVEL_HOURS.road, 'a place on a road costs 1h');
+check(throughPeak.under(peak) === 'mountain', 'a place on a road keeps its ground');
+check(routeHours(terrainAt, hexNeighbours(peak)[0]!, [peak]) === TRAVEL_HOURS.mountain, 'a place with no road costs its terrain');
 
 // Routing: result is a connected land path whose hours match routeHours, and never beats straight-line road cost.
 const from = { q: 0, r: 0 };

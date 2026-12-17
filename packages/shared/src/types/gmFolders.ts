@@ -4,8 +4,13 @@
 import { isWorldMapPoint, type WorldMapState } from "../worldMap.ts";
 import type { GmWorldListing } from "./gmWorld.ts";
 
-export const GM_TREE_KINDS = ["scene", "npc", "faction", "settlement", "poi", "encounter"] as const;
+/** What play writes, not the GM: listed and filed like the rest, but never made, renamed or deleted from the tree. Heroes
+ * aren't listed: they're always on the Chronicle's graph. */
+export const GM_RECORD_KINDS = ["nemesis", "quest", "session"] as const;
+export type GmRecordKind = (typeof GM_RECORD_KINDS)[number];
+export const GM_TREE_KINDS = ["scene", "npc", "faction", "settlement", "poi", "encounter", ...GM_RECORD_KINDS] as const;
 export type GmTreeKind = (typeof GM_TREE_KINDS)[number];
+export const isRecordKind = (kind: GmTreeKind): kind is GmRecordKind => (GM_RECORD_KINDS as readonly string[]).includes(kind);
 
 /** One thing in the tree. `key` is `<kind>/<id>`: what gm-folders.json files it under. */
 export interface GmTreeItem { key: string; kind: GmTreeKind; id: string; name: string }
@@ -13,12 +18,13 @@ export interface GmTreeItem { key: string; kind: GmTreeKind; id: string; name: s
 /** gm-folders.json. `folders`: every folder's path, "Act 1/Ashford" style (empty ones too). `placed`: each item's
  * folder by key ('' the top, put there by the GM). `defaults`: where an item not in `placed` shows, by kind — the
  * folders made with the file (GM_TREE_DEFAULTS), followed as they're renamed; none (deleted), at the top. Unset on a
- * file from before them: they're made on the next read. */
+ * file from before them, or missing a kind added since: made on the next read. */
 export interface GmFolders { folders: string[]; placed: Record<string, string>; defaults?: Partial<Record<GmTreeKind, string>> }
 
 /** The folders every game starts with, one per kind: where its items show until the GM files them. */
 export const GM_TREE_DEFAULTS: Record<GmTreeKind, string> = {
   scene: "Scenes", npc: "NPCs", faction: "Factions", settlement: "Settlements", poi: "Points of Interest", encounter: "Encounters",
+  nemesis: "Nemeses", quest: "Quests", session: "Sessions",
 };
 
 /** What `GET /gm/tree` sends: the folders, and every item in the game with the folder it's in ('' the top). */

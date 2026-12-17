@@ -1,18 +1,19 @@
 import path from 'node:path';
 import {
   CHRONICLE_KINDS, chronicleKey, type ChatPayload, type ChronicleIndex, type ChronicleKind, type ChronicleLink, type ChroniclePage,
-  type ChronicleRef, type ChronicleSection, type NemesisRecord, type Quest,
+  type ChronicleRef, type ChronicleSection, type GmRecordKind, type NemesisRecord, type Quest, pointsOfInterest,
 } from 'shared';
 import {
-  QUEST_STATUSES, campaignDir, listCharacters, listEntitySlugs, placeNameKey, readCampaignFile, readEntity, readNemeses, readQuests, slugify,
+  QUEST_STATUSES, campaignDir, listCharacters, listEntitySlugs, placeNameKey, readCampaignFile, readEntity, readNemeses, readQuests, readWorldMap, slugify,
 } from '@/storage.ts';
 import { getTextStore } from '@/storage/index.ts';
 import { parseFactionProfile, parseNpcProfile } from '@/worldProfiles.ts';
 import type { GateDecision } from '@/nemesis/gate.ts';
-import { listTree } from './gmFolders.ts';
+import { listSettlements } from './settlements.ts';
+import { listWorld } from './worldEntities.ts';
 import { labelOf, readFrontmatter, readProfile, toBlocks, toSections, type LinkResolver } from './chronicleText.ts';
 
-// The Chronicle (docs/CO-GM.md "Chronicle"): the GM's read-only view of everything on file as linked pages — people,
+// The Chronicle (docs/CO-GM.md "Records and the Chronicle"): the GM's read-only view of everything on file as linked pages — people,
 // factions, places, nemeses, heroes, quests and sessions — and the graph of how they connect. Built on each ask from the
 // files play and triage already write; nothing is stored, so it can't drift. Links come from what's there: frontmatter
 // connections, [[slug]] and [[NPC:Name]] links, an NPC's faction and place, a quest's giver and place, a nemesis's
@@ -67,9 +68,36 @@ async function readSessions(cid: string): Promise<Map<string, ChatPayload[]>> {
   return out;
 }
 
+/** The nemeses, heroes, quests and sessions on file, by name: the folder tree lists all but the heroes too (gmFolders.ts). */
+export async function listRecords(cid: string): Promise<Array<ChronicleRef & { kind: GmRecordKind | 'hero' }>> {
+  const [nemeses, nemesisFiles, heroes, quests, sessions] = await Promise.all([
+    readNemeses(cid), listEntitySlugs(cid, 'nemesis'), listCharacters(cid, { includeDead: true }), readQuests(cid, QUEST_STATUSES),
+    getTextStore().list(path.join(campaignDir(cid), 'sessions')),
+  ]);
+  const named = new Map(nemeses.map(n => [n.id, n.name]));
+  // On record, and any with only a file.
+  const slugs = [...new Set([...named.keys(), ...nemesisFiles])];
+  const nemesisRefs = await Promise.all(slugs.map(async id => ({ kind: 'nemesis' as const, id, name: named.get(id) ?? nameIn(await readEntity(cid, 'nemesis', id), id) })));
+  return [
+    ...nemesisRefs,
+    ...heroes.map(h => ({ kind: 'hero' as const, id: h.id, name: h.name })),
+    ...quests.map(q => ({ kind: 'quest' as const, id: q.id, name: q.name })),
+    ...sessions.filter(f => f.endsWith('.json')).map(f => f.replace(/\.json$/, '')).sort().map(id => ({ kind: 'session' as const, id, name: sessionName(id) })),
+  ];
+}
+
+/** The window each place opens in: its settlement's, or the world map for a point of interest. */
+async function placeWindows(cid: string): Promise<Map<string, 'settlement' | 'poi'>> {
+  const [places, settlements, map] = await Promise.all([listWorld(cid, 'location'), listSettlements(cid), readWorldMap(cid)]);
+  return new Map([
+    ...pointsOfInterest(map, places, settlements).map(p => [p.slug, 'poi'] as const),
+    ...settlements.map(s => [s.slug, 'settlement'] as const),
+  ]);
+}
+
 async function load(cid: string): Promise<Campaign> {
-  const [nemeses, quests, heroes, sessions] = await Promise.all([
-    readNemeses(cid), readQuests(cid, QUEST_STATUSES), listCharacters(cid, { includeDead: true }), readSessions(cid),
+  const [nemeses, quests, sessions, records, opens] = await Promise.all([
+    readNemeses(cid), readQuests(cid, QUEST_STATUSES), readSessions(cid), listRecords(cid), placeWindows(cid),
   ]);
   const entries = new Map<string, Entry>();
   const add = (ref: ChronicleRef, text: string, fields: ChronicleLink[] = []) => entries.set(chronicleKey(ref), { ref, text, fields });
@@ -80,19 +108,17 @@ async function load(cid: string): Promise<Campaign> {
     for (const slug of await listEntitySlugs(cid, kind)) {
       const [md, profile] = await Promise.all([readEntity(cid, kind, slug), readEntity(cid, kind, slug, ['profile'])]);
       pending.push({ kind, slug, md: md ?? '', profile: profile ?? '' });
-      add({ kind, id: slug, name: nameIn(profile || md, slug) }, md ?? '');
+      const at = kind === 'location' ? opens.get(slug) : undefined;
+      add({ kind, id: slug, name: nameIn(profile || md, slug), ...(at ? { opens: at } : {}) }, md ?? '');
     }
   }
-  // Nemeses: on record, and any with only a file.
-  const nemesisSlugs = new Set([...nemeses.map(n => n.id), ...await listEntitySlugs(cid, 'nemesis')]);
-  for (const slug of nemesisSlugs) {
-    const record = nemeses.find(n => n.id === slug);
-    const md = await readEntity(cid, 'nemesis', slug);
-    add({ kind: 'nemesis', id: slug, name: record?.name ?? nameIn(md, slug) }, md ?? '');
+  // Nemeses, heroes, quests and sessions, each with what's written about it.
+  const questText = new Map(quests.map(q => [q.id, [q.description, ...q.log.map(l => l.text)].join('\n')]));
+  for (const ref of records) {
+    add(ref, ref.kind === 'quest' ? questText.get(ref.id) ?? ''
+      : ref.kind === 'session' ? (sessions.get(ref.id) ?? []).map(m => `${m.senderName}: ${m.text}`).join('\n')
+        : (await readEntity(cid, ref.kind === 'hero' ? 'character' : 'nemesis', ref.kind === 'hero' ? slugify(ref.name) : ref.id)) ?? '');
   }
-  for (const h of heroes) add({ kind: 'hero', id: h.id, name: h.name }, (await readEntity(cid, 'character', slugify(h.name))) ?? '');
-  for (const q of quests) add({ kind: 'quest', id: q.id, name: q.name }, [q.description, ...q.log.map(l => l.text)].join('\n'));
-  for (const [file, log] of sessions) add({ kind: 'session', id: file, name: sessionName(file) }, log.map(m => `${m.senderName}: ${m.text}`).join('\n'));
 
   // Lookups for links: by slug (each entity kind), by name, and by a place's loose name.
   const bySlug = new Map<string, ChronicleRef>();
@@ -199,10 +225,6 @@ export async function chroniclePage(cid: string, kind: ChronicleKind, id: string
 
   if (kind === 'npc' || kind === 'faction' || kind === 'location') {
     Object.assign(page, await entitySections(cid, kind, id, c.resolve));
-    // Edited where the folder tree opens it: a place as its settlement or point of interest (one that's neither has none).
-    const tree = kind === 'location' ? (await listTree(cid)).items.find(i => i.id === id && (i.kind === 'settlement' || i.kind === 'poi')) : null;
-    if (tree) page.edit = { key: tree.key, kind: tree.kind, id: tree.id, name: tree.name };
-    else if (kind !== 'location') page.edit = { key, kind, id, name: entry.ref.name };
   } else if (kind === 'nemesis') {
     const n = c.nemeses.find(r => r.id === id);
     const { facts: own, sections } = await entitySections(cid, 'nemesis', id, c.resolve);
@@ -230,7 +252,6 @@ export async function chroniclePage(cid: string, kind: ChronicleKind, id: string
       ...(q.posted ? [{ title: 'Posted as (what players read)', blocks: toBlocks([q.posted], c.resolve) }] : []),
       ...(q.log.length ? [{ title: 'Log', blocks: toBlocks(q.log.map(l => `- ${l.date}: ${l.text}`), c.resolve) }] : []),
     ].filter(s => s.blocks.length);
-    page.edit = { kind: 'quest', id };
   } else if (kind === 'session') {
     const log = c.sessions.get(id) ?? [];
     const next = [...c.sessions.keys()].sort().find(f => f > id);

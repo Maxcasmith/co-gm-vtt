@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
-import type { GmFolderOp, GmTree as Tree, GmTreeItem, GmTreeKind } from 'shared';
+import { isRecordKind, type GmFolderOp, type GmTree as Tree, type GmTreeItem, type GmTreeKind } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import type { Platform } from '../AppMetaContext.tsx';
 import { gmFetch, gmPost } from './gmFetch.ts';
@@ -21,12 +21,12 @@ interface Props {
   actions: TreeActionsEnv;
   /** Something of this kind was made, renamed or deleted here: the page reads its lists again (and bumps `version`). */
   onChanged: (kind: GmTreeKind) => void;
-  /** The right-click menu's "Open in Chronicle", for an item the Chronicle has a page for (CHRONICLED). */
-  onChronicle?: (item: GmTreeItem) => void;
+  /** The right-click menu's "Show on Graph", for anything the Chronicle's graph draws. */
+  onGraph?: (item: GmTreeItem) => void;
 }
 
-/** Folder-tree kinds the Chronicle has pages for: people, factions, and places (settlements, points of interest). */
-const CHRONICLED = new Set<GmTreeKind>(['npc', 'faction', 'settlement', 'poi']);
+/** The kinds the Chronicle's graph doesn't draw: scenes and encounters have no record. */
+const OFF_GRAPH = new Set<GmTreeKind>(['scene', 'encounter']);
 
 /** An item as the tree lists it: with the folder it shows in. */
 type Filed = Tree['items'][number];
@@ -36,8 +36,9 @@ type MenuAt = { x: number; y: number } & MenuTarget;
 const KIND: Record<GmTreeKind, { icon: string; label: string }> = {
   scene: { icon: '▦', label: 'Scene' }, npc: { icon: '☺', label: 'NPC' }, faction: { icon: '⚑', label: 'Faction' },
   settlement: { icon: '⌂', label: 'Settlement' }, poi: { icon: '◉', label: 'Point of Interest' }, encounter: { icon: '⚔', label: 'Encounter' },
+  nemesis: { icon: '☠', label: 'Nemesis' }, quest: { icon: '✦', label: 'Quest' }, session: { icon: '🕮', label: 'Session' },
 };
-const CREATABLE = (Object.keys(KIND) as GmTreeKind[]).map(kind => ({ kind, label: KIND[kind].label }));
+const CREATABLE = (Object.keys(KIND) as GmTreeKind[]).filter(kind => !isRecordKind(kind)).map(kind => ({ kind, label: KIND[kind].label }));
 const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
 const join = (parent: string, name: string) => (parent ? `${parent}/${name}` : name);
 const under = (p: string, folder: string) => p === folder || p.startsWith(`${folder}/`);
@@ -55,7 +56,7 @@ function readOpen(campaignId: string): Set<string> {
  * empty space for a menu: Create (any kind, by name, into that folder), New Folder, Rename, Delete — an item's delete
  * is the thing itself, asked first. Which folders are open is kept in this browser.
  */
-export default function GmTree({ campaignId, platform, version, onOpen, onFolder, actions, onChanged, onChronicle }: Props) {
+export default function GmTree({ campaignId, platform, version, onOpen, onFolder, actions, onChanged, onGraph }: Props) {
   const [tree, setTree] = useState<Tree | null>(null);
   const [selected, setSelected] = useState('');
   const [open, setOpen] = useState(() => readOpen(campaignId));
@@ -184,10 +185,11 @@ export default function GmTree({ campaignId, platform, version, onOpen, onFolder
     const into = m.on === 'folder' ? m.path : m.on === 'item' ? m.item.folder : '';
     const make = [{ label: 'Create…', onSelect: () => setCreating(into) }, { label: 'New Folder', onSelect: () => void newFolder(into) }];
     if (m.on === 'folder') return [...make, { label: 'Rename', onSelect: () => setRenaming({ path: m.path, name: m.name }) }, { label: 'Delete Folder', danger: true, onSelect: () => void remove(m.path) }];
-    const inChronicle = m.on === 'item' && onChronicle && CHRONICLED.has(m.item.kind)
-      ? [{ label: 'Open in Chronicle', onSelect: () => onChronicle(m.item) }] : [];
-    if (m.on === 'item') return [{ label: 'Open', onSelect: () => onOpen(m.item) }, ...inChronicle, ...make, { label: 'Rename', onSelect: () => setRenamingItem({ item: m.item, name: m.item.name }) }, { label: 'Delete', danger: true, onSelect: () => setDeleting(m.item) }];
-    return make;
+    if (m.on !== 'item') return make;
+    const see = [{ label: 'Open', onSelect: () => onOpen(m.item) }, ...(onGraph && !OFF_GRAPH.has(m.item.kind) ? [{ label: 'Show on Graph', onSelect: () => onGraph(m.item) }] : [])];
+    // A record is play's: opened and filed here, never renamed or deleted.
+    if (isRecordKind(m.item.kind)) return [...see, ...make];
+    return [...see, ...make, { label: 'Rename', onSelect: () => setRenamingItem({ item: m.item, name: m.item.name }) }, { label: 'Delete', danger: true, onSelect: () => setDeleting(m.item) }];
   };
 
   /** Something dropped on the folder `to` ('' the top). */
@@ -225,8 +227,8 @@ export default function GmTree({ campaignId, platform, version, onOpen, onFolder
         if (parent) pick(folderId(parent), true);
       },
       Enter: () => { if (row) activate(row.node); },
-      F2: () => { if (row?.node.type === 'folder') setRenaming({ path: row.node.path, name: row.node.name }); else if (row) setRenamingItem({ item: row.node.item, name: row.node.item.name }); },
-      Delete: () => { if (row?.node.type === 'folder') void remove(row.node.path); else if (row) setDeleting(row.node.item); },
+      F2: () => { if (row?.node.type === 'folder') setRenaming({ path: row.node.path, name: row.node.name }); else if (row && !isRecordKind(row.node.item.kind)) setRenamingItem({ item: row.node.item, name: row.node.item.name }); },
+      Delete: () => { if (row?.node.type === 'folder') void remove(row.node.path); else if (row && !isRecordKind(row.node.item.kind)) setDeleting(row.node.item); },
     };
     const run = keys[e.key];
     if (!run) return;

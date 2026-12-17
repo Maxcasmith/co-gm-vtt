@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { GmWorldListing } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { factionColour } from './drawFactions.ts';
@@ -20,6 +20,8 @@ interface Props {
   onAll: () => void;
   /** The game's characters, by name: who can be told an entry. */
   players: string[];
+  /** The open one's record (`npc/<slug>`, `faction/<slug>`), shown under its form. */
+  record?: (key: string) => ReactNode;
 }
 
 /** Faction name for the people in none. */
@@ -28,7 +30,7 @@ const NONE = 'Independent';
 /** The NPCs and Factions window (docs/CO-GM.md, NPCs; Max 2026-12-11): on the left the people, a card each (face, name,
  * role) grouped by faction, over the factions, a card each in its map colour — each with its New button; on the right
  * the form of whichever was opened last. */
-export default function GmNpcs({ npcs, factions, people, folder, onAll, players }: Props) {
+export default function GmNpcs({ npcs, factions, people, folder, onAll, players, record }: Props) {
   // The form shown: the editor that opened something last (here, or from the folder tree).
   const [last, setLast] = useState<'npc' | 'faction'>('npc');
   // Any change to one's draft brings it forward: opened, new, or written by the AI tools in Context.
@@ -97,6 +99,7 @@ export default function GmNpcs({ npcs, factions, people, folder, onAll, players 
         {shown.busy && <p className="gm-hint">Working…</p>}
         {shown.entry ? <WorldEntry w={shown} players={players} />
           : <p className="gm-hint">Pick a person or a faction, or make a new one.</p>}
+        {shown.entry?.slug && record?.(`${shown.entry.kind}/${shown.entry.slug}`)}
       </section>
     </div>
   );

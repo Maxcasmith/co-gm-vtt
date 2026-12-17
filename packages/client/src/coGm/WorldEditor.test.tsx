@@ -133,6 +133,18 @@ describe('people and factions', () => {
     expect(posted('/gm/world/npc')[0]!.body).toMatchObject({ slug: 'odile-varn', form: { role: 'Toll keeper', secret: 'Smuggles letters.' }, notes: 'Hums.' });
   });
 
+  it('keeps the raw notes behind Edit Notes, and saves what is written there', async () => {
+    const user = userEvent.setup();
+    openNpcs();
+    await user.click(await screen.findByRole('button', { name: /^Odile Varn/ }));
+    await user.click(await screen.findByRole('button', { name: 'Edit Notes' }));
+    await user.type(screen.getByLabelText('Notes'), ' Loudly.');
+    await user.click(screen.getByRole('button', { name: 'Hide Notes' }));
+    expect(screen.queryByLabelText('Notes')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posted('/gm/world/npc')[0]?.body).toMatchObject({ notes: 'Hums. Loudly.' }));
+  });
+
   it("picks a person's race, gender and faction from lists, keeping a value that isn't on them", async () => {
     const user = userEvent.setup();
     openNpcs();

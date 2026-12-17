@@ -378,8 +378,9 @@ export function createTerrain({ seed, anchors, roads, landmass, painted = {}, bl
     const anchor = anchorAt.get(hexKey(h));
     const { x, y } = hexSpace(h);
     const paint = painted[hexKey(h)];
-    if (anchor) return anchor.terrain ?? (paint && paint !== "water" ? paint : blank ? "plains" : land(h, x, y));
+    // A road runs through a place too: a town or ruin on one costs the road's hours, not its terrain's.
     if (roaded && roadSet.has(hexKey(h))) return "road";
+    if (anchor) return anchor.terrain ?? (paint && paint !== "water" ? paint : blank ? "plains" : land(h, x, y));
     if (paint) return paint;
     if (blank) return "water";
     if (landmass && landmassAt(h) === "water") return "water";

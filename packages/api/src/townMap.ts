@@ -536,7 +536,7 @@ export function playerTownMap(town: TownMap, map: WorldMapState, board: string |
   const hex = map.locations[town.slug]?.hex;
   // A settlement's hex is a terrain anchor, so always land — the fallback only satisfies the type.
   const terrainAt = terrainFor(map);
-  const at = hex ? terrainAt(hex) : 'plains';
+  const at = hex ? terrainAt.under(hex) : 'plains'; // a town on a road still looks like the land it's on
   return {
     ...rest,
     terrain: at === 'water' || at === 'road' || at === 'beach' ? 'plains' : at,

@@ -1,7 +1,7 @@
 // The GM's world map editor (docs/CO-GM.md, chunk 4a): a batch of changes to map.json — paint, roads, places, the
 // temperature range, seeded land — applied whole or refused whole.
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_CLIMATE, hexKey, type GmPlaceForm, type Hex } from 'shared';
+import { DEFAULT_CLIMATE, hexKey, routeHours, type GmPlaceForm, type Hex } from 'shared';
 import { deleteCampaign, readWorldMap, updateWorldMap } from '@/storage.ts';
 import { deleteWorld, saveWorld } from '@/coGm/worldEntities.ts';
 import { editWorldMap } from '@/coGm/worldMapEdit.ts';
@@ -33,6 +33,22 @@ describe('painting', () => {
     expect(map.roads).toEqual(['0,0']);
     expect(map.painted).toEqual({ '0,0': 'plains', '1,0': 'plains' });
     expect(await refusal(editWorldMap(SLUG, [{ op: 'road', hexes: [hex(9, 9)], on: true }]))).toBe("A road can't run over water");
+  });
+
+  it('runs a road through a place, whichever went down first, at the road\'s hour; off it, the terrain\'s', async () => {
+    const inn = await saveWorld(SLUG, 'location', { form: place() });
+    const mill = await saveWorld(SLUG, 'location', { form: place({ name: 'Old Mill' }) });
+    await editWorldMap(SLUG, [
+      { op: 'paint', hexes: [hex(0, 0), hex(1, 0), hex(2, 0)], terrain: 'forest' },
+      { op: 'road', hexes: [hex(1, 0)], on: true },
+      { op: 'pin', slug: inn, hex: hex(1, 0), kind: 'site' },
+      { op: 'pin', slug: mill, hex: hex(2, 0), kind: 'settlement' },
+      { op: 'road', hexes: [hex(2, 0)], on: true },
+    ]);
+    const hours = async () => routeHours(terrainFor((await readWorldMap(SLUG))!), hex(0, 0), [hex(1, 0), hex(2, 0)]);
+    expect(await hours()).toBe(2);
+    await editWorldMap(SLUG, [{ op: 'road', hexes: [hex(1, 0), hex(2, 0)], on: false }]);
+    expect(await hours()).toBe(8);
   });
 
   it('erasing or painting sea takes the road with it: a road draws over paint', async () => {

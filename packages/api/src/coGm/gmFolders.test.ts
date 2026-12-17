@@ -1,7 +1,7 @@
 // The GM's folder tree (docs/CO-GM.md, Folders): gm-folders.json files the game's items under folders — labels only.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { GmFactionForm, GmNpcForm, GmPlaceForm } from 'shared';
-import { deleteCampaign } from '@/storage.ts';
+import { deleteCampaign, newQuest, upsertQuests, writeCampaignFile } from '@/storage.ts';
 import { readCampaignFile } from '@/storageWorld.ts';
 import { deleteWorld, saveWorld } from '@/coGm/worldEntities.ts';
 import { editFolders, listTree } from '@/coGm/gmFolders.ts';
@@ -11,7 +11,7 @@ const npc = (name: string): GmNpcForm => ({ name, role: '', race: 'Human', gende
 const guild: GmFactionForm = { name: 'The Rope Guild', description: '', region: '', seat: '', goals: '', methods: '', extra: '' };
 const place = (name: string, inside = ''): GmPlaceForm => ({ name, description: '', kind: '', in: inside, people: [], dmNotes: '' });
 const refusal = (p: Promise<unknown>) => p.then(() => null, (e: Error) => e.message);
-const KINDS = ['Encounters', 'Factions', 'NPCs', 'Points of Interest', 'Scenes', 'Settlements'];
+const KINDS = ['Encounters', 'Factions', 'NPCs', 'Nemeses', 'Points of Interest', 'Quests', 'Scenes', 'Sessions', 'Settlements'];
 const folderOf = async (key: string) => (await listTree(SLUG)).items.find(i => i.key === key)?.folder;
 
 afterEach(async () => { await deleteCampaign(SLUG); });
@@ -28,6 +28,26 @@ describe('the tree', () => {
       ['npc/odile-varn', 'Odile Varn', 'NPCs'], ['faction/the-rope-guild', 'The Rope Guild', 'Factions'],
       ['poi/the-low-ferry', 'The Low Ferry', 'Points of Interest'], ['poi/ferry-loft', 'Ferry Loft', 'Points of Interest'],
     ]));
+  });
+
+  it("lists play's records, and gives a game from before them their folders without moving or remaking any other", async () => {
+    await saveWorld(SLUG, 'npc', { form: npc('Odile Varn') });
+    await upsertQuests(SLUG, [newQuest({ id: 'q-ledger', name: 'The Missing Ledger', description: '', status: 'open', log: [], addedAt: '2026-12-14' })]);
+    await writeCampaignFile(SLUG, 'sessions/2026-12-14-001.json', '[]');
+    // Made before the records were listed: its NPCs folder renamed, its Scenes folder deleted.
+    await writeCampaignFile(SLUG, 'gm-folders.json', JSON.stringify({
+      folders: ['Cast', 'Factions', 'Settlements', 'Points of Interest', 'Encounters'], placed: {},
+      defaults: { npc: 'Cast', faction: 'Factions', settlement: 'Settlements', poi: 'Points of Interest', encounter: 'Encounters', scene: '' },
+    }));
+    const tree = await listTree(SLUG);
+    expect(tree.folders).toEqual(['Cast', 'Encounters', 'Factions', 'Nemeses', 'Points of Interest', 'Quests', 'Sessions', 'Settlements']);
+    expect(tree.items.map(i => [i.key, i.name, i.folder])).toEqual(expect.arrayContaining([
+      ['npc/odile-varn', 'Odile Varn', 'Cast'], ['quest/q-ledger', 'The Missing Ledger', 'Quests'],
+      ['session/2026-12-14-001', 'Session 2026-12-14 #1', 'Sessions'],
+    ]));
+    // One deleted stays deleted.
+    await editFolders(SLUG, { op: 'rmdir', path: 'Sessions' });
+    expect((await listTree(SLUG)).folders).not.toContain('Sessions');
   });
 
   it('makes folders, files items under them, renames a folder with all it holds, and never touches the entities', async () => {

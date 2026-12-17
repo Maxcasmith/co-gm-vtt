@@ -38,6 +38,15 @@ const fakeSocket = {
 const serverSends = (event: string, ...args: unknown[]) => act(() => { for (const fn of sock.handlers.get(event) ?? []) fn(...args); });
 const sentOf = (event: string) => sock.sent.filter(s => s.event === event).map(s => s.payload);
 
+/** A record by its key, named by it; Odile's links to the rest. */
+const recordOf = (key: string) => {
+  const [kind, id] = key.split('/') as [string, string];
+  return { ref: { kind, id, name: id }, facts: [['On file', key]], sections: [], backlinks: [], links: key !== 'npc/odile-varn' ? [] : [
+    { ref: { kind: 'location', id: 'ferrytown', name: 'Ferrytown', opens: 'settlement' }, why: 'found at' },
+    { ref: { kind: 'location', id: 'ferry-loft', name: 'Ferry Loft' }, why: 'mentioned' },
+  ] };
+};
+
 let calls: { url: string; init?: RequestInit }[] = [];
 let factionList: { kind: string; slug: string; name: string; colour?: string }[] = [];
 let platform: 'web' | 'desktop' = 'desktop';
@@ -65,7 +74,13 @@ beforeEach(() => {
         { key: 'poi/the-low-ferry', kind: 'poi', id: 'the-low-ferry', name: 'The Low Ferry', folder: '' },
         { key: 'encounter/ambush', kind: 'encounter', id: 'ambush', name: 'Ambush at the ford', folder: '' },
         { key: 'faction/the-rope-guild', kind: 'faction', id: 'the-rope-guild', name: 'The Rope Guild', folder: '' },
+        { key: 'nemesis/vask', kind: 'nemesis', id: 'vask', name: 'Vask', folder: '' },
+        { key: 'quest/q1', kind: 'quest', id: 'q1', name: 'Fix the Bridge', folder: '' },
       ] }
+      : url.endsWith('/gm/chronicle') ? { pages: [], edges: [] }
+      : /\/gm\/chronicle\//.test(url) ? recordOf(url.split('/gm/chronicle/')[1]!)
+      : url.endsWith('/gm/questlines') ? [{ line: { id: 'ql-1', name: 'The Broken Bridge', status: 'active', source: 'generated', questIds: ['q1'], goals: [] },
+        quests: [{ id: 'q1', questlineId: 'ql-1', name: 'Fix the Bridge', description: '', status: 'open', goals: [], log: [], addedAt: '' }] }]
       : url.endsWith('/gm/world/npc/odile-varn') ? { kind: 'npc', slug: 'odile-varn', form: { name: 'Odile Varn', role: '', race: '', gender: '', occupation: '', foundAt: '', personality: '', motivation: '', secret: '', faction: '', crossFactionTie: '', extra: '' }, notes: '' }
       : url.endsWith('/gm/encounters/ambush') ? { id: 'ambush', name: 'Ambush at the ford', difficulty: 'high', party: { kind: 'all' }, units: [] }
       : url.includes('/gm/world/') || url.endsWith('/gm/settlements') ? []
@@ -124,10 +139,10 @@ describe('GM view', () => {
     expect(screen.getByRole('button', { name: 'Tag VDM Out' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('links a Discord bot from the bar', async () => {
+  it('links a Discord bot beside the Chronicle, in Context', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole('button', { name: 'Discord Bot' }));
+    await openTab(user, 'Chronicle');
     expect(screen.getByRole('region', { name: 'Discord bot' })).toBeTruthy();
   });
 
@@ -299,19 +314,61 @@ describe('GM view', () => {
     await waitFor(() => expect(worldCanvas.props?.factions).toEqual([{ kind: 'faction', slug: 'the-rope-guild', name: 'The Rope Guild', colour: '#123456' }]));
   });
 
+  it("shows each thing's record where it opens from Folders: under its form, in Context, or beside the graph", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    serverSends('gm:world', { locations: {}, terrain: {}, towns: {}, groupHexes: {} });
+    const open = async (name: string) => user.click(within(await screen.findByRole('treeitem', { name })).getByText(name.split(',')[0]!));
+    const record = (id: string) => screen.findByRole('article', { name: `Record: ${id}` });
+    const front = (name: string) => expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+
+    await open('The Rope Guild, Faction');
+    front('NPCs and Factions');
+    expect(await record('the-rope-guild')).toBeInTheDocument();
+    await open('The Low Ferry, Point of Interest');
+    front('World Map');
+    expect(await record('the-low-ferry')).toBeInTheDocument();
+    await open('Fix the Bridge, Quest');
+    front('Plot Hooks, Quests & Puzzles');
+    expect(await screen.findByLabelText('Questline name')).toHaveValue('The Broken Bridge');
+    expect(await record('q1')).toBeInTheDocument();
+    await open('Vask, Nemesis');
+    front('Chronicle');
+    expect(await record('vask')).toBeInTheDocument();
+  });
+
+  it("follows a record's links from window to window, and Back retraces them", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(within(await screen.findByRole('treeitem', { name: 'Act 1' })).getByText('Act 1'));
+    await user.click(within(await screen.findByRole('treeitem', { name: 'Odile Varn, NPC' })).getByText('Odile Varn'));
+    await screen.findByRole('article', { name: 'Record: odile-varn' });
+    await user.click(screen.getByRole('button', { name: 'Ferrytown' }));
+    expect(screen.getByRole('tab', { name: 'Settlements' })).toHaveAttribute('aria-selected', 'true');
+    expect(sentOf('gm:town:get')).toContainEqual({ slug: 'ferrytown' });
+    serverSends('gm:town', { slug: 'ferrytown', town: { buildings: [], roads: [], features: [], width: 10, height: 10 } });
+    const town = await screen.findByRole('article', { name: 'Record: ferrytown' });
+    await user.click(within(town).getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('tab', { name: 'NPCs and Factions' })).toHaveAttribute('aria-selected', 'true');
+    // A place with no window of its own: beside the graph.
+    await user.click(await screen.findByRole('button', { name: 'Ferry Loft' }));
+    expect(screen.getByRole('tab', { name: 'Chronicle' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('article', { name: 'Record: ferry-loft' })).toBeInTheDocument();
+  });
+
   it('reopens a closed window from the Windows menu, and Reset Layout brings back the default', async () => {
     const user = userEvent.setup();
     renderPage();
     const tabs = () => screen.getAllByRole('tab').map(t => t.getAttribute('aria-label'));
-    // Every window in the default layout, the Chronicle the last added (2026-12-14).
-    expect(tabs()).toHaveLength(15);
+    // Every window in the default layout, the Party the last added (2026-12-16).
+    expect(tabs()).toHaveLength(16);
     await user.click(within(screen.getByRole('tab', { name: 'Magic Items' })).getByRole('button'));
     expect(tabs()).not.toContain('Magic Items');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Open a window' }), 'Magic Items');
     expect(screen.getByRole('tab', { name: 'Magic Items' })).toHaveAttribute('aria-selected', 'true');
     await user.click(within(screen.getByRole('tab', { name: 'Scenes' })).getByRole('button'));
     await user.click(screen.getByRole('button', { name: 'Reset Layout' }));
-    expect(tabs()).toHaveLength(15);
+    expect(tabs()).toHaveLength(16);
     expect(screen.getByRole('tab', { name: 'Game' })).toHaveAttribute('aria-selected', 'true');
   });
 

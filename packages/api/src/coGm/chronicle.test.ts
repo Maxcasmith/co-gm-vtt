@@ -1,10 +1,10 @@
-// The Chronicle (docs/CO-GM.md "Chronicle"): the GM reads the campaign's records as linked pages — people, factions,
+// The Chronicle (docs/CO-GM.md "Records and the Chronicle"): the GM reads the campaign's records as linked pages — people, factions,
 // places, nemeses, heroes, quests and sessions — with the links worked out from what's on file, and what links back.
 // Only the GM. Nothing is written.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import { AI_GROUPS_OFF, chronicleKey, type ChroniclePage, type ChronicleText, type GmNpcForm } from 'shared';
+import { AI_GROUPS_OFF, chronicleKey, type ChronicleIndex, type ChroniclePage, type ChronicleText, type GmNpcForm } from 'shared';
 import { deleteCampaign, newQuest, upsertQuests, writeCampaignFile, writeCharacter, writeEntityPart, writeNemeses, writeWorldMeta } from '@/storage.ts';
 import { renderFactionProfile, renderNpcProfile } from '@/worldProfiles.ts';
 import { character } from '@/spells/fixture.ts';
@@ -69,7 +69,7 @@ describe('the chronicle', () => {
   });
 
   it('lists every page by kind, and the links between them', async () => {
-    const index = (await gm().get(url())).body as { pages: { kind: string; id: string; name: string }[]; edges: { from: string; to: string; why: string }[] };
+    const index = (await gm().get(url())).body as ChronicleIndex;
     expect(index.pages.map(chronicleKey)).toEqual([
       'npc/odile-varn', 'faction/the-lantern-guild', 'location/old-chapel', 'location/reed-landing', 'nemesis/the-grey-warden',
       'hero/fixture-aria', 'quest/q-ledger', 'session/2026-12-14-001',
@@ -90,7 +90,8 @@ describe('the chronicle', () => {
       'faction/the-lantern-guild:faction', 'location/reed-landing:found at', 'nemesis/the-grey-warden:connection', 'hero/fixture-aria:feelings',
     ]));
     expect(backOf(p)).toEqual(expect.arrayContaining(['quest/q-ledger:giver', 'session/2026-12-14-001:in this session']));
-    expect(p.edit).toMatchObject({ kind: 'npc', id: 'odile-varn' });
+    // A place says which window it opens in: a point of interest, here.
+    expect(p.links.find(l => l.ref.id === 'reed-landing')?.ref.opens).toBe('poi');
   });
 
   it('shows a nemesis on record and why it passed the gate', async () => {
@@ -98,15 +99,13 @@ describe('the chronicle', () => {
     expect(p.facts).toEqual(expect.arrayContaining([['Status', 'active'], ['Bound to', 'Aria'], ['Deaths', '1/3'], ['Gate', '16/20']]));
     expect(words(p.sections.find(s => s.title === 'Why it became a nemesis')!.blocks.flatMap(b => (b.type === 'list' ? b.items : [b.text]))[0]!)).toBe('Q1: fled into the fog');
     expect(linksOf(p)).toContain('hero/fixture-aria:bound to');
-    expect(p.edit).toBeUndefined();
   });
 
-  it('shows a quest, editable in the quest editor', async () => {
+  it('shows a quest', async () => {
     const p = await page('/quest/q-ledger');
     expect(p.facts).toContainEqual(['Status', 'open']);
     expect(p.sections.map(s => s.title)).toEqual(['The job', 'Log']);
     expect(linksOf(p)).toEqual(expect.arrayContaining(['npc/odile-varn:giver', 'location/reed-landing:place']));
-    expect(p.edit).toEqual({ kind: 'quest', id: 'q-ledger' });
   });
 
   it("shows a session's log and the Virtual DM's notes written when it ended", async () => {

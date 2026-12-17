@@ -10,6 +10,7 @@ export const GM_WINDOWS = [
   { id: 'rewards', title: 'Rewards' },
   { id: 'combatlog', title: 'Combat Log' },
   { id: 'combat', title: 'Encounter Design' },
+  { id: 'party', title: 'Party' },
   { id: 'npcs', title: 'NPCs and Factions' },
   { id: 'town', title: 'Settlements' },
   { id: 'world', title: 'World Map' },

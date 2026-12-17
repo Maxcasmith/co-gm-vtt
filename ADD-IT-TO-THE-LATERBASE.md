@@ -4396,7 +4396,7 @@ transcripts read muddy; co-GM text-only tables ask why NPCs don't remember them.
 
 ### Co-GM Chronicle (2026-12-14)
 
-**What we accepted** (`api/src/coGm/chronicle.ts`, docs/CO-GM.md "Chronicle"):
+**What we accepted** (`api/src/coGm/chronicle.ts`, docs/CO-GM.md "Records and the Chronicle"):
 - **Every ask reads the whole campaign.** The index and each page re-read every entity, nemesis, hero, quest and
   session to work out links and backlinks; nothing is cached or stored, so nothing can go stale. Measured 2026-12-14:
   the largest local campaign (89 pages, 320 links) takes about 0.4 s for the index and 0.2 s a page.
@@ -4415,3 +4415,6 @@ wrong "mentioned" links often, or a session page shows another session's notes.
 
 **Progress log:**
 - 2026-12-14: built with tests; checked read-only against the largest local campaign.
+- 2026-12-16: records moved into each thing's own window (docs/CO-GM.md "Records and the Chronicle"). Slightly worse: a
+  record is read again on each save of a person, faction, scene or encounter, and a questline with several quests reads
+  one each, every read going over the whole campaign. Still 0.2 s a read on the largest local one.
